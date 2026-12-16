@@ -157,6 +157,24 @@ class Winws2DiagnosticsTests(unittest.TestCase):
         self.assertEqual([d for d in diagnostics if d.severity == "error"], [])
         self.assertTrue(any("общая опция" in d.message for d in diagnostics))
 
+    def test_program_list_names_are_case_sensitive_like_the_engine(self) -> None:
+        """winws2 ищет список через strcmp: «TankiX» и «tankix» — разные списки, движок не запустится."""
+        text = HEAD + "--applist=TankiX:tankix.exe\n--filter-tcp=443\n--filter-applist=tankix\n--lua-desync=pass\n"
+        self.only(text, "error", "не объявлен")
+
+    def test_profile_editor_sees_program_lists_declared_in_the_preset(self) -> None:
+        """Редактор одного профиля (Tanki X): --applist объявлен в начале пресета, а не в тексте профиля."""
+        from profile.winws2_language import LanguageContext
+
+        fragment = "--name=Tanki X\n--filter-tcp=80,443-65535\n--filter-applist=tankix\n--lua-desync=pass\n"
+        declared = LanguageContext(preset_text="--applist=tankix:tankix.exe\n" + HEAD)
+        self.assertEqual([d for d in diagnose(fragment, fragment=True, context=declared) if d.severity == "error"], [])
+        # Без текста пресета объявления не видно — это не ошибка.
+        self.assertEqual([d for d in diagnose(fragment, fragment=True) if d.severity == "error"], [])
+        # А в пресете, где списка нет, ошибка остаётся.
+        missing = LanguageContext(preset_text=HEAD)
+        self.assertTrue(any("не объявлен" in d.message for d in diagnose(fragment, fragment=True, context=missing)))
+
     def test_missing_files_are_reported_from_file_facts(self) -> None:
         from profile.winws2_language import LanguageContext, collect_winws2_file_facts
 

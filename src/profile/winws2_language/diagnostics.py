@@ -25,6 +25,7 @@ from profile.winws2_preset_source import is_winws2_circular_preset_source
 
 from .analysis import ParsedOption, PresetAnalysis, analyze_winws2_text
 from .context import EMPTY_CONTEXT, LanguageContext
+from .declarations import declared_names, normalize_name, reference_check_names
 from .file_refs import file_references, reference_key
 from .lua_catalog import (
     KNOWN_LUA_FILES,
@@ -264,9 +265,10 @@ def _check_option_syntax(c: _Collector, option: ParsedOption) -> None:
 
 
 def _check_values(c: _Collector, context: LanguageContext, known_blobs: set[str], loaded_files, lua_known: bool,
-                  circular: bool) -> None:
+                  circular: bool, known_applists: set[str] | None = frozenset()) -> None:
     templates_seen: set[str] = set()
-    applists_seen: set[str] = set()  # движок разбирает опции по порядку: список объявляют до профиля
+    # Движок разбирает опции по порядку: список объявляют до профиля. В режиме одного профиля — из пресета.
+    applists_seen: set[str] = set(known_applists or ())
     for option in c.analysis.options:
         spec = option.spec
         if spec is None:
@@ -319,9 +321,11 @@ def _check_values(c: _Collector, context: LanguageContext, known_blobs: set[str]
                 )
         elif kind == "applist":
             message = V.check_applist(value)
-            applists_seen.add(V.parse_applist_value(value)[0].lower())
+            applists_seen.add(normalize_name("applist", V.parse_applist_value(value)[0]))
         elif kind == "applist_names":
-            missing = [item for item in V.split_names(value) if item.lower() not in applists_seen]
+            missing = [item for item in V.split_names(value) if normalize_name("applist", item) not in applists_seen]
+            if known_applists is None:
+                missing = []  # профиль без текста пресета: объявления не видно, это не ошибка
             if not value.strip():
                 message = "Не указано имя списка программ."
             elif missing:
@@ -738,7 +742,7 @@ def known_blob_names(analysis: PresetAnalysis, context_analysis: PresetAnalysis 
     for source in (analysis, context_analysis):
         if source is None:
             continue
-        names.update(source.blobs)
+        names.update(declared_names("blob", source))
         for option in source.options_named("lua-desync"):
             call = V.parse_lua_call(option.value or "")
             if call.function in _BLOB_OUTPUT_SLOT_FUNCTIONS:
@@ -768,7 +772,7 @@ def diagnose_winws2_text(
     collector = _Collector(analysis)
     _check_syntax(collector)
     _check_values(collector, context, known_blob_names(analysis, context_analysis), loaded_files, lua_known,
-                  circular)
+                  circular, reference_check_names("applist", analysis, context_analysis))
     _check_structure(collector, circular)
     _check_lists(collector)
     _check_files(collector, context)

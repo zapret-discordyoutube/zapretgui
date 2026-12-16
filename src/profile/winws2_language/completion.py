@@ -15,6 +15,7 @@ from profile.preset_blob_declarations import LUA_DEFINED_BLOB_NAMES
 
 from .analysis import analyze_winws2_text
 from .context import EMPTY_CONTEXT, LanguageContext
+from .declarations import declared_names
 from .diagnostics import known_blob_names
 from .lua_catalog import (
     LUA_ARGS,
@@ -125,7 +126,7 @@ def _option_items(analysis, line: int, *, fragment: bool) -> list[CompletionItem
 
 def _has_value_items(spec: OptionSpec) -> bool:
     return bool(spec.values) or spec.value in {
-        "payload_list", "l7_list", "l3", "range", "lua_desync", "blob", "template", "debug", "bool01",
+        "payload_list", "l7_list", "l3", "range", "lua_desync", "blob", "template", "debug", "bool01", "applist_names",
     } or spec.name in _FILE_FOLDERS
 
 
@@ -240,6 +241,9 @@ def _complete_value(spec: OptionSpec, value_prefix: str, value_start: int, analy
     if kind == "template":
         names = sorted((context_analysis or analysis).templates)
         return value_start, value_prefix, _list_items(names, set(), "шаблон")
+    if kind == "applist_names":
+        names = sorted(declared_names("applist", analysis, context_analysis))
+        return _complete_list(value_prefix, value_start, names) if names else (value_start, value_prefix, [])
     if kind == "blob":
         name, colon, tail = value_prefix.partition(":")
         if colon:

@@ -57,11 +57,16 @@ class ProgramListTests(unittest.TestCase):
         self.assertIn("--applist=tankix:tankix.exe", serialize_preset(updated))
 
     def test_declared_list_is_not_added_twice_and_unknown_list_is_not_invented(self) -> None:
-        preset = parse_preset_text(PRESET.replace("--ipcache-hostname=1", "--ipcache-hostname=1\n--applist=TankiX:other.exe"),
+        preset = parse_preset_text(PRESET.replace("--ipcache-hostname=1", "--ipcache-hostname=1\n--applist=tankix:other.exe"),
                                    engine="winws2", source_name="probe.txt")
         template = parse_preset_text(TEMPLATE, engine="winws2").profiles[0]
         self.assertEqual(with_declared_program_lists(preset, template)[1], ())
         self.assertEqual(declared_program_lists(preset.preamble_lines), {"tankix": ("other.exe",)})
+
+        # winws2 сравнивает имена списков с учётом регистра (strcmp): «TankiX» — другой список, «tankix» нужен свой.
+        other_case = parse_preset_text(PRESET.replace("--ipcache-hostname=1", "--ipcache-hostname=1\n--applist=TankiX:other.exe"),
+                                       engine="winws2", source_name="probe.txt")
+        self.assertEqual(with_declared_program_lists(other_case, template)[1], ("--applist=tankix:tankix.exe",))
 
         unknown = parse_preset_text(TEMPLATE.replace("tankix", "mygame"), engine="winws2").profiles[0]
         self.assertEqual(with_declared_program_lists(preset, unknown)[1], ())

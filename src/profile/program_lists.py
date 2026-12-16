@@ -25,6 +25,7 @@ from dataclasses import replace
 from typing import Iterable, Mapping
 
 from .models import Preset, Profile
+from .winws2_language.declarations import declared_in_lines, normalize_name
 
 
 # Известные списки программ: имя списка → программы. Профиль-шаблон из all_profiles.txt ссылается на
@@ -42,18 +43,14 @@ def _names(value: str) -> list[str]:
 
 
 def declared_program_lists(lines: Iterable[str]) -> dict[str, tuple[str, ...]]:
-    """Списки, объявленные строками ``--applist=имя:программы`` (имя в нижнем регистре → программы).
-    Список из файла (``имя:@файл``) даёт кортеж с одной строкой ``@файл``."""
+    """Списки, объявленные строками ``--applist=имя:программы`` (имя → программы; регистр имени важен, как в
+    движке). Список из файла (``имя:@файл``) даёт кортеж с одной строкой ``@файл``. Разбор — общий модуль
+    объявлений ``winws2_language.declarations``."""
     found: dict[str, list[str]] = {}
-    for raw in lines or ():
-        line = str(raw or "").strip()
-        if not line.lower().startswith(APPLIST_OPTION):
-            continue
-        name, sep, rest = line[len(APPLIST_OPTION):].partition(":")
-        if not sep or not name.strip():
-            continue
-        bucket = found.setdefault(name.strip().lower(), [])
-        bucket.extend([rest.strip()] if rest.strip().startswith("@") else _names(rest))
+    for name, values in declared_in_lines("applist", lines).items():
+        bucket = found.setdefault(name, [])
+        for rest in values:
+            bucket.extend([rest] if rest.startswith("@") else _names(rest))
     return {name: tuple(items) for name, items in found.items()}
 
 
@@ -64,8 +61,8 @@ def profile_program_lists(profile: Profile) -> tuple[str, ...]:
         line = str(raw or "").strip()
         if line.lower().startswith(FILTER_APPLIST_OPTION):
             for name in _names(line[len(FILTER_APPLIST_OPTION):]):
-                if name.lower() not in seen:
-                    seen.append(name.lower())
+                if normalize_name("applist", name) not in seen:
+                    seen.append(normalize_name("applist", name))
     return tuple(seen)
 
 

@@ -33,6 +33,16 @@ class Winws2CompletionTests(unittest.TestCase):
         self.assertEqual(payload.insert_text, "--payload=")
         self.assertTrue(payload.reopen)
 
+    def test_program_list_names_come_from_the_preset(self) -> None:
+        """--filter-applist= подсказывает списки, объявленные --applist (и в редакторе одного профиля — из пресета)."""
+        from profile.winws2_language import LanguageContext
+
+        text = "--applist=tankix:tankix.exe\n--applist=games:a.exe\n--filter-udp=443\n--filter-applist=\n"
+        self.assertEqual(sorted(self.labels(complete(text, 3, len("--filter-applist=")))), ["games", "tankix"])
+        fragment = "--filter-udp=443\n--filter-applist=\n"
+        context = LanguageContext(preset_text="--applist=tankix:tankix.exe\n--wf-tcp-out=443\n")
+        self.assertEqual(self.labels(complete(fragment, 1, len("--filter-applist="), fragment=True, context=context)), ["tankix"])
+
     def test_windows_only_options_are_offered_and_linux_ones_are_not(self) -> None:
         labels = self.labels(complete("--", 0, 2, explicit=True))
         self.assertIn("--wf-tcp-out", labels)
