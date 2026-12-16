@@ -121,6 +121,8 @@ class Passport:
 # Supercell адреса обходные или посредника: честный DNS вернул бы адрес, который в России не открывается.
 PASSPORTS: dict[str, Passport] = {
     "hosts.youtube": Passport(front="www.google.com"),
+    # Превью роликов, аватары и картинки каналов (i.ytimg.com, yt3.ggpht.com, ...) — те же серверы Google.
+    "hosts.youtube_previews": Passport(front="www.google.com"),
     "hosts.github": Passport(),
     "hosts.githubusercontent_ipv6": Passport(),
 }

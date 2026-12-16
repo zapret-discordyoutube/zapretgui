@@ -90,7 +90,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         self.assertFalse(
             (PROJECT_ROOT / "private_zapretgui" / "resources" / "json" / "hosts_catalog").exists()
         )
-        self.assertEqual(catalog.catalog_version, "2026.11.21.1")
+        self.assertEqual(catalog.catalog_version, "2026.12.16.1")
         # У каждого сервиса свой значок, а не запасной глобус.
         self.assertEqual(
             [name for name, (icon, _color) in catalog.service_icons.items() if icon == "fa5s.globe"],
@@ -121,7 +121,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         self.assertEqual(catalog.service_icons["ChatGPT & Sora (OpenAI)"], ("own:openai:AI", "#10a37f"))
         self.assertEqual(catalog.service_icons["Grok"], ("own:grok:GR", None))
         self.assertEqual(len(catalog.content_sha256), 64)
-        self.assertEqual(len(catalog.service_order), 106)
+        self.assertEqual(len(catalog.service_order), 108)
         self.assertEqual(len(catalog.dns_profiles), 8)
         for removed in ("xbox_dns_old", "malw_dns", "malw_dns_v2"):
             self.assertNotIn(removed, catalog.dns_profiles)
@@ -180,7 +180,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                     0,
                     dead_relay,
                 )
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM hosts_entries").fetchone()[0], 549)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM hosts_entries").fetchone()[0], 577)  # +28: Превью YouTube (7) и Facebook (21), 2026.12.16.1
             # У XBOX DNS остался один живой посредник — вход в Xbox Live: профиль
             # предлагается только сервису Microsoft.
             self.assertEqual(
