@@ -1,5 +1,5 @@
 # Preset: Default + YouTube no QUIC + wssize_fixer
-# BuiltinVersion: 2.45
+# BuiltinVersion: 2.46
 # IconColor: #a8c5ff
 
 --lua-init=@lua/zapret-lib.lua
@@ -14,6 +14,7 @@
 --ctrack-disable=0
 --ipcache-lifetime=8400
 --ipcache-hostname=1
+--applist=tankix:tankix.exe
 
 --wf-tcp-out=80,443,1080,2053,2083,2087,2096,8443,8080
 --wf-udp-out=80,443
@@ -328,7 +329,7 @@
 
 --name=Tanki X
 --filter-tcp=80,443-65535
---hostlist=lists/tankix.txt
+--filter-applist=tankix
 --out-range=-n8
 --lua-desync=fake:blob=fake_default_http:repeats=4:ip_autottl=2,3-20:ip6_autottl=2,3-20:tcp_md5
 --lua-desync=multidisorder:pos=host+1

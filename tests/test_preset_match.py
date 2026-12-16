@@ -67,6 +67,23 @@ class PresetMatchTests(unittest.TestCase):
         self.assertEqual(hit.number, 4)
         self.assertIn("кроме адресов из своих исключений", hit.reason)
 
+    def test_program_profile_is_skipped_for_zapret_probes(self) -> None:
+        """Профиль игры (--filter-applist) берёт только её соединения, а проба идёт от Zapret."""
+        preset = """--applist=tankix:tankix.exe
+--new
+--name=Tanki X
+--filter-tcp=80,443-65535
+--filter-applist=tankix
+--lua-desync=fake
+--new
+--name=Все сайты
+--filter-tcp=443
+--lua-desync=fake
+"""
+        self.assertEqual(first_profile_for(preset, "example.org", ["93.184.215.14"], lists_dir=self.lists).title, "Все сайты")
+        negated = preset.replace("--filter-applist=tankix\n", "--filter-applist=tankix\n--filter-applist-neg=1\n")
+        self.assertEqual(first_profile_for(negated, "example.org", ["93.184.215.14"], lists_dir=self.lists).title, "Tanki X")
+
     def test_disabled_udp_and_l7_profiles_are_skipped(self) -> None:
         preset = """--new
 --name=Выключен

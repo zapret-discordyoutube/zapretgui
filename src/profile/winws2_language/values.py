@@ -107,6 +107,36 @@ def check_payload_list(value: str) -> str:
     return "Неверный список типов данных."
 
 
+APPLIST_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def split_names(value: str) -> list[str]:
+    """Имена через запятую, без пробелов по краям и без пустых."""
+    return [item.strip() for item in _split_list(value) if item.strip()]
+
+
+def parse_applist_value(value: str) -> tuple[str, str]:
+    """``имя:@файл`` или ``имя:a.exe,b.exe`` → (имя, что после двоеточия). Без двоеточия — ("", "")."""
+    name, sep, rest = str(value or "").partition(":")
+    return (name.strip(), rest.strip()) if sep else ("", "")
+
+
+def check_applist(value: str) -> str:
+    name, rest = parse_applist_value(value)
+    if not name:
+        return "Нужно имя списка и программы: имя:программа.exe или имя:@файл."
+    if not APPLIST_NAME_RE.match(name):
+        return f"Имя списка «{name}»: только латинские буквы, цифры, точка, дефис и подчёркивание."
+    if not rest or rest == "@":
+        return "После имени списка нужны программы (tankix.exe,game.exe) или файл (@lists/файл.txt)."
+    if rest.startswith("@"):
+        return ""
+    for item in _split_list(rest):
+        if "/" in item or "\\" in item:
+            return f"«{item}»: нужно только имя программы, без папки (например, tankix.exe)."
+    return ""
+
+
 def check_range(value: str) -> str:
     if parse_out_range_expression(value) is not None:
         return ""
@@ -302,6 +332,9 @@ __all__ = [
     "check_ipp",
     "check_l3",
     "check_l7_list",
+    "check_applist",
+    "parse_applist_value",
+    "split_names",
     "check_lua_payload",
     "check_payload_list",
     "check_ports",

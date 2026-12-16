@@ -266,6 +266,7 @@ def _check_option_syntax(c: _Collector, option: ParsedOption) -> None:
 def _check_values(c: _Collector, context: LanguageContext, known_blobs: set[str], loaded_files, lua_known: bool,
                   circular: bool) -> None:
     templates_seen: set[str] = set()
+    applists_seen: set[str] = set()  # движок разбирает опции по порядку: список объявляют до профиля
     for option in c.analysis.options:
         spec = option.spec
         if spec is None:
@@ -316,6 +317,21 @@ def _check_values(c: _Collector, context: LanguageContext, known_blobs: set[str]
                     f"Шаблон «{value}» не объявлен выше. Сначала профиль с --template и --name={value}, "
                     "затем --import."
                 )
+        elif kind == "applist":
+            message = V.check_applist(value)
+            applists_seen.add(V.parse_applist_value(value)[0].lower())
+        elif kind == "applist_names":
+            missing = [item for item in V.split_names(value) if item.lower() not in applists_seen]
+            if not value.strip():
+                message = "Не указано имя списка программ."
+            elif missing:
+                message = (
+                    f"Список программ «{missing[0]}» не объявлен выше: нужна строка --applist={missing[0]}:программа.exe "
+                    "до этого профиля."
+                )
+        elif kind == "enum":
+            if spec.values and value not in spec.values:
+                message = "Допустимо: " + ", ".join(spec.values) + "."
         elif kind == "blob":
             _check_blob_option(c, option)
         elif kind == "lua_desync":

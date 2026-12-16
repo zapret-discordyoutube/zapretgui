@@ -1,5 +1,5 @@
 # Preset: general EXP 1.10.0 (game filter)
-# BuiltinVersion: 2.44
+# BuiltinVersion: 2.45
 # IconColor: #60cdff
 # Description: Flowseal 1.10.0 EXP, adapted to ZapretGUI profiles
 
@@ -13,6 +13,7 @@
 --lua-init=@lua/fakemultidisorder.lua
 --lua-init=fake_unknown_256=string.rep(string.char(0),256);fake_zero64=string.rep(string.char(0),64)
 
+--applist=tankix:tankix.exe
 --blob=quic_google:@bin/quic_initial_www_google_com.bin
 --blob=discord_active:@bin/ACTIVE_DISCORD_UDP.bin
 --blob=tls_google:@bin/tls_clienthello_www_google_com.bin
@@ -685,7 +686,7 @@
 
 --name=Tanki X
 --filter-tcp=80,443-65535
---hostlist=lists/tankix.txt
+--filter-applist=tankix
 --out-range=<n4
 --payload=tls_client_hello
 --lua-desync=fake:blob=stun2:tcp_ts=-600000:tcp_ts_up:repeats=8
@@ -787,7 +788,7 @@
 
 --name=Tanki X UDP
 --filter-udp=443-65535
---ipset=lists/ipset-tankix.txt
+--filter-applist=tankix
 --out-range=<n4
 --payload=quic_initial
 --lua-desync=fake:blob=fake_default_quic:repeats=5

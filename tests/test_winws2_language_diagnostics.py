@@ -87,6 +87,16 @@ class Winws2DiagnosticsTests(unittest.TestCase):
         self.assertIn("tls_client_hello", apply_fix(text, payload.fixes[0]))
         self.only(text, "error", "Неверный диапазон")
 
+    def test_program_lists_are_checked(self) -> None:
+        """--filter-applist ссылается на список, объявленный выше через --applist (движок читает опции по порядку)."""
+        good = HEAD + "--applist=games:tankix.exe,Game.EXE\n--filter-udp=443-65535\n--filter-applist=games\n--lua-desync=pass\n"
+        self.assertEqual(self.errors(good), [])
+        self.only(HEAD + "--filter-tcp=443\n--filter-applist=games\n--lua-desync=pass\n", "error", "не объявлен выше")
+        self.only(HEAD + "--applist=tankix.exe\n--filter-tcp=443\n--lua-desync=pass\n", "error", "имя:программа.exe")
+        self.only(HEAD + "--applist=g:C:/Games/tankix.exe\n--filter-tcp=443\n--lua-desync=pass\n", "error", "без папки")
+        self.only(HEAD + "--applist=g:a.exe\n--filter-tcp=443\n--filter-app-status=maybe\n--lua-desync=pass\n", "error", "known, unknown")
+        self.assertEqual(self.errors(HEAD + "--applist=g:@lists/games.txt\n--filter-tcp=443\n--filter-applist=g\n--filter-applist-neg\n--lua-desync=pass\n"), [])
+
     def test_lua_function_from_unloaded_file_offers_lua_init(self) -> None:
         text = "--lua-init=@lua/zapret-lib.lua\n" + HEAD + "--filter-tcp=443\n--lua-desync=rst_flood\n"
         problem = self.only(text, "error", "zapret-rst-flood.lua")

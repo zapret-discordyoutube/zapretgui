@@ -45,6 +45,12 @@ def has_all_sites_tcp_profile(preset) -> bool:
         lines = [str(line).strip() for line in profile.match.all_lines()]
         if any(_SITE_LIST_LINE.match(line) for line in lines):
             continue
+        # Профиль только для своих программ (--filter-applist без -neg, owner 2026-12-16: Tanki X по tankix.exe)
+        # ловит не сайты, а программу: это не профиль на все сайты.
+        if any(line.startswith("--filter-applist=") for line in lines) and not any(
+            line in ("--filter-applist-neg", "--filter-applist-neg=1") for line in lines
+        ):
+            continue
         if any(_covers_port_443(line) for line in lines):
             return True
     return False
@@ -69,6 +75,16 @@ class SiteProfilesVersusAllSitesTests(unittest.TestCase):
 
         self.assertGreater(checked, 0, "не нашлось ни одного пресета с профилем на все сайты: разбор сломан?")
         self.assertEqual(offenders, {}, _HOW_TO_FIX)
+
+    def test_program_profile_is_not_an_all_sites_profile(self) -> None:
+        """Tanki X по tankix.exe: TCP 443-65535 без списков, но только для программы игры — это не «все сайты».
+        С --filter-applist-neg (все программы, кроме игр) профиль снова ловит сайты."""
+        base = ["# Preset: probe", "# BuiltinVersion: 1.0", "", "--applist=tankix:tankix.exe", "",
+                "--name=Tanki X", "--filter-tcp=80,443-65535", "--filter-applist=tankix", "--lua-desync=pass"]
+        preset = parse_preset_text("\n".join(base), engine="winws2", source_name="probe.txt")
+        self.assertFalse(has_all_sites_tcp_profile(preset))
+        negated = parse_preset_text("\n".join(base + ["--filter-applist-neg"]), engine="winws2", source_name="probe.txt")
+        self.assertTrue(has_all_sites_tcp_profile(negated))
 
     def test_all_sites_detection_ignores_profiles_with_lists(self) -> None:
         text = "\n".join(

@@ -5,7 +5,8 @@
 профиля сайта. Догадка «скорее всего» не нужна — правило движка известно, и
 пресет можно пройти так же, как он (``dp_match`` в nfq2/desync.c, zapret2):
 
-1. ``--filter-l7`` пропускает TLS (нет фильтра — пропускает всё);
+1. ``--filter-l7`` пропускает TLS (нет фильтра — пропускает всё); профиль с ``--filter-applist`` (без ``-neg``)
+   или ``--filter-app-status=unknown`` берёт только соединения своих программ, а проверка идёт от Zapret;
 2. порт TCP 443 подходит под ``--filter-tcp``; без фильтров портов — любой порт;
    профиль только с ``--filter-udp`` соединение TCP не берёт;
 3. есть списки адресов (``--ipset``, ``--ipset-ip``) — адрес сайта в них
@@ -61,6 +62,17 @@ def _port_ok(filter_lines, port: int) -> bool:
         except ValueError:
             continue
     return False
+
+
+def _program_ok(filter_lines) -> bool:
+    """Возьмёт ли профиль соединение самого Zapret: фильтр программ без «-neg» — только для своих программ
+    (игры), ``--filter-app-status=unknown`` — только для неузнанных; проба Zapret — ни то, ни другое."""
+    if any(status.strip().lower() == "unknown" for status in _values(filter_lines, "--filter-app-status")):
+        return False
+    if not _values(filter_lines, "--filter-applist"):
+        return True
+    negated = [line for line in filter_lines if str(line).strip().startswith("--filter-applist-neg")]
+    return any(str(line).strip() in ("--filter-applist-neg", "--filter-applist-neg=1") for line in negated[-1:])
 
 
 def _l7_ok(filter_lines) -> bool:
@@ -123,7 +135,7 @@ def _check(profile, host: str, addresses, lists: _Lists, port: int) -> str:
     """Почему профиль берёт сайт; пусто — не берёт."""
     match = profile.match
     filters = match.filter_lines
-    if not _l7_ok(filters) or not _port_ok(filters, port):
+    if not _l7_ok(filters) or not _port_ok(filters, port) or not _program_ok(filters):
         return ""
     ipset_files = _values(match.ipset_lines, "--ipset")
     inline_nets = _networks(_values(match.inline_ipset_lines, "--ipset-ip"))

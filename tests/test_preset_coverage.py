@@ -91,6 +91,17 @@ class MatchRulesTests(unittest.TestCase):
 
         self.assertEqual((found.profile, found.via), ("Всё подряд", "все сайты"))
 
+    def test_program_profile_does_not_catch_sites(self) -> None:
+        """Профиль игры по программе (tankix.exe) браузер не ловит: сайт уходит в следующий профиль.
+        С -neg (все программы, кроме игры) профиль снова ловит сайт."""
+        args = ["--applist=tankix:tankix.exe", "--name=Tanki X", "--filter-tcp=80,443-65535", "--filter-applist=tankix",
+                "--lua-desync=fake", "--new", "--name=Все сайты", "--filter-tcp=443", "--lua-desync=fake"]
+        self.assertEqual(_preset(args).covering("example.org").profile, "Все сайты")
+        negated = args[:4] + ["--filter-applist-neg"] + args[4:]
+        self.assertEqual(_preset(negated).covering("example.org").profile, "Tanki X")
+        unknown = ["--name=Неузнанные", "--filter-app-status=unknown", "--lua-desync=fake"]
+        self.assertFalse(_preset(unknown).covering("example.org").covered)
+
     def test_empty_list_files_count_as_no_hostlist_filter(self) -> None:
         # «all list files are empty is treated as if no hostlist filter exists».
         found = _preset(["--filter-tcp=443", "--hostlist=lists/empty.txt", "--name=Мои сайты", "--lua-desync=fake"], {"lists/empty.txt": "# пусто\n"}).covering("example.org")

@@ -13,6 +13,9 @@
 - профили проверяются по порядку, выигрывает первый подошедший;
 - группы портов tcp/udp/icmp/ipp: нет ни одной — подходит всё; есть хоть одна — неуказанные закрыты;
 - ``--filter-l7`` — подходит, только если в нём есть протокол соединения (tls для TCP 443, quic для UDP 443);
+- ``--filter-applist`` — профиль только для перечисленных программ (игра и т. п.): браузер и проверки
+  самого Zapret он не ловит; с ``--filter-applist-neg`` — для всех программ, кроме них;
+  ``--filter-app-status=unknown`` — только для соединений, чья программа не узнана;
 - ipset — адрес должен быть в списке включения и не быть в списке исключения;
 - hostlist — имя должно быть в списке включения (поддомены сами, ``^`` — без поддоменов,
   ``!`` — местное исключение) и не быть в списке исключения; с автосписком профиль
@@ -156,6 +159,10 @@ class _Profile:
     ips: list = field(default_factory=list)
     ips_exclude: list = field(default_factory=list)
     ip_files: list[str] = field(default_factory=list)
+    # Фильтр по программам: профиль только для списков --applist (или, с -neg, для всех, кроме них).
+    programs: bool = False
+    programs_negated: bool = False
+    unknown_programs_only: bool = False
 
     def title(self) -> str:
         return self.name or f"профиль {self.index}"
@@ -265,6 +272,12 @@ def parse_launch_args(
             current.udp.append(value)
         elif name in ("--filter-icmp", "--filter-ipp"):
             current.other_groups = True
+        elif name == "--filter-applist":
+            current.programs = True
+        elif name == "--filter-applist-neg":
+            current.programs_negated = value.strip() in ("", "1")
+        elif name == "--filter-app-status":
+            current.unknown_programs_only = value.strip().lower() == "unknown"
         elif name == "--filter-l7":
             current.l7.extend(item.strip().lower() for item in value.split(",") if item.strip())
         elif name in _HOSTLIST_FILES:
@@ -389,6 +402,9 @@ class RunningPreset:
         if has_groups and not _ports_match(profile.udp if udp else profile.tcp, port):
             return None
         if profile.l7 and protocol not in profile.l7:
+            return None
+        if (profile.programs and not profile.programs_negated) or profile.unknown_programs_only:
+            # Профиль только для своих программ (игры): браузер и проверки Zapret сюда не попадают.
             return None
         via = ""
         if profile.ips or profile.ips_exclude:

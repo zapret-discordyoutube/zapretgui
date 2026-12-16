@@ -94,27 +94,30 @@ IPSET_UDP_HYBRID = "Cloudflare UDP"
 # Removing exactly those two blocks reproduces the previous pins for all 20 files.
 # 2026-11-21: refreshed for the vencord.dev profile added after "Discord · сайт и приложение" (a copy of that
 # profile's strategy with lists/vencord.txt); removing that one block reproduces the previous pins.
+# 2026-12-16: refreshed for the Tanki X profiles matched by the game program instead of its lists (owner:
+# «везде заменим на tankix.exe»): --hostlist=lists/tankix.txt / --ipset=lists/ipset-tankix.txt -> --filter-applist=tankix
+# plus one --applist=tankix:tankix.exe line in the preamble; the HEAD texts before that edit reproduce the previous pins.
 OLD_PORT_SHA256 = {
-    "general 1.9.9 (game filter).txt": "0cbd0d42157bc46a66290c7a41fe49e50c7e07eb71847c1f50283e618bd0c3b1",
-    "general ALT10 1.9.9 (game filter).txt": "078a7bbaafef32ef991a6a0f255dcade7e7592bee7ca58171f0cbe3215d8c4f5",
-    "general ALT11 1.9.9 (game filter).txt": "8572dbfdd89701a62e8ffa309cef1309c08b4ba84a04d4f7607df54b38371f30",
-    "general ALT1 1.9.9 (game filter).txt": "64d15fe91a9ed5345a5ec9773de6886975c06e64aa75bba5db44a46255835532",
-    "general ALT12 1.9.9 (game filter).txt": "afa03a1abc39518c0807ebe6015bcac41e147c3edceaa191a60741162826a08a",
-    "general ALT2 1.9.9 (game filter).txt": "5b96405653fe9e4e88d5d3a62c03ef475bdc25ffdbcdc6075f5cf3ef0fd4391d",
-    "general ALT3 1.9.9 (game filter).txt": "6c65a15df12aa7c18bdf15d51329cc0879e24c041a761927f835e69b51b090c4",
-    "general ALT4 1.9.9 (game filter).txt": "777d5c2654d4dad6f5a2e01dd10490654bab819de1b924a57da486e633922a02",
-    "general ALT6 1.9.9 (game filter).txt": "b55c539bd96b591bfa2c766cc520b533262214037e10de4c6da88f44c688c121",
-    "general ALT7 1.9.9 (game filter).txt": "945819cda4940b4a8af7463f84787ba002d5a539113d005184069b4f904824e3",
-    "general ALT8 1.9.9 (game filter).txt": "83a27b9ffeb42b50a714a16b55289b6a04bf5b7850049966e38edba934914750",
-    "general ALT9 1.9.9 (game filter).txt": "ae3e3327d23e77ba7fede8db6ddb24c5be603feb4224ab44869c4af252f6f2a1",
-    "general EXP 1.10.0 (game filter).txt": "73d1a76653a627fb01088d6487ebb9ea1e1ae2593f1ed6e9d124e204bc5756f2",
-    "general FAKE TLS AUTO 1.9.9 (game filter).txt": "c29d31d98093b22fcfc1d8544dc04637dc7e6499263edf895e5f481f304f1fee",
-    "general FAKE TLS AUTO ALT 1.9.9 (game filter).txt": "6b4d0ac457668ba28837a454170b151606b67fdd22e098fb1ac70e81242669c0",
-    "general FAKE TLS AUTO ALT2 1.9.9 (game filter).txt": "67ed31a1b148ca31f23902bea7db073ea12191e42e163349901cbf9f63293832",
-    "general FAKE TLS AUTO ALT3 1.9.9 (game filter).txt": "9105525b0acf9bbf8821f91591079683220c2c8e3219df9c7ee69872f4293e50",
-    "general SIMPLE FAKE 1.9.9 (game filter).txt": "53376dc64ce017209103d372d1cb9b5d78ab5800ecc22c01d9a509489f9fdfc0",
-    "general SIMPLE FAKE ALT 1.9.9 (game filter).txt": "c536c407a4a33f0a2f733f9264be09fc1a755f396409e099d746acf9c8cd03bb",
-    "general SIMPLE FAKE ALT2 1.9.9 (game filter).txt": "c9b22272b454f8b3e6c6fabe6db82eea5cda3b8c337350732f382d92ca0fa13a",
+    "general 1.9.9 (game filter).txt": "21c7eeedcfaa49b1dbbb22ddd6456cfb86cfc821ffc78b868b06470d39628fc2",
+    "general ALT10 1.9.9 (game filter).txt": "033bbc9f2bb05d8bae1bdffe4f05f2531c4589611f9e7b43dc5b05be75c733c0",
+    "general ALT11 1.9.9 (game filter).txt": "ab0a0084f95bc9fc19417a607f2d70dbb2bcf8b470b08534efb69229d0df0994",
+    "general ALT1 1.9.9 (game filter).txt": "dc71f704adfc392caa1f2b7776dcd24c5eb972e21cf1ba315d5e144963a71a42",
+    "general ALT12 1.9.9 (game filter).txt": "a6e1c7ca15b4f06ee5668f4d70058ea7847069a74f2a0baa09df93a92510677e",
+    "general ALT2 1.9.9 (game filter).txt": "aedd0164c949bd8fc40cd5e3680fdf7609b96565428cb5d0db39485d39ea4664",
+    "general ALT3 1.9.9 (game filter).txt": "a1ed1a44b8b2e22da9f6fa37e577763164a96305c3be0dfdc8a0a91982589629",
+    "general ALT4 1.9.9 (game filter).txt": "0f09014e3d64c710fe52eb32a1e33d08ee3280bef33d370ae92823853e2fbb3e",
+    "general ALT6 1.9.9 (game filter).txt": "46534ba544cb1278f734a22a25102440afee5082f6f91c95b5d19d5107030f98",
+    "general ALT7 1.9.9 (game filter).txt": "c4e993cc4a243ed1acb8f5258ddcc02c2620e2c2796a1f20626f7c76df5102fa",
+    "general ALT8 1.9.9 (game filter).txt": "c9c303aa03c07dbed2edac7799d5b16b1f83e99a51391b660b39b4ac3fbba6e7",
+    "general ALT9 1.9.9 (game filter).txt": "66ee1115c9cc40b56cef1517b6f466bca429ebbe357ab92a83363ff93840d0df",
+    "general EXP 1.10.0 (game filter).txt": "52d725f2b22f29c272ff0a900305feb273bcd8e031311e69d84997d2bfe1dd97",
+    "general FAKE TLS AUTO 1.9.9 (game filter).txt": "723135f6b3ebcc25e5b31f81cac5d35cdc5c715d13e4b946be8dd020f437b1e9",
+    "general FAKE TLS AUTO ALT 1.9.9 (game filter).txt": "56afe61f6a162077c86c0008fcca890ca0bfd5e1c2a63a2c51e2340a19c94a45",
+    "general FAKE TLS AUTO ALT2 1.9.9 (game filter).txt": "60eebf34e0aaeaf1b6ae1e48c241ab544d335f354753b5ddcdb8da19b438e43f",
+    "general FAKE TLS AUTO ALT3 1.9.9 (game filter).txt": "90bd9baf03501f44f72b4dea5303ed0abff01b6f1228a2946920693f7f2639cd",
+    "general SIMPLE FAKE 1.9.9 (game filter).txt": "f18f71bd92189ca07c21a2f7b978f604ebc66e0a1f306c04db53a1ccde1c0d63",
+    "general SIMPLE FAKE ALT 1.9.9 (game filter).txt": "e7c0b5cfd2879068bb7d89ff1777a277b52bc4542e98e5e49f56ca87580bbebd",
+    "general SIMPLE FAKE ALT2 1.9.9 (game filter).txt": "1ef5e0c714f23c393eb5da8fee4dcb1d6244a26d1c2c1a269be373a4a98b8be0",
 }
 _BATCH_SYNTAX = re.compile(r"%[A-Za-z_]+%|\^|\"|(?:^|\s)start(?:\s|$)|call service\.bat|winws\.exe", re.MULTILINE)
 

@@ -1576,6 +1576,11 @@ class ProfilePresetService:
         )
         insert_at = new_profile_insert_index(preset)
         updated = append_profile_from_template(preset, template, enabled=True, position=insert_at)
+        # Шаблон с фильтром по программам (--filter-applist=tankix) работает, только если список объявлен
+        # выше: явное действие пользователя дописывает --applist= в преамбулу (preset_contract, пункт 5).
+        from .program_lists import with_declared_program_lists
+
+        updated, _added = with_declared_program_lists(updated, template)
         return updated, updated.profiles[insert_at].key if 0 <= insert_at < len(updated.profiles) else ""
 
     def _profile_with_filter_override(

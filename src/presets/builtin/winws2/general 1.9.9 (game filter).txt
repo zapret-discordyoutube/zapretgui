@@ -1,5 +1,5 @@
 # Preset: general 1.9.9 (game filter)
-# BuiltinVersion: 2.45
+# BuiltinVersion: 2.46
 # IconColor: #60cdff
 
 --lua-init=@lua/zapret-lib.lua
@@ -14,6 +14,7 @@
 --ctrack-disable=0
 --ipcache-lifetime=8400
 --ipcache-hostname=1
+--applist=tankix:tankix.exe
 
 --blob=quic_google:@bin/quic_initial_www_google_com.bin
 --blob=fake_dbankcloud:@bin/quic_initial_dbankcloud_ru.bin
@@ -228,7 +229,7 @@
 
 --name=Tanki X
 --filter-tcp=80,443-65535
---hostlist=lists/tankix.txt
+--filter-applist=tankix
 --out-range=-n3
 --payload=all
 --lua-desync=multisplit:payload=all:pos=1:seqovl=568:seqovl_pattern=tls_4pda
@@ -237,7 +238,7 @@
 
 --name=Tanki X UDP
 --filter-udp=443-65535
---ipset=lists/ipset-tankix.txt
+--filter-applist=tankix
 --out-range=-n2
 --payload=all
 --lua-desync=fake:blob=fake_default_quic:repeats=12

@@ -1,5 +1,5 @@
 # Preset: Syndata + MultiDisorder legacy WoW (game filter)
-# BuiltinVersion: 2.47
+# BuiltinVersion: 2.48
 # IconColor: #a8c5ff
 
 --lua-init=@lua/zapret-lib.lua
@@ -14,6 +14,7 @@
 --ctrack-disable=0
 --ipcache-lifetime=8400
 --ipcache-hostname=1
+--applist=tankix:tankix.exe
 
 --wf-tcp-out=80,443,1080,2053,2083,2087,2096,8443,8080
 --wf-udp-out=443-65535
@@ -280,7 +281,7 @@
 
 --name=Tanki X
 --filter-tcp=80,443-65535
---hostlist=lists/tankix.txt
+--filter-applist=tankix
 --out-range=-n8
 --lua-desync=syndata
 --lua-desync=multidisorder_legacy:pos=1,midsld

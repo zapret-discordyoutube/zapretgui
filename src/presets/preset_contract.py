@@ -76,6 +76,10 @@ tests/test_preset_contract_architecture_checks.py — структура) и а�
    повторно: объявление в пресете главнее реестра, а дубль имени winws2
    отвергает. Встроенные фейки winws2 и фейки из lua-кода блока
    ``--lua-init`` не объявляются. При запуске ничего не подставляется.
+   Так же, когда пользователь добавляет профиль из шаблона с фильтром по
+   программам (``--filter-applist=tankix``), в преамбулу дописывается
+   объявление списка ``--applist=tankix:tankix.exe``, если его там нет
+   (``profile.program_lists``): без него winws2 не запустится.
 
 6. Разовый перевод пресетов пользователя при запуске программы
    (``ONE_TIME_MIGRATIONS``). Пресеты winws2 из папки пользователя, сохранённые
@@ -206,9 +210,13 @@ ARCHIVE_IMPORT_TRANSFORMATIONS: dict[str, str] = {
 
 STRATEGY_CHOICE_BLOB_DECLARATIONS = "strategy_choice_blob_declarations"
 
+TEMPLATE_PROGRAM_LIST_DECLARATIONS = "template_program_list_declarations"
+
 EXPLICIT_ACTION_TRANSFORMATIONS: dict[str, str] = {
     STRATEGY_CHOICE_BLOB_DECLARATIONS: "выбор готовой стратегии или применение найденной в blockcheck "
     "дописывает в преамбулу --blob= для фейков стратегии, которых в пресете ещё нет",
+    TEMPLATE_PROGRAM_LIST_DECLARATIONS: "добавление профиля из шаблона с --filter-applist дописывает в преамбулу "
+    "--applist= для списков программ, которых в пресете ещё нет",
 }
 
 # --- 6. Разовый перевод при запуске ---------------------------------------
@@ -393,6 +401,7 @@ __all__ = [
     "DEBUG_LOG_DIR",
     "DRY_RUN_FUNCTION_MARKER",
     "EXPLICIT_ACTION_TRANSFORMATIONS",
+    "TEMPLATE_PROGRAM_LIST_DECLARATIONS",
     "FAST_SWITCH_HANDOFF_EXTRA_ARGS",
     "GENERATED_CONFIG_EXEMPTIONS",
     "LAUNCH_TIME_TRANSFORMATIONS",

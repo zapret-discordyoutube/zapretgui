@@ -511,6 +511,12 @@ def _has_all_sites_tcp_profile(preset) -> bool:
         lines = [str(line).strip() for line in profile.match.all_lines()]
         if any(_SITE_LIST_LINE.match(line) for line in lines):
             continue
+        # Профиль только для своих программ (--filter-applist без -neg, owner 2026-12-16: Tanki X по tankix.exe)
+        # ловит не сайты, а программу: это не профиль на все сайты.
+        if any(line.startswith("--filter-applist=") for line in lines) and not any(
+            line in ("--filter-applist-neg", "--filter-applist-neg=1") for line in lines
+        ):
+            continue
         for line in lines:
             if not line.startswith("--filter-tcp="):
                 continue

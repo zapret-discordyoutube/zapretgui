@@ -69,6 +69,21 @@ def _match_label(match_lines: tuple[str, ...]) -> str:
     return " · ".join(part for part in (protocol, ports) if part)
 
 
+def _programs_phrase(match_lines: tuple[str, ...]) -> str:
+    """Фильтр по программам (--filter-applist): «только программы: tankix» или «кроме программ: …»."""
+    names: list[str] = []
+    negated = False
+    for line in match_lines:
+        text = line.strip()
+        if text.lower().startswith("--filter-applist="):
+            names += [item.strip() for item in text.split("=", 1)[1].split(",") if item.strip()]
+        elif text.lower() in ("--filter-applist-neg", "--filter-applist-neg=1"):
+            negated = True
+    if not names:
+        return ""
+    return ("кроме программ: " if negated else "только программы: ") + ", ".join(names)
+
+
 def conditions_summary(
     *,
     match_lines: tuple[str, ...],
@@ -81,6 +96,7 @@ def conditions_summary(
     lines = tuple(str(line or "") for line in (match_lines or ()))
     parts = [_match_label(lines) if lines else str(match_summary or "").strip()]
     parts.append(str(filter_value or "").strip())
+    parts.append(_programs_phrase(lines))
 
     out_phrase = range_phrase(out_range)
     if out_phrase:

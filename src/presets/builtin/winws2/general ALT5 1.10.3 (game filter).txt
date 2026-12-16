@@ -1,5 +1,5 @@
 # Preset: general ALT5 1.10.3 (game filter)
-# BuiltinVersion: 2.44
+# BuiltinVersion: 2.45
 # IconColor: #60cdff
 # Description: Flowseal 1.10.3 ALT5, adapted to ZapretGUI profiles
 # Note: deviation: the bat main TCP block is --filter-l3=ipv4 for all TCP 80,443,2053,2083,2087,2096,8443 without lists; here syndata+multidisorder is applied to the listed canonical TCP profiles for IPv4 AND IPv6 (--filter-l3 would change the canonical profile identity); --ipcache-hostname=1 caches the host name seen in SNI/Host per IP, so syndata on hostlist profiles works from the second connection to the same IP (no DNS capture); no other functional change
@@ -19,6 +19,7 @@
 --blob=game_active:@bin/ACTIVE_GAME_UDP.bin
 
 --ipcache-hostname=1
+--applist=tankix:tankix.exe
 
 --wf-tcp-out=80,443,2053,2083,2087,2096,8443,1024-65535
 --wf-udp-out=443,19294-19344,50000-50100,1024-65535
@@ -710,7 +711,7 @@
 
 --name=Tanki X
 --filter-tcp=80,443-65535
---hostlist=lists/tankix.txt
+--filter-applist=tankix
 --out-range=<n4
 --payload=all
 --lua-desync=syndata
@@ -785,7 +786,7 @@
 
 --name=Tanki X UDP
 --filter-udp=443-65535
---ipset=lists/ipset-tankix.txt
+--filter-applist=tankix
 --payload=quic_initial
 --lua-desync=fake:blob=quic_google:repeats=6
 --out-range=<n3
