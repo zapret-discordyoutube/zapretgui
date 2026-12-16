@@ -195,6 +195,7 @@ _EXACT_LUA_DESYNC_TECHNIQUES: dict[str, str] = {
     "fakemultidisorder": "fakemultidisorder",
     "drop": "drop",
     "wssize": "wssize",
+    "wssize_fixer": "wssize",
     "pktmod": "pktmod",
     "dht_dn": "tamper",
     "http_domcase": "tamper",
