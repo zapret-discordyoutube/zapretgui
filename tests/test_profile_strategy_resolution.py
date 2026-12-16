@@ -7,6 +7,7 @@ import unittest
 from core.paths import AppPaths
 from profile.match_filters import strategy_catalog_from_match_lines
 from profile.parser import parse_preset_text
+from profile.program_lists import is_program_scoped
 from profile.derived_cache import (
     basic_strategy_entries,
     normalize_lines,
@@ -511,11 +512,9 @@ def _has_all_sites_tcp_profile(preset) -> bool:
         lines = [str(line).strip() for line in profile.match.all_lines()]
         if any(_SITE_LIST_LINE.match(line) for line in lines):
             continue
-        # Профиль только для своих программ (--filter-applist без -neg, owner 2026-12-16: Tanki X по tankix.exe)
-        # ловит не сайты, а программу: это не профиль на все сайты.
-        if any(line.startswith("--filter-applist=") for line in lines) and not any(
-            line in ("--filter-applist-neg", "--filter-applist-neg=1") for line in lines
-        ):
+        # Профиль только для своих программ (owner 2026-12-16: Tanki X по tankix.exe) ловит не сайты, а программу:
+        # это не профиль на все сайты. Правило одно на всю программу: profile.program_lists.is_program_scoped.
+        if is_program_scoped(lines):
             continue
         for line in lines:
             if not line.startswith("--filter-tcp="):

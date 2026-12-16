@@ -75,6 +75,13 @@ class ProfileSetupPayload:
     editable_filter_kinds: tuple[str, ...] = ()
     in_range: str = "x"
     out_range: str = "a"
+    # Программы профиля (--filter-applist, profile.program_lists): имена exe, «все, кроме них», имя списка,
+    # другие профили с тем же списком, файл списка (тогда поле только показывает).
+    programs: tuple[str, ...] = ()
+    programs_negated: bool = False
+    programs_list_name: str = ""
+    programs_shared_with: tuple[str, ...] = ()
+    programs_from_file: str = ""
     current_strategy_state: ProfileStrategyState = ProfileStrategyState()
     # Группа готовых стратегий, которую человек оставил открытой у этого
     # профиля: ключ группы, "" — всё свёрнуто, None — ещё не открывал.

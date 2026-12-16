@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.page_names import PageName
 from ui.page_deps.common import PageDepsSpec
 from ui.page_deps.presets import (
+    build_preset_programs_page_kwargs,
     build_control_page_kwargs,
     build_preset_raw_editor_page_kwargs,
     build_preset_setup_page_kwargs,
@@ -83,6 +84,12 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
         build_profile_setup_page_kwargs,
         features=("profile", "hosts"),
         actions=("show_page", "on_profile_setup_changed"),
+        include_ui_state_store=True,
+    ),
+    PageName.ZAPRET2_PRESET_PROGRAMS: PageDepsSpec(
+        build_preset_programs_page_kwargs,
+        features=("profile",),
+        actions=("show_page",),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET2_PROFILE_ORDER: PageDepsSpec(

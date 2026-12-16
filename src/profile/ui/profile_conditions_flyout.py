@@ -86,10 +86,13 @@ class ProfileConditionsView(FlyoutViewBase):
         head = QVBoxLayout()
         head.setSpacing(2)
         head.addWidget(StrongBodyLabel("Условия профиля"))
-        head.addWidget(_muted_caption("Для каких сайтов и на каких пакетах работает профиль. Изменения сохраняются сразу."))
+        head.addWidget(_muted_caption(
+            "Для каких сайтов, программ и на каких пакетах работает профиль. Изменения сохраняются сразу."
+        ))
         self._layout.addLayout(head)
 
         self._filter_section: QWidget | None = None
+        self._programs_section: QWidget | None = None
         self._range_sections: list[QWidget] = []
         self._range_rows: list[_RangeRow] = []
 
@@ -118,6 +121,14 @@ class ProfileConditionsView(FlyoutViewBase):
         layout.addWidget(_muted_caption("Профиль срабатывает только для адресов из этого файла."))
         self._filter_section = section
 
+    def add_programs_section(self, title_label, value_edit, negated_check, hint) -> None:
+        """Программы профиля: имена exe через запятую и «все, кроме этих» (--filter-applist)."""
+        section, layout = self._section(title_label, "--filter-applist")
+        layout.addWidget(value_edit)
+        layout.addWidget(negated_check)
+        layout.addWidget(hint)
+        self._programs_section = section
+
     def add_range_section(self, title_label, option_text: str, combo, value_edit) -> None:
         section, layout = self._section(title_label, option_text)
         row = QHBoxLayout()
@@ -131,9 +142,11 @@ class ProfileConditionsView(FlyoutViewBase):
         self._range_sections.append(section)
         self._range_rows.append(_RangeRow(combo, value_edit, hint))
 
-    def set_sections_visible(self, *, filter_visible: bool, ranges_visible: bool) -> None:
+    def set_sections_visible(self, *, filter_visible: bool, ranges_visible: bool, programs_visible: bool = False) -> None:
         if self._filter_section is not None:
             self._filter_section.setVisible(bool(filter_visible))
+        if self._programs_section is not None:
+            self._programs_section.setVisible(bool(programs_visible))
         for section in self._range_sections:
             section.setVisible(bool(ranges_visible))
 

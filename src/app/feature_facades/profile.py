@@ -256,6 +256,8 @@ class ProfileFeature:
         filter_value: str,
         in_range: str,
         out_range: str,
+        programs: str | None = None,
+        programs_negated: bool = False,
         parent=None,
     ):
         from profile.profile_setup_loader import ProfileSettingsSaveWorker
@@ -269,6 +271,8 @@ class ProfileFeature:
             filter_value: str,
             in_range: str,
             out_range: str,
+            programs: str | None = None,
+            programs_negated: bool = False,
         ):
             return self.update_winws2_profile_settings(
                 clean_launch_method,
@@ -277,6 +281,8 @@ class ProfileFeature:
                 filter_value=filter_value,
                 in_range=in_range,
                 out_range=out_range,
+                programs=programs,
+                programs_negated=programs_negated,
             )
 
         def _load_profile_setup(profile_key: str):
@@ -291,6 +297,8 @@ class ProfileFeature:
             filter_value=filter_value,
             in_range=in_range,
             out_range=out_range,
+            programs=programs,
+            programs_negated=programs_negated,
             parent=parent,
         )
 
@@ -590,6 +598,8 @@ class ProfileFeature:
         filter_value: str,
         in_range: str,
         out_range: str,
+        programs: str | None = None,
+        programs_negated: bool = False,
     ) -> tuple[str, str] | None:
         return self._commands().update_winws2_profile_settings(
             self,
@@ -599,6 +609,8 @@ class ProfileFeature:
             filter_value=filter_value,
             in_range=in_range,
             out_range=out_range,
+            programs=programs,
+            programs_negated=programs_negated,
         )
 
     def edit_selected_preset(self, launch_method: str, edit):
@@ -853,6 +865,22 @@ class ProfileFeature:
             return _build_profile_list_result(service.list_profiles())
 
         return ProfileListLoadWorker(request_id, _load_profile_list_result, None, parent)
+
+    def create_preset_program_rule_load_worker(self, request_id: int, launch_method: str, parent=None):
+        from profile.program_rule_worker import PresetProgramRuleWorker
+
+        service = self._commands()._profile_preset_service(self, launch_method)
+        return PresetProgramRuleWorker(request_id, service.get_preset_program_rule, parent)
+
+    def create_preset_program_rule_save_worker(
+        self, request_id: int, launch_method: str, *, mode: str, programs, parent=None
+    ):
+        from profile.program_rule_worker import PresetProgramRuleWorker
+
+        service = self._commands()._profile_preset_service(self, launch_method)
+        return PresetProgramRuleWorker(
+            request_id, lambda: service.set_preset_program_rule(mode, programs), parent
+        )
 
     def create_profile_order_load_worker(self, request_id: int, launch_method: str, parent=None):
         from profile.profile_order_loader import ProfileOrderListLoadWorker

@@ -167,6 +167,8 @@ class PresetSetupPageBase(BasePage):
         create_profile_request_form_open_worker,
         open_profile_setup,
         open_profile_order,
+        # Страница «Программы» (--applist): у winws2 — действие, у winws1 — None (кнопки нет).
+        open_preset_programs,
         ui_state_store=None,
         create_profile_display_order_notice_worker=None,
         create_profile_name_geo_worker=None,
@@ -197,6 +199,8 @@ class PresetSetupPageBase(BasePage):
         self._create_profile_name_geo_worker_fn = create_profile_name_geo_worker
         self._open_hosts_editor = open_hosts_editor
         self._open_dns_settings = open_dns_settings
+        # Страница «Программы» (--applist): только у winws2, у winws1 кнопки нет.
+        self._open_preset_programs_page = open_preset_programs
 
         self._profiles_list: ProfilesList | None = None
         self._empty_state_label = None
@@ -512,6 +516,7 @@ class PresetSetupPageBase(BasePage):
             on_show_added_only=self._show_added_profiles_only,
             on_show_all_profiles=self._show_all_profiles,
             on_open_profile_order=self._open_profile_order,
+            on_open_preset_programs=self._open_preset_programs if callable(self.__dict__.get("_open_preset_programs_page")) else None,
             on_show_info_popup=self._show_profile_info,
             on_profile_search_text_changed=self._on_profile_search_text_changed,
         )
@@ -1493,6 +1498,10 @@ class PresetSetupPageBase(BasePage):
 
     def _open_profile_order(self) -> None:
         self._open_profile_order_page()
+
+    def _open_preset_programs(self) -> None:
+        if callable(self.__dict__.get("_open_preset_programs_page")):
+            self._open_preset_programs_page()
 
     def _create_profile_request_form_open_worker(self, request_id: int, *, url: str, parent=None):
         return self._create_profile_request_form_open_worker_fn(request_id, url=url, parent=parent)

@@ -118,6 +118,8 @@ def update_winws2_profile_settings(
     filter_value: str,
     in_range: str,
     out_range: str,
+    programs: str | None = None,
+    programs_negated: bool = False,
 ) -> tuple[str, str] | None:
     return _profile_preset_service(profile_services, launch_method).update_winws2_editable_settings(
         profile_key,
@@ -125,6 +127,8 @@ def update_winws2_profile_settings(
         filter_value=filter_value,
         in_range=in_range,
         out_range=out_range,
+        programs=programs,
+        programs_negated=programs_negated,
     )
 
 

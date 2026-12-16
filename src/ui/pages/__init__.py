@@ -20,6 +20,7 @@ _PAGE_EXPORTS: dict[str, tuple[str, str]] = {
     "Zapret2UserPresetsPage": ("presets.ui.zapret2.user_presets_page", "Zapret2UserPresetsPage"),
     "Zapret2ProfileSetupPage": ("profile.ui.profile_setup_page", "Zapret2ProfileSetupPage"),
     "Zapret2ProfileOrderPage": ("profile.ui.profile_order_page", "Zapret2ProfileOrderPage"),
+    "Zapret2PresetProgramsPage": ("profile.ui.preset_programs_page", "Zapret2PresetProgramsPage"),
     "Zapret1ModeControlPage": ("presets.ui.control.zapret1.page", "Zapret1ModeControlPage"),
     "Zapret1PresetSetupPage": ("profile.ui.preset_setup_page", "Zapret1PresetSetupPage"),
     "Zapret1ProfileSetupPage": ("profile.ui.profile_setup_page", "Zapret1ProfileSetupPage"),

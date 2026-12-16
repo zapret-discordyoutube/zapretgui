@@ -325,7 +325,15 @@ class ProfileSetupSaveController:
             "in_range": range_expression_from_controls(page._in_range_mode, page._in_range_value, default="x"),
             "out_range": range_expression_from_controls(page._out_range_mode, page._out_range_value, default="a"),
         }
+        programs = page._programs_request()
+        if programs is not None:
+            request["programs"], request["programs_negated"] = programs
         payload = page.__dict__.get("_payload")
+        if payload is not None and programs is not None and programs != (
+            ",".join(getattr(payload, "programs", ()) or ()),
+            bool(getattr(payload, "programs_negated", False)),
+        ):
+            return request
         if payload is not None and (
             str(getattr(payload, "editable_filter_kind", "") or "hostlist") == request["filter_kind"]
             and str(getattr(payload, "editable_filter_value", "") or "") == request["filter_value"]
@@ -516,6 +524,12 @@ class ProfileSetupSaveController:
                 filter_value=str(request.get("filter_value") or ""),
                 in_range=str(request.get("in_range") or ""),
                 out_range=str(request.get("out_range") or ""),
+                # Программы передаются, только если поле участвует (winws2): иначе вызов прежний.
+                **(
+                    {"programs": request.get("programs"), "programs_negated": bool(request.get("programs_negated"))}
+                    if "programs" in request
+                    else {}
+                ),
                 parent=page,
             ),
             on_loaded=page._on_settings_save_finished,

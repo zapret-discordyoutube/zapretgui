@@ -72,6 +72,17 @@ PAGE_ROUTE_SPECS: dict[PageName, PageRouteSpec] = {
         breadcrumb_parent=PageName.ZAPRET2_PRESET_SETUP,
         sidebar_group=None,
     ),
+    PageName.ZAPRET2_PRESET_PROGRAMS: PageRouteSpec(
+        page_name=PageName.ZAPRET2_PRESET_PROGRAMS,
+        module_name="profile.ui.preset_programs_page",
+        class_name="Zapret2PresetProgramsPage",
+        route_key="Zapret2PresetProgramsPage",
+        is_top_level=False,
+        is_hidden=True,
+        launch_modes=_WINWS2_MODE,
+        breadcrumb_parent=PageName.ZAPRET2_PRESET_SETUP,
+        sidebar_group=None,
+    ),
     PageName.ZAPRET2_PROFILE_ORDER: PageRouteSpec(
         page_name=PageName.ZAPRET2_PROFILE_ORDER,
         module_name="profile.ui.profile_order_page",
@@ -376,6 +387,7 @@ PAGE_CLEANUP_ORDER: tuple[PageName, ...] = (
     PageName.ZAPRET2_PRESET_SETUP,
     PageName.ZAPRET2_PROFILE_SETUP,
     PageName.ZAPRET2_PROFILE_ORDER,
+    PageName.ZAPRET2_PRESET_PROGRAMS,
     PageName.ZAPRET2_PRESET_RAW_EDITOR,
     PageName.ZAPRET2_USER_PRESETS,
     PageName.FAKES,
@@ -428,6 +440,7 @@ INNER_PAGE_NAMES: frozenset[PageName] = frozenset(
     {
         PageName.ZAPRET2_PROFILE_SETUP,
         PageName.ZAPRET2_PROFILE_ORDER,
+        PageName.ZAPRET2_PRESET_PROGRAMS,
         PageName.ZAPRET2_PRESET_RAW_EDITOR,
         PageName.ZAPRET1_PROFILE_SETUP,
         PageName.ZAPRET1_PROFILE_ORDER,

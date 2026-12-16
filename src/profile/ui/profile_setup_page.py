@@ -43,6 +43,7 @@ from profile.ui.user_profile_dialog import CreateUserProfileDialog
 from qfluentwidgets import (
     BodyLabel,
     BreadcrumbBar,
+    CaptionLabel,
     CheckBox,
     ComboBox,
     InfoBar,
@@ -804,9 +805,28 @@ class ProfileSetupPageBase(BasePage):
         self._out_range_value.textEdited.connect(lambda _text: self._schedule_settings_autosave())
 
 
+        # Программы профиля (zapret2 v1.0.9, --filter-applist): профиль только для этих exe.
+        self._programs_label = BodyLabel("Программы")
+        self._programs_value = LineEdit()
+        self._programs_value.setPlaceholderText("tankix.exe, game.exe — пусто: для всех программ")
+        set_control_accessibility(
+            self._programs_value,
+            name="Программы profile",
+            description="Имена exe через запятую: профиль работает только для их соединений.",
+        )
+        remove_line_edit_buttons_from_tab_order(self._programs_value)
+        self._programs_negated = CheckBox("Все программы, кроме этих")
+        self._programs_hint = CaptionLabel("")
+        self._programs_hint.setWordWrap(True)
+        self._programs_value.textEdited.connect(lambda _text: self._schedule_settings_autosave())
+        self._programs_negated.stateChanged.connect(lambda _state: self._schedule_settings_autosave())
+
         self._filter_title_label = BodyLabel("Список адресов")
         self._conditions_view = ProfileConditionsView()
         self._conditions_view.add_filter_section(self._filter_title_label, self._filter_combo, self._filter_value)
+        self._conditions_view.add_programs_section(
+            self._programs_label, self._programs_value, self._programs_negated, self._programs_hint
+        )
         self._conditions_view.add_range_section(
             self._out_range_label, "--out-range", self._out_range_mode, self._out_range_value
         )
@@ -1755,9 +1775,11 @@ class ProfileSetupPageBase(BasePage):
         filter_value: str,
         in_range: str,
         out_range: str,
+        programs: str | None = None,
+        programs_negated: bool = False,
         parent=None,
     ):
-        return self._create_profile_settings_save_worker_fn(request_id, self.launch_method, profile_key=profile_key, filter_kind=filter_kind, filter_value=filter_value, in_range=in_range, out_range=out_range, parent=parent)
+        return self._create_profile_settings_save_worker_fn(request_id, self.launch_method, profile_key=profile_key, filter_kind=filter_kind, filter_value=filter_value, in_range=in_range, out_range=out_range, programs=programs, programs_negated=programs_negated, parent=parent)
 
     def create_profile_raw_text_save_worker(self, request_id: int, profile_key: str, raw_text: str, parent=None):
         return self._create_profile_raw_text_save_worker_fn(request_id, self.launch_method, profile_key=profile_key, raw_text=raw_text, parent=parent)
@@ -2394,12 +2416,52 @@ class ProfileSetupPageBase(BasePage):
         set_widget_visible_if_changed(self._filter_value, filter_switchable)
         set_range_controls(self._in_range_mode, self._in_range_value, getattr(payload, "in_range", "") or "x")
         set_range_controls(self._out_range_mode, self._out_range_value, getattr(payload, "out_range", "") or "a")
+        self._apply_programs_payload(payload, is_winws2)
         conditions_view = self.__dict__.get("_conditions_view")
         if conditions_view is not None:
-            conditions_view.set_sections_visible(filter_visible=filter_switchable, ranges_visible=is_winws2)
+            conditions_view.set_sections_visible(
+                filter_visible=filter_switchable, ranges_visible=is_winws2, programs_visible=is_winws2
+            )
             conditions_view.sync_ranges()
         self._update_all_range_tooltips()
         self._update_profile_setup_accessibility()
+
+    def _apply_programs_payload(self, payload, is_winws2: bool) -> None:
+        value_edit = self.__dict__.get("_programs_value")
+        if value_edit is None:
+            return
+        programs = tuple(getattr(payload, "programs", ()) or ())
+        from_file = str(getattr(payload, "programs_from_file", "") or "")
+        shared = tuple(getattr(payload, "programs_shared_with", ()) or ())
+        list_name = str(getattr(payload, "programs_list_name", "") or "")
+        set_widget_text_if_changed(value_edit, from_file and f"из файла {from_file}" or ", ".join(programs))
+        value_edit.setReadOnly(bool(from_file))
+        self._programs_negated.blockSignals(True)
+        try:
+            self._programs_negated.setChecked(bool(getattr(payload, "programs_negated", False)))
+        finally:
+            self._programs_negated.blockSignals(False)
+        self._programs_negated.setEnabled(not from_file)
+        if from_file:
+            hint = f"Список «{list_name}» читается из файла {from_file}: чтобы изменить программы, правьте этот файл."
+        elif shared:
+            hint = f"Список «{list_name}» общий с профилями: {', '.join(shared)}. Изменение программ меняет и их."
+        else:
+            hint = "Программа узнаётся по первому пакету соединения; если её не удалось узнать, профиль не выбирается."
+        self._programs_hint.setText(hint)
+
+    def _programs_request(self) -> tuple[str, bool] | None:
+        """Программы для сохранения: (exe через запятую, «кроме этих»); None — поле не участвует."""
+        value_edit = self.__dict__.get("_programs_value")
+        payload = self.__dict__.get("_payload")
+        if value_edit is None or payload is None or str(getattr(payload, "programs_from_file", "") or ""):
+            return None
+        if not is_zapret2_launch_method(self.launch_method):
+            return None
+        from profile.program_lists import normalize_programs
+
+        programs = ",".join(normalize_programs(value_edit.text()))
+        return programs, bool(self._programs_negated.isChecked()) and bool(programs)
 
     def _rebuild_filter_kind_combo(self, available_kinds: tuple[str, ...], current_kind: str) -> None:
         labels = {

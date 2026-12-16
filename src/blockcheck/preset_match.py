@@ -65,14 +65,10 @@ def _port_ok(filter_lines, port: int) -> bool:
 
 
 def _program_ok(filter_lines) -> bool:
-    """Возьмёт ли профиль соединение самого Zapret: фильтр программ без «-neg» — только для своих программ
-    (игры), ``--filter-app-status=unknown`` — только для неузнанных; проба Zapret — ни то, ни другое."""
-    if any(status.strip().lower() == "unknown" for status in _values(filter_lines, "--filter-app-status")):
-        return False
-    if not _values(filter_lines, "--filter-applist"):
-        return True
-    negated = [line for line in filter_lines if str(line).strip().startswith("--filter-applist-neg")]
-    return any(str(line).strip() in ("--filter-applist-neg", "--filter-applist-neg=1") for line in negated[-1:])
+    """Возьмёт ли профиль соединение самого Zapret: профиль своих программ (``profile.program_lists``) — нет."""
+    from profile.program_lists import is_program_scoped
+
+    return not is_program_scoped(filter_lines)
 
 
 def _l7_ok(filter_lines) -> bool:

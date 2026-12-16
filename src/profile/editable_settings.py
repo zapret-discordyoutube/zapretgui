@@ -240,12 +240,16 @@ def _is_ru_exclusion_profile(profile: Profile) -> bool:
 
 
 def _is_catch_all_profile(profile: Profile) -> bool:
+    from .program_lists import is_program_scoped
+
     match = profile.match
+    # Профиль своих программ (Tanki X по tankix.exe) ловит программу, а не всё подряд.
     return not (
         match.hostlist_lines
         or match.hostlist_domains_lines
         or match.ipset_lines
         or match.inline_ipset_lines
+        or is_program_scoped(match.all_lines())
     )
 
 

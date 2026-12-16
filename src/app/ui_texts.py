@@ -6745,12 +6745,14 @@ TEXTS_ONBOARDING: dict[str, dict[str, str]] = {
     "onboarding.step.profiles_toolbar.body": {
         "ru": (
             "Здесь можно добавить в пресет ещё профиль, найти нужный поиском и поменять вид списка. "
-            "Кнопка «Порядок в пресете» показывает, в каком порядке профили записаны в файле. Если "
+            "Кнопка «Порядок в пресете» показывает, в каком порядке профили записаны в файле, а кнопка "
+            "«Программы» (только в Zapret 2) — для каких программ компьютера работает обход. Если "
             "нужного сервиса нет, отправьте запрос на новый профиль."
         ),
         "en": (
             "Here you can add another profile to the preset, search for one and change the list view. "
-            "The Order in preset button shows the order of profiles in the file. If the service you "
+            "The Order in preset button shows the order of profiles in the file, and the Programs button "
+            "(Zapret 2 only) sets which programs on the computer the bypass works for. If the service you "
             "need is missing, send a request for a new profile."
         ),
     },
@@ -6802,13 +6804,35 @@ TEXTS_ONBOARDING: dict[str, dict[str, str]] = {
         "ru": "К каким пакетам применять",
         "en": "Which packets to handle",
     },
+    "onboarding.step.preset_programs.title": {
+        "ru": "Для каких программ работает обход",
+        "en": "Which programs the bypass works for",
+    },
+    "onboarding.step.preset_programs.body": {
+        "ru": (
+            "Это страница «Программы», она открывается одноимённой кнопкой над списком профилей. "
+            "Здесь выбирают, кого касается обход: всех программ, только перечисленных или всех, кроме "
+            "перечисленных. Например, игру с античитом или торрент-клиент можно не трогать вовсе.\n\n"
+            "Программу пишут по имени файла, как в Диспетчере задач: steam.exe. Движок узнаёт её по "
+            "первому пакету соединения. Правило записывается в начало пресета, после него перезапустите Zapret."
+        ),
+        "en": (
+            "This is the Programs page, opened by the button of the same name above the profile list. "
+            "Here you choose who the bypass applies to: all programs, only the listed ones, or all except "
+            "the listed ones. For example, a game with an anti-cheat or a torrent client can be left alone.\n\n"
+            "Write a program by its file name, as in Task Manager: steam.exe. The engine recognises it by "
+            "the first packet of a connection. The rule is written at the top of the preset; restart Zapret after it."
+        ),
+    },
     "onboarding.step.ranges.body": {
         "ru": (
             "В той же панели «Условия» задают, к каким пакетам соединения применять стратегию: "
             "отдельно для пакетов от вас к сайту (--out-range) и от сайта к вам (--in-range).\n\n"
             "a — всегда, x — никогда, n — первые пакеты, d — первые пакеты с данными. Например, "
             "d и 8 — стратегия работает только на первых 8 пакетах с данными. Блокировка обычно "
-            "смотрит на начало соединения, а дальше обработка только нагружает процессор."
+            "смотрит на начало соединения, а дальше обработка только нагружает процессор.\n\n"
+            "В Zapret 2 там же есть поле «Программы»: профиль будет работать только для соединений "
+            "этих программ, например tankix.exe, или для всех, кроме них."
         ),
         "en": (
             "The same Conditions panel sets which packets of a connection the strategy handles: "
@@ -6816,7 +6840,9 @@ TEXTS_ONBOARDING: dict[str, dict[str, str]] = {
             "(--in-range).\n\n"
             "a means always, x never, n the first packets, d the first packets with data. For "
             "example, d and 8 means the strategy works only on the first 8 data packets. Blocking "
-            "usually looks at the start of a connection, and handling the rest only loads the CPU."
+            "usually looks at the start of a connection, and handling the rest only loads the CPU.\n\n"
+            "In Zapret 2 the same panel has a Programs field: the profile then works only for connections "
+            "of these programs, such as tankix.exe, or for all except them."
         ),
     },
     "onboarding.step.profile_tabs.title": {

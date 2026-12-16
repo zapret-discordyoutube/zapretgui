@@ -750,6 +750,7 @@ class ProfilePresetService:
             ),
             in_range=editable.in_range,
             out_range=editable.out_range,
+            **_programs_payload_fields(preset, profile),
             current_strategy_state=strategy_states.get(str(item.strategy_id or "").strip(), ProfileStrategyState()),
             strategy_open_group=strategy_open_group,
             strategy_grouping=self._state_store.get_grouping(),
@@ -1055,8 +1056,13 @@ class ProfilePresetService:
         filter_value: str,
         in_range: str,
         out_range: str,
+        programs: str | None = None,
+        programs_negated: bool = False,
     ) -> tuple[str, str] | None:
         """Правит только изменённые настройки profile.
+
+        ``programs`` — программы профиля (``--filter-applist``, список в начале пресета, ``profile.program_lists``);
+        None — не менять, пустая строка — снять ограничение.
 
         Диапазоны — настройки profile-а: строки до первой ``--lua-desync``
         (см. ``profile.strategy_shape``); строки внутри составной стратегии
@@ -1093,17 +1099,53 @@ class ProfilePresetService:
             in_range=in_range,
             out_range=out_range,
         )
+        from .program_lists import normalize_programs, read_profile_programs, with_profile_programs
+
+        programs_change = None
+        if programs is not None and self._engine == ENGINE_WINWS2:
+            current_programs = read_profile_programs(preset, preset.profiles[index])
+            wanted = normalize_programs(programs)
+            wanted_negated = bool(programs_negated) and bool(wanted)
+            if not current_programs.from_file and (wanted, wanted_negated) != (current_programs.programs, current_programs.negated):
+                programs_change = (wanted, wanted_negated)
         if (
             current.filter_kind == next_settings.filter_kind
             and current.filter_value == next_settings.filter_value
             and current.filter_role == next_settings.filter_role
             and current.in_range == next_settings.in_range
             and current.out_range == next_settings.out_range
+            and programs_change is None
         ):
             return old_persistent_key, old_persistent_key
         preset = with_editable_profile_settings(preset, index, next_settings)
+        if programs_change is not None:
+            preset = with_profile_programs(preset, index, programs_change[0], negated=programs_change[1])
         self._commit_preset_or_raise(preset, expect=_expect_editable_settings(index, next_settings))
         return self._profile_edit_result(preset, index, old_persistent_key)
+
+    def get_preset_program_rule(self):
+        """Общее правило выбранного пресета: «только эти программы» / «никогда не трогать эти программы»."""
+        from .program_lists import read_preset_program_rule
+
+        preset, _manifest = self.load_selected_preset()
+        return read_preset_program_rule(preset)
+
+    def set_preset_program_rule(self, mode: str, programs):
+        """Записать общее правило программ в выбранный пресет (первые профили без действий, ``program_lists``)."""
+        from .program_lists import read_preset_program_rule, with_preset_program_rule
+
+        def _edit(preset: Preset):
+            updated = with_preset_program_rule(preset, mode, programs)
+            wanted = read_preset_program_rule(updated)
+
+            def _expect(stored: Preset) -> str:
+                actual = read_preset_program_rule(stored)
+                return "" if actual == wanted else f"program_rule_mismatch_after_write: expected={wanted} actual={actual}"
+
+            return updated, wanted, _expect
+
+        _file_name, result = self.edit_selected_preset(_edit, content_change_kind="preset_structure")
+        return result
 
     def update_profile_raw_text(self, profile_key: str, raw_text: str) -> tuple[str, str] | None:
         preset, _manifest = self.load_selected_preset()
@@ -2050,6 +2092,22 @@ def _profile_status_name(*, in_preset: bool, enabled: bool, strategy_name: str) 
     if not enabled:
         return "Выключен"
     return str(strategy_name or "").strip() or "Стратегия не выбрана"
+
+
+def _programs_payload_fields(preset: Preset, profile: Profile) -> dict[str, object]:
+    """Поле «Программы» страницы профиля: что сейчас в пресете (``profile.program_lists``)."""
+    from .program_lists import read_profile_programs
+
+    if profile.engine != ENGINE_WINWS2:
+        return {}
+    current = read_profile_programs(preset, profile)
+    return {
+        "programs": current.programs,
+        "programs_negated": current.negated,
+        "programs_list_name": current.list_name,
+        "programs_shared_with": current.shared_with,
+        "programs_from_file": current.from_file,
+    }
 
 
 def _user_profile_id_from_template_key(template_key: str) -> str:

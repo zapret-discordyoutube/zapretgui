@@ -70,6 +70,7 @@ def resolve_mode_context_page_for_method(current_page_name: PageName | None, met
         PageName.ZAPRET2_PRESET_SETUP,
         PageName.ZAPRET1_PROFILE_SETUP,
         PageName.ZAPRET2_PROFILE_SETUP,
+        PageName.ZAPRET2_PRESET_PROGRAMS,
     }:
         return pages.preset_setup_page
     return control_page

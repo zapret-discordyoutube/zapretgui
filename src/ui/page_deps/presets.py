@@ -143,6 +143,12 @@ def build_preset_setup_page_kwargs(
         "create_profile_request_form_open_worker": external_actions_feature.create_open_url_worker,
         "open_profile_setup": lambda profile_key, m=method: open_profile_setup(m, profile_key),
         "open_profile_order": lambda m=method: show_page(resolve_profile_order_page_for_method(m), allow_internal=True),
+        # Программы пресета (--applist) есть только у winws2.
+        "open_preset_programs": (
+            (lambda: show_page(PageName.ZAPRET2_PRESET_PROGRAMS, allow_internal=True))
+            if page_name == PageName.ZAPRET2_PRESET_SETUP
+            else None
+        ),
         "create_profile_name_geo_worker": _profile_name_geo_worker_factory(hosts_feature),
         "open_hosts_editor": lambda: show_page(PageName.HOSTS),
         "open_dns_settings": lambda: show_page(PageName.NETWORK),
@@ -213,6 +219,23 @@ def build_profile_setup_page_kwargs(
             profile_item,
             old_profile_key,
         ),
+        "ui_state_store": ui_state_store,
+    }
+
+
+def build_preset_programs_page_kwargs(
+    *,
+    page_name: PageName,
+    profile_feature,
+    show_page,
+    ui_state_store=None,
+) -> dict:
+    _ = page_name
+    return {
+        "create_preset_program_rule_load_worker": profile_feature.create_preset_program_rule_load_worker,
+        "create_preset_program_rule_save_worker": profile_feature.create_preset_program_rule_save_worker,
+        "open_profiles": lambda: show_page(PageName.ZAPRET2_PRESET_SETUP, allow_internal=True, up=True),
+        "open_root": lambda: show_page(PageName.ZAPRET2_MODE_CONTROL, allow_internal=True, up=True),
         "ui_state_store": ui_state_store,
     }
 
@@ -343,6 +366,7 @@ def build_preset_raw_editor_page_kwargs(
 
 __all__ = [
     "build_control_page_kwargs",
+    "build_preset_programs_page_kwargs",
     "build_preset_raw_editor_page_kwargs",
     "build_preset_setup_page_kwargs",
     "build_profile_order_page_kwargs",

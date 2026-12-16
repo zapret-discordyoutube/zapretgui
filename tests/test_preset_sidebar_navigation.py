@@ -82,6 +82,7 @@ class PresetSidebarNavigationTests(unittest.TestCase):
                 {
                     PageName.ZAPRET2_PROFILE_SETUP,
                     PageName.ZAPRET2_PROFILE_ORDER,
+                    PageName.ZAPRET2_PRESET_PROGRAMS,
                     PageName.ZAPRET2_PRESET_RAW_EDITOR,
                     PageName.ZAPRET1_PROFILE_SETUP,
                     PageName.ZAPRET1_PROFILE_ORDER,

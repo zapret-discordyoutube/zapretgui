@@ -27,6 +27,8 @@ class ProfileShellWidgets:
     profile_search_input: object
     content_host: object
     content_host_layout: object
+    # Кнопка страницы «Программы» (--applist): только у winws2.
+    programs_btn: object = None
 
 
 def wire_profile_search_keyboard_activation(profile_search_input, profiles_list) -> None:
@@ -79,6 +81,7 @@ def build_profile_shell(
     on_open_profile_order,
     on_show_info_popup,
     on_profile_search_text_changed,
+    on_open_preset_programs=None,
 ) -> ProfileShellWidgets:
     toolbar_key_prefix = str(toolbar_title_key or "").rsplit(".", 1)[0]
 
@@ -157,6 +160,18 @@ def build_profile_shell(
         order_description,
     )
 
+    programs_btn = None
+    if callable(on_open_preset_programs):
+        programs_btn = PushButton(tr_fn(_toolbar_key("programs"), "Программы"), icon=FluentIcon.APPLICATION)
+        programs_btn.clicked.connect(on_open_preset_programs)
+        set_tooltip(
+            programs_btn,
+            tr_fn(
+                _toolbar_key("programs.description"),
+                "Для каких программ компьютера работает обход: все, только выбранные или все, кроме выбранных.",
+            ),
+        )
+
     info_description = tr_fn(
         _toolbar_key("info.description"),
         f"Показать краткое объяснение по работе режима профилей {engine_label}.",
@@ -192,11 +207,9 @@ def build_profile_shell(
     )
 
     toolbar_actions_bar.set_buttons([
-        add_profile_btn,
-        request_btn,
-        view_menu_btn,
-        order_btn,
-        info_btn,
+        button
+        for button in (add_profile_btn, request_btn, view_menu_btn, order_btn, programs_btn, info_btn)
+        if button is not None
     ])
     toolbar_actions_bar.set_trailing_widget(profile_search_input, minimum_width=280)
     toolbar_actions_bar.refresh_for_viewport(content_parent.width(), content_layout.contentsMargins())
@@ -218,6 +231,7 @@ def build_profile_shell(
         view_menu_btn=view_menu_btn,
         order_btn=order_btn,
         info_btn=info_btn,
+        programs_btn=programs_btn,
         profile_search_input=profile_search_input,
         content_host=content_host,
         content_host_layout=content_host_layout,

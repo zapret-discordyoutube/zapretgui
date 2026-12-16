@@ -22,6 +22,10 @@ def profile_setup_payload_apply_signature(payload) -> tuple[object, ...]:
         tuple(getattr(payload, "editable_filter_kinds", ()) or ()),
         str(getattr(payload, "in_range", "") or "x"),
         str(getattr(payload, "out_range", "") or "a"),
+        tuple(getattr(payload, "programs", ()) or ()),
+        bool(getattr(payload, "programs_negated", False)),
+        tuple(getattr(payload, "programs_shared_with", ()) or ()),
+        str(getattr(payload, "programs_from_file", "") or ""),
         getattr(payload, "current_strategy_state", None),
     )
 

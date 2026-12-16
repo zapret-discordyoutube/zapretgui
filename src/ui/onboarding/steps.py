@@ -57,7 +57,8 @@ MODE_TOUR_PAGES: dict[PageName, dict[str, PageName]] = {
         "preset_setup": PageName.ZAPRET2_PRESET_SETUP,
         "profile_order": PageName.ZAPRET2_PROFILE_ORDER,
         "profile_setup": PageName.ZAPRET2_PROFILE_SETUP,
-        # Фейки и разбор журнала движка есть только у winws2.
+        # Фейки, разбор журнала движка и фильтр по программам (--applist) есть только у winws2.
+        "preset_programs": PageName.ZAPRET2_PRESET_PROGRAMS,
         "fakes_page": PageName.FAKES,
         "log_analyzer": PageName.WINWS_LOG_ANALYZER,
     },
@@ -326,6 +327,7 @@ _TOUR_STEPS: tuple[TourStep, ...] = (
         TourStep("profile_menu", _page_target("profile_menu"), page="preset_setup", page_state="profile_menu"),
         TourStep("profiles_toolbar", _page_target("profiles_toolbar"), page="preset_setup"),
         TourStep("profile_order", _page_target("order_list"), page="profile_order", target_optional=True),
+        TourStep("preset_programs", _page_target("programs_mode"), page="preset_programs"),
     ),
     *_chapter(
         "strategies",

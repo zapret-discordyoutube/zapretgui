@@ -196,6 +196,8 @@ class ProfileSettingsSaveWorker(QThread):
         filter_value: str,
         in_range: str,
         out_range: str,
+        programs: str | None = None,
+        programs_negated: bool = False,
         parent=None,
     ):
         super().__init__(parent)
@@ -207,6 +209,9 @@ class ProfileSettingsSaveWorker(QThread):
         self._filter_value = str(filter_value or "").strip()
         self._in_range = str(in_range or "").strip()
         self._out_range = str(out_range or "").strip()
+        # Программы профиля (--filter-applist); None — поле не трогали, программы не меняются.
+        self._programs = programs
+        self._programs_negated = bool(programs_negated)
 
     def run(self) -> None:
         _metric_started_at = time.perf_counter()
@@ -219,6 +224,11 @@ class ProfileSettingsSaveWorker(QThread):
                         filter_value=self._filter_value,
                         in_range=self._in_range,
                         out_range=self._out_range,
+                        **(
+                            {"programs": self._programs, "programs_negated": self._programs_negated}
+                            if self._programs is not None
+                            else {}
+                        ),
                     )
                 )
                 payload = self._load_profile(str(new_profile_key or self._profile_key))
