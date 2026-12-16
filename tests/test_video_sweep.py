@@ -184,6 +184,21 @@ class ViewTests(unittest.TestCase):
         }
         self.assertIn("Потолок скорости с wssize", [row.title for row in view.target_rows(item)])
 
+    def test_wssize_fixer_is_a_restored_window_not_the_stock_wssize(self) -> None:
+        """wssize_fixer возвращает окно, как wssize_ramp: строка о потолке спокойная и называет саму функцию,
+        а не советует уйти с «обычного wssize»."""
+        item = {
+            "host": "rr1---sn-a.googlevideo.com", "purpose": "видео", "main": True, "ok": True, "state": "ok", "text": "открывается",
+            "coverage": None,
+            "video_strategy": {"strategy_name": "MultiDisorder Complex + WSSize Fixer · из googlevideo.com", "strategy_text": ""},
+            "video_sweep": [{**_node("ok"), "rtt_ms": 20}, {**_node("ok", host="rr4---sn-b.googlevideo.com"), "rtt_ms": 30}],
+        }
+        cap = [row for row in view.target_rows(item) if row.title == "Потолок скорости с wssize"]
+        self.assertEqual(len(cap), 1)
+        self.assertEqual(cap[0].level, view.INFO)
+        self.assertIn("wssize_fixer", cap[0].text)
+        self.assertNotIn("обычный wssize", cap[0].text)
+
     def test_report_carries_the_video_strategy_to_the_rows(self) -> None:
         from diagnostics import engine, report_text
 

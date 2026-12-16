@@ -516,7 +516,7 @@ def _sweep_node_row(node: dict) -> ViewRow:
     return ViewRow(level, f"Видеосервер {node.get('host', '')} ({node.get('family', '')})", f"{node.get('ip', '')}: {words}")
 
 
-# Окно приёма, которое сервер видит у пресета с wssize_ramp: 65535 × 2 (множитель занижен до 1).
+# Окно приёма, которое сервер видит у пресета с wssize_ramp или wssize_fixer: 65535 × 2 (множитель занижен до 1).
 _RAMP_WINDOW_BYTES = 65535 * 2
 
 
@@ -526,12 +526,14 @@ def _cap_mbit(rtt_ms: float) -> float:
 
 
 def _wssize_kind(coverage: object) -> str:
-    """Какой wssize в профиле, который ловит видеосервер: "ramp", "stock" или пусто."""
+    """Какой wssize в профиле, который ловит видеосервер: "wssize_ramp" или "wssize_fixer" (окно возвращается
+    после начала соединения), "stock" (обычный wssize) или пусто."""
     if not isinstance(coverage, dict):
         return ""
     text = f"{coverage.get('strategy_name') or ''} {coverage.get('strategy_text') or ''}".lower()
-    if "wssize_ramp" in text or "wssize ramp" in text:
-        return "ramp"
+    for name in ("wssize_fixer", "wssize_ramp"):
+        if name in text or name.replace("_", " ") in text:
+            return name
     return "stock" if "wssize" in text else ""
 
 
@@ -557,9 +559,9 @@ def _distance_rows(nodes: list[dict], coverage: object) -> list[ViewRow]:
         span = f"при {near:.0f} мс до узла — до {_cap_mbit(near):.0f} Мбит/с"
         if slow - near >= 20:
             span += f", при {slow:.0f} мс — до {_cap_mbit(slow):.0f} Мбит/с"
-        if kind == "ramp":
+        if kind != "stock":
             text = (
-                f"видео идёт через малое окно (wssize_ramp): окно приёма не больше 128 КБ, поэтому скорость ограничена "
+                f"видео идёт через малое окно ({kind}): окно приёма не больше 128 КБ, поэтому скорость ограничена "
                 f"расстоянием до узла — {span}."
             )
             rows.append(ViewRow(INFO, "Потолок скорости с wssize", text))

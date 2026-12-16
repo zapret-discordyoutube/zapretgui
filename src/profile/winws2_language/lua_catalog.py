@@ -142,6 +142,7 @@ LUA_ARGS: dict[str, LuaArgSpec] = {
         _a("wsize", "Размер TCP-окна.", "int"),
         _a("scale", "Множитель TCP-окна (window scale).", "int"),
         _a("forced_cutoff", "Типы данных, после которых функция перестаёт работать.", "payload"),
+        _a("cutoff", "wssize_fixer: позиция в соединении, после которой окно перестают занижать (как в --out-range, например n4 или s1).", "text"),
         _a("open", "wssize_ramp: сколько байт ответа сервера подтвердить, прежде чем открыть окно (по умолчанию 1).", "int"),
         _a("sni_snt", "Имя сервера для клона ClientHello.", "text"),
         _a("sni_snt_new", "Новое имя сервера для клона ClientHello.", "text"),
@@ -384,6 +385,10 @@ LUA_FUNCTIONS: tuple[LuaFunctionSpec, ...] = (
     _f("wsize", _ANTIDPI, "Изменить размер TCP-окна в SYN+ACK.", ("wsize", "scale"), strict=True),
     _f("wssize", _ANTIDPI, "Изменить размер TCP-окна в исходящих пакетах до первых данных.",
        ("wsize", "scale", "forced_cutoff"), ("dir",), strict=True),
+    _f("wssize_fixer", _ANTIDPI,
+       "Малое TCP-окно только на начало соединения, потом окно возвращается до конца соединения, и скорость почти не падает "
+       "(нужен --wf-tcp-empty=1 и больше работы процессора).",
+       ("wsize", "scale", "forced_cutoff", "cutoff"), ("dir",), strict=True),
     _f("tls_client_hello_clone", _ANTIDPI, "Сохранить клон TLS ClientHello в фейк blob.",
        ("blob", "fallback", "sni_snt", "sni_snt_new", "sni_del_ext", "sni_del", "sni_first", "sni_last"),
        strict=True),
