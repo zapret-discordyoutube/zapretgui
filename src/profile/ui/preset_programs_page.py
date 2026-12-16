@@ -81,6 +81,9 @@ class PresetProgramsPageBase(BasePage):
         self._loaded_rule = None
         self._dirty = True
         self._saving = False
+        # Человек уже правит выбор или список: перечитанное правило не затирает правку, пока её не сохранят.
+        self._edited = False
+        self._applying = False
         self._cleanup_in_progress = False
         self._ui_state_store = None
         self._ui_state_unsubscribe = None
@@ -123,7 +126,7 @@ class PresetProgramsPageBase(BasePage):
             self._mode_buttons[mode] = button
             box_layout.addWidget(button)
             box_layout.addWidget(hint)
-            button.toggled.connect(lambda checked, _m=mode: checked and self._sync_editor_enabled())
+            button.toggled.connect(lambda checked, _m=mode: checked and self._on_mode_toggled())
         self._mode_box = box
         self.layout.addWidget(box)
 
@@ -136,6 +139,7 @@ class PresetProgramsPageBase(BasePage):
             name="Программы",
             description="Имена exe по одному в строке или через запятую; папку писать не нужно.",
         )
+        self._programs_edit.textChanged.connect(self._mark_edited)
         self.layout.addWidget(self._programs_edit)
         note = CaptionLabel(
             "Имя файла программы, как в Диспетчере задач на вкладке «Подробности», например steam.exe. "
@@ -152,7 +156,11 @@ class PresetProgramsPageBase(BasePage):
         self.layout.addWidget(self._status)
         self.layout.addStretch(1)
 
-        self._set_mode(PRESET_RULE_OFF)
+        self._applying = True  # начальный выбор ставит страница, а не человек
+        try:
+            self._set_mode(PRESET_RULE_OFF)
+        finally:
+            self._applying = False
         self._rebuild_breadcrumb()
 
     def onboarding_target(self, name: str):
@@ -175,14 +183,27 @@ class PresetProgramsPageBase(BasePage):
         button.setChecked(True)
         self._sync_editor_enabled()
 
+    def _on_mode_toggled(self) -> None:
+        self._sync_editor_enabled()
+        self._mark_edited()
+
+    def _mark_edited(self) -> None:
+        if not self._applying:
+            self._edited = True
+
     def _sync_editor_enabled(self) -> None:
         # Поле не выключается (на прокручиваемой странице это уводит фокус), а только становится «для чтения».
         self._programs_edit.setReadOnly(self._current_mode() == PRESET_RULE_OFF)
 
     def _apply_rule(self, rule) -> None:
         self._loaded_rule = rule
-        self._set_mode(str(getattr(rule, "mode", PRESET_RULE_OFF) or PRESET_RULE_OFF))
-        self._programs_edit.setPlainText("\n".join(getattr(rule, "programs", ()) or ()))
+        self._applying = True
+        try:
+            self._set_mode(str(getattr(rule, "mode", PRESET_RULE_OFF) or PRESET_RULE_OFF))
+            self._programs_edit.setPlainText("\n".join(getattr(rule, "programs", ()) or ()))
+        finally:
+            self._applying = False
+        self._edited = False
         self._show_status(self._rule_words(rule))
 
     @staticmethod
@@ -217,8 +238,14 @@ class PresetProgramsPageBase(BasePage):
         )
 
     def _on_rule_loaded(self, _request_id: int, rule) -> None:
-        if not self._saving:
-            self._apply_rule(rule)
+        if self._saving:
+            return
+        if self._edited:
+            # Правку человека не трогаем: только говорим, что сейчас записано в пресете.
+            self._loaded_rule = rule
+            self._show_status(self._rule_words(rule) + " Ваши изменения ещё не сохранены.")
+            return
+        self._apply_rule(rule)
 
     def _on_rule_failed(self, _request_id: int, error: str) -> None:
         self._dirty = True

@@ -70,6 +70,15 @@ class PresetProgramsPageTests(unittest.TestCase):
         _wait(lambda: bool(self.saved) and not self.page._saving)
         self.assertEqual(self.saved, [(PRESET_RULE_ONLY, ("steam.exe", "tankix.exe"))])
 
+    def test_a_late_load_does_not_overwrite_what_the_person_is_typing(self) -> None:
+        self.page._mode_buttons[PRESET_RULE_ONLY].setChecked(True)
+        self.page._programs_edit.setPlainText("steam.exe")
+        self.page.on_page_activated()
+        _wait(lambda: self.page._loaded_rule is not None)
+        self.assertTrue(self.page._mode_buttons[PRESET_RULE_ONLY].isChecked())
+        self.assertEqual(self.page._programs_edit.toPlainText(), "steam.exe")
+        self.assertIn("ещё не сохранены", self.page._status.text())
+
     def test_empty_list_is_not_saved_for_only_and_skip(self) -> None:
         self.page._mode_buttons[PRESET_RULE_ONLY].setChecked(True)
         self.page._programs_edit.setPlainText("  ")
