@@ -13,9 +13,9 @@ from qfluentwidgets import Action, BreadcrumbBar, CaptionLabel, CardWidget, Comb
 
 from orchestra.control import POOL_TITLES
 from orchestra.ui.background import Background
-from orchestra.ui.sites_model import SitesFilter, SitesModel
+from orchestra.ui.sites_model import SHORT_COLUMN_SAMPLES, SitesFilter, SitesModel
 from orchestra.ui.strategy_picker import StrategyPicker
-from orchestra.ui.widgets import FindBar, bind_find, fit_to_viewport
+from orchestra.ui.widgets import FindBar, bind_find, fit_to_viewport, fix_text_columns
 from ui.accessibility import set_breadcrumb_accessibility
 from ui.navigation.history import ScreenState
 from ui.accessibility import set_control_accessibility
@@ -92,17 +92,12 @@ class OrchestraSitesPage(BasePage):
         self.sites.verticalHeader().hide()
         # compact rows: more sites on one screen (owner 2026-12-17: «таблицы компактнее»)
         self.sites.verticalHeader().setDefaultSectionSize(28)
-        # short columns (protocol, successes, state) take their text width, the names share the rest;
-        # no wrapping: "100% (3/3)" and "🔒 закреплена" stay on one line (22.0.0.5 wrapped and cut them)
+        # short columns (protocol, successes, state) get a fixed width of their longest text, the names share
+        # the rest; no wrapping: "100% (3/3)" and "🔒 закреплена" stay on one line (22.0.0.5 wrapped and cut them)
         header = self.sites.horizontalHeader()
-        for column, mode in (
-            (0, QHeaderView.ResizeMode.Stretch),
-            (1, QHeaderView.ResizeMode.ResizeToContents),
-            (2, QHeaderView.ResizeMode.Stretch),
-            (3, QHeaderView.ResizeMode.ResizeToContents),
-            (4, QHeaderView.ResizeMode.ResizeToContents),
-        ):
-            header.setSectionResizeMode(column, mode)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        fix_text_columns(self.sites, SHORT_COLUMN_SAMPLES)
         self.sites.setWordWrap(False)
         self.sites.setMinimumHeight(380)
         self.sites.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)

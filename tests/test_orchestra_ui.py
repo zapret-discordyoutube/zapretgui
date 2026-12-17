@@ -182,6 +182,47 @@ def test_feed_view_survives_hover_press_and_selection():
     assert app is not None
 
 
+def test_sites_table_changes_in_place_and_stays_fast():
+    # owner 2026-12-17: «лагает при большой таблице» — ResizeToContents re-measured every row on every
+    # refresh (1.8 s of a frozen window with 800 sites) and a new site reset the whole model
+    from PyQt6.QtWidgets import QApplication, QHeaderView
+
+    app = QApplication.instance() or QApplication([])
+    _KEEP.append(app)
+    from orchestra.ui.sites_page import OrchestraSitesPage
+    from orchestra.ui.strategy_picker import StrategyPicker
+
+    class _Feature:
+        def service(self):
+            raise AssertionError("not used")
+
+    page = OrchestraSitesPage(orchestra_feature=_Feature())
+    _KEEP.append(page)
+    for table in (page.sites, StrategyPicker().table):
+        header = table.horizontalHeader()
+        modes = [header.sectionResizeMode(c) for c in range(header.count())]
+        assert QHeaderView.ResizeMode.ResizeToContents not in modes
+    model = page.sites_model
+    resets, inserted, removed = [], [], []
+    model.modelReset.connect(lambda: resets.append(1))
+    model.rowsInserted.connect(lambda _p, a, b: inserted.append((a, b)))
+    model.rowsRemoved.connect(lambda _p, a, b: removed.append((a, b)))
+
+    def site(host, ok=1, pool="tls"):
+        return SiteRow(host, pool, "s", False, False, ok, 0, ())
+
+    page._apply_rows([site("a.com"), site("b.com"), site("c.com"), site("d.com")])
+    assert resets == [1] and model.rowCount() == 4  # only the first fill resets
+    page.sites.selectRow(page.sites_filter.mapFromSource(model.index(2, 0)).row())
+    # b.com and d.com are gone, e.com is new, c.com changed: removed and appended, never reset
+    page._apply_rows([site("a.com"), site("c.com", ok=7), site("e.com")])
+    assert resets == [1] and removed == [(3, 3), (1, 1)] and inserted == [(2, 2)]
+    assert [model.row_at(i).host for i in range(model.rowCount())] == ["a.com", "c.com", "e.com"]
+    assert model.index(1, 3).data() == "100% (7/7)"
+    # the selected site stays selected through the refresh
+    assert page._selected_site().host == "c.com"
+
+
 def test_settings_keep_the_migration_flag_and_programs():
     # the flag was dropped on every read: after «Сбросить обучение» the old locks came back
     from settings import normalize

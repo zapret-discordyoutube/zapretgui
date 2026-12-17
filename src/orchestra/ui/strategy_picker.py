@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QVBoxLayout, QWidget
+from orchestra.ui.widgets import fix_text_columns
 from qfluentwidgets import BodyLabel, CardWidget, FluentIcon, PrimaryPushButton, PushButton, SearchLineEdit, TableView
 
 COLUMNS = ("Стратегия", "Название", "Успехи здесь", "Неудачи здесь")
@@ -108,8 +109,8 @@ class StrategyPicker(QWidget):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        # fixed widths of the longest counters: ResizeToContents measured every row of the pool
+        fix_text_columns(self.table, {2: ("✓ 99999", "—"), 3: ("✗ 99999", "—")})
         self.table.doubleClicked.connect(lambda _index: self._pick())
         box.addWidget(self.table, 1)
         row = QHBoxLayout()
