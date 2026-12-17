@@ -69,6 +69,19 @@ WHY_TEXT = {
     "retrans": "запрос уходил повторно без ответа",
     "no_answer": "нет ответа на запросы",
     "udp_no_answer": "нет ответа",
+    "throttled": "скорость урезана: {kbs} КБ/с",
+}
+
+# what such a failure usually means on a Russian network (TSPU, see the orchestrator v2 research of 2026-12-17);
+# a hint for the user and the researcher, not a proof
+BLOCK_KIND = {
+    "silent": "тишина после запроса: блокировка по имени сайта или по адресу",
+    "retrans": "запрос не доходит до сервера: блокировка по имени сайта или по адресу",
+    "no_answer": "запрос не доходит до сервера: блокировка по имени сайта или по адресу",
+    "rst": "соединение сброшено: фильтр провайдера или сам сервер",
+    "alert": "отказ TLS: фильтр подменил ответ или сервер отказал",
+    "throttled": "замедление: скорость упирается в потолок",
+    "udp_no_answer": "UDP без ответа: протокол режут целиком (часто QUIC)",
 }
 
 
@@ -81,7 +94,44 @@ def why_text(event: dict) -> str:
         kb = max(1, round(int(event.get("in") or 0) / 1024))
     except (TypeError, ValueError):
         kb = 0
-    return template.format(kb=kb)
+    return template.format(kb=kb, kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?")
+
+
+def block_kind(event: dict) -> str:
+    """How the site was most likely blocked, from the reason of a failure; empty for successes."""
+    why = str(event.get("why") or "")
+    if why == "cut":
+        kb = _count(event.get("in")) / 1024
+        if 12 <= kb <= 26:
+            return "обрыв по объёму, как у ТСПУ (около 16 КБ)"
+        return "ответ оборван на середине"
+    return BLOCK_KIND.get(why, "")
+
+
+def details_text(event: dict) -> str:
+    """Where and how the connection went, in plain words: 104.16.1.1:443 · ответ через 80 мс · 1,2 с · ↑2 КБ ↓17 КБ."""
+    parts = []
+    ip, port = str(event.get("ip") or ""), _count(event.get("port"))
+    if ip:
+        parts.append(f"[{ip}]:{port}" if ":" in ip and port else (f"{ip}:{port}" if port else ip))
+    ttfb = event.get("ttfb")
+    if isinstance(ttfb, (int, float)) and ttfb >= 0:
+        parts.append(f"ответ через {int(ttfb)} мс")
+    dur = event.get("dur")
+    if isinstance(dur, (int, float)) and dur >= 0:
+        parts.append(f"{dur / 1000:.1f} с".replace(".", ","))
+    out, inb = _count(event.get("out")), _count(event.get("in"))
+    if "out" in event and (out or inb):
+        parts.append(f"↑{_kb(out)} ↓{_kb(inb)}")
+    if _count(event.get("kbs")) > 0:
+        parts.append(f"{_count(event.get('kbs'))} КБ/с")
+    if _count(event.get("inr")) > 0:
+        parts.append(f"повторов от сервера: {_count(event.get('inr'))}")
+    return " · ".join(parts)
+
+
+def _kb(n: int) -> str:
+    return f"{n} Б" if n < 1024 else f"{round(n / 1024)} КБ"
 
 
 def _count(value) -> int:
@@ -103,7 +153,12 @@ def format_event(event: dict) -> str | None:
         stamp = datetime.now().strftime("%H:%M:%S")
     ok, fail, n = _count(event.get("ok")), _count(event.get("fail")), _count(event.get("n"))
     why = why_text(event)
+    kind_text = block_kind(event) if str(event.get("ev") or "") == "fail" else ""
+    if kind_text:
+        why = f"{why}: {kind_text}" if why else kind_text
     why = f" — {why}" if why else ""
+    details = details_text(event)
+    why += f" | {details}" if details else ""
     if kind == "success":
         return f"[{stamp}] ✓ SUCCESS: {host} [{pool}] strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "fail":

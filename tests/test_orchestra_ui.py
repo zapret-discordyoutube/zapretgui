@@ -77,6 +77,25 @@ def test_feed_is_a_table_and_logs_read_back():
     assert "[winws2] started" in html_log and "2a00::/48" in html_log
 
 
+def test_log_tells_how_a_site_is_blocked():
+    # owner 2026-12-17: logs that show the researcher how exactly a site is blocked
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import block_kind, format_event
+
+    cut = {"t": 0, "ev": "fail", "pool": "tls", "host": "typekit.net", "strategy": "s", "ok": 3, "fail": 1, "why": "cut", "in": 17400,
+           "ip": "104.16.1.1", "port": 443, "ttfb": 80, "dur": 5200, "out": 1800, "inr": 3, "rec": 5, "kbs": 12}
+    assert "ТСПУ" in block_kind(cut) and block_kind({**cut, "in": 900}) == "ответ оборван на середине"
+    assert "замедление" in block_kind({**cut, "why": "throttled"})
+    line = format_event(cut)
+    assert "104.16.1.1:443" in line and "ответ через 80 мс" in line and "повторов от сервера: 3" in line
+    event = parse_log_line(line)
+    assert event["details"].startswith("104.16.1.1:443") and "ТСПУ" in event["reason"]
+    shown = feed_line(event, COLORS)
+    assert "104.16.1.1:443" in shown.html and "ТСПУ" in shown.text
+    # an older engine without the details still reads
+    assert parse_log_line(format_event({k: v for k, v in cut.items() if k not in ("ip", "port", "ttfb", "dur", "out", "inr", "rec", "kbs")}))["details"] == ""
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))

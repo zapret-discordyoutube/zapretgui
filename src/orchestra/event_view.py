@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import why_text
+from orchestra.native_events import block_kind, details_text, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -53,17 +53,21 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
     strategy = str(event.get("strategy") or "")
     stamp = str(event.get("stamp") or "") or _stamp(event)
     ok, fail, n = (int(round(float(event.get(key) or 0))) for key in ("ok", "fail", "n"))
-    counts = reason = ""
+    counts = reason = details = ""
     if kind == "dpi_changed":
         reason = f"сброшено закреплений: {n}"
     elif kind in ("success", "fail"):
         counts = f"✓{ok} ✗{fail}"
         reason = str(event.get("reason") or "") or why_text(event)
+        kind_text = block_kind(event) if kind == "fail" and not event.get("reason") else ""
+        if kind_text:
+            reason = f"{reason}: {kind_text}" if reason else kind_text
+        details = str(event.get("details") or "") or details_text(event)
     elif kind == "lock":
         reason = f"после {n} проверок" if n else ""
     elif kind == "unlock":
         reason = f"{n} неудач подряд" if n else ""
-    text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", word, strategy, counts, f"· {reason}" if reason else "") if part)
+    text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", word, strategy, counts, f"· {reason}" if reason else "", f"| {details}" if details else "") if part)
     esc = html.escape
     color = colors.get(tone, colors.get("fg", "#ccc"))
     muted = colors.get("muted", "#888")
@@ -78,7 +82,7 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
         f'<td nowrap style="color:{color}">{esc(word)}</td>',
         f'<td style="color:{muted};{mono}">{esc(strategy)}</td>',
         f'<td nowrap style="color:{muted};{mono}">{esc(counts)}</td>',
-        f'<td style="color:{fg}">{esc(reason)}</td>',
+        f'<td style="color:{fg}">{esc(reason)}' + (f'<br><span style="color:{muted};font-size:small">{esc(details)}</span>' if details else "") + "</td>",
     ]
     return FeedLine(kind=kind, host=host, pool=pool, text=text, html="<tr>" + "".join(cells) + "</tr>")
 
@@ -114,7 +118,8 @@ def parse_log_line(line: str) -> dict | None:
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
         "n": g["n"] or g["un"] or 0,
-        "reason": g["reason"] or "",
+        "reason": (g["reason"] or "").split(" | ", 1)[0],
+        "details": (g["reason"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or "") else "",
     }
 
 
