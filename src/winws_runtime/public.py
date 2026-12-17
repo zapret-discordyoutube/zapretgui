@@ -22,7 +22,7 @@ from winws_runtime.runtime.commands import (
     shutdown_runtime_sync,
     switch_presets_async,
 )
-from winws_runtime.runners.constants import CREATE_NO_WINDOW, STARTF_USESHOWWINDOW, SW_HIDE
+from winws_runtime.runners.constants import CREATE_NO_WINDOW, ENGINE_CREATION_FLAGS, STARTF_USESHOWWINDOW, SW_HIDE
 from winws_runtime.state import (
     LaunchRuntimeOwnershipMap,
     LaunchRuntimeService,
@@ -34,6 +34,7 @@ __all__ = [
     "LaunchRuntimeService",
     "LaunchRuntimeSnapshot",
     "CREATE_NO_WINDOW",
+    "ENGINE_CREATION_FLAGS",
     "STARTF_USESHOWWINDOW",
     "SW_HIDE",
     "cancel_start_after_conflict_prompt",

@@ -16,7 +16,7 @@ from log.log import log
 
 from settings.mode import EXE_NAME_WINWS1, ZAPRET1_MODE
 
-from .constants import CREATE_NO_WINDOW
+from .constants import ENGINE_CREATION_FLAGS
 from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
 from .spawn_failure import is_silent_exit
 from .preset_runner_support import (
@@ -338,7 +338,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                 stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
                 startupinfo=self._create_startup_info(),
-                creationflags=CREATE_NO_WINDOW,
+                creationflags=ENGINE_CREATION_FLAGS,
                 cwd=self.work_dir,
                 timeout=8.0,
             )
@@ -449,7 +449,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                     stderr=startup_stderr,
                     stdin=subprocess.DEVNULL,
                     startupinfo=self._create_startup_info(),
-                    creationflags=CREATE_NO_WINDOW,
+                    creationflags=ENGINE_CREATION_FLAGS,
                     cwd=self.work_dir
                 )
             finally:

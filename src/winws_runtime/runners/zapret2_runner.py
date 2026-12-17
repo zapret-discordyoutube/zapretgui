@@ -34,7 +34,7 @@ from .preset_runner_support import (
     prune_at_config_cache,
     remember_cache_entry,
 )
-from .constants import CREATE_NO_WINDOW
+from .constants import ENGINE_CREATION_FLAGS
 from winws_runtime.health.process_health_check import (
     diagnose_startup_error,
     diagnose_winws_exit,
@@ -828,7 +828,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                     stderr=subprocess.PIPE,
                     stdin=subprocess.DEVNULL,
                     startupinfo=self._create_startup_info(),
-                    creationflags=CREATE_NO_WINDOW,
+                    creationflags=ENGINE_CREATION_FLAGS,
                     cwd=self.work_dir,
                     timeout=6.0,
                     check=False,
@@ -1062,7 +1062,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                     stderr=startup_stderr,
                     stdin=subprocess.DEVNULL,
                     startupinfo=self._create_startup_info(),
-                    creationflags=CREATE_NO_WINDOW,
+                    creationflags=ENGINE_CREATION_FLAGS,
                     cwd=self.work_dir
                 )
             finally:

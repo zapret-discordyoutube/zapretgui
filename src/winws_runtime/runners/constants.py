@@ -16,6 +16,14 @@ LABEL_WARP = "warp"
 SW_HIDE = 0
 CREATE_NO_WINDOW = 0x08000000
 STARTF_USESHOWWINDOW = 0x00000001
+DETACHED_PROCESS = 0x00000008
+
+# How the engines (winws2.exe, winws.exe) are started: with no console at all (WinAPI DETACHED_PROCESS).
+# CREATE_NO_WINDOW still gives a console app a hidden console, and Windows runs a «Console Window Host»
+# (conhost.exe) for it next to the engine (owner 2026-12-18: «уберем conhost … без лишних окон»).
+# The engine needs no console: its output goes to pipes or files, and it is stopped by the named events
+# Global\winws2_sig_<pid>_term (winws_runtime/engine/process_control.py), not by a console Ctrl+C.
+ENGINE_CREATION_FLAGS = DETACHED_PROCESS
 
 # Настройки отображения меток
 LABEL_COLORS = {

@@ -140,7 +140,7 @@ def _is_default_whitelist_domain(hostname: str) -> bool:
 
 # Константы для скрытого запуска процесса
 SW_HIDE = 0
-CREATE_NO_WINDOW = 0x08000000
+from winws_runtime.runners.constants import ENGINE_CREATION_FLAGS  # no console, no conhost (owner 2026-12-18)
 STARTF_USESHOWWINDOW = 0x00000001
 
 
@@ -877,7 +877,7 @@ class OrchestraRunner:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 startupinfo=self._create_startup_info(),
-                creationflags=CREATE_NO_WINDOW,
+                creationflags=ENGINE_CREATION_FLAGS,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
