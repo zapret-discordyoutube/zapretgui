@@ -121,7 +121,19 @@ class OrchestraSitesPage(BasePage):
     # ---------------------------------------------------------------- data
     def _reload_data(self) -> None:
         service = self._service()
-        self._data_bg.run(service.sites, self._apply_rows)
+        last = getattr(self, "_data_version", None)
+
+        def read():
+            version = service.version()
+            return (version, None) if version == last else (version, service.sites())
+
+        self._data_bg.run(read, self._apply_result)
+
+    def _apply_result(self, result) -> None:
+        version, rows = result
+        self._data_version = version
+        if rows is not None:
+            self._apply_rows(rows)
 
     def _apply_rows(self, rows) -> None:
         self.sites_model.set_rows(rows)
@@ -200,6 +212,7 @@ class OrchestraSitesPage(BasePage):
         def done(restarted) -> None:
             suffix = " Оркестратор перезапущен." if restarted is True and action != "whitelist" else ""
             InfoBar.success("Готово", text + suffix, parent=self.window(), duration=2500)
+            self._data_version = None
             self._reload_data()
 
         self._action_bg.run(calls[action], done, self._action_failed)

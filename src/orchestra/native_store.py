@@ -66,6 +66,17 @@ class OrchestraStore:
         con.executescript(SCHEMA)
         return con
 
+    def version(self) -> tuple:
+        """Changes when the engine or the program wrote the database: pages skip a reload when it is the same."""
+        stamp = []
+        for suffix in ("", "-wal"):
+            try:
+                st = os.stat(self.path + suffix)
+                stamp.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                stamp.append(None)
+        return tuple(stamp)
+
     def _read(self, sql: str, args: tuple = ()) -> list[tuple]:
         # no schema here : reading must not write into the file of a running engine
         if not os.path.exists(self.path):

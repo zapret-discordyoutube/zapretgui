@@ -70,15 +70,8 @@ def status_of(facts: Facts) -> StatusView:
 def facts_from(runner, *, locked_sites: int, now: float) -> Facts:
     """Факты из запущенного OrchestraRunner (только память, без диска)."""
     counts = dict(getattr(runner, "session_counts", {}) or {})
-    last_dpi = last_unlock = 0.0
-    _, events = runner.events_since(0) if hasattr(runner, "events_since") else (0, [])
-    for event in events:
-        kind = event.get("ev")
-        stamp = float(event.get("t") or 0)
-        if kind == "dpi_changed":
-            last_dpi = max(last_dpi, stamp)
-        elif kind == "unlock":
-            last_unlock = max(last_unlock, stamp)
+    last_dpi = float(getattr(runner, "last_dpi_change_at", 0.0) or 0.0)
+    last_unlock = float(getattr(runner, "last_unlock_at", 0.0) or 0.0)
     running = bool(runner.is_running())
     return Facts(
         running=running,

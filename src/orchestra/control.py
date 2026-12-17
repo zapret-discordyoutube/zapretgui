@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass, field
 
 from orchestra.defaults import ASKEY_ALL, PASS_STRATEGY, is_default_blocked_pass_domain
@@ -74,6 +75,10 @@ class OrchestraService:
         self._lock = threading.Lock()
 
     # ---- чтение -------------------------------------------------------------------------
+
+    def version(self) -> tuple:
+        store = getattr(self.runner, "store", None)
+        return store.version() if store is not None and hasattr(store, "version") else (time.time(),)
 
     def overview(self) -> Overview:
         runner = self.runner

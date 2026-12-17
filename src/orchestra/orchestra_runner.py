@@ -50,7 +50,8 @@ _STARTUP_READY_TIMEOUT_SEC = DEFAULT_READY_TIMEOUT_SECONDS
 _PROCESS_STOP_TIMEOUT_SEC = 5.0
 _READER_JOIN_TIMEOUT_SEC = 2.0
 # Как часто читать новые события движка
-_EVENTS_POLL_SEC = 0.3
+# the engine writes its events in batches every 250 ms; reading twice a second is enough
+_EVENTS_POLL_SEC = 0.5
 
 # Максимальное количество лог-файлов оркестратора
 MAX_ORCHESTRA_LOGS = 10
@@ -410,15 +411,35 @@ class OrchestraRunner:
                 log(f"Ошибка callback оркестратора: {e}", "DEBUG")
 
     def _write_session_log(self, text: str) -> None:
+        # one open handle per session log, flushed by the events thread every half second and at stop
+        # (an open, append and close for every line cost a disk operation per event)
         path = self.debug_log_path
         if not path:
             return
         with self._log_lock:
             try:
-                with open(path, "a", encoding="utf-8") as f:
-                    f.write(text.rstrip("\n") + "\n")
+                handle = getattr(self, "_log_handle", None)
+                if handle is None or getattr(self, "_log_handle_path", "") != path:
+                    if handle is not None:
+                        handle.close()
+                    handle = open(path, "a", encoding="utf-8")
+                    self._log_handle, self._log_handle_path = handle, path
+                handle.write(text.rstrip("\n") + "\n")
             except OSError:
-                pass
+                self._log_handle = None
+
+    def _flush_session_log(self, *, close: bool = False) -> None:
+        with self._log_lock:
+            handle = getattr(self, "_log_handle", None)
+            if handle is None:
+                return
+            try:
+                handle.flush()
+                if close:
+                    handle.close()
+                    self._log_handle = None
+            except OSError:
+                self._log_handle = None
 
     # ==================== LOG ROTATION METHODS ====================
 
@@ -783,6 +804,7 @@ class OrchestraRunner:
         self._startup_ready = False
         with self._events_lock:
             self.session_counts = {}
+            self.last_dpi_change_at = self.last_unlock_at = 0.0
             self.session_started_at = time.time()
             self.last_event_at = 0.0
 
@@ -916,6 +938,7 @@ class OrchestraRunner:
             stopping = self.stop_event.wait(_EVENTS_POLL_SEC)
             for event in tail.read():
                 self._handle_event(event)
+            self._flush_session_log(close=stopping)
             if stopping:
                 break
 
@@ -932,6 +955,12 @@ class OrchestraRunner:
             self._events.append((self._event_seq, event))
             self.session_counts[kind] = self.session_counts.get(kind, 0) + 1
             self.last_event_at = time.time()
+            # kept here so the page does not scan all events twice a second (status.facts_from)
+            stamp = float(event.get("t") or 0)
+            if kind == "dpi_changed":
+                self.last_dpi_change_at = max(getattr(self, "last_dpi_change_at", 0.0), stamp)
+            elif kind == "unlock":
+                self.last_unlock_at = max(getattr(self, "last_unlock_at", 0.0), stamp)
 
     def _handle_event(self, event: dict) -> None:
         self._remember_event(event)

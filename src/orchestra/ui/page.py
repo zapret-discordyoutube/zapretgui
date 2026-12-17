@@ -44,7 +44,8 @@ from ui.theme import get_theme_tokens
 from app.ui_texts import tr as tr_catalog
 
 FEED_MAX_LINES = 1500
-EVENTS_POLL_MS = 500
+# the feed and the state are redrawn at most once a second (twice before; the engine batches events)
+EVENTS_POLL_MS = 1000
 DATA_REFRESH_MS = 4000
 
 # states in which the engine is running: the dot beats
@@ -301,6 +302,12 @@ class OrchestraPage(BasePage):
 
     def _render_status(self, runner) -> None:
         view = status_of(facts_from(runner, locked_sites=self._locked_sites, now=time.time()))
+        counts = getattr(runner, "session_counts", {}) or {}
+        state = (view, counts.get("success", 0), counts.get("fail", 0), self._locked_sites)
+        if state == getattr(self, "_shown_state", None):
+            self._render_launch_button()
+            return  # nothing changed: no restyling and relabelling every tick
+        self._shown_state = state
         color = _STATUS_COLORS.get(view.status, "#888")
         self.status_dot.set_color(color)
         if view.status in _BEATING:
@@ -356,9 +363,20 @@ class OrchestraPage(BasePage):
     # ---------------------------------------------------------------- numbers
     def _reload_data(self) -> None:
         service = self._service()
-        self._data_bg.run(service.overview, self._apply_data)
+        last = getattr(self, "_data_version", None)
 
-    def _apply_data(self, overview) -> None:
+        def read():
+            version = service.version()
+            # the database did not change: no reads at all (they ran every 4 s before)
+            return (version, None) if version == last else (version, service.overview())
+
+        self._data_bg.run(read, self._apply_data)
+
+    def _apply_data(self, result) -> None:
+        version, overview = result
+        self._data_version = version
+        if overview is None:
+            return
         self._locked_sites = overview.locked
         self._tiles["sites"].set_value(overview.sites)
         self._tiles["locked"].set_value(overview.locked)

@@ -33,6 +33,7 @@ class FeedLine:
     pool: str
     text: str     # для поиска и копирования
     html: str     # строка таблицы ленты (<tr>…</tr>) для показа
+    low: str = "" # text в нижнем регистре: поиск не пересчитывает его на каждой отрисовке
 
 
 def _stamp(event: dict) -> str:
@@ -84,7 +85,7 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
         f'<td nowrap style="color:{muted};{mono}">{esc(counts)}</td>',
         f'<td style="color:{fg}">{esc(reason)}' + (f'<br><span style="color:{muted};font-size:small">{esc(details)}</span>' if details else "") + "</td>",
     ]
-    return FeedLine(kind=kind, host=host, pool=pool, text=text, html="<tr>" + "".join(cells) + "</tr>")
+    return FeedLine(kind=kind, host=host, pool=pool, text=text, html="<tr>" + "".join(cells) + "</tr>", low=text.lower())
 
 
 def feed_table(lines: list[FeedLine]) -> str:
@@ -142,4 +143,4 @@ def matches(line: FeedLine, *, text: str, only_important: bool) -> bool:
     if only_important and line.kind not in IMPORTANT_KINDS:
         return False
     needle = str(text or "").strip().lower()
-    return not needle or needle in line.text.lower()
+    return not needle or needle in (line.low or line.text.lower())
