@@ -1,0 +1,252 @@
+"""Пул нативного оркестратора из каталогов готовых стратегий (src/orchestra/native_pool.py)."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from orchestra.native_pool import build_native_config, catalog_pool, lua_arg_value
+from profile.strategy_catalog import _parse_catalog_file
+from profile.winws2_preset_source import WINWS2_LUA_INIT_LINES
+
+CATALOGS = Path(__file__).resolve().parents[1] / "src" / "system" / "strategy_catalogs" / "winws2"
+
+
+@dataclass(frozen=True)
+class Entry:
+    strategy_id: str
+    args: str
+    label: str = ""
+    is_composite: bool = False
+
+
+@dataclass(frozen=True)
+class Fake:
+    name: str
+    value: str
+
+    def blob_line(self) -> str:
+        return f"--blob={self.name}:{self.value}"
+
+
+@dataclass(frozen=True)
+class Fakes:
+    entries: dict
+
+
+def _fakes(*names: str):
+    return lambda: Fakes({name: Fake(name, f"@bin/{name}.bin") for name in names})
+
+
+def _no_blob_problem(_desyncs):
+    return ""
+
+
+def _engine_lua_args(word: str) -> list[str]:
+    """Как nfqws.c parse_lua_call делит значение --lua-desync: по ':' кроме экранированного."""
+    parts, cur, i = [], "", 0
+    while i < len(word):
+        if word[i] == "\\" and word[i + 1:i + 2] == ":":
+            cur += ":"
+            i += 2
+            continue
+        if word[i] == ":":
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += word[i]
+        i += 1
+    parts.append(cur)
+    return parts
+
+
+def test_pool_order_is_tiers_then_catalog_order():
+    entries = [
+        Entry("exp1", "--lua-desync=fake:blob=a", "experimental"),
+        Entry("stock1", "--lua-desync=multisplit:pos=1", "stock"),
+        Entry("rec1", "--lua-desync=multisplit:pos=2", "recommended"),
+        Entry("plain", "--lua-desync=multisplit:pos=3"),
+        Entry("stable1", "--lua-desync=multisplit:pos=4", "stable"),
+        Entry("game1", "--lua-desync=multisplit:pos=5", "game"),
+        Entry("rec2", "--lua-desync=multisplit:pos=6", "recommended"),
+    ]
+    pool, skipped = catalog_pool("tls", entries, _no_blob_problem)
+    assert [(s.strategy_id, s.tier) for s in pool] == [
+        ("rec1", "r"), ("rec2", "r"), ("stable1", "s"),
+        ("stock1", "k"), ("plain", "k"), ("game1", "k"), ("exp1", "e"),
+    ]
+    assert skipped == []
+
+
+def test_caution_composite_and_duplicates_stay_out():
+    entries = [
+        Entry("danger", "--lua-desync=fake:blob=x", "caution"),
+        Entry("two_branches", "--payload=tls_client_hello\n--lua-desync=fake\n--payload=http_req\n--lua-desync=split", "", True),
+        Entry("copy_low", "--lua-desync=multisplit:pos=1", "experimental"),
+        Entry("copy_high", "--lua-desync=multisplit:pos=1", "recommended"),
+    ]
+    pool, skipped = catalog_pool("tls", entries, _no_blob_problem)
+    assert [s.strategy_id for s in pool] == ["copy_high"]
+    reasons = {s.strategy_id: s.reason for s in skipped}
+    assert reasons["danger"] == "caution"
+    assert reasons["two_branches"].startswith("составная")
+    # the copy with the higher tier is the one that stays
+    assert reasons["copy_low"] == "повтор copy_high"
+
+
+def test_strategy_line_tags_every_instance_and_drops_old_tags():
+    pool, _ = catalog_pool("tls", [Entry("syn", "--lua-desync=send:repeats=2:strategy=7 --lua-desync=syndata:blob=tls7", "recommended")], _no_blob_problem)
+    assert pool[0].line() == (
+        "--lua-desync=send:repeats=2:strategy=syn:stier=r --lua-desync=syndata:blob=tls7:strategy=syn:stier=r"
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["C:\\Zapret\\user\\orchestra.sqlite", "C:/Program Files/Zapret/ev $x `y` \"q\".jsonl", "\\\\.\\pipe\\winws2_orchestra", "plain.txt"],
+)
+def test_lua_arg_value_survives_the_config_file_and_the_engine(value):
+    import shlex
+
+    encoded = lua_arg_value(value)
+    # the @file splitter of winnative/args.c keeps everything inside '...' as it is, like the shell
+    word = shlex.split(f"--lua-desync=orchestra:key=tls:db={encoded}:nld=3", posix=True)
+    assert len(word) == 1
+    args = _engine_lua_args(word[0][len("--lua-desync="):])
+    assert args == ["orchestra", "key=tls", "db=" + value.replace("\\", "/"), "nld=3"]
+
+
+@pytest.mark.parametrize("value", ["C:/a,b.sqlite", "C:/it's.sqlite"])
+def test_lua_arg_value_refuses_what_it_cannot_carry(value):
+    with pytest.raises(ValueError):
+        lua_arg_value(value)
+
+
+TEMPLATE = """# header
+--wf-tcp-out=80,443
+--lua-init=@lua/zapret-lib.lua
+--lua-init=@lua/combined-detector.lua
+--blob=tls_google:@bin/tls_clienthello_www_google_com.bin
+--debug=1
+
+# tls
+--filter-tcp=443
+--out-range=-d10
+--lua-desync=circular_quality:key=tls:fails=1:nld=3:lock_successes=3
+--lua-desync=old:strategy=1
+
+--new
+--filter-udp=443
+--lua-desync=circular_quality:key=quic:udp_fail_out=3:udp_in=1:nld=3
+--payload=quic_initial
+--lua-desync=old_quic
+
+--new
+--filter-tcp=80
+--lua-desync=circular_quality:key=http:nld=3
+--payload=http_req
+--lua-desync=old_http
+
+--new
+--filter-udp=50000-65535
+--lua-desync=circular_quality:key=discord:nld=3
+--payload=discord_ip_discovery
+
+--new
+--filter-udp=1-65535
+--lua-desync=circular_quality:key=unknown:nld=3
+--payload=all
+--lua-desync=fake:blob=quic_google:payload=all:strategy=1
+--lua-desync=fake:blob=quic_google:payload=all:repeats=2:strategy=2
+--lua-desync=fake:blob=quic_google:payload=all:repeats=2:strategy=9
+--lua-desync=send:repeats=2 --lua-desync=drop:strategy=3
+"""
+
+
+def _build(catalogs, fakes=None, **kw):
+    return build_native_config(
+        TEMPLATE, catalogs, fakes or _fakes("tls_new", "quic_google"),
+        lua_stub="lua/orchestra.lua", events="\\\\.\\pipe\\orch", db="C:/Z/orchestra.sqlite", **kw,
+    )
+
+
+def test_native_config_profiles_lua_init_and_blobs():
+    cfg = _build({
+        "tcp": {"a": Entry("a", "--lua-desync=fake:blob=tls_new", "recommended"), "b": Entry("b", "--lua-desync=fake:blob=tls_google")},
+        "udp": {"q": Entry("q", "--lua-desync=fake:blob=quic_google:repeats=6", "stable")},
+    })
+    lines = cfg.text.splitlines()
+    assert "--debug=1" not in lines and not any(line.startswith("#") for line in lines)
+    # the standard preset block plus the stub, where the first --lua-init was; old orchestrator lua is gone
+    inits = [line for line in lines if line.startswith("--lua-init=")]
+    assert inits == [*WINWS2_LUA_INIT_LINES, "--lua-init=@lua/orchestra.lua"]
+    assert lines.index(inits[0]) == 1
+    # orchestra replaces circular_quality, with the args the engine understands
+    assert "--lua-desync=orchestra:key=tls:nld=3:events=//./pipe/orch:db='C\\:/Z/orchestra.sqlite'" in lines
+    assert any(line.startswith("--lua-desync=orchestra:key=quic:nld=3:udp_out=3:udp_in=1:") for line in lines)
+    assert not any("circular" in line or "old" in line for line in lines)
+    # strategies from the catalog, recommended first, right after the profile lines
+    tls = lines.index("--lua-desync=fake:blob=tls_new:strategy=a:stier=r")
+    assert lines[tls + 1] == "--lua-desync=fake:blob=tls_google:strategy=b:stier=k"
+    assert lines[tls - 1].startswith("--lua-desync=orchestra:key=tls")
+    quic = lines.index("--payload=quic_initial")
+    assert lines[quic + 1] == "--lua-desync=fake:blob=quic_google:repeats=6:strategy=q:stier=s"
+    # a fake the template does not declare comes from the registry, once, after the declared ones
+    assert lines.count("--blob=tls_new:@bin/tls_new.bin") == 1
+    assert lines.index("--blob=tls_new:@bin/tls_new.bin") > lines.index("--blob=tls_google:@bin/tls_clienthello_www_google_com.bin")
+    assert lines.count("--blob=quic_google:@bin/quic_google.bin") == 1
+    assert [s.strategy_id for s in cfg.pools["tls"]] == ["a", "b"]
+    assert cfg.problems() == ()
+
+
+def test_profile_without_catalog_keeps_template_strategies_with_stable_ids():
+    cfg = _build({})
+    unknown = cfg.pools["unknown"]
+    assert len(unknown) == 3 and all(re.fullmatch(r"unknown_[0-9a-f]{8}", s.strategy_id) for s in unknown)
+    # the same strategy twice (tags differ only) is one strategy
+    # the id is the content, not the position : reordering the template keeps what was learned
+    swapped = TEMPLATE.replace(
+        "--lua-desync=fake:blob=quic_google:payload=all:strategy=1\n--lua-desync=fake:blob=quic_google:payload=all:repeats=2:strategy=2",
+        "--lua-desync=fake:blob=quic_google:payload=all:repeats=2:strategy=2\n--lua-desync=fake:blob=quic_google:payload=all:strategy=1",
+    )
+    again = build_native_config(swapped, {}, _fakes("quic_google"), lua_stub="x")
+    assert {s.strategy_id for s in again.pools["unknown"]} == {s.strategy_id for s in unknown}
+    assert any(line.endswith(":strategy=%s:stier=k" % unknown[2].strategy_id) and " --lua-desync=drop:" in line for line in cfg.text.splitlines())
+
+
+def test_unknown_fake_keeps_the_strategy_out_and_is_reported():
+    cfg = _build({"tcp": {"a": Entry("a", "--lua-desync=fake:blob=nowhere"), "b": Entry("b", "--lua-desync=multisplit")}})
+    assert [s.strategy_id for s in cfg.pools["tls"]] == ["b"]
+    assert [(p.pool, p.strategy_id) for p in cfg.problems()] == [("tls", "a")]
+    assert "nowhere" in cfg.problems()[0].reason
+
+
+def test_real_catalogs_build_a_pool():
+    catalogs = {path.stem: _parse_catalog_file(path, path.stem) for path in sorted(CATALOGS.glob("*.txt"))}
+    names: set[str] = set()
+
+    class AnyFakes:
+        @property
+        def entries(self):
+            return {name: Fake(name, f"@bin/{name}.bin") for name in names}
+
+    # every name a strategy references is "in the registry" here : the real registry is checked at release
+    from profile.preset_blob_declarations import required_blob_names
+
+    for catalog in catalogs.values():
+        for entry in catalog.values():
+            names |= required_blob_names(entry.args.splitlines())
+    cfg = _build(catalogs, fakes=lambda: AnyFakes())
+    assert cfg.problems() == ()
+    for key, catalog in (("tls", "tcp"), ("http", "http80"), ("quic", "udp"), ("discord", "voice")):
+        pool = cfg.pools[key]
+        expected = {e.strategy_id for e in catalogs[catalog].values() if e.label != "caution" and not e.is_composite}
+        kept = {s.strategy_id for s in pool}
+        dropped = {s.strategy_id for s in cfg.skipped if s.pool == key and s.reason.startswith("повтор")}
+        assert kept | dropped == expected
+        assert len(kept) == len(pool) > 10
+        tiers = [s.tier for s in pool]
+        assert tiers == sorted(tiers, key="rske".index)
