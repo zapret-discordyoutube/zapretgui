@@ -530,6 +530,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Закрепление",
         "en": "Locking",
     },
+    "page.orchestra_settings.section.programs": {
+        "ru": "Программы",
+        "en": "Programs",
+    },
     "page.orchestra_settings.section.debug": {
         "ru": "Подробный лог движка",
         "en": "Detailed engine log",

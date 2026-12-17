@@ -103,6 +103,22 @@ class FeedDelegate(QStyledItemDelegate):
         super().__init__(parent)
         self._colors = colors_provider
         self._icons: dict[tuple, object] = {}
+        self.hover_row = -1
+        self.pressed_row = -1
+        self.selected_rows: set[int] = set()
+
+    # the fluent ListView calls these on its delegate (22.0.0.10 crashed on hover without them)
+    def setHoverRow(self, row: int) -> None:  # noqa: N802
+        self.hover_row = int(row)
+
+    def setPressedRow(self, row: int) -> None:  # noqa: N802
+        self.pressed_row = int(row)
+
+    def setSelectedRows(self, indexes) -> None:  # noqa: N802
+        self.selected_rows = {index.row() for index in indexes}
+
+    def setCheckedColor(self, light, dark) -> None:  # noqa: N802
+        pass
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
         return QSize(400, QFontMetrics(option.font).height() + 10)
@@ -121,13 +137,18 @@ class FeedDelegate(QStyledItemDelegate):
         colors = self._colors()
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        chip = QColor(colors.get("chip", "#333"))
+        # the chip and the stripes are the text colour made transparent: they suit any theme
+        # (the theme's hover colour was solid black on Windows in 22.0.0.10)
+        chip = QColor(colors.get("fg", "#ddd"))
+        chip.setAlpha(34)
         r = option.rect
-        if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(r, chip)
+        if option.state & QStyle.StateFlag.State_Selected or index.row() == self.hover_row:
+            highlight = QColor(colors.get("fg", "#ddd"))
+            highlight.setAlpha(26)
+            painter.fillRect(r, highlight)
         elif index.row() % 2:
-            stripe = QColor(chip)
-            stripe.setAlpha(60)
+            stripe = QColor(colors.get("fg", "#ddd"))
+            stripe.setAlpha(10)
             painter.fillRect(r, stripe)
         tone_hex = colors.get(line.tone, colors.get("fg", "#ddd"))
         tone, muted, fg = QColor(tone_hex), QColor(colors.get("muted", "#888")), QColor(colors.get("fg", "#ddd"))

@@ -686,6 +686,7 @@ class OrchestraRunner:
             events=self.events_path if write_files else "",
             db=self.db_path if write_files else "",
             extra_args=extra,
+            program_rule=self._program_rule(),
         )
         titles: Dict[str, List[tuple[str, str]]] = {}
         names = {}
@@ -697,6 +698,18 @@ class OrchestraRunner:
         self._pool_titles = titles
         self.last_config_problems = list(config.problems())
         return config
+
+    @staticmethod
+    def _program_rule() -> tuple[str, tuple[str, ...]]:
+        """Which programs the orchestrator handles (Настройки оркестратора -> «Программы»)."""
+        try:
+            from settings.store import get_orchestra_settings
+
+            values = get_orchestra_settings() or {}
+            return str(values.get("programs_mode") or "off"), tuple(values.get("programs") or ())
+        except Exception as e:
+            log(f"Оркестратор: не удалось прочитать правило программ: {e}", "WARNING")
+            return "off", ()
 
     def pool_strategies(self, askey: str) -> List[tuple[str, str]]:
         """Стратегии пула для выбора в интерфейсе: [(id, название)] в порядке пула."""

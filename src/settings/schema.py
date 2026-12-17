@@ -234,6 +234,11 @@ def default_orchestra_settings() -> dict[str, Any]:
         "discord_fails_for_restart": 3,
         "lock_successes": 3,
         "unlock_fails": 3,
+        # the old settings were moved into the engine's database once (orchestra.native_migration)
+        "native_migrated": False,
+        # which programs the orchestrator handles: off (all) / only (these) / skip (all but these)
+        "programs_mode": "off",
+        "programs": [],
     }
 
 

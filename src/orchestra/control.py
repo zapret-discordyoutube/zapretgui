@@ -67,6 +67,8 @@ class Settings:
     debug_log: bool
     whitelist_user: list[str] = field(default_factory=list)
     whitelist_system: list[str] = field(default_factory=list)
+    programs_mode: str = "off"
+    programs: list[str] = field(default_factory=list)
 
 
 class OrchestraService:
@@ -141,9 +143,12 @@ class OrchestraService:
         from settings.store import (
             get_orchestra_keep_debug_file,
             get_orchestra_lock_successes,
+            get_orchestra_settings,
             get_orchestra_unlock_fails,
             get_orchestra_whitelist_user_domains,
         )
+
+        values = get_orchestra_settings() or {}
 
         return Settings(
             lock_successes=int(get_orchestra_lock_successes()),
@@ -151,6 +156,8 @@ class OrchestraService:
             debug_log=bool(get_orchestra_keep_debug_file()),
             whitelist_user=sorted(get_orchestra_whitelist_user_domains()),
             whitelist_system=sorted(DEFAULT_WHITELIST_DOMAINS),
+            programs_mode=str(values.get("programs_mode") or "off"),
+            programs=list(values.get("programs") or []),
         )
 
     def bans(self) -> list[tuple[str, str, str, bool]]:
@@ -216,6 +223,19 @@ class OrchestraService:
         set_orchestra_lock_successes(max(1, min(10, int(lock_successes))))
         set_orchestra_unlock_fails(max(1, min(10, int(unlock_fails))))
         # the engine reads them at start
+        if self.runner.is_running():
+            self.runner.restart()
+            return True
+        return False
+
+    def set_programs(self, mode: str, programs) -> bool:
+        """Which programs the orchestrator handles: off / only / skip and the exe names; applied at the next start."""
+        from profile.program_lists import normalize_programs
+        from settings.store import set_orchestra_settings
+
+        names = list(normalize_programs(programs))
+        mode = mode if mode in ("only", "skip") and names else "off"
+        set_orchestra_settings({"programs_mode": mode, "programs": names})
         if self.runner.is_running():
             self.runner.restart()
             return True

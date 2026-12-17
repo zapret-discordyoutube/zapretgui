@@ -665,6 +665,10 @@ def normalize_orchestra_settings(data: object) -> dict[str, Any]:
         ),
         "lock_successes": as_int(raw.get("lock_successes"), defaults["lock_successes"], minimum=1),
         "unlock_fails": as_int(raw.get("unlock_fails"), defaults["unlock_fails"], minimum=1),
+        # kept, not dropped: without it the old locks came back after «Сбросить обучение» emptied the database
+        "native_migrated": as_bool(raw.get("native_migrated"), defaults["native_migrated"]),
+        "programs_mode": str(raw.get("programs_mode")) if raw.get("programs_mode") in ("off", "only", "skip") else defaults["programs_mode"],
+        "programs": unique_str_list(raw.get("programs")),
     }
 
 

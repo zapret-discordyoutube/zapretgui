@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QListWidgetItem
+from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QListWidgetItem
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
@@ -14,7 +14,9 @@ from qfluentwidgets import (
     LineEdit,
     ListWidget,
     PrimaryPushButton,
+    PlainTextEdit,
     PushButton,
+    RadioButton,
     SpinBox,
 )
 
@@ -73,6 +75,29 @@ class OrchestraSettingsPage(BasePage):
         box.addLayout(row)
         set_control_accessibility(self.lock_successes, name="Успехов подряд для закрепления стратегии")
         set_control_accessibility(self.unlock_fails, name="Неудач подряд для снятия закрепления")
+        self.layout.addWidget(card)
+
+        # which programs the orchestrator handles: the same rule as the preset «Программы» page (zapret2 v1.0.9 --applist)
+        card, box = _card(self, self._t("page.orchestra_settings.section.programs", "Программы"), "Какие программы обходит оркестратор. Программы пишутся по имени файла, как в Диспетчере задач: steam.exe, через запятую или с новой строки. Включается со следующего запуска.", icon=FluentIcon.APPLICATION)
+        self.programs_group = QButtonGroup(card)
+        self._program_modes = {}
+        for mode, title in (("off", "Все программы"), ("only", "Только эти программы"), ("skip", "Все, кроме этих программ")):
+            button = RadioButton(title, card)
+            self.programs_group.addButton(button)
+            self._program_modes[mode] = button
+            box.addWidget(button)
+        self._program_modes["off"].setChecked(True)
+        self.programs_edit = PlainTextEdit(card)
+        self.programs_edit.setPlaceholderText("Например: steam.exe, tankix.exe, qbittorrent.exe")
+        self.programs_edit.setFixedHeight(72)
+        box.addWidget(self.programs_edit)
+        row = QHBoxLayout()
+        row.addWidget(CaptionLabel("«Все, кроме этих» — для игр с античитом, торрент-клиента, программы банка: их соединения обход не трогает.", card), 1)
+        self.save_programs_btn = PrimaryPushButton("Сохранить", card)
+        self.save_programs_btn.clicked.connect(self._save_programs)
+        row.addWidget(self.save_programs_btn)
+        box.addLayout(row)
+        set_control_accessibility(self.programs_edit, name="Программы для правила оркестратора", description="Имена файлов программ через запятую или с новой строки")
         self.layout.addWidget(card)
 
         card, box = _card(self, self._t("page.orchestra_settings.section.debug", "Подробный лог движка"), "Для техподдержки: winws2 пишет подробный журнал в папку logs. Включается со следующего запуска; журнал большой, держите выключенным.", icon=FluentIcon.DEVELOPER_TOOLS)
@@ -153,6 +178,8 @@ class OrchestraSettingsPage(BasePage):
             self.lock_successes.setValue(settings.lock_successes)
             self.unlock_fails.setValue(settings.unlock_fails)
             self.debug_switch.setChecked(settings.debug_log)
+            self._program_modes.get(settings.programs_mode, self._program_modes["off"]).setChecked(True)
+            self.programs_edit.setPlainText("\n".join(settings.programs))
         finally:
             self._loading = False
         self.wl_list.clear()
@@ -183,6 +210,15 @@ class OrchestraSettingsPage(BasePage):
         service = self._service()
         successes, fails = self.lock_successes.value(), self.unlock_fails.value()
         self._action_bg.run(lambda: service.set_rules(successes, fails), self._done("Правила закрепления сохранены"), self._failed)
+
+    def _save_programs(self) -> None:
+        service = self._service()
+        mode = next((m for m, button in self._program_modes.items() if button.isChecked()), "off")
+        text = self.programs_edit.toPlainText()
+        if mode != "off" and not text.strip():
+            self._failed("Впишите хотя бы одну программу, например steam.exe")
+            return
+        self._action_bg.run(lambda: service.set_programs(mode, text), self._done("Правило программ сохранено"), self._failed)
 
     def _save_debug(self, checked: bool) -> None:
         if self._loading:

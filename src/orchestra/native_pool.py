@@ -236,6 +236,7 @@ def build_native_config(
     events: str = "",
     db: str = "",
     extra_args: Mapping[str, str] | None = None,
+    program_rule: tuple[str, tuple[str, ...]] | None = None,
 ) -> NativeConfig:
     """Текст @config нативного оркестратора.
 
@@ -315,7 +316,41 @@ def build_native_config(
     if extra_blobs:
         after = max((i for i, line in enumerate(lines) if line.startswith("--blob=")), default=first_init + len(WINWS2_LUA_INIT_LINES))
         lines[after + 1:after + 1] = list(extra_blobs.values())
+    # which programs the orchestrator handles (program_rule_lines): the rule profiles go before the first profile
+    rule = program_rule_lines(*program_rule) if program_rule else ([], [])
+    if rule[1]:
+        start = next((i for i, line in enumerate(lines) if line.startswith(_PROFILE_START)), len(lines))
+        lines[start:start] = [*rule[0], *rule[1]]
     return NativeConfig("\n".join(lines) + "\n", pools, tuple(skipped))
+
+
+# the first line of the first profile: everything before it is global (--wf-*, --lua-init, --blob, --applist)
+_PROFILE_START = ("--filter-", "--hostlist", "--ipset", "--name=", "--lua-desync", "--payload", "--in-range", "--out-range", "--skip", "--template", "--import")
+PROGRAMS_OFF, PROGRAMS_ONLY, PROGRAMS_SKIP = "off", "only", "skip"
+_RULE_LIST_ONLY, _RULE_LIST_SKIP = "zg_only", "zg_skip"
+
+
+def program_rule_lines(mode: str, programs) -> tuple[list[str], list[str]]:
+    """Which programs the orchestrator handles, the way the preset «Программы» page does it (zapret2 v1.0.9):
+    profiles without actions go first and take the connections that must pass untouched.
+
+    - skip: all programs but these; a profile --filter-applist=zg_skip takes their connections;
+    - only: only these; --filter-applist=zg_only --filter-applist-neg takes all other programs and
+      --filter-app-status=unknown the connections whose program the engine could not tell;
+    - off or no programs: nothing (all programs).
+
+    Returns (declaration lines for the global part, profile lines ending with --new).
+    """
+    names = [str(p).strip() for p in programs or () if str(p).strip()]
+    if mode not in (PROGRAMS_ONLY, PROGRAMS_SKIP) or not names:
+        return [], []
+    list_name = _RULE_LIST_ONLY if mode == PROGRAMS_ONLY else _RULE_LIST_SKIP
+    declaration = [f"--applist={list_name}:{','.join(names)}"]
+    profiles = ["--name=Программы без обхода", f"--filter-applist={list_name}"]
+    if mode == PROGRAMS_ONLY:
+        profiles += ["--filter-applist-neg", "--new", "--name=Неузнанные программы", "--filter-app-status=unknown"]
+    profiles.append("--new")
+    return declaration, profiles
 
 
 __all__ = [
@@ -327,4 +362,5 @@ __all__ = [
     "build_native_config",
     "catalog_pool",
     "lua_arg_value",
+    "program_rule_lines",
 ]

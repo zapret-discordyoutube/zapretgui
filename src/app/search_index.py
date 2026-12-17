@@ -104,6 +104,7 @@ SEARCH_ENTRIES: tuple[SearchEntry, ...] = (
     SearchEntry("support.title", PageName.SUPPORT, "page.support.title"),
     SearchEntry("orchestra_settings.title", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.title"),
     SearchEntry("orchestra_settings.rules", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.rules", section_key="page.orchestra_settings.section.rules"),
+    SearchEntry("orchestra_settings.programs", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.programs", section_key="page.orchestra_settings.section.programs", keywords=("applist", "игры", "торрент", "античит", "только эти программы")),
     SearchEntry("orchestra_settings.whitelist", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.whitelist", section_key="page.orchestra_settings.section.whitelist", keywords=("исключения", "не трогать")),
     SearchEntry("orchestra_settings.bans", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.bans", section_key="page.orchestra_settings.section.bans", keywords=("заблокированные", "чёрный список")),
     SearchEntry("orchestra_settings.learning", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.learning", section_key="page.orchestra_settings.section.learning", keywords=("сбросить обучение",)),

@@ -252,3 +252,22 @@ def test_real_catalogs_build_a_pool():
         assert len(kept) == len(pool) > 10
         tiers = [s.tier for s in pool]
         assert tiers == sorted(tiers, key="rske".index)
+
+
+def test_program_rule_goes_before_the_first_profile():
+    # owner 2026-12-17: the «Программы» rule of presets for the orchestrator mode too
+    from orchestra.native_pool import program_rule_lines
+
+    assert program_rule_lines("off", ["steam.exe"]) == ([], [])
+    assert program_rule_lines("skip", []) == ([], [])
+    cfg = _build({}, program_rule=("skip", ("steam.exe", "qbittorrent.exe")))
+    lines = cfg.text.splitlines()
+    decl = lines.index("--applist=zg_skip:steam.exe,qbittorrent.exe")
+    rule = lines.index("--filter-applist=zg_skip")
+    first = lines.index("--filter-tcp=443")
+    # the list is declared in the global part, the rule profile ends with --new before the first real profile
+    assert decl < rule < first and lines[first - 1] == "--new"
+    assert all(not line.startswith("--blob=") and not line.startswith("--lua-init=") for line in lines[decl + 1:])
+    only = _build({}, program_rule=("only", ("tankix.exe",))).text.splitlines()
+    assert "--filter-applist-neg" in only and "--filter-app-status=unknown" in only
+    assert only.index("--filter-app-status=unknown") < only.index("--filter-tcp=443")

@@ -12,6 +12,7 @@ from orchestra.event_view import feed_line, matches
 from orchestra.native_store import OrchestraStore
 from orchestra.status import Facts, Status, status_of
 
+_KEEP: list = []
 COLORS = {"good": "g", "bad": "b", "warn": "w", "muted": "m", "fg": "f"}
 
 
@@ -144,6 +145,34 @@ def test_service_sites_and_actions(tmp_path):
     assert not runner.store.locks().get("quic")
     # a system ban of pass cannot be added again
     assert service.ban("youtube.com", "tls", "pass") is False
+
+
+def test_feed_view_survives_hover_press_and_selection():
+    # 22.0.0.10 crashed: the fluent ListView calls setHoverRow/setPressedRow/setSelectedRows on its delegate
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    _KEEP.append(app)  # a QApplication freed after the test takes qfluentwidgets' theme config with it
+    from orchestra.ui.feed_view import FeedView
+
+    view = FeedView(lambda: COLORS)
+    view.add_lines([feed_line({"t": 0, "ev": "success", "pool": "tls", "host": "a.com", "strategy": "s", "ok": 1}, COLORS)])
+    view._setHoverRow(0)
+    view._setPressedRow(0)
+    view.setCurrentIndex(view.model().index(0, 0))
+    view.updateSelectedRows()
+    view.leaveEvent(None) if False else view._setHoverRow(-1)
+    view.grab()
+    assert app is not None
+
+
+def test_settings_keep_the_migration_flag_and_programs():
+    # the flag was dropped on every read: after «Сбросить обучение» the old locks came back
+    from settings import normalize
+
+    kept = normalize.normalize_orchestra_settings({"native_migrated": True, "programs_mode": "skip", "programs": ["steam.exe"]})
+    assert kept["native_migrated"] is True and kept["programs_mode"] == "skip" and kept["programs"] == ["steam.exe"]
+    assert normalize.normalize_orchestra_settings({"programs_mode": "weird"})["programs_mode"] == "off"
 
 
 def test_pages_build_offscreen(tmp_path, monkeypatch):
