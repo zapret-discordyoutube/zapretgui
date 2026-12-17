@@ -1608,34 +1608,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Автоперезапуск при смене стратегии",
         "en": "Auto-restart on strategy change",
     },
-    "page.dpi_settings.section.orchestra_settings": {
-        "ru": "Настройки оркестратора",
-        "en": "Orchestrator settings",
-    },
-    "page.dpi_settings.orchestra.debug_file.title": {
-        "ru": "Подробный лог движка",
-        "en": "Detailed engine log",
-    },
-    "page.dpi_settings.orchestra.debug_file.desc": {
-        "ru": "Для техподдержки: winws2 пишет подробный лог в папку logs (включается при следующем запуске)",
-        "en": "For support: winws2 writes a detailed log to the logs folder (applies at the next start)",
-    },
-    "page.dpi_settings.orchestra.lock_successes.title": {
-        "ru": "Успехов для LOCK",
-        "en": "Successes for LOCK",
-    },
-    "page.dpi_settings.orchestra.lock_successes.desc": {
-        "ru": "Количество успешных обходов для закрепления стратегии",
-        "en": "Number of successful bypasses to lock strategy",
-    },
-    "page.dpi_settings.orchestra.unlock_fails.title": {
-        "ru": "Ошибок для AUTO-UNLOCK",
-        "en": "Fails for AUTO-UNLOCK",
-    },
-    "page.dpi_settings.orchestra.unlock_fails.desc": {
-        "ru": "Количество ошибок для автоматической разблокировки стратегии",
-        "en": "Number of errors to auto-unlock strategy",
-    },
     "page.dpi_settings.card.advanced": {
         "ru": "Дополнительные настройки",
         "en": "ADVANCED SETTINGS",

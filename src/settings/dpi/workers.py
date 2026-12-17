@@ -17,7 +17,6 @@ class DpiSettingsWorker(QThread):
         load_initial_state,
         apply_launch_method,
         describe_visibility,
-        load_orchestra_settings,
         method: str = "",
         parent=None,
     ):
@@ -28,20 +27,12 @@ class DpiSettingsWorker(QThread):
         self._load_initial_state = load_initial_state
         self._apply_launch_method = apply_launch_method
         self._describe_visibility = describe_visibility
-        self._load_orchestra_settings = load_orchestra_settings
 
     def run(self) -> None:
         try:
             if self._action == "load_initial_state":
                 initial = self._load_initial_state()
-                result = {
-                    "initial": initial,
-                    "orchestra_settings": (
-                        self._load_orchestra_settings()
-                        if initial.visibility.show_orchestra_settings
-                        else None
-                    ),
-                }
+                result = {"initial": initial}
             elif self._action == "apply_launch_method":
                 launch_method = self._apply_launch_method(self._method)
                 visibility = self._describe_visibility(launch_method)
@@ -51,11 +42,6 @@ class DpiSettingsWorker(QThread):
                     "launch_method": launch_method,
                     "visibility": visibility,
                     "autostart_enabled": bool(is_auto_dpi_enabled()),
-                    "orchestra_settings": (
-                        self._load_orchestra_settings()
-                        if visibility.show_orchestra_settings
-                        else None
-                    ),
                 }
             else:
                 raise ValueError(f"Неизвестное действие DPI-настроек: {self._action}")
