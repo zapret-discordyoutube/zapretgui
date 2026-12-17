@@ -78,7 +78,7 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
     elif kind == "lock":
         reason = f"после {n} проверок" if n else ""
     elif kind == "unlock":
-        reason = f"{n} неудач подряд" if n else ""
+        reason = "обрыв по объёму" if n < 0 else (f"{n} неудач подряд" if n else "")
     elif kind == "choose":
         from orchestra.native_events import CHOOSE_REASON
 
@@ -118,7 +118,7 @@ _LOG_RE = re.compile(
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
-    r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?P<un>\d+)\s+неудач[^)]*)?\))?\s*$"
+    r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)))?\))?\s*$"
 )
 _LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose"}
 
@@ -137,7 +137,7 @@ def parse_log_line(line: str) -> dict | None:
         "strategy": g["s1"] or g["s2"] or g["s3"] or g["s4"] or "",
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
-        "n": g["n"] or g["un"] or 0,
+        "n": -1 if g["cut"] else (g["n"] or g["un"] or 0),
         "reason": (g["reason"] or g["why4"] or "").split(" | ", 1)[0],
         "details": (g["reason"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or "") else "",
     }

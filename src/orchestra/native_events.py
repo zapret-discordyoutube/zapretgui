@@ -207,7 +207,8 @@ def format_event(event: dict) -> str | None:
     if kind == "lock":
         return f"[{stamp}] 🔒 LOCKED: {host} [{pool}] = strategy {strategy} ({n} проверок)"
     if kind == "unlock":
-        reason = f", {n} неудач подряд" if n else ""
+        # n < 0: one cut by volume was the proof (engine 2026-12-18), not failures in a row
+        reason = ", обрыв по объёму" if n < 0 else (f", {n} неудач подряд" if n else "")
         return f"[{stamp}] 🔓 UNLOCKED: {host} [{pool}] (strategy {strategy}{reason})"
     if kind == "dpi_changed":
         return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"

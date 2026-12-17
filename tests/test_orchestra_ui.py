@@ -87,6 +87,12 @@ def test_log_tells_how_a_site_is_blocked():
            "ip": "104.16.1.1", "port": 443, "ttfb": 80, "dur": 5200, "out": 1800, "inr": 3, "rec": 5, "kbs": 12}
     assert "ТСПУ" in block_kind(cut) and block_kind({**cut, "in": 900}) == "ответ оборван на середине"
     assert "замедление" in block_kind({**cut, "why": "throttled"})
+    # one cut by volume drops a lock at once (engine n = -1): the log says so, not "3 failures in a row"
+    unlock = {"t": 0, "ev": "unlock", "pool": "tls", "host": "cloudflare.com", "strategy": "fake_md5sig_fake_tls", "n": -1}
+    unlock_line = format_event(unlock)
+    assert "обрыв по объёму" in unlock_line and "неудач" not in unlock_line
+    parsed = parse_log_line(unlock_line)
+    assert parsed["n"] == -1 and "обрыв по объёму" in feed_line(parsed, COLORS).text
     # QUIC answered the first packet and then the handshake stuck: the browser waits ~10 s before TCP
     # (rutracker.org 2026-12-17 was "есть ответ" in 0.2 s and opened 11 s later over TLS)
     stuck = {"t": 0, "ev": "fail", "pool": "quic", "host": "rutracker.org", "strategy": "fake_udplen", "ok": 0, "fail": 1, "why": "quic_stuck"}
