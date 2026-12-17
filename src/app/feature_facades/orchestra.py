@@ -73,34 +73,34 @@ class OrchestraFeature:
             return False
 
     def clear_learned_data(self) -> None:
-        runner = self.runner
+        runner = self.ensure_runner()
         if runner is not None:
             runner.clear_learned_data()
 
     def clear_learned_data_if_ready(self) -> bool:
-        runner = self.runner
+        runner = self.ensure_runner()
         if runner is None:
             return False
-        runner.clear_learned_data()
-        return True
+        return bool(runner.clear_learned_data())
 
     def load_log_history(self) -> list[dict]:
-        runner = self.runner
+        runner = self.ensure_runner()
         if runner is None:
             return []
         return list(runner.get_log_history() or [])
 
-    def is_strategy_blocked(self, *, domain: str, strategy: str) -> bool:
+    def is_strategy_blocked(self, *, domain: str, strategy: str, protocol: str = "tls") -> bool:
         return bool(
             orchestra_log_context_actions.is_strategy_blocked(
-                runner=self.runner,
+                runner=self.ensure_runner(),
                 domain=domain,
                 strategy=str(strategy or ""),
+                protocol=str(protocol or "tls"),
             )
         )
 
     def run_log_context_action(self, *, action: str, domain: str, strategy: str, protocol: str):
-        runner = self.runner
+        runner = self.ensure_runner()
         if runner is None:
             raise RuntimeError("Orchestra runner is not ready")
 
@@ -134,7 +134,7 @@ class OrchestraFeature:
         raise ValueError(f"Неизвестное действие строки лога: {normalized_action}")
 
     def run_log_history_action(self, *, action: str, log_id: str):
-        runner = self.runner
+        runner = self.ensure_runner()
         if runner is None:
             raise RuntimeError("Orchestra runner is not ready")
 
@@ -199,7 +199,7 @@ class OrchestraFeature:
         )
 
     def load_ratings_state(self):
-        return load_orchestra_ratings_state(self.runner)
+        return load_orchestra_ratings_state(self.ensure_runner())
 
     def create_ratings_state_load_worker(self, request_id: int, parent=None):
         from orchestra.ratings_worker import OrchestraRatingsStateLoadWorker
@@ -241,7 +241,7 @@ class OrchestraFeature:
 
         snapshot = reload_blocked_snapshot(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             askey_all=tuple(self.ASKEY_ALL),
         )
         self._remember_direct_blocked_snapshot(snapshot)
@@ -272,7 +272,7 @@ class OrchestraFeature:
 
         snapshot = build_blocked_snapshot(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             direct_blocked_by_askey=self._direct_blocked_by_askey or None,
             askey_all=tuple(self.ASKEY_ALL),
         )
@@ -283,7 +283,7 @@ class OrchestraFeature:
         from orchestra.managed_lists_workflow import change_blocked_strategy
 
         return change_blocked_strategy(
-            self.runner,
+            self.ensure_runner(),
             hostname=hostname,
             old_strategy=old_strategy,
             new_strategy=new_strategy,
@@ -294,7 +294,7 @@ class OrchestraFeature:
         from orchestra.managed_lists_workflow import remove_blocked_strategy
 
         return remove_blocked_strategy(
-            self.runner,
+            self.ensure_runner(),
             hostname=hostname,
             strategy=strategy,
             askey=askey,
@@ -304,7 +304,7 @@ class OrchestraFeature:
         from orchestra.managed_lists_workflow import add_blocked_strategy
 
         return add_blocked_strategy(
-            self.runner,
+            self.ensure_runner(),
             domain=domain,
             strategy=strategy,
             askey=askey,
@@ -313,12 +313,12 @@ class OrchestraFeature:
     def count_user_blocked_strategies(self) -> int:
         from orchestra.managed_lists_workflow import count_user_blocked_strategies
 
-        return count_user_blocked_strategies(self.runner, askey_all=tuple(self.ASKEY_ALL))
+        return count_user_blocked_strategies(self.ensure_runner(), askey_all=tuple(self.ASKEY_ALL))
 
     def clear_user_blocked_strategies(self, *, user_count: int):
         from orchestra.managed_lists_workflow import clear_user_blocked_strategies
 
-        return clear_user_blocked_strategies(self.runner, user_count=user_count)
+        return clear_user_blocked_strategies(self.ensure_runner(), user_count=user_count)
 
     def reload_locked_snapshot(self):
         from orchestra.managed_lists_workflow import reload_locked_snapshot
@@ -327,7 +327,7 @@ class OrchestraFeature:
 
         snapshot = reload_locked_snapshot(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             askey_all=tuple(self.ASKEY_ALL),
         )
         self._remember_direct_locked_snapshot(snapshot)
@@ -360,28 +360,29 @@ class OrchestraFeature:
 
         snapshot = build_locked_snapshot(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             direct_locked_by_askey=self._direct_locked_by_askey or None,
             askey_all=tuple(self.ASKEY_ALL),
         )
         self._remember_direct_locked_snapshot(snapshot)
         return snapshot
 
-    def is_locked_strategy_blocked(self, *, domain: str, strategy: str) -> bool:
+    def is_locked_strategy_blocked(self, *, domain: str, strategy: str, askey: str = "tls") -> bool:
         from orchestra.managed_lists_workflow import is_blocked_strategy
 
         return is_blocked_strategy(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             domain=domain,
             strategy=strategy,
+            askey=askey,
         )
 
     def current_locked_strategy(self, *, domain: str, askey: str) -> str:
         from orchestra.managed_lists_workflow import current_locked_strategy
 
         return current_locked_strategy(
-            runner=self.runner,
+            runner=self.ensure_runner(),
             direct_locked_by_askey=self._direct_locked_by_askey,
             domain=domain,
             askey=askey,
@@ -392,7 +393,7 @@ class OrchestraFeature:
 
         return change_locked_strategy(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             direct_locked_by_askey=self._direct_locked_by_askey,
             domain=domain,
             new_strategy=new_strategy,
@@ -404,7 +405,7 @@ class OrchestraFeature:
 
         return add_locked_strategy(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             direct_locked_by_askey=self._direct_locked_by_askey,
             domain=domain,
             strategy=strategy,
@@ -416,7 +417,7 @@ class OrchestraFeature:
 
         return remove_locked_strategy(
             orchestra=self,
-            runner=self.runner,
+            runner=self.ensure_runner(),
             direct_locked_by_askey=self._direct_locked_by_askey,
             domain=domain,
             askey=askey,
@@ -425,13 +426,13 @@ class OrchestraFeature:
     def count_locked_strategies(self) -> int:
         from orchestra.managed_lists_workflow import count_locked_strategies
 
-        return count_locked_strategies(self.runner)
+        return count_locked_strategies(self.ensure_runner())
 
     def clear_locked_strategies(self, *, total: int):
         from orchestra.managed_lists_workflow import clear_locked_strategies
 
         return clear_locked_strategies(
-            self.runner,
+            self.ensure_runner(),
             askey_all=tuple(self.ASKEY_ALL),
             total=total,
         )

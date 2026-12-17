@@ -70,6 +70,10 @@ class OrchestraRatingsPage(BasePage):
         self._refresh_data()
 
     def on_page_activated(self) -> None:
+        # every visit shows the current state: locks and bans change in the log, in the engine and on other tabs
+        if self._runtime_initialized:
+            self._refresh_data()
+            return
         self._run_runtime_init_once()
 
     def _tr(self, key: str, default: str, **kwargs) -> str:

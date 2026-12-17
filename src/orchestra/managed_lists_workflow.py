@@ -148,11 +148,11 @@ def build_locked_snapshot(*, orchestra, runner, direct_locked_by_askey: dict | N
     )
 
 
-def is_blocked_strategy(*, orchestra, runner, domain: str, strategy: str) -> bool:
+def is_blocked_strategy(*, orchestra, runner, domain: str, strategy: str, askey: str = "tls") -> bool:
     if runner and hasattr(runner, "blocked_manager"):
-        return bool(runner.blocked_manager.is_blocked(domain, strategy))
+        return bool(runner.blocked_manager.is_blocked(domain, strategy, askey or "tls"))
     blocked_manager = orchestra.create_loaded_blocked_manager()
-    return bool(blocked_manager.is_blocked(domain, strategy))
+    return bool(blocked_manager.is_blocked(domain, strategy, askey or "tls"))
 
 
 def change_blocked_strategy(runner, *, hostname: str, old_strategy: str, new_strategy: str, askey: str) -> ManagedListActionResult:

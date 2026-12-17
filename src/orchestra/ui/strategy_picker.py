@@ -32,8 +32,11 @@ class StrategyPicker(ComboBox):
             self._titles = {}
             for strategy_id, title in strategies or ():
                 self._add(str(strategy_id), str(title or strategy_id))
-            if current:
+            # another protocol has another pool : an id of the old pool must not stay selected
+            if current and current in self._titles:
                 self._select(current)
+            elif self.count():
+                self.setCurrentIndex(0)
         finally:
             self.blockSignals(blocked)
         self._update_tooltip()

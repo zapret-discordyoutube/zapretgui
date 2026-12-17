@@ -85,7 +85,10 @@ class OrchestraWhitelistRuntimeService:
             )
             live_runner = self._live_runner(orchestra_runner)
             orchestra_running = bool(live_runner is not None and live_runner.is_running())
-        except Exception:
+        except Exception as exc:
+            from log.log import log
+
+            log(f"Белый список оркестратора не прочитан: {exc}", "WARNING")
             entries = ()
             orchestra_running = False
 

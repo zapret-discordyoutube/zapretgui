@@ -533,6 +533,10 @@ class OrchestraLockedPage(BasePage):
         )
 
     def on_page_activated(self) -> None:
+        # every visit shows the current state: locks and bans change in the log, in the engine and on other tabs
+        if self._runtime_initialized:
+            self._reload_from_settings()
+            return
         self._run_runtime_init_once()
 
     def _show_blocked_warning(self, domain: str, strategy: str):

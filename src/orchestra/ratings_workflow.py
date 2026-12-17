@@ -11,6 +11,7 @@ class OrchestraRatingsState:
     tls: dict = field(default_factory=dict)
     http: dict = field(default_factory=dict)
     udp: dict = field(default_factory=dict)
+    lock_pools: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ def load_orchestra_ratings_state(runner) -> OrchestraRatingsState:
         tls=learned.get("tls", {}) or {},
         http=learned.get("http", {}) or {},
         udp=learned.get("udp", {}) or {},
+        lock_pools=learned.get("lock_pools", {}) or {},
     )
 
 
@@ -116,6 +118,9 @@ def build_orchestra_ratings_render_plan(
 
 
 def _domain_status_label(*, domain: str, state: OrchestraRatingsState, tr_fn: Callable[..., str]) -> str:
+    pools = state.lock_pools.get(domain) or []
+    if pools:
+        return " " + " ".join(f"[{str(pool).upper()} LOCK]" for pool in pools)
     if domain in state.tls:
         return tr_fn("page.orchestra.ratings.status.lock.tls", " [TLS LOCK]")
     if domain in state.http:

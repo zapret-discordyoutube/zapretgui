@@ -43,9 +43,9 @@ class OrchestraManagedActionWorker(QThread):
         action: str,
         hostname: str = "",
         domain: str = "",
-        strategy: int = 0,
-        old_strategy: int = 0,
-        new_strategy: int = 0,
+        strategy: str = "",
+        old_strategy: str = "",
+        new_strategy: str = "",
         askey: str = "",
         user_count: int = 0,
         total: int = 0,
@@ -64,9 +64,10 @@ class OrchestraManagedActionWorker(QThread):
         self._action = str(action or "").strip()
         self._hostname = str(hostname or "").strip().lower()
         self._domain = str(domain or "").strip().lower()
-        self._strategy = int(strategy or 0)
-        self._old_strategy = int(old_strategy or 0)
-        self._new_strategy = int(new_strategy or 0)
+        # strategy = catalog id of the native orchestrator (a string)
+        self._strategy = str(strategy or "").strip()
+        self._old_strategy = str(old_strategy or "").strip()
+        self._new_strategy = str(new_strategy or "").strip()
         self._askey = str(askey or "").strip().lower()
         self._user_count = int(user_count or 0)
         self._total = int(total or 0)
@@ -108,6 +109,7 @@ class OrchestraManagedActionWorker(QThread):
                 if self._is_blocked_strategy(
                     domain=self._domain,
                     strategy=self._new_strategy,
+                    askey=self._askey,
                 ):
                     payload = {
                         "result": None,
@@ -134,6 +136,7 @@ class OrchestraManagedActionWorker(QThread):
                 if self._is_blocked_strategy(
                     domain=self._domain,
                     strategy=self._strategy,
+                    askey=self._askey,
                 ):
                     payload = {
                         "result": None,

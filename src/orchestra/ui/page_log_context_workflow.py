@@ -43,7 +43,7 @@ def show_log_context_menu(
         domain, strategy, protocol = parsed
         is_blocked = False
         try:
-            is_blocked = bool(is_strategy_blocked_fn(domain, strategy))
+            is_blocked = bool(is_strategy_blocked_fn(domain, strategy, protocol))
         except Exception:
             pass
 
@@ -57,19 +57,19 @@ def show_log_context_menu(
                 "🔒 Залочить стратегию #{strategy} для {domain}",
                 strategy=strategy,
                 domain=domain,
-            ) if strategy > 0 else None,
+            ) if strategy else None,
             block_label=tr_fn(
                 "page.orchestra.context.block_strategy",
                 "🚫 Заблокировать стратегию #{strategy} для {domain}",
                 strategy=strategy,
                 domain=domain,
-            ) if strategy > 0 else None,
+            ) if strategy else None,
             unblock_label=tr_fn(
                 "page.orchestra.context.unblock_strategy",
                 "✅ Разблокировать стратегию #{strategy} для {domain}",
                 strategy=strategy,
                 domain=domain,
-            ) if strategy > 0 else None,
+            ) if strategy else None,
             whitelist_label=tr_fn(
                 "page.orchestra.context.add_whitelist",
                 "⬚ Добавить {domain} в белый список",

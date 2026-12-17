@@ -447,8 +447,10 @@ class OrchestraPage(BasePage):
             cleanup_in_progress=self._cleanup_in_progress,
         ):
             return
-        if bool(cleared):
-            log("Данные обучения очищены", "INFO")
+        if not bool(cleared):
+            self.append_log("[ERROR] Не удалось сбросить обучение оркестратора: подробности в логе программы")
+            return
+        log("Данные обучения очищены", "INFO")
         self.append_log(
             self._tr("page.orchestra.log.learned_cleared", "[INFO] Данные обучения сброшены")
         )
@@ -1083,7 +1085,7 @@ class OrchestraPage(BasePage):
         try:
             runner = self._get_runner()
             if runner is not None:
-                runner.set_output_callback(lambda _text: None)
+                runner.set_output_callback(None)
         except Exception:
             pass
 
@@ -1123,8 +1125,8 @@ class OrchestraPage(BasePage):
         """Копирует текст в буфер обмена"""
         copy_line_to_clipboard(text=text, append_log=self.append_log, tr_fn=self._tr)
 
-    def _is_strategy_blocked_from_log(self, domain: str, strategy: str) -> bool:
-        return self._orchestra.is_strategy_blocked(domain=domain, strategy=str(strategy or ""))
+    def _is_strategy_blocked_from_log(self, domain: str, strategy: str, protocol: str = "tls") -> bool:
+        return self._orchestra.is_strategy_blocked(domain=domain, strategy=str(strategy or ""), protocol=str(protocol or "tls"))
 
     def create_log_context_action_worker(
         self,

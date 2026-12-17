@@ -6,11 +6,11 @@ import orchestra.page_runtime as orchestra_page_runtime
 from orchestra.ignored_targets import is_orchestra_ignored_target
 
 
-def is_strategy_blocked(*, runner, domain: str, strategy: str) -> bool:
-    """Проверяет, заблокирована ли стратегия для домена."""
+def is_strategy_blocked(*, runner, domain: str, strategy: str, protocol: str = "tls") -> bool:
+    """Проверяет, заблокирована ли стратегия для домена в пуле этого протокола."""
     if runner is None:
         return False
-    return bool(runner.blocked_manager.is_blocked(domain, strategy))
+    return bool(runner.blocked_manager.is_blocked(domain, strategy, protocol or "tls"))
 
 
 def lock_strategy_from_log(*, runner, domain: str, strategy: str, protocol: str):

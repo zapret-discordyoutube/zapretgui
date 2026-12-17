@@ -279,11 +279,12 @@ class NativeBlocks:
 def learned_data(store) -> dict:
     """Для страниц: {'tls'|'http'|'udp': {host: [strategy]}, 'history': {host: {strategy: {...}}}}."""
     locks = store.locks()
-    result = {"tls": {}, "http": {}, "udp": {}, "history": {}}
+    result = {"tls": {}, "http": {}, "udp": {}, "history": {}, "lock_pools": {}}
     for pool, hosts in locks.items():
-        bucket = pool if pool in ("tls", "http") else "udp"
+        bucket = pool if pool in ("tls", "http") else ("tls" if pool in TCP_ASKEYS else "udp")
         for host, info in hosts.items():
             result[bucket].setdefault(host, []).append(info.strategy)
+            result["lock_pools"].setdefault(host, []).append(pool)
     history: dict = {}
     for pool, hosts in store.host_stats().items():
         for host, strategies in hosts.items():

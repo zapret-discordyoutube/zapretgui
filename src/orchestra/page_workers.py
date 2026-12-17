@@ -74,7 +74,7 @@ class OrchestraLogContextActionWorker(QThread):
         *,
         action: str,
         domain: str,
-        strategy: int,
+        strategy: str,
         protocol: str,
         run_action,
         parent=None,
@@ -83,7 +83,7 @@ class OrchestraLogContextActionWorker(QThread):
         self._request_id = int(request_id)
         self._action = str(action or "").strip()
         self._domain = str(domain or "").strip()
-        self._strategy = int(strategy or 0)
+        self._strategy = str(strategy or "").strip()
         self._protocol = str(protocol or "").strip()
         self._run_action = run_action
 
