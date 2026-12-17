@@ -15,7 +15,7 @@ import time
 
 from log.log import log
 
-from orchestra.native_lists import ASKEY_ALL
+from orchestra.defaults import ASKEY_ALL
 from orchestra.native_store import normalize_host
 
 _TAG_RE = re.compile(r":(?:strategy|stier)=[^:\s]*")

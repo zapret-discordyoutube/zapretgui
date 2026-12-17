@@ -10,26 +10,7 @@ from pathlib import Path
 import pytest
 
 from orchestra.native_events import EventTail, format_event
-from orchestra.native_lists import NativeBlocks, NativeLocks, learned_data
 from orchestra.native_store import OrchestraStore
-
-
-class FakeRunner:
-    def __init__(self, store: OrchestraStore, running: bool = False):
-        self.store = store
-        self.running = running
-        self.pending = []
-        self.locked_manager = NativeLocks(self)
-        self.blocked_manager = NativeBlocks(self)
-
-    def is_running(self) -> bool:
-        return self.running
-
-    def apply_user_change(self, change) -> None:
-        if self.running:
-            self.pending.append(change)
-        else:
-            change()
 
 
 def _engine_rows(path: Path, *statements) -> None:
@@ -93,74 +74,6 @@ def test_event_tail_reads_only_new_whole_lines(tmp_path):
     # the engine started the file over
     path.write_bytes(b"")
     assert tail.read() == []
-
-
-def test_event_lines_for_the_log_page():
-    import orchestra.page_runtime as runtime
-
-    lock = format_event({"t": 0, "ev": "lock", "pool": "tls", "host": "youtube.com", "strategy": "fake_google", "n": 3})
-    assert "🔒 LOCKED: youtube.com [TLS] = strategy fake_google" in lock
-    parsed = runtime.parse_log_line_for_strategy(lock)
-    assert (parsed.domain, parsed.strategy, parsed.protocol) == ("youtube.com", "fake_google", "tls")
-    fail = format_event({"t": 0, "ev": "fail", "pool": "quic", "host": "g.com", "strategy": "q1", "ok": 0, "fail": 2})
-    parsed = runtime.parse_log_line_for_strategy(fail)
-    assert (parsed.strategy, parsed.protocol) == ("q1", "quic")
-    assert runtime.matches_filter(text=fail, domain_filter="", protocol_filter="udp")
-    unlock = format_event({"t": 0, "ev": "unlock", "pool": "tls", "host": "a.com", "strategy": "s", "n": 3})
-    states = dict(idle_state="i", learning_state="l", running_state="r", unlocked_state="u")
-    assert runtime.detect_state_from_line(line=unlock, current_state="r", **states).next_state == "u"
-    assert runtime.detect_state_from_line(line=lock, current_state="i", **states).next_state == "r"
-    assert format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "a.com", "strategy": "s"}) is None
-
-
-def test_lists_wait_for_the_engine_to_stop(tmp_path):
-    store = OrchestraStore(str(tmp_path / "orchestra.sqlite"))
-    runner = FakeRunner(store, running=True)
-    runner.locked_manager.lock("ntc.party", "fake2", "tls")
-    runner.blocked_manager.block("rutracker.org", "split1", "tls")
-    # the page sees the change at once, the database only after the engine stopped
-    assert runner.locked_manager.locked_by_askey["tls"]["ntc.party"] == "fake2"
-    assert runner.blocked_manager.is_blocked("rutracker.org", "split1")
-    assert store.locks() == {} and store.user_blocks() == {}
-    for change in runner.pending:
-        change()
-    assert store.locks()["tls"]["ntc.party"].user
-    assert store.user_blocks()["tls"]["rutracker.org"] == ["split1"]
-
-
-def test_default_pass_block_is_system_and_cannot_be_removed(tmp_path):
-    runner = FakeRunner(OrchestraStore(str(tmp_path / "o.sqlite")))
-    blocks = runner.blocked_manager
-    blocks.load()
-    assert blocks.is_default_blocked("cdn.discord.com", "pass")
-    assert blocks.is_blocked("youtube.com", "pass")
-    assert "pass" in blocks.blocked_by_askey["tls"]["youtube.com"]
-    assert not blocks.block("youtube.com", "pass")
-    assert not blocks.unblock("youtube.com", "pass")
-    assert blocks.block("youtube.com", "fake1") and blocks.unblock("youtube.com", "fake1")
-
-
-def test_learned_data_for_ratings(tmp_path):
-    db = tmp_path / "o.sqlite"
-    store = OrchestraStore(str(db))
-    _engine_rows(
-        db,
-        ("INSERT INTO host_lock VALUES('tls', 'a.com', 'fake1', 1)", ()),
-        ("INSERT INTO host_lock VALUES('quic', 'b.com', 'q1', 1)", ()),
-        ("INSERT INTO host_stat VALUES('tls', 'a.com', 'fake1', 3, 1, 1)", ()),
-    )
-    data = learned_data(store)
-    assert data["tls"] == {"a.com": ["fake1"]} and data["udp"] == {"b.com": ["q1"]}
-    assert data["history"]["a.com"]["fake1"]["rate"] == 75
-
-    from orchestra.ratings_workflow import OrchestraRatingsState, build_orchestra_ratings_render_plan
-
-    plan = build_orchestra_ratings_render_plan(
-        state=OrchestraRatingsState(no_runner=False, history=data["history"], tls=data["tls"]),
-        filter_text="",
-        tr_fn=lambda key, default, **kw: default.format(**kw),
-    )
-    assert "fake1" in plan.history_text and "[TLS LOCK]" in plan.history_text
 
 
 TEMPLATE = """--wf-tcp-out=443

@@ -486,13 +486,53 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Оркестратор",
         "en": "Orchestrator",
     },
-    "page.orchestra.training_status": {
-        "ru": "Статус обучения",
-        "en": "Training Status",
+    "page.orchestra.subtitle": {
+        "ru": "Сам подбирает стратегию обхода для каждого сайта и запоминает ту, что сработала.",
+        "en": "Picks a bypass strategy for every site by itself and remembers the one that works.",
     },
-    "page.orchestra.log": {
-        "ru": "Лог обучения",
-        "en": "Training Log",
+    "page.orchestra.section.status": {
+        "ru": "Состояние",
+        "en": "Status",
+    },
+    "page.orchestra.section.feed": {
+        "ru": "Что происходит",
+        "en": "Live events",
+    },
+    "page.orchestra.section.sites": {
+        "ru": "Сайты",
+        "en": "Sites",
+    },
+    "page.orchestra.section.history": {
+        "ru": "История запусков",
+        "en": "Run history",
+    },
+    "page.orchestra_settings.title": {
+        "ru": "Настройки оркестратора",
+        "en": "Orchestrator settings",
+    },
+    "page.orchestra_settings.subtitle": {
+        "ru": "Как оркестратор закрепляет стратегии, какие сайты не трогает и какие стратегии запрещены.",
+        "en": "How the orchestrator locks strategies, which sites it leaves alone and which strategies are banned.",
+    },
+    "page.orchestra_settings.section.rules": {
+        "ru": "Закрепление",
+        "en": "Locking",
+    },
+    "page.orchestra_settings.section.debug": {
+        "ru": "Подробный лог движка",
+        "en": "Detailed engine log",
+    },
+    "page.orchestra_settings.section.whitelist": {
+        "ru": "Белый список",
+        "en": "Whitelist",
+    },
+    "page.orchestra_settings.section.bans": {
+        "ru": "Запрещённые стратегии",
+        "en": "Banned strategies",
+    },
+    "page.orchestra_settings.section.learning": {
+        "ru": "Обучение",
+        "en": "Learning",
     },
     "page.dpi_settings.title": {
         "ru": "Настройки DPI",
@@ -2665,562 +2705,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "page.network.isp_dns.infobar.dismiss": {
         "ru": "Нет, спасибо",
         "en": "No, thanks",
-    },
-    "page.orchestra.subtitle": {
-        "ru": "Автоматическое обучение стратегий DPI bypass. Система находит лучшую стратегию для каждого домена (TCP: TLS/HTTP, UDP: QUIC/Discord Voice/STUN).\nЧтобы начать обучение зайдите на сайт и через несколько секунд обновите вкладку. Продолжайте это пока стратегия не будет помечена как LOCKED",
-        "en": "Automatic DPI bypass strategy learning. The system finds the best strategy per domain (TCP: TLS/HTTP, UDP: QUIC/Discord Voice/STUN).\nOpen the site and refresh after a few seconds until strategy becomes LOCKED.",
-    },
-    "page.orchestra.status.not_started": {
-        "ru": "Не запущен",
-        "en": "Not started",
-    },
-    "page.orchestra.status.modes": {
-        "ru": "• IDLE - ожидание соединений\n• LEARNING - перебирает стратегии\n• RUNNING - работает на лучших стратегиях\n• UNLOCKED - переобучение (RST блокировка)",
-        "en": "• IDLE - waiting for connections\n• LEARNING - iterating strategies\n• RUNNING - using best strategies\n• UNLOCKED - relearning (RST block)",
-    },
-    "page.orchestra.log.placeholder": {
-        "ru": "Логи обучения будут отображаться здесь...",
-        "en": "Training logs will be shown here...",
-    },
-    "page.orchestra.filter.label": {
-        "ru": "Фильтр:",
-        "en": "Filter:",
-    },
-    "page.orchestra.filter.domain.placeholder": {
-        "ru": "Домен (например: youtube.com)",
-        "en": "Domain (for example: youtube.com)",
-    },
-    "page.orchestra.filter.protocol.all": {
-        "ru": "Все",
-        "en": "All",
-    },
-    "page.orchestra.filter.protocol.tls": {
-        "ru": "TLS",
-        "en": "TLS",
-    },
-    "page.orchestra.filter.protocol.http": {
-        "ru": "HTTP",
-        "en": "HTTP",
-    },
-    "page.orchestra.filter.protocol.udp": {
-        "ru": "UDP",
-        "en": "UDP",
-    },
-    "page.orchestra.filter.protocol.success": {
-        "ru": "SUCCESS",
-        "en": "SUCCESS",
-    },
-    "page.orchestra.filter.protocol.fail": {
-        "ru": "FAIL",
-        "en": "FAIL",
-    },
-    "page.orchestra.filter.clear.tooltip": {
-        "ru": "Сбросить фильтр",
-        "en": "Reset filter",
-    },
-    "page.orchestra.button.clear_log": {
-        "ru": "Очистить лог",
-        "en": "Clear log",
-    },
-    "page.orchestra.button.clear_learning": {
-        "ru": "Сбросить обучение",
-        "en": "Reset learning",
-    },
-    "page.orchestra.button.clear_learning.pending": {
-        "ru": "Это всё сотрёт!",
-        "en": "This will erase all!",
-    },
-    "page.orchestra.button.clear_learning.done": {
-        "ru": "✓ Сброшено",
-        "en": "✓ Reset",
-    },
-    "page.orchestra.log_history.title": {
-        "ru": "История логов (макс. {max_logs})",
-        "en": "Log history (max {max_logs})",
-    },
-    "page.orchestra.log_history.desc": {
-        "ru": "Каждый запуск оркестратора создаёт новый лог с уникальным ID. Старые логи автоматически удаляются.",
-        "en": "Each orchestrator launch creates a new log with a unique ID. Old logs are removed automatically.",
-    },
-    "page.orchestra.button.view_log": {
-        "ru": "Просмотреть",
-        "en": "View",
-    },
-    "page.orchestra.button.delete_log": {
-        "ru": "Удалить",
-        "en": "Delete",
-    },
-    "page.orchestra.button.clear_all_logs": {
-        "ru": "Очистить все",
-        "en": "Clear all",
-    },
-    "page.orchestra.status.running": {
-        "ru": "✅ RUNNING - работает на лучших стратегиях",
-        "en": "✅ RUNNING - using best strategies",
-    },
-    "page.orchestra.status.learning": {
-        "ru": "🔄 LEARNING - перебирает стратегии",
-        "en": "🔄 LEARNING - iterating strategies",
-    },
-    "page.orchestra.status.unlocked": {
-        "ru": "🔓 UNLOCKED - переобучение (RST блокировка)",
-        "en": "🔓 UNLOCKED - relearning (RST block)",
-    },
-    "page.orchestra.status.idle": {
-        "ru": "⏸ IDLE - ожидание соединений",
-        "en": "⏸ IDLE - waiting for connections",
-    },
-    "page.orchestra.log.learned_cleared": {
-        "ru": "[INFO] Данные обучения сброшены",
-        "en": "[INFO] Learning data reset",
-    },
-    "page.orchestra.log_history.current_suffix": {
-        "ru": " (текущий)",
-        "en": " (current)",
-    },
-    "page.orchestra.log_history.none": {
-        "ru": "  Нет сохранённых логов",
-        "en": "  No saved logs",
-    },
-    "page.orchestra.log_history.loaded": {
-        "ru": "\n[INFO] === Загружен лог: {log_id} ===",
-        "en": "\n[INFO] === Loaded log: {log_id} ===",
-    },
-    "page.orchestra.log_history.read_failed": {
-        "ru": "[ERROR] Не удалось прочитать лог: {log_id}",
-        "en": "[ERROR] Failed to read log: {log_id}",
-    },
-    "page.orchestra.log_history.deleted": {
-        "ru": "[INFO] Удалён лог: {log_id}",
-        "en": "[INFO] Deleted log: {log_id}",
-    },
-    "page.orchestra.log_history.delete_failed": {
-        "ru": "[WARNING] Не удалось удалить лог (возможно, активный)",
-        "en": "[WARNING] Failed to delete log (possibly active)",
-    },
-    "page.orchestra.log_history.deleted_count": {
-        "ru": "[INFO] Удалено {count} лог-файлов",
-        "en": "[INFO] Deleted {count} log files",
-    },
-    "page.orchestra.log_history.nothing_to_delete": {
-        "ru": "[INFO] Нет логов для удаления",
-        "en": "[INFO] No logs to delete",
-    },
-    "page.orchestra.context.copy_line": {
-        "ru": "📋 Копировать строку",
-        "en": "📋 Copy line",
-    },
-    "page.orchestra.context.lock_strategy": {
-        "ru": "🔒 Залочить стратегию {strategy} для {domain}",
-        "en": "🔒 Lock strategy {strategy} for {domain}",
-    },
-    "page.orchestra.context.unblock_strategy": {
-        "ru": "✅ Разблокировать стратегию {strategy} для {domain}",
-        "en": "✅ Unblock strategy {strategy} for {domain}",
-    },
-    "page.orchestra.context.block_strategy": {
-        "ru": "🚫 Заблокировать стратегию {strategy} для {domain}",
-        "en": "🚫 Block strategy {strategy} for {domain}",
-    },
-    "page.orchestra.context.add_whitelist": {
-        "ru": "⬚ Добавить {domain} в белый список",
-        "en": "⬚ Add {domain} to whitelist",
-    },
-    "page.orchestra.log.clipboard_copied": {
-        "ru": "[INFO] Строка скопирована в буфер обмена",
-        "en": "[INFO] Line copied to clipboard",
-    },
-    "page.orchestra.log.lock_unknown_strategy": {
-        "ru": "[WARNING] Невозможно залочить: стратегия неизвестна",
-        "en": "[WARNING] Cannot lock: strategy is unknown",
-    },
-    "page.orchestra.log.strategy_locked": {
-        "ru": "[INFO] [USER] 🔒 Залочена стратегия {strategy} для {domain} [{protocol}]",
-        "en": "[INFO] [USER] 🔒 Locked strategy {strategy} for {domain} [{protocol}]",
-    },
-    "page.orchestra.log.apply_user_lock": {
-        "ru": "[INFO] Применяю user lock (перезапуск)...",
-        "en": "[INFO] Applying user lock (restart)...",
-    },
-    "page.orchestra.log.user_lock_applied": {
-        "ru": "[INFO] ✓ User lock применён",
-        "en": "[INFO] ✓ User lock applied",
-    },
-    "page.orchestra.log.restart_failed": {
-        "ru": "[ERROR] Не удалось перезапустить оркестратор",
-        "en": "[ERROR] Failed to restart orchestrator",
-    },
-    "page.orchestra.log.not_running_user_lock_saved": {
-        "ru": "[WARNING] Оркестратор не запущен, user lock сохранён в базе оркестратора",
-        "en": "[WARNING] Orchestrator is not running, user lock is saved in the orchestrator database",
-    },
-    "page.orchestra.log.not_initialized": {
-        "ru": "[ERROR] Оркестратор не инициализирован",
-        "en": "[ERROR] Orchestrator is not initialized",
-    },
-    "page.orchestra.log.error": {
-        "ru": "[ERROR] Ошибка: {error}",
-        "en": "[ERROR] Error: {error}",
-    },
-    "page.orchestra.log.block_unknown_strategy": {
-        "ru": "[WARNING] Невозможно заблокировать: стратегия неизвестна",
-        "en": "[WARNING] Cannot block: strategy is unknown",
-    },
-    "page.orchestra.log.strategy_blocked": {
-        "ru": "[INFO] 🚫 Заблокирована стратегия {strategy} для {domain} [{protocol}]",
-        "en": "[INFO] 🚫 Blocked strategy {strategy} for {domain} [{protocol}]",
-    },
-    "page.orchestra.log.restart_for_block": {
-        "ru": "[INFO] Перезапуск оркестратора для применения блокировки...",
-        "en": "[INFO] Restarting orchestrator to apply block...",
-    },
-    "page.orchestra.log.strategy_unblocked": {
-        "ru": "[INFO] ✅ Разблокирована стратегия {strategy} для {domain} [{protocol}]",
-        "en": "[INFO] ✅ Unblocked strategy {strategy} for {domain} [{protocol}]",
-    },
-    "page.orchestra.log.restart_for_unblock": {
-        "ru": "[INFO] Перезапуск оркестратора для применения разблокировки...",
-        "en": "[INFO] Restarting orchestrator to apply unblock...",
-    },
-    "page.orchestra.log.whitelist_added": {
-        "ru": "[INFO] ✅ Добавлен в белый список: {domain}",
-        "en": "[INFO] ✅ Added to whitelist: {domain}",
-    },
-    "page.orchestra.log.whitelist_add_failed": {
-        "ru": "[WARNING] Не удалось добавить: {domain}",
-        "en": "[WARNING] Failed to add: {domain}",
-    },
-    "page.orchestra.blocked.title": {
-        "ru": "Заблокированные стратегии",
-        "en": "Blocked Strategies",
-    },
-    "page.orchestra.blocked.subtitle": {
-        "ru": "Системные блокировки (стратегия pass для заблокированных РКН сайтов) + пользовательский чёрный список. Оркестратор не будет их использовать.",
-        "en": "System blocks (the pass strategy for blocked sites) plus custom blacklist. Orchestrator will not use them.",
-    },
-    "page.orchestra.blocked.card.add": {
-        "ru": "Заблокировать стратегию вручную",
-        "en": "Block strategy manually",
-    },
-    "page.orchestra.blocked.input.domain.placeholder": {
-        "ru": "example.com",
-        "en": "example.com",
-    },
-    "page.orchestra.blocked.button.block.tooltip": {
-        "ru": "Заблокировать стратегию",
-        "en": "Block strategy",
-    },
-    "page.orchestra.blocked.card.list": {
-        "ru": "Чёрный список",
-        "en": "Blacklist",
-    },
-    "page.orchestra.blocked.search.placeholder": {
-        "ru": "Поиск по доменам...",
-        "en": "Search by domain...",
-    },
-    "page.orchestra.blocked.button.refresh.tooltip": {
-        "ru": "Обновить",
-        "en": "Refresh",
-    },
-    "page.orchestra.blocked.button.clear_user": {
-        "ru": "Очистить пользовательские",
-        "en": "Clear custom",
-    },
-    "page.orchestra.blocked.button.clear_user.tooltip": {
-        "ru": "Удалить все пользовательские блокировки (системные останутся)",
-        "en": "Delete all custom blocks (system blocks remain)",
-    },
-    "page.orchestra.blocked.hint": {
-        "ru": "Выберите другую стратегию в ряду, и она сохранится автоматически • Системные блокировки неизменяемы",
-        "en": "Pick another strategy in the row and it saves automatically • System blocks are read-only",
-    },
-    "page.orchestra.blocked.section.user": {
-        "ru": "Пользовательские ({count})",
-        "en": "Custom ({count})",
-    },
-    "page.orchestra.blocked.section.system": {
-        "ru": "Системные ({count}) - заблокированные РКН сайты",
-        "en": "System ({count}) - blocked sites",
-    },
-    "page.orchestra.blocked.row.add.tooltip": {
-        "ru": "Добавить ещё одну заблокированную стратегию для этого домена",
-        "en": "Add one more blocked strategy for this domain",
-    },
-    "page.orchestra.blocked.row.unblock.tooltip": {
-        "ru": "Разблокировать",
-        "en": "Unblock",
-    },
-    "page.orchestra.blocked.row.system.tooltip": {
-        "ru": "Системная блокировка (нельзя изменить)",
-        "en": "System block (cannot be changed)",
-    },
-    "page.orchestra.blocked.count.reload_hint": {
-        "ru": "Нажмите 'Обновить' для загрузки данных",
-        "en": "Click 'Refresh' to load data",
-    },
-    "page.orchestra.blocked.count.total": {
-        "ru": "Всего: {total} ({user_count} пользовательских + {default_count} системных)",
-        "en": "Total: {total} ({user_count} custom + {default_count} system)",
-    },
-    "page.orchestra.blocked.infobar.applied.title": {
-        "ru": "Применено",
-        "en": "Applied",
-    },
-    "page.orchestra.blocked.infobar.unblocked": {
-        "ru": "Стратегия {strategy} разблокирована для {domain}. Оркестратор перезапускается.",
-        "en": "Strategy {strategy} unblocked for {domain}. Orchestrator is restarting.",
-    },
-    "page.orchestra.blocked.infobar.blocked": {
-        "ru": "Стратегия {strategy} заблокирована для {domain}. Оркестратор перезапускается.",
-        "en": "Strategy {strategy} blocked for {domain}. Orchestrator is restarting.",
-    },
-    "page.orchestra.blocked.infobar.info.title": {
-        "ru": "Информация",
-        "en": "Information",
-    },
-    "page.orchestra.blocked.infobar.no_user_blocks": {
-        "ru": "Нет пользовательских блокировок для удаления. Системные блокировки не удаляются.",
-        "en": "No custom blocks to delete. System blocks are not removed.",
-    },
-    "page.orchestra.blocked.dialog.clear_user.title": {
-        "ru": "Подтверждение",
-        "en": "Confirmation",
-    },
-    "page.orchestra.blocked.dialog.clear_user.body": {
-        "ru": "Очистить пользовательский чёрный список ({count} записей)?\n\nСистемные блокировки останутся.",
-        "en": "Clear custom blacklist ({count} entries)?\n\nSystem blocks will remain.",
-    },
-    "page.orchestra.blocked.infobar.cleared": {
-        "ru": "Чёрный список очищен. Оркестратор перезапускается.",
-        "en": "Blacklist cleared. Orchestrator is restarting.",
-    },
-    "page.orchestra.locked.title": {
-        "ru": "Залоченные стратегии",
-        "en": "Locked Strategies",
-    },
-    "page.orchestra.locked.subtitle": {
-        "ru": "Домены с фиксированной стратегией. Оркестратор не будет менять стратегию для этих доменов. Это значит что оркестратор нашёл для этих сайтов наилучшую стратегию. Вы можете зафиксировать свою стратегию для домена здесь.\nЕсли Вас не устраивает текущая стратегия - заблокируйте её здесь и оркестратор начнёт обучение заново при следующем посещении сайта.\nЕсли Вы просто хотите начать обучение заново - разлочьте стратегию.",
-        "en": "Domains with fixed strategy. Orchestrator will not change strategy for these domains.\nIf current strategy is not acceptable, block it to force relearning.\nUnlock to start learning from scratch.",
-    },
-    "page.orchestra.locked.card.add": {
-        "ru": "Залочить стратегию вручную",
-        "en": "Lock strategy manually",
-    },
-    "page.orchestra.locked.input.domain.placeholder": {
-        "ru": "example.com",
-        "en": "example.com",
-    },
-    "page.orchestra.locked.button.lock.tooltip": {
-        "ru": "Залочить стратегию",
-        "en": "Lock strategy",
-    },
-    "page.orchestra.locked.card.list": {
-        "ru": "Список залоченных",
-        "en": "Locked list",
-    },
-    "page.orchestra.locked.search.placeholder": {
-        "ru": "Поиск по доменам...",
-        "en": "Search by domain...",
-    },
-    "page.orchestra.locked.button.refresh.tooltip": {
-        "ru": "Обновить",
-        "en": "Refresh",
-    },
-    "page.orchestra.locked.button.unlock_all": {
-        "ru": "Разлочить все",
-        "en": "Unlock all",
-    },
-    "page.orchestra.locked.hint": {
-        "ru": "Выберите другую стратегию в ряду, и она сохранится автоматически",
-        "en": "Pick another strategy in the row and it will be saved automatically",
-    },
-    "page.orchestra.rows.show_more": {
-        "ru": "Показать ещё {count} (скрыто {hidden})",
-        "en": "Show {count} more ({hidden} hidden)",
-    },
-    "page.orchestra.locked.row.unlock.tooltip": {
-        "ru": "Разлочить",
-        "en": "Unlock",
-    },
-    "page.orchestra.locked.warning.blocked_strategy": {
-        "ru": "Стратегия {strategy} заблокирована для {domain}. Разблокируйте её на странице 'Заблокированные'.",
-        "en": "Strategy {strategy} is blocked for {domain}. Unblock it on the 'Blocked' page.",
-    },
-    "page.orchestra.locked.infobar.applied.title": {
-        "ru": "Применено",
-        "en": "Applied",
-    },
-    "page.orchestra.locked.infobar.unlocked": {
-        "ru": "Стратегия разлочена для {domain}. Оркестратор перезапускается.",
-        "en": "Strategy unlocked for {domain}. Orchestrator is restarting.",
-    },
-    "page.orchestra.locked.count.reload_hint": {
-        "ru": "Нажмите 'Обновить' для загрузки данных",
-        "en": "Click 'Refresh' to load data",
-    },
-    "page.orchestra.locked.count.total": {
-        "ru": "Всего залочено: {total} (TCP: {tcp_count}, UDP: {udp_count})",
-        "en": "Total locked: {total} (TCP: {tcp_count}, UDP: {udp_count})",
-    },
-    "page.orchestra.locked.dialog.unlock_all.title": {
-        "ru": "Подтверждение",
-        "en": "Confirmation",
-    },
-    "page.orchestra.locked.dialog.unlock_all.body": {
-        "ru": "Разлочить все {total} стратегий?\nОркестратор начнёт обучение заново.",
-        "en": "Unlock all {total} strategies?\nOrchestrator will start learning again.",
-    },
-    "page.orchestra.locked.infobar.unlocked_all": {
-        "ru": "Разлочены все {total} стратегий. Оркестратор перезапускается.",
-        "en": "All {total} strategies unlocked. Orchestrator is restarting.",
-    },
-    "page.orchestra.ratings.title": {
-        "ru": "История стратегий (рейтинги)",
-        "en": "Strategy History (Ratings)",
-    },
-    "page.orchestra.ratings.subtitle": {
-        "ru": "Рейтинг = успехи / (успехи + провалы). При UNLOCK выбирается лучшая стратегия из истории.",
-        "en": "Rating = successes / (successes + failures). On UNLOCK the best strategy from history is selected.",
-    },
-    "page.orchestra.ratings.card.filter": {
-        "ru": "Фильтр",
-        "en": "Filter",
-    },
-    "page.orchestra.ratings.filter.placeholder": {
-        "ru": "Поиск по домену...",
-        "en": "Search by domain...",
-    },
-    "page.orchestra.ratings.button.refresh": {
-        "ru": "Обновить",
-        "en": "Refresh",
-    },
-    "page.orchestra.ratings.stats.loading": {
-        "ru": "Загрузка...",
-        "en": "Loading...",
-    },
-    "page.orchestra.ratings.card.history": {
-        "ru": "Рейтинги по доменам",
-        "en": "Domain ratings",
-    },
-    "page.orchestra.ratings.history.placeholder": {
-        "ru": "История стратегий появится после обучения...",
-        "en": "Strategy history will appear after training...",
-    },
-    "page.orchestra.ratings.status.not_initialized": {
-        "ru": "Оркестратор не инициализирован",
-        "en": "Orchestrator is not initialized",
-    },
-    "page.orchestra.ratings.status.no_history": {
-        "ru": "Нет данных истории",
-        "en": "No history data",
-    },
-    "page.orchestra.ratings.status.lock.tls": {
-        "ru": " [TLS LOCK]",
-        "en": " [TLS LOCK]",
-    },
-    "page.orchestra.ratings.status.lock.http": {
-        "ru": " [HTTP LOCK]",
-        "en": " [HTTP LOCK]",
-    },
-    "page.orchestra.ratings.status.lock.udp": {
-        "ru": " [UDP LOCK]",
-        "en": " [UDP LOCK]",
-    },
-    "page.orchestra.ratings.stats.filtered": {
-        "ru": "Показано: {shown} из {total} доменов, {records} записей",
-        "en": "Shown: {shown} of {total} domains, {records} entries",
-    },
-    "page.orchestra.ratings.stats.total": {
-        "ru": "Всего: {total} доменов, {records} записей",
-        "en": "Total: {total} domains, {records} entries",
-    },
-    "page.orchestra.whitelist.title": {
-        "ru": "Белый список",
-        "en": "Whitelist",
-    },
-    "page.orchestra.whitelist.subtitle": {
-        "ru": "Домены, которые НЕ обрабатываются оркестратором. Эти сайты работают без DPI bypass.",
-        "en": "Domains not processed by orchestrator. These sites run without DPI bypass.",
-    },
-    "page.orchestra.whitelist.notice.applied_now": {
-        "ru": "✅ Изменения применяются сразу, перезапуск оркестратора не нужен",
-        "en": "✅ Changes apply immediately, no orchestrator restart needed",
-    },
-    "page.orchestra.whitelist.card.add": {
-        "ru": "Добавить домен",
-        "en": "Add domain",
-    },
-    "page.orchestra.whitelist.input.placeholder": {
-        "ru": "example.com",
-        "en": "example.com",
-    },
-    "page.orchestra.whitelist.tooltip.add": {
-        "ru": "Добавить в белый список",
-        "en": "Add to whitelist",
-    },
-    "page.orchestra.whitelist.card.list": {
-        "ru": "Белый список доменов",
-        "en": "Domain whitelist",
-    },
-    "page.orchestra.whitelist.search.placeholder": {
-        "ru": "Поиск по доменам...",
-        "en": "Search domains...",
-    },
-    "page.orchestra.whitelist.button.clear_user": {
-        "ru": "Очистить пользовательские",
-        "en": "Clear custom",
-    },
-    "page.orchestra.whitelist.tooltip.clear_user": {
-        "ru": "Удалить все пользовательские домены (системные останутся)",
-        "en": "Remove all custom domains (system domains stay)",
-    },
-    "page.orchestra.whitelist.status.init_error": {
-        "ru": "Ошибка инициализации",
-        "en": "Initialization error",
-    },
-    "page.orchestra.whitelist.section.user": {
-        "ru": "Пользовательские ({count})",
-        "en": "Custom ({count})",
-    },
-    "page.orchestra.whitelist.section.system": {
-        "ru": "🔒 Системные ({count}) — нельзя удалить",
-        "en": "🔒 System ({count}) — cannot be removed",
-    },
-    "page.orchestra.whitelist.tooltip.delete": {
-        "ru": "Удалить из белого списка",
-        "en": "Remove from whitelist",
-    },
-    "page.orchestra.whitelist.tooltip.system_domain": {
-        "ru": "Системный домен (нельзя удалить)",
-        "en": "System domain (cannot be removed)",
-    },
-    "page.orchestra.whitelist.count.total": {
-        "ru": "Всего: {total} ({system} системных + {user} пользовательских)",
-        "en": "Total: {total} ({system} system + {user} custom)",
-    },
-    "page.orchestra.whitelist.error.init_runner": {
-        "ru": "Не удалось инициализировать оркестратор",
-        "en": "Failed to initialize orchestrator",
-    },
-    "page.orchestra.whitelist.infobar.info_title": {
-        "ru": "Информация",
-        "en": "Information",
-    },
-    "page.orchestra.whitelist.info.already_exists": {
-        "ru": "Домен {domain} уже в списке",
-        "en": "Domain {domain} is already in the list",
-    },
-    "page.orchestra.whitelist.info.no_user_domains": {
-        "ru": "Нет пользовательских доменов для удаления. Системные домены не удаляются.",
-        "en": "No custom domains to remove. System domains are not removed.",
-    },
-    "page.orchestra.whitelist.dialog.clear_user.title": {
-        "ru": "Подтверждение",
-        "en": "Confirmation",
-    },
-    "page.orchestra.whitelist.dialog.clear_user.body": {
-        "ru": "Удалить все пользовательские домены ({count})?\n\nСистемные домены останутся.",
-        "en": "Delete all custom domains ({count})?\n\nSystem domains will remain.",
     },
     "page.premium.subtitle": {
         "ru": "Управление подпиской Zapret Premium (премиум)",
@@ -5459,22 +4943,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "tab.diagnostics.dns": {
         "ru": "DNS подмена",
         "en": "DNS Spoofing",
-    },
-    "tab.orchestra.locked": {
-        "ru": "Залоченные",
-        "en": "Locked",
-    },
-    "tab.orchestra.blocked": {
-        "ru": "Заблокированные",
-        "en": "Blocked",
-    },
-    "tab.orchestra.whitelist": {
-        "ru": "Белый список",
-        "en": "Whitelist",
-    },
-    "tab.orchestra.ratings": {
-        "ru": "Рейтинги",
-        "en": "Ratings",
     },
     "appearance.language.section": {
         "ru": "Язык интерфейса",

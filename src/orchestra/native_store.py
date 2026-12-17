@@ -149,6 +149,15 @@ class OrchestraStore:
         self._write(("DELETE FROM user_block WHERE pool=? AND host=? AND id=?", (pool, host, strategy)))
         return True
 
+    def forget_host(self, pool: str, host: str) -> None:
+        """Забыть сайт: всё выученное и закрепления; запреты пользователя остаются."""
+        host = normalize_host(host)
+        self._write(
+            ("DELETE FROM host_stat WHERE pool=? AND host=?", (pool, host)),
+            ("DELETE FROM host_lock WHERE pool=? AND host=?", (pool, host)),
+            ("DELETE FROM user_lock WHERE pool=? AND host=?", (pool, host)),
+        )
+
     def clear_user_blocks(self) -> None:
         self._write(("DELETE FROM user_block", ()))
 

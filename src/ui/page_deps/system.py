@@ -24,7 +24,6 @@ def build_dpi_settings_page_kwargs(
     *,
     page_name: PageName,
     dpi_settings_feature,
-    orchestra_feature,
     runtime_feature,
     set_status,
     after_launch_method_changed,
@@ -32,7 +31,6 @@ def build_dpi_settings_page_kwargs(
     _ = page_name
     return {
         "dpi_settings_feature": dpi_settings_feature,
-        "orchestra_feature": orchestra_feature,
         "runtime_actions": DpiRuntimeActions(
             handle_launch_method_changed=runtime_feature.handle_launch_method_changed,
         ),

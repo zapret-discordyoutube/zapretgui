@@ -38,10 +38,6 @@ _PAGE_EXPORTS: dict[str, tuple[str, str]] = {
     "ServersPage": ("updater.ui.page", "ServersPage"),
     "OrchestraPage": ("orchestra.ui.page", "OrchestraPage"),
     "OrchestraSettingsPage": ("orchestra.ui.settings_page", "OrchestraSettingsPage"),
-    "OrchestraLockedPage": ("orchestra.ui.locked_page", "OrchestraLockedPage"),
-    "OrchestraBlockedPage": ("orchestra.ui.blocked_page", "OrchestraBlockedPage"),
-    "OrchestraWhitelistPage": ("orchestra.ui.whitelist_page", "OrchestraWhitelistPage"),
-    "OrchestraRatingsPage": ("orchestra.ui.ratings_page", "OrchestraRatingsPage"),
 }
 
 __all__ = list(_PAGE_EXPORTS)

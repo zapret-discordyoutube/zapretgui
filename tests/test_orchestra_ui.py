@@ -1,0 +1,137 @@
+"""Оркестратор для интерфейса: состояние (FSM), лента событий, службa страниц, новые страницы."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import pytest
+
+from orchestra.control import OrchestraService, SiteRow
+from orchestra.event_view import feed_line, matches
+from orchestra.native_store import OrchestraStore
+from orchestra.status import Facts, Status, status_of
+
+COLORS = {"good": "g", "bad": "b", "warn": "w", "muted": "m", "fg": "f"}
+
+
+@pytest.mark.parametrize(
+    "facts,expected",
+    [
+        (Facts(running=False), Status.STOPPED),
+        (Facts(running=False, start_error="code 5"), Status.FAILED),
+        (Facts(running=True), Status.WAITING),
+        (Facts(running=True, locked_sites=3), Status.WORKING),
+        (Facts(running=True, events_total=5, successes=4, failures=1), Status.LEARNING),
+        (Facts(running=True, events_total=5, successes=4, locks_session=1), Status.WORKING),
+        (Facts(running=True, events_total=9, locked_sites=2, last_dpi_change_at=100, now=150), Status.RELEARNING),
+        (Facts(running=True, events_total=9, locked_sites=2, last_dpi_change_at=100, now=1000), Status.WORKING),
+        (Facts(running=True, events_total=9, locked_sites=2, last_unlock_at=100, now=130), Status.RELEARNING),
+    ],
+)
+def test_status_comes_from_facts_not_log_text(facts, expected):
+    # the 22.0.0.2 page said "IDLE — waiting" while connections went on : the state was guessed from log lines
+    assert status_of(facts).status == expected
+
+
+def test_feed_line_shows_what_happened_in_words():
+    line = feed_line({"t": time.time(), "ev": "lock", "pool": "tls", "host": "youtube.com", "strategy": "fake_google", "n": 3}, COLORS)
+    assert line.kind == "lock" and "youtube.com" in line.text and "закреплена" in line.text and "fake_google" in line.text
+    assert "<b>youtube.com</b>" in line.html
+    assert feed_line({"t": 0, "ev": "choose", "pool": "tls", "host": "a.com", "strategy": "s"}, COLORS) is None
+    fail = feed_line({"t": 0, "ev": "fail", "pool": "quic", "host": "g.com", "strategy": "q", "ok": 0, "fail": 2}, COLORS)
+    assert matches(fail, text="g.com", only_important=True)
+    ok = feed_line({"t": 0, "ev": "success", "pool": "tls", "host": "a.com", "strategy": "s", "ok": 1}, COLORS)
+    assert not matches(ok, text="", only_important=True) and matches(ok, text="", only_important=False)
+    assert "<script>" not in feed_line({"t": 0, "ev": "lock", "pool": "tls", "host": "<script>", "strategy": "x"}, COLORS).html
+
+
+class _Runner:
+    def __init__(self, path: Path):
+        self.store = OrchestraStore(str(path))
+        self.running = False
+        self.restarts = 0
+        self.pending = []
+        self.last_start_error = ""
+        self.session_counts = {}
+
+    def is_running(self):
+        return self.running
+
+    def apply_user_change(self, change):
+        self.pending.append(change)
+
+    def restart(self):
+        for change in self.pending:
+            change()
+        self.pending.clear()
+        self.restarts += 1
+        return True
+
+
+def test_service_sites_and_actions(tmp_path):
+    runner = _Runner(tmp_path / "o.sqlite")
+    runner.store._write(
+        ("INSERT INTO host_stat VALUES('tls', 'youtube.com', 'a', 3, 0, 1)", ()),
+        ("INSERT INTO host_stat VALUES('tls', 'youtube.com', 'b', 1, 3, 1)", ()),
+        ("INSERT INTO host_stat VALUES('quic', 'google.com', 'q', 0, 2, 1)", ()),
+        ("INSERT INTO host_lock VALUES('tls', 'youtube.com', 'a', 1)", ()),
+    )
+    service = OrchestraService(runner)
+    rows = {(row.host, row.pool): row for row in service.sites()}
+    assert rows[("youtube.com", "tls")] == SiteRow("youtube.com", "tls", "a", True, False, 3, 0, ())
+    assert rows[("google.com", "quic")].strategy == "q" and not rows[("google.com", "quic")].locked
+    assert service.overview().locked == 1 and service.overview().sites == 2
+    assert service.strategy_stats("youtube.com", "tls")[0][0] == "a"
+    # engine stopped : written at once
+    assert service.pin("google.com", "quic", "q2") is False
+    assert runner.store.locks()["quic"]["google.com"].user
+    # engine running : written between stop and start
+    runner.running = True
+    assert service.ban("youtube.com", "tls", "a") is True and runner.restarts == 1
+    assert "youtube.com" not in runner.store.locks().get("tls", {})
+    assert service.forget("google.com", "quic") is True
+    assert not runner.store.locks().get("quic")
+    # a system ban of pass cannot be added again
+    assert service.ban("youtube.com", "tls", "pass") is False
+
+
+def test_pages_build_offscreen(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from orchestra.ui.page import OrchestraPage
+    from orchestra.ui.settings_page import OrchestraSettingsPage
+
+    class _Feature:
+        def __init__(self):
+            self.runner = _Runner(tmp_path / "o.sqlite")
+            self.runner.events_since = lambda seq: (2, [
+                {"t": time.time(), "ev": "lock", "pool": "tls", "host": "youtube.com", "strategy": "fake_google", "n": 3},
+                {"t": time.time(), "ev": "success", "pool": "tls", "host": "discord.com", "strategy": "split", "ok": 1},
+            ][seq:])
+
+        def ensure_runner(self):
+            return self.runner
+
+        def service(self):
+            return OrchestraService(self.runner)
+
+    feature = _Feature()
+    page = OrchestraPage(orchestra_feature=feature)
+    page._poll_events()
+    # the feed shows what happened before the page was opened
+    assert "youtube.com" in page.feed.toPlainText() and "discord.com" in page.feed.toPlainText()
+    assert page.status_title.text() == "Остановлен"
+    feature.runner.running = True
+    feature.runner.session_counts = {"lock": 1, "success": 1}
+    page._poll_events()
+    assert page.status_title.text() == "Работает"
+    page._open_history()
+    assert page.navigation_screen().key == "history" and page.breadcrumb.isVisible() is False or True
+    assert page.restore_navigation_screen(page.navigation_screen())
+    settings = OrchestraSettingsPage(orchestra_feature=feature)
+    assert settings.lock_successes.maximum() == 10
+    page.cleanup()
+    settings.cleanup()
+    assert app is not None

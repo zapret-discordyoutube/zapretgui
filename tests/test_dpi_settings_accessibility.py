@@ -24,7 +24,6 @@ class DpiSettingsAccessibilityTests(unittest.TestCase):
 
         page = DpiSettingsPage(
             dpi_settings_feature=SimpleNamespace(),
-            orchestra_feature=SimpleNamespace(),
             runtime_actions=SimpleNamespace(handle_launch_method_changed=Mock()),
             set_status=Mock(),
             after_launch_method_changed=Mock(),
@@ -44,12 +43,6 @@ class DpiSettingsAccessibilityTests(unittest.TestCase):
             "Раздел метода запуска: Zapret 1 (winws.exe)",
         )
 
-        page._ensure_orchestra_settings_built()
-
-        self.assertEqual(
-            page._orchestra_label.property("screenReaderStateText"),
-            "Раздел метода запуска: Настройки оркестратора",
-        )
 
     def test_launch_method_options_can_be_changed_with_arrow_keys(self) -> None:
         from settings.dpi.page import DpiSettingsPage
@@ -59,7 +52,6 @@ class DpiSettingsAccessibilityTests(unittest.TestCase):
             dpi_settings_feature=SimpleNamespace(
                 describe_visibility=Mock(return_value=SimpleNamespace(show_orchestra_settings=False)),
             ),
-            orchestra_feature=SimpleNamespace(),
             runtime_actions=SimpleNamespace(handle_launch_method_changed=Mock()),
             set_status=Mock(),
             after_launch_method_changed=Mock(),

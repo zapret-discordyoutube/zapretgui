@@ -51,8 +51,9 @@ SEARCH_ENTRIES: tuple[SearchEntry, ...] = (
     SearchEntry("winws1.user_presets.title", PageName.ZAPRET1_USER_PRESETS, "page.winws1_user_presets.title"),
     SearchEntry("winws1.profile_setup.title", PageName.ZAPRET1_PROFILE_SETUP, "page.winws1_profile_setup.title"),
     SearchEntry("orchestra.title", PageName.ORCHESTRA, "page.orchestra.title"),
-    SearchEntry("orchestra.training", PageName.ORCHESTRA, "page.orchestra.training_status", section_key="page.orchestra.training_status"),
-    SearchEntry("orchestra.log", PageName.ORCHESTRA, "page.orchestra.log", section_key="page.orchestra.log"),
+    SearchEntry("orchestra.status", PageName.ORCHESTRA, "page.orchestra.section.status", section_key="page.orchestra.section.status"),
+    SearchEntry("orchestra.feed", PageName.ORCHESTRA, "page.orchestra.section.feed", section_key="page.orchestra.section.feed", keywords=("лог", "журнал", "события", "log")),
+    SearchEntry("orchestra.sites", PageName.ORCHESTRA, "page.orchestra.section.sites", section_key="page.orchestra.section.sites", keywords=("закреплённые", "залоченные", "рейтинги", "стратегии сайтов")),
     SearchEntry("dpi.title", PageName.DPI_SETTINGS, "page.dpi_settings.title"),
     SearchEntry("dpi.launch_method", PageName.DPI_SETTINGS, "page.dpi_settings.launch_method", section_key="page.dpi_settings.launch_method"),
     SearchEntry("network.title", PageName.NETWORK, "page.network.title"),
@@ -101,10 +102,11 @@ SEARCH_ENTRIES: tuple[SearchEntry, ...] = (
     SearchEntry("about.help.news.bastyon", PageName.ABOUT, "page.about.help.news.bastyon.title", section_key="page.about.tab.help", tab_key="help"),
     SearchEntry("about.help.news.source", PageName.ABOUT, "page.about.help.news.source.title", section_key="page.about.tab.help", tab_key="help", keywords=("forgejo", "исходный код", "source")),
     SearchEntry("support.title", PageName.SUPPORT, "page.support.title"),
-    SearchEntry("orch.tab.locked", PageName.ORCHESTRA_SETTINGS, "tab.orchestra.locked", section_key="nav.page.orchestra_settings", tab_key="locked", text_prefixes=("page.orchestra.locked.",)),
-    SearchEntry("orch.tab.blocked", PageName.ORCHESTRA_SETTINGS, "tab.orchestra.blocked", section_key="nav.page.orchestra_settings", tab_key="blocked", text_prefixes=("page.orchestra.blocked.",)),
-    SearchEntry("orch.tab.whitelist", PageName.ORCHESTRA_SETTINGS, "tab.orchestra.whitelist", section_key="nav.page.orchestra_settings", tab_key="whitelist", text_prefixes=("page.orchestra.whitelist.",)),
-    SearchEntry("orch.tab.ratings", PageName.ORCHESTRA_SETTINGS, "tab.orchestra.ratings", section_key="nav.page.orchestra_settings", tab_key="ratings", text_prefixes=("page.orchestra.ratings.",)),
+    SearchEntry("orchestra_settings.title", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.title"),
+    SearchEntry("orchestra_settings.rules", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.rules", section_key="page.orchestra_settings.section.rules"),
+    SearchEntry("orchestra_settings.whitelist", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.whitelist", section_key="page.orchestra_settings.section.whitelist", keywords=("исключения", "не трогать")),
+    SearchEntry("orchestra_settings.bans", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.bans", section_key="page.orchestra_settings.section.bans", keywords=("заблокированные", "чёрный список")),
+    SearchEntry("orchestra_settings.learning", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.learning", section_key="page.orchestra_settings.section.learning", keywords=("сбросить обучение",)),
 )
 
 

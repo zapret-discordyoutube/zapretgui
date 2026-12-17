@@ -130,7 +130,7 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.DPI_SETTINGS: PageDepsSpec(
         build_dpi_settings_page_kwargs,
-        features=("dpi_settings", "orchestra", "runtime"),
+        features=("dpi_settings", "runtime"),
         actions=("set_status", "after_launch_method_changed"),
     ),
     PageName.FAKES: PageDepsSpec(

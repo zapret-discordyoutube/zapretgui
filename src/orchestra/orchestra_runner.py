@@ -36,7 +36,6 @@ from settings.store import (
 )
 from orchestra.ignored_targets import get_orchestra_ignored_exact_domains
 from orchestra.native_events import EventTail, format_event
-from orchestra.native_lists import ASKEY_ALL, NativeBlocks, NativeLocks, learned_data
 from orchestra.native_store import OrchestraStore
 from winws_runtime.engine.process_control import stop_process, wait_process_exit
 from winws_runtime.engine.startup import (
@@ -184,10 +183,15 @@ class OrchestraRunner:
         self._log_lock = threading.Lock()
         self._pending_changes: list[Callable[[], None]] = []
         self._pending_lock = threading.Lock()
+        # Живая история событий для страниц: (номер, событие). Страница забирает новые по номеру,
+        # поэтому видит и то, что было до её открытия, и ничего не теряет между опросами.
+        self._events: deque = deque(maxlen=2000)
+        self._event_seq = 0
+        self._events_lock = threading.Lock()
+        self.session_counts: Dict[str, int] = {}
+        self.session_started_at: float = 0.0
+        self.last_event_at: float = 0.0
 
-        # Закреплённые и запрещённые стратегии (база оркестратора)
-        self.blocked_manager = NativeBlocks(self)
-        self.locked_manager = NativeLocks(self)
         # Стратегии пулов последней сборки: {askey: [(id, название)]}
         self._pool_titles: Dict[str, List[tuple[str, str]]] = {}
         self.last_config_problems: list = []
@@ -630,7 +634,7 @@ class OrchestraRunner:
 
     def _write_skip_pass_file(self) -> str:
         """Сайты, где стратегия pass (ничего не делать) точно не поможет."""
-        from orchestra.native_lists import DEFAULT_BLOCKED_PASS_DOMAINS
+        from orchestra.defaults import DEFAULT_BLOCKED_PASS_DOMAINS
 
         os.makedirs(self.data_path, exist_ok=True)
         with open(self.skip_pass_path, "w", encoding="utf-8", newline="\n") as f:
@@ -646,6 +650,8 @@ class OrchestraRunner:
             template = f.read()
         catalogs = self._load_catalogs()
         extra = {
+            # a site = its registrable domain (youtube.com, not www.youtube.com; bbc.co.uk stays whole)
+            "nld": "2",
             "lock_successes": str(int(get_orchestra_lock_successes())),
             "unlock_fails": str(int(get_orchestra_unlock_fails())),
         }
@@ -767,8 +773,6 @@ class OrchestraRunner:
         self._startup_forwarded_signatures.clear()
 
         self._apply_pending_changes()
-        self.locked_manager.load()
-        self.blocked_manager.load()
 
         self.current_log_id = self._generate_log_id()
         self.debug_log_path = self._generate_log_path(self.current_log_id)
@@ -777,6 +781,10 @@ class OrchestraRunner:
         self.stop_event.clear()
         self._startup_signal = threading.Event()
         self._startup_ready = False
+        with self._events_lock:
+            self.session_counts = {}
+            self.session_started_at = time.time()
+            self.last_event_at = 0.0
 
         try:
             launch_config_path = self._write_runtime_config()
@@ -794,7 +802,7 @@ class OrchestraRunner:
 
         try:
             cmd = [self.winws_exe, f"@{launch_config_path}"]
-            total_locked = sum(len(v) for v in self.locked_manager.locked_by_askey.values())
+            total_locked = sum(len(v) for v in self.store.locks().values())
             log_msg = f"Запуск: {EXE_NAME_WINWS2} @{os.path.basename(launch_config_path)}"
             if total_locked:
                 log_msg += f" (закреплено сайтов: {total_locked})"
@@ -911,21 +919,29 @@ class OrchestraRunner:
             if stopping:
                 break
 
+    def events_since(self, seq: int) -> tuple[int, list[dict]]:
+        """События с номером больше seq: (последний номер, события)."""
+        with self._events_lock:
+            items = [event for number, event in self._events if number > seq]
+            return self._event_seq, items
+
+    def _remember_event(self, event: dict) -> None:
+        kind = str(event.get("ev") or "")
+        with self._events_lock:
+            self._event_seq += 1
+            self._events.append((self._event_seq, event))
+            self.session_counts[kind] = self.session_counts.get(kind, 0) + 1
+            self.last_event_at = time.time()
+
     def _handle_event(self, event: dict) -> None:
+        self._remember_event(event)
         kind = event.get("ev")
         host = str(event.get("host") or "")
-        askey = str(event.get("pool") or "")
         strategy = str(event.get("strategy") or "")
-        if kind == "lock":
-            self.locked_manager.remember(host, strategy, askey)
-            if self.lock_callback:
-                self.lock_callback(host, strategy)
-        elif kind in ("unlock", "reset"):
-            self.locked_manager.forget(host, askey)
-            if self.unlock_callback:
-                self.unlock_callback(host)
-        elif kind == "dpi_changed":
-            self.locked_manager.load_soon()
+        if kind == "lock" and self.lock_callback:
+            self.lock_callback(host, strategy)
+        elif kind in ("unlock", "reset") and self.unlock_callback:
+            self.unlock_callback(host)
         text = format_event(event)
         if text:
             self._emit(text)
@@ -954,8 +970,6 @@ class OrchestraRunner:
 
             # движок сохранил знания при выходе : теперь база наша
             self._apply_pending_changes()
-            self.locked_manager.load()
-            self.blocked_manager.load()
 
             log("Оркестратор остановлен", "INFO")
             self._emit("[INFO] Оркестратор остановлен")
@@ -994,39 +1008,6 @@ class OrchestraRunner:
         if self.running_process is not None:
             return self.running_process.pid
         return None
-
-    # ==================== KNOWLEDGE ====================
-
-    def load_existing_strategies(self) -> Dict[str, str]:
-        self.blocked_manager.load()
-        self.locked_manager.load()
-        return self.locked_manager.locked_by_askey["tls"]
-
-    def get_locked_strategies(self) -> Dict[str, str]:
-        """{hostname: strategy_id} закреплённых TLS-сайтов"""
-        return dict(self.locked_manager.locked_by_askey["tls"])
-
-    def clear_learned_data(self) -> bool:
-        """Забыть всё выученное и все закрепления; запреты пользователя остаются."""
-        was_running = self.is_running()
-        if was_running:
-            self._emit("[INFO] Перезапуск оркестратора для сброса обучения...")
-            if not self.stop():
-                return False
-        try:
-            self.store.clear_learned()
-        except Exception as e:
-            log(f"Не удалось сбросить обучение оркестратора: {e}", "ERROR")
-            return False
-        self.locked_manager.load()
-        log("Обучение оркестратора сброшено", "INFO")
-        if was_running:
-            self.start()
-        return True
-
-    def get_learned_data(self) -> dict:
-        """Данные обучения для страниц: закрепления по протоколам и история по сайтам."""
-        return learned_data(self.store)
 
     # ==================== WHITELIST METHODS ====================
 

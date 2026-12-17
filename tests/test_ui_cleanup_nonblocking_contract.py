@@ -56,10 +56,6 @@ class UiCleanupNonblockingContractTests(unittest.TestCase):
             dpi_cleanup_source,
         )
         self.assertIn(
-            '_orchestra_settings_save_runtime.stop(\n            blocking=False,',
-            dpi_cleanup_source,
-        )
-        self.assertIn(
             'runtime.stop(\n                blocking=False,',
             appearance_cleanup_source,
         )

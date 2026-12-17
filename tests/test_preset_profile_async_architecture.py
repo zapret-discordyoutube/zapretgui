@@ -71,11 +71,7 @@ from ui.pages.support_page import SupportPage
 import settings.appearance as appearance_settings
 import settings.appearance_workers as appearance_workers
 from orchestra.ui.page import OrchestraPage
-from orchestra.ui.blocked_page import OrchestraBlockedPage
-from orchestra.ui.locked_page import OrchestraLockedPage
-from orchestra.ui.ratings_page import OrchestraRatingsPage
 from orchestra.ui.settings_page import OrchestraSettingsPage
-from orchestra.ui.whitelist_page import OrchestraWhitelistPage
 import app.feature_facades.orchestra as orchestra_feature_facade
 import dns.ui.page as dns_page
 import dns.ui.dns_check_page as dns_check_page
@@ -3372,9 +3368,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         runtime_source = inspect.getsource(runtime)
         hosts_source = inspect.getsource(HostsPage)
         logs_source = inspect.getsource(LogsPage)
-        locked_source = inspect.getsource(OrchestraLockedPage)
-        blocked_source = inspect.getsource(OrchestraBlockedPage)
-        ratings_source = inspect.getsource(OrchestraRatingsPage)
         updater_source = inspect.getsource(ServersPage)
 
         self.assertIn("class OneShotWorkerRuntime", runtime_source)
@@ -3383,9 +3376,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         for source in (
             hosts_source,
             logs_source,
-            locked_source,
-            blocked_source,
-            ratings_source,
             updater_source,
         ):
             self.assertIn("OneShotWorkerRuntime", source)
@@ -3927,36 +3917,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertIn("_request_list_file_editor_state()", switch_source)
         self.assertNotIn("_apply_list_file_editor_state", apply_source)
 
-    def test_orchestra_settings_does_not_build_first_tab_in_constructor(self) -> None:
-        init_source = inspect.getsource(OrchestraSettingsPage.__init__)
-        show_source = inspect.getsource(OrchestraSettingsPage.showEvent)
-
-        self.assertNotIn("self._switch_tab(0)", init_source)
-        # Первый показ собирает открытую вкладку: её мог заказать поиск или кнопка «назад».
-        self.assertIn("self._switch_tab(self.stacked.currentIndex())", show_source)
-
-    def test_orchestra_settings_language_uses_warmed_cache_not_settings_read(self) -> None:
-        source = inspect.getsource(OrchestraSettingsPage._resolve_ui_language)
-
-        self.assertIn("peek_warmed_ui_language", source)
-        self.assertNotIn("load_ui_language", source)
-
-    def test_orchestra_heavy_tabs_load_state_through_workers(self) -> None:
-        locked_reload_source = inspect.getsource(OrchestraLockedPage._reload_from_settings)
-        blocked_reload_source = inspect.getsource(OrchestraBlockedPage._reload_from_settings)
-        ratings_refresh_source = inspect.getsource(OrchestraRatingsPage._refresh_data)
-        orchestra_feature_source = inspect.getsource(orchestra_feature_facade.OrchestraFeature)
-
-        self.assertIn("_start_snapshot_worker", locked_reload_source)
-        self.assertIn("_start_snapshot_worker", blocked_reload_source)
-        self.assertIn("_start_ratings_state_worker", ratings_refresh_source)
-        self.assertNotIn(".reload_snapshot(", locked_reload_source)
-        self.assertNotIn(".reload_snapshot(", blocked_reload_source)
-        self.assertNotIn(".load_state(", ratings_refresh_source)
-        self.assertIn("create_locked_snapshot_load_worker", orchestra_feature_source)
-        self.assertIn("create_blocked_snapshot_load_worker", orchestra_feature_source)
-        self.assertIn("create_ratings_state_load_worker", orchestra_feature_source)
-
     def test_control_top_summary_loads_preset_and_profile_count_through_worker(self) -> None:
         winws1_refresh_source = inspect.getsource(Zapret1ModeControlPage._refresh_top_summary)
         winws2_refresh_source = inspect.getsource(Zapret2ModeControlPage._refresh_top_summary)
@@ -3990,166 +3950,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertIn("get_enabled_profile_count_snapshot", factory_source)
         self.assertNotIn("presets_feature", factory_source)
         self.assertNotIn("profile_feature", factory_source)
-
-    def test_orchestra_clear_learned_runs_through_worker(self) -> None:
-        spec = importlib.util.find_spec("orchestra.page_workers")
-        self.assertIsNotNone(spec)
-        orchestra_page_workers = importlib.import_module("orchestra.page_workers")
-
-        clear_source = inspect.getsource(OrchestraPage._clear_learned)
-        page_source = inspect.getsource(OrchestraPage)
-        feature_source = inspect.getsource(orchestra_feature_facade.OrchestraFeature)
-        worker_source = inspect.getsource(orchestra_page_workers.OrchestraClearLearnedWorker.run)
-
-        request_source = inspect.getsource(OrchestraPage._request_clear_learned_worker)
-        start_source = inspect.getsource(OrchestraPage._start_clear_learned_worker)
-
-        self.assertIn("_request_clear_learned_worker", clear_source)
-        self.assertIn("_start_clear_learned_worker", request_source)
-        self.assertIn("runtime.start_qthread_worker", start_source)
-        self.assertNotIn("self._controller.clear_learned_data()", clear_source)
-        self.assertNotIn("self._controller.clear_learned_data()", request_source)
-        self.assertNotIn("self._controller.clear_learned_data()", start_source)
-        self.assertIn("OneShotWorkerRuntime", page_source)
-        self.assertIn("create_clear_learned_worker", page_source)
-        self.assertIn("create_clear_learned_worker", feature_source)
-        self.assertIn("clear_learned_data", worker_source)
-
-    def test_orchestra_log_history_loads_through_worker(self) -> None:
-        spec = importlib.util.find_spec("orchestra.page_workers")
-        self.assertIsNotNone(spec)
-        orchestra_page_workers = importlib.import_module("orchestra.page_workers")
-        orchestra_page_runtime_helpers = importlib.import_module("orchestra.ui.page_runtime_helpers")
-
-        update_source = inspect.getsource(OrchestraPage._update_log_history)
-        helper_source = inspect.getsource(orchestra_page_runtime_helpers.update_log_history_view)
-        page_source = inspect.getsource(OrchestraPage)
-        feature_source = inspect.getsource(orchestra_feature_facade.OrchestraFeature)
-
-        self.assertTrue(hasattr(orchestra_page_workers, "OrchestraLogHistoryLoadWorker"))
-        worker_source = inspect.getsource(orchestra_page_workers.OrchestraLogHistoryLoadWorker.run)
-
-        self.assertIn("_request_log_history_load", update_source)
-        self.assertNotIn("runner.get_log_history", update_source)
-        self.assertNotIn("runner.get_log_history", helper_source)
-        self.assertIn("logs=", helper_source)
-        self.assertIn("_log_history_runtime", page_source)
-        self.assertIn("create_log_history_load_worker", page_source)
-        self.assertIn("create_log_history_load_worker", feature_source)
-        self.assertIn("load_log_history", worker_source)
-
-    def test_orchestra_log_actions_use_shared_worker_queue_state(self) -> None:
-        page_source = inspect.getsource(OrchestraPage)
-        request_history_source = inspect.getsource(OrchestraPage._request_log_history_action)
-        finished_history_source = inspect.getsource(OrchestraPage._on_log_history_action_worker_finished)
-        request_context_source = inspect.getsource(OrchestraPage._request_log_context_action)
-        finished_context_source = inspect.getsource(OrchestraPage._on_log_context_action_worker_finished)
-
-        self.assertIn("QueuedWorkerState", page_source)
-        self.assertIn("_log_history_action_state_obj", page_source)
-        self.assertIn("_log_context_action_state_obj", page_source)
-        self.assertIn("_log_history_action_state_obj().is_busy()", request_history_source)
-        self.assertIn("_log_context_action_state_obj().is_busy()", request_context_source)
-        self.assertIn("pop_next_after_finish", finished_history_source)
-        self.assertIn("pop_next_after_finish", finished_context_source)
-        self.assertNotIn("_log_history_action_pending.pop(0)", finished_history_source)
-        self.assertNotIn("_log_context_action_pending.pop(0)", finished_context_source)
-
-    def test_orchestra_whitelist_actions_run_through_worker(self) -> None:
-        whitelist_workers = importlib.import_module("orchestra.managed_lists_workers")
-
-        add_source = inspect.getsource(OrchestraWhitelistPage._add_domain)
-        remove_source = inspect.getsource(OrchestraWhitelistPage._on_row_delete_requested)
-        clear_source = inspect.getsource(OrchestraWhitelistPage._clear_user_domains)
-        page_source = inspect.getsource(OrchestraWhitelistPage)
-        feature_source = inspect.getsource(orchestra_feature_facade.OrchestraFeature)
-        worker_source = inspect.getsource(whitelist_workers.OrchestraWhitelistActionWorker.run)
-
-        for source in (add_source, remove_source, clear_source):
-            self.assertIn("_request_whitelist_action", source)
-            self.assertNotIn("self._controller.add_domain", source)
-            self.assertNotIn("self._controller.remove_domain", source)
-            self.assertNotIn("self._controller.clear_user_domains", source)
-
-        self.assertIn("OneShotWorkerRuntime", page_source)
-        self.assertIn("create_action_worker", page_source)
-        self.assertIn("create_whitelist_action_worker", feature_source)
-        self.assertIn("add_domain", worker_source)
-        self.assertIn("remove_domain", worker_source)
-        self.assertIn("clear_user_domains", worker_source)
-
-    def test_orchestra_whitelist_snapshot_loads_through_worker(self) -> None:
-        whitelist_workers = importlib.import_module("orchestra.managed_lists_workers")
-        sync_source = inspect.getsource(OrchestraWhitelistPage._sync_whitelist_view)
-        feature_source = inspect.getsource(orchestra_feature_facade.OrchestraFeature)
-
-        self.assertTrue(hasattr(whitelist_workers, "OrchestraWhitelistSnapshotLoadWorker"))
-        worker_source = inspect.getsource(whitelist_workers.OrchestraWhitelistSnapshotLoadWorker.run)
-        self.assertIn("_start_snapshot_worker", sync_source)
-        self.assertNotIn(".snapshot(", sync_source)
-        self.assertIn("create_whitelist_snapshot_load_worker", feature_source)
-        self.assertIn("snapshot(refresh=self._refresh)", worker_source)
-
-    def test_orchestra_managed_list_actions_run_through_worker(self) -> None:
-        managed_workers = importlib.import_module("orchestra.managed_lists_workers")
-
-        blocked_sources = (
-            inspect.getsource(OrchestraBlockedPage._on_row_strategy_changed),
-            inspect.getsource(OrchestraBlockedPage._on_row_delete_requested),
-            inspect.getsource(OrchestraBlockedPage._block_strategy),
-            inspect.getsource(OrchestraBlockedPage._unblock_all),
-        )
-        locked_sources = (
-            inspect.getsource(OrchestraLockedPage._on_row_strategy_changed),
-            inspect.getsource(OrchestraLockedPage._on_row_delete_requested),
-            inspect.getsource(OrchestraLockedPage._lock_strategy),
-            inspect.getsource(OrchestraLockedPage._unlock_all),
-        )
-        page_sources = "\n".join(
-            (
-                inspect.getsource(OrchestraBlockedPage),
-                inspect.getsource(OrchestraLockedPage),
-            )
-        )
-        feature_source = inspect.getsource(orchestra_feature_facade.OrchestraFeature)
-
-        for source in blocked_sources + locked_sources:
-            self.assertIn("_request_managed_action", source)
-            self.assertNotIn("self._managed.change_strategy", source)
-            self.assertNotIn("self._managed.remove_strategy", source)
-            self.assertNotIn("self._managed.add_strategy", source)
-            self.assertNotIn("self._managed.clear_user_strategies", source)
-            self.assertNotIn("self._managed.clear_strategies", source)
-
-        self.assertTrue(hasattr(managed_workers, "OrchestraManagedActionWorker"))
-        worker_source = inspect.getsource(managed_workers.OrchestraManagedActionWorker.run)
-        self.assertIn("OneShotWorkerRuntime", page_sources)
-        self.assertIn("create_action_worker", page_sources)
-        self.assertIn("create_locked_action_worker", feature_source)
-        self.assertIn("create_blocked_action_worker", feature_source)
-        self.assertIn("change_strategy", worker_source)
-        self.assertIn("remove_strategy", worker_source)
-        self.assertIn("add_strategy", worker_source)
-        self.assertIn("clear_user_strategies", worker_source)
-        self.assertIn("clear_strategies", worker_source)
-
-    def test_orchestra_locked_blocked_strategy_validation_runs_through_worker(self) -> None:
-        managed_workers = importlib.import_module("orchestra.managed_lists_workers")
-
-        change_source = inspect.getsource(OrchestraLockedPage._on_row_strategy_changed)
-        add_source = inspect.getsource(OrchestraLockedPage._lock_strategy)
-        loaded_source = inspect.getsource(OrchestraLockedPage._on_managed_action_loaded)
-        worker_source = inspect.getsource(managed_workers.OrchestraManagedActionWorker.run)
-
-        for source in (change_source, add_source):
-            self.assertIn("_request_managed_action", source)
-            self.assertNotIn("self._managed.is_blocked_strategy", source)
-            self.assertNotIn("self._managed.current_strategy", source)
-
-        self.assertIn("blocked_by_policy", loaded_source)
-        self.assertIn("current_strategy", loaded_source)
-        self.assertIn("is_blocked_strategy", worker_source)
-        self.assertIn("current_strategy", worker_source)
 
     def test_page_host_logs_first_and_repeat_show_for_all_pages(self) -> None:
         init_source = inspect.getsource(WindowPageHost.__init__)
@@ -4435,10 +4235,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
             dns_page.NetworkPage,
             PremiumPage,
             DpiSettingsPage,
-            OrchestraWhitelistPage,
-            OrchestraLockedPage,
-            OrchestraBlockedPage,
-            OrchestraRatingsPage,
         )
 
         for page_cls in page_classes:
@@ -4534,7 +4330,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         kwargs = build_dpi_settings_page_kwargs(
             page_name=PageName.DPI_SETTINGS,
             dpi_settings_feature=Mock(),
-            orchestra_feature=Mock(),
             runtime_feature=runtime,
             set_status=Mock(),
             after_launch_method_changed=Mock(),
@@ -4549,40 +4344,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
             kwargs["runtime_actions"].handle_launch_method_changed,
             runtime.handle_launch_method_changed,
         )
-
-    def test_dpi_orchestra_settings_save_runs_through_worker(self) -> None:
-        spec = importlib.util.find_spec("orchestra.settings_worker")
-        self.assertIsNotNone(spec)
-        orchestra_settings_worker = importlib.import_module("orchestra.settings_worker")
-
-        page_source = inspect.getsource(DpiSettingsPage)
-        request_source = inspect.getsource(DpiSettingsPage._request_orchestra_setting_save)
-        start_source = inspect.getsource(DpiSettingsPage._start_orchestra_setting_save_worker)
-        finished_source = inspect.getsource(DpiSettingsPage._on_orchestra_setting_save_worker_finished)
-        worker_source = inspect.getsource(orchestra_settings_worker.OrchestraSettingSaveWorker.run)
-        feature_source = inspect.getsource(__import__("app.feature_facades.orchestra", fromlist=["OrchestraFeature"]).OrchestraFeature)
-
-        for method_name in (
-            "_on_strict_detection_changed",
-            "_on_debug_file_changed",
-            "_on_auto_restart_discord_changed",
-            "_on_discord_fails_changed",
-            "_on_lock_successes_changed",
-            "_on_unlock_fails_changed",
-        ):
-            source = inspect.getsource(getattr(DpiSettingsPage, method_name))
-            self.assertIn("_request_orchestra_setting_save", source)
-            self.assertNotIn("self._orchestra.set_setting", source)
-
-        self.assertIn("create_orchestra_setting_save_worker", page_source)
-        self.assertIn("_orchestra_settings_save_runtime", page_source)
-        self.assertIn("_orchestra_settings_save_state_obj()", request_source)
-        self.assertIn("_orchestra_settings_save_state_obj().pop_next()", finished_source)
-        self.assertNotIn("worker.start()", start_source)
-        self.assertIn("set_setting=self.set_setting", feature_source)
-        self.assertIn("_set_setting", worker_source)
-        self.assertNotIn("orchestra_commands", worker_source)
-        self.assertIn("set_setting", worker_source)
 
     def test_network_and_telegram_ui_do_not_create_python_threads(self) -> None:
         modules = (

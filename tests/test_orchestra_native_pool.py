@@ -205,7 +205,9 @@ def test_native_config_profiles_lua_init_and_blobs():
 def test_profile_without_catalog_keeps_template_strategies_with_stable_ids():
     cfg = _build({})
     unknown = cfg.pools["unknown"]
-    assert len(unknown) == 3 and all(re.fullmatch(r"unknown_[0-9a-f]{8}", s.strategy_id) for s in unknown)
+    # readable : what the strategy does, plus a short content hash
+    assert len(unknown) == 3 and all(re.fullmatch(r"[a-z0-9_+\-]+_[0-9a-f]{4}", s.strategy_id) for s in unknown)
+    assert unknown[0].strategy_id.startswith("fake-quic_google")
     # the same strategy twice (tags differ only) is one strategy
     # the id is the content, not the position : reordering the template keeps what was learned
     swapped = TEMPLATE.replace(

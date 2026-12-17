@@ -181,8 +181,32 @@ def _template_strategy(key: str, line: str) -> PoolStrategy | None:
     desyncs = _desync_values([line])
     if not desyncs:
         return None
-    digest = hashlib.sha1("\n".join(desyncs).encode("utf-8")).hexdigest()[:8]
-    return PoolStrategy(f"{key}_{digest}", "k", desyncs)
+    digest = hashlib.sha1("\n".join(desyncs).encode("utf-8")).hexdigest()[:4]
+    return PoolStrategy(f"{readable_name(desyncs)}_{digest}", "k", desyncs)
+
+
+_READABLE_ARGS = ("blob", "pos", "repeats", "ip_ttl", "ip_autottl", "fooling", "seqovl", "dir", "payload")
+
+
+def readable_name(desyncs: tuple[str, ...]) -> str:
+    """Имя стратегии без каталога из её содержимого: что делает, а не номер.
+
+    fake:blob=quic_google:repeats=2 + drop -> fake-quic_google-r2+drop
+    """
+    parts = []
+    for value in desyncs:
+        name, *args = value.split(":")
+        bits = [name]
+        for arg in args:
+            k, _, v = arg.partition("=")
+            if k in _READABLE_ARGS and v:
+                bits.append(("r" + v) if k == "repeats" else ("ttl" + v) if k in ("ip_ttl", "ip_autottl") else v)
+            elif k in ("badsum", "tcp_md5", "badseq") and not v:
+                bits.append(k)
+        parts.append("-".join(bits))
+    text = "+".join(parts).lower()
+    text = re.sub(r"[^a-z0-9_+\-]+", "_", text).strip("_")
+    return text[:48].rstrip("_-+") or "strategy"
 
 
 def _orchestra_line(old_value: str, *, events: str, db: str, extra: Mapping[str, str] | None = None) -> tuple[str, str]:
@@ -190,7 +214,8 @@ def _orchestra_line(old_value: str, *, events: str, db: str, extra: Mapping[str,
     key = parsed.get("key", "").strip() or "tls"
     parts = [f"{ORCHESTRA_FUNCTION}:key={key}"]
     for old, new in _ARG_MAP.items():
-        if parsed.get(old, "").strip():
+        # an argument the program sets itself wins over the template
+        if parsed.get(old, "").strip() and new not in (extra or {}):
             parts.append(f"{new}={parsed[old].strip()}")
     if events:
         parts.append(f"events={lua_arg_value(events)}")

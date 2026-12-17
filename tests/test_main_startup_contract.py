@@ -1286,9 +1286,6 @@ class StartupRuntimeSetupTests(unittest.TestCase):
         logs_commands = SimpleNamespace(
             build_stats=Mock(return_value="logs-stats"),
         )
-        orchestra_commands = SimpleNamespace(
-            is_default_blocked_pass_domain=Mock(return_value=True),
-        )
         preset_commands = SimpleNamespace(
             get_selected_source_preset_file_name=Mock(return_value="preset.txt"),
         )
@@ -1305,7 +1302,6 @@ class StartupRuntimeSetupTests(unittest.TestCase):
         blockcheck_feature = BlockcheckFeature(presets_feature=object(), profile_feature=object())
         external_actions_feature = ExternalActionsFeature()
         logs_feature = LogsFeature()
-        orchestra_feature = OrchestraFeature(whitelist_runtime_service=object())
         presets_feature = PresetsFeature(_services=object())
         tray_feature = TrayFeature(
             _deps=SimpleNamespace(),
@@ -1319,7 +1315,6 @@ class StartupRuntimeSetupTests(unittest.TestCase):
             patch.object(BlockcheckFeature, "_commands", staticmethod(lambda: blockcheck_commands)),
             patch.object(ExternalActionsFeature, "_commands", staticmethod(lambda: external_commands)),
             patch.object(LogsFeature, "_commands", staticmethod(lambda: logs_commands)),
-            patch.object(OrchestraFeature, "_commands", staticmethod(lambda: orchestra_commands)),
             patch.object(PresetsFeature, "_commands", staticmethod(lambda: preset_commands)),
             patch.object(TrayFeature, "_commands", staticmethod(lambda: tray_commands)),
             patch.object(UpdaterFeature, "_commands", staticmethod(lambda: updater_commands)),
@@ -1327,7 +1322,6 @@ class StartupRuntimeSetupTests(unittest.TestCase):
             self.assertEqual(blockcheck_feature.build_language_plan(), "blockcheck-plan")
             self.assertEqual(external_actions_feature.open_url("https://example.org"), "opened")
             self.assertEqual(logs_feature.build_stats(), "logs-stats")
-            self.assertTrue(orchestra_feature.is_default_blocked_pass_domain("example.org"))
             self.assertEqual(presets_feature.get_selected_source_preset_file_name("zapret2_mode"), "preset.txt")
             self.assertTrue(tray_feature.show_notification_if_available("Title", "Text"))
             self.assertTrue(updater_feature.is_auto_update_enabled())
@@ -1335,7 +1329,6 @@ class StartupRuntimeSetupTests(unittest.TestCase):
         blockcheck_commands.build_language_plan.assert_called_once_with()
         external_commands.open_url.assert_called_once_with("https://example.org")
         logs_commands.build_stats.assert_called_once_with()
-        orchestra_commands.is_default_blocked_pass_domain.assert_called_once_with("example.org")
         preset_commands.get_selected_source_preset_file_name.assert_called_once_with(
             "zapret2_mode",
             preset_services=presets_feature._services,
@@ -1410,35 +1403,6 @@ class StartupRuntimeSetupTests(unittest.TestCase):
             PresetsFeature.create(object())
 
         self.assertEqual(imported, [])
-
-    def test_orchestra_whitelist_runtime_service_is_created_lazily(self) -> None:
-        from app.feature_facades.orchestra import OrchestraFeature, build_orchestra_feature
-
-        created_services: list[object] = []
-        runtime_service = object()
-        commands = SimpleNamespace(
-            get_whitelist_snapshot=Mock(return_value="snapshot"),
-        )
-
-        def create_runtime_service():
-            created_services.append(runtime_service)
-            return runtime_service
-
-        with (
-            patch.object(OrchestraFeature, "_create_whitelist_runtime_service", staticmethod(create_runtime_service)),
-            patch.object(OrchestraFeature, "_commands", staticmethod(lambda: commands)),
-        ):
-            feature = build_orchestra_feature()
-            self.assertEqual(created_services, [])
-
-            self.assertEqual(feature.get_whitelist_snapshot(None), "snapshot")
-
-        self.assertEqual(created_services, [runtime_service])
-        commands.get_whitelist_snapshot.assert_called_once_with(
-            None,
-            whitelist_service=runtime_service,
-            refresh=False,
-        )
 
     def test_premium_subscription_ui_actions_are_created_lazily(self) -> None:
         from app.feature_facades.premium import PremiumFeature, build_premium_feature

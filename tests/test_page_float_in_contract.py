@@ -85,17 +85,6 @@ class PageFloatInContractTests(unittest.TestCase):
         for page_name, (module_name, class_name) in PAGE_CLASS_SPECS.items():
             with self.subTest(page=class_name):
                 page_cls = getattr(import_module(module_name), class_name)
-                if class_name == "OrchestraSettingsPage":
-                    # Контейнер вкладок: выплывает каждая вкладка — сама BasePage.
-                    for tab_module, tab_class in (
-                        ("orchestra.ui.locked_page", "OrchestraLockedPage"),
-                        ("orchestra.ui.blocked_page", "OrchestraBlockedPage"),
-                        ("orchestra.ui.whitelist_page", "OrchestraWhitelistPage"),
-                        ("orchestra.ui.ratings_page", "OrchestraRatingsPage"),
-                    ):
-                        tab_cls = getattr(import_module(tab_module), tab_class)
-                        self.assertTrue(issubclass(tab_cls, BasePage), tab_class)
-                    continue
                 self.assertTrue(issubclass(page_cls, BasePage), f"{page_name}: {class_name} без выплывания")
 
     def test_base_page_attaches_float_in_to_content(self) -> None:

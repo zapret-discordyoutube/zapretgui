@@ -182,6 +182,19 @@ PAGE_ROUTE_SPECS: dict[PageName, PageRouteSpec] = {
         breadcrumb_parent=PageName.ZAPRET1_USER_PRESETS,
         sidebar_group=None,
     ),
+    # settings of the orchestrator stand first in «Настройки Запрета», right under «Оркестратор»,
+    # as «Мои пресеты» do under «Управление Zapret 2»
+    PageName.ORCHESTRA_SETTINGS: PageRouteSpec(
+        page_name=PageName.ORCHESTRA_SETTINGS,
+        module_name="orchestra.ui.settings_page",
+        class_name="OrchestraSettingsPage",
+        route_key="OrchestraSettingsPage",
+        is_top_level=True,
+        is_hidden=False,
+        launch_modes=_ORCHESTRA,
+        breadcrumb_parent=None,
+        sidebar_group="settings",
+    ),
     PageName.DPI_SETTINGS: PageRouteSpec(
         page_name=PageName.DPI_SETTINGS,
         module_name="settings.dpi.page",
@@ -346,17 +359,6 @@ PAGE_ROUTE_SPECS: dict[PageName, PageRouteSpec] = {
         launch_modes=_ORCHESTRA,
         breadcrumb_parent=None,
         sidebar_group="root",
-    ),
-    PageName.ORCHESTRA_SETTINGS: PageRouteSpec(
-        page_name=PageName.ORCHESTRA_SETTINGS,
-        module_name="orchestra.ui.settings_page",
-        class_name="OrchestraSettingsPage",
-        route_key="OrchestraSettingsPage",
-        is_top_level=True,
-        is_hidden=False,
-        launch_modes=_ORCHESTRA,
-        breadcrumb_parent=None,
-        sidebar_group="settings",
     ),
     PageName.TELEGRAM_PROXY: PageRouteSpec(
         page_name=PageName.TELEGRAM_PROXY,

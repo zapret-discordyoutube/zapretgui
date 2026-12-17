@@ -1,264 +1,252 @@
-# ui/pages/orchestra/orchestra_settings_page.py
-"""Объединённая страница настроек оркестратора с вкладками.
+# orchestra/ui/settings_page.py
+"""Страница «Настройки оркестратора»: правила закрепления, подробный лог движка, белый список,
+запреты стратегий и сброс обучения. Всё читается и пишется через orchestra.control в фоне."""
 
-Содержит:
-  - Залоченные стратегии (OrchestraLockedPage)
-  - Заблокированные стратегии (OrchestraBlockedPage)
-  - Белый список (OrchestraWhitelistPage)
-  - Рейтинги (OrchestraRatingsPage)
-"""
+from __future__ import annotations
 
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget
-from app.ui_texts import normalize_language, tr as tr_catalog
-from qfluentwidgets import SegmentedWidget
-from ui.accessibility import set_control_accessibility, set_state_text
-from ui.navigation.history import ScreenState
-from ui.navigation.page_tabs import NavigationTabs, pivot_item_text
-from ui.segmented_accessibility import set_segmented_items_accessibility
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QHBoxLayout, QListWidgetItem, QVBoxLayout
+from qfluentwidgets import (
+    BodyLabel,
+    CaptionLabel,
+    CardWidget,
+    FluentIcon,
+    InfoBar,
+    LineEdit,
+    ListWidget,
+    PrimaryPushButton,
+    PushButton,
+    SpinBox,
+    StrongBodyLabel,
+)
+
+from orchestra.control import POOL_TITLES
+from orchestra.ui.background import Background
+from ui.accessibility import set_control_accessibility
+from ui.fluent_dialog import MessageBox
+from ui.pages.base_page import BasePage
+from ui.widgets.aligned_switch import AlignedSwitchButton
+from app.ui_texts import tr as tr_catalog
 
 
-def _join_tab_labels(labels: list[str]) -> str:
-    clean_labels = [str(label or "").strip() for label in labels if str(label or "").strip()]
-    if not clean_labels:
-        return ""
-    if len(clean_labels) == 1:
-        return clean_labels[0]
-    return f"{', '.join(clean_labels[:-1])} или {clean_labels[-1]}"
+def _card(parent, title: str, hint: str = ""):
+    card = CardWidget(parent)
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(20, 16, 20, 16)
+    layout.setSpacing(10)
+    layout.addWidget(StrongBodyLabel(title, card))
+    if hint:
+        label = CaptionLabel(hint, card)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+    return card, layout
 
 
-class OrchestraSettingsPage(QWidget):
-    """Контейнерная страница настроек оркестратора с вкладками."""
-
-    TAB_KEYS   = ["locked", "blocked", "whitelist", "ratings"]
-    TAB_LABEL_KEYS = [
-        "tab.orchestra.locked",
-        "tab.orchestra.blocked",
-        "tab.orchestra.whitelist",
-        "tab.orchestra.ratings",
-    ]
-    TAB_LABELS = ["Залоченные", "Заблокированные", "Белый список", "Рейтинги"]
-
-    # Страница не на BasePage, но в журнале экранов участвует так же: вкладки — экраны.
-    navigation_screen_changed = pyqtSignal()
-
+class OrchestraSettingsPage(BasePage):
     def __init__(self, parent=None, *, orchestra_feature):
-        super().__init__(parent)
-        self.setObjectName("OrchestraSettingsPage")
-        self._ui_language = self._resolve_ui_language()
+        super().__init__(
+            "Настройки оркестратора",
+            "Как оркестратор закрепляет стратегии, какие сайты не трогает и какие стратегии запрещены.",
+            parent,
+            title_key="page.orchestra_settings.title",
+            subtitle_key="page.orchestra_settings.subtitle",
+        )
         self._orchestra = orchestra_feature
+        self._load_bg = Background()
+        self._action_bg = Background()
+        self._loading = False
+        self._build_ui()
 
-        self.locked_page = None
-        self.blocked_page = None
-        self.whitelist_page = None
-        self.ratings_page = None
-        self._tab_pages: list[QWidget | None] = [None, None, None, None]
-        self._first_tab_built = False
+    def _service(self):
+        return self._orchestra.service()
 
-        # Stacked widget
-        self.stacked = QStackedWidget(self)
-        for _ in self.TAB_KEYS:
-            self.stacked.addWidget(QWidget(self))
+    def _t(self, key: str, default: str) -> str:
+        return tr_catalog(key, language=self._ui_language, default=default)
 
-        # Pivot tab bar
-        self.pivot = SegmentedWidget(self)
+    # ---------------------------------------------------------------- build
+    def _build_ui(self) -> None:
+        card, box = _card(self, self._t("page.orchestra_settings.section.rules", "Закрепление"), "Сколько успехов подряд закрепляют стратегию за сайтом и сколько неудач подряд её снимают. Закрепления, сделанные вами, не снимаются сами.")
+        row = QHBoxLayout()
+        row.addWidget(BodyLabel("Успехов для закрепления", card))
+        self.lock_successes = SpinBox(card)
+        self.lock_successes.setRange(1, 10)
+        row.addWidget(self.lock_successes)
+        row.addSpacing(24)
+        row.addWidget(BodyLabel("Неудач для снятия", card))
+        self.unlock_fails = SpinBox(card)
+        self.unlock_fails.setRange(1, 10)
+        row.addWidget(self.unlock_fails)
+        row.addStretch(1)
+        self.save_rules_btn = PrimaryPushButton("Сохранить", card)
+        self.save_rules_btn.clicked.connect(self._save_rules)
+        row.addWidget(self.save_rules_btn)
+        box.addLayout(row)
+        set_control_accessibility(self.lock_successes, name="Успехов подряд для закрепления стратегии")
+        set_control_accessibility(self.unlock_fails, name="Неудач подряд для снятия закрепления")
+        self.layout.addWidget(card)
 
-        if self.pivot is not None:
-            for i, (key, label) in enumerate(zip(self.TAB_KEYS, self._get_tab_labels())):
-                self.pivot.addItem(key, label, lambda *_, idx=i: self._switch_tab(idx))
-            self.pivot.setCurrentItem("locked")
-            self.pivot.setItemFontSize(13)
-            self._update_tabs_accessibility("locked")
-            self.pivot.currentItemChanged.connect(self._update_tabs_accessibility)
+        card, box = _card(self, self._t("page.orchestra_settings.section.debug", "Подробный лог движка"), "Для техподдержки: winws2 пишет подробный журнал в папку logs. Включается со следующего запуска; журнал большой, держите выключенным.")
+        row = QHBoxLayout()
+        row.addWidget(BodyLabel("Писать подробный лог", card))
+        row.addStretch(1)
+        self.debug_switch = AlignedSwitchButton(card)
+        self.debug_switch.checkedChanged.connect(self._save_debug)
+        row.addWidget(self.debug_switch)
+        box.addLayout(row)
+        set_control_accessibility(self.debug_switch, name="Подробный лог движка оркестратора")
+        self.layout.addWidget(card)
 
-        # Layout: pivot bar with margins aligned with BasePage content
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        card, box = _card(self, self._t("page.orchestra_settings.section.whitelist", "Белый список"), "Сайты, которые оркестратор не трогает: трафик к ним идёт без обхода.")
+        row = QHBoxLayout()
+        self.wl_input = LineEdit(card)
+        self.wl_input.setPlaceholderText("example.com")
+        self.wl_input.returnPressed.connect(self._wl_add)
+        row.addWidget(self.wl_input, 1)
+        self.wl_add_btn = PushButton(FluentIcon.ADD, "Добавить", card)
+        self.wl_add_btn.clicked.connect(self._wl_add)
+        row.addWidget(self.wl_add_btn)
+        self.wl_remove_btn = PushButton(FluentIcon.DELETE, "Убрать выбранный", card)
+        self.wl_remove_btn.clicked.connect(self._wl_remove)
+        row.addWidget(self.wl_remove_btn)
+        box.addLayout(row)
+        self.wl_list = ListWidget(card)
+        self.wl_list.setMinimumHeight(160)
+        box.addWidget(self.wl_list)
+        self.wl_system = CaptionLabel("", card)
+        self.wl_system.setWordWrap(True)
+        box.addWidget(self.wl_system)
+        self.layout.addWidget(card)
 
-        if self.pivot is not None:
-            pivot_row = QWidget(self)
-            pivot_row_layout = QHBoxLayout(pivot_row)
-            pivot_row_layout.setContentsMargins(36, 8, 36, 0)
-            pivot_row_layout.addWidget(self.pivot)
-            main_layout.addWidget(pivot_row)
+        card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Системные: «pass» (ничего не делать) для сайтов, которые точно заблокированы.")
+        self.bans_list = ListWidget(card)
+        self.bans_list.setMinimumHeight(180)
+        box.addWidget(self.bans_list)
+        row = QHBoxLayout()
+        self.unban_btn = PushButton(FluentIcon.ACCEPT, "Разрешить выбранную", card)
+        self.unban_btn.clicked.connect(self._unban)
+        row.addWidget(self.unban_btn)
+        self.clear_bans_btn = PushButton(FluentIcon.BROOM, "Снять все мои запреты", card)
+        self.clear_bans_btn.clicked.connect(self._clear_bans)
+        row.addWidget(self.clear_bans_btn)
+        row.addStretch(1)
+        box.addLayout(row)
+        self.layout.addWidget(card)
 
-        main_layout.addWidget(self.stacked)
+        card, box = _card(self, self._t("page.orchestra_settings.section.learning", "Обучение"), "Забыть всё, что оркестратор выучил, и все закрепления. Запреты и белый список останутся.")
+        row = QHBoxLayout()
+        self.reset_btn = PushButton(FluentIcon.SYNC, "Сбросить обучение", card)
+        self.reset_btn.clicked.connect(self._reset_learning)
+        row.addWidget(self.reset_btn)
+        row.addStretch(1)
+        box.addLayout(row)
+        self.layout.addWidget(card)
+        self.layout.addStretch(1)
 
-        self.stacked.setCurrentIndex(0)
-        self._navigation_tabs = NavigationTabs(
-            self.TAB_KEYS,
-            current_index=self.stacked.currentIndex,
-            open_index=self._switch_tab,
-            title=lambda index: pivot_item_text(self.pivot, self.TAB_KEYS[index]),
-        )
-        self.stacked.currentChanged.connect(lambda _index: self.navigation_screen_changed.emit())
-
-    def navigation_screen(self) -> ScreenState:
-        return self._navigation_tabs.screen()
-
-    def restore_navigation_screen(self, screen: ScreenState) -> bool:
-        return self._navigation_tabs.restore(screen)
-
-    def navigation_screen_title(self, screen: ScreenState) -> str:
-        return self._navigation_tabs.screen_title(screen)
-
-    def showEvent(self, event):  # noqa: N802
-        super().showEvent(event)
-        # Первая вкладка собирается при первом показе, если до него не открыли другую
-        # (поиск, кнопка «назад»): заказанную вкладку не перебиваем.
-        if not self._first_tab_built:
-            self._switch_tab(self.stacked.currentIndex())
-
-    def _ensure_tab_page(self, index: int) -> QWidget | None:
-        if not (0 <= index < len(self.TAB_KEYS)):
-            return None
-
-        page = self._tab_pages[index]
-        if page is not None:
-            return page
-
-        if index == 0:
-            from orchestra.ui.locked_page import OrchestraLockedPage
-
-            page = OrchestraLockedPage(
-                self,
-                orchestra_feature=self._orchestra,
-            )
-            self.locked_page = page
-        elif index == 1:
-            from orchestra.ui.blocked_page import OrchestraBlockedPage
-
-            page = OrchestraBlockedPage(
-                self,
-                orchestra_feature=self._orchestra,
-            )
-            self.blocked_page = page
-        elif index == 2:
-            from orchestra.ui.whitelist_page import OrchestraWhitelistPage
-
-            page = OrchestraWhitelistPage(
-                self,
-                orchestra_feature=self._orchestra,
-            )
-            self.whitelist_page = page
-        else:
-            from orchestra.ui.ratings_page import OrchestraRatingsPage
-
-            page = OrchestraRatingsPage(self, orchestra_feature=self._orchestra)
-            self.ratings_page = page
-
-        set_lang = getattr(page, "set_ui_language", None)
-        if callable(set_lang):
-            try:
-                set_lang(self._ui_language)
-            except Exception:
-                pass
-
-        old_widget = self.stacked.widget(index)
-        if old_widget is not None:
-            self.stacked.removeWidget(old_widget)
-            old_widget.deleteLater()
-
-        self.stacked.insertWidget(index, page)
-        self._tab_pages[index] = page
-        return page
-
-    def _resolve_ui_language(self) -> str:
-        try:
-            from settings.appearance import peek_warmed_ui_language
-
-            return normalize_language(peek_warmed_ui_language())
-        except Exception:
-            return normalize_language(None)
-
-    def _get_tab_labels(self) -> list[str]:
-        labels: list[str] = []
-        for fallback, key in zip(self.TAB_LABELS, self.TAB_LABEL_KEYS):
-            labels.append(tr_catalog(key, language=self._ui_language, default=fallback))
-        return labels
-
-    def set_ui_language(self, language: str) -> None:
-        self._ui_language = normalize_language(language)
-        if self.pivot is not None:
-            try:
-                for key, label in zip(self.TAB_KEYS, self._get_tab_labels()):
-                    self.pivot.setItemText(key, label)
-                self._update_tabs_accessibility()
-            except Exception:
-                pass
-
-        for page in self._tab_pages:
-            if page is None:
-                continue
-            handler = getattr(page, "set_ui_language", None)
-            if callable(handler):
-                try:
-                    handler(self._ui_language)
-                except Exception:
-                    pass
-
-    # ------------------------------------------------------------------
-    # Tab switching
-    # ------------------------------------------------------------------
-
-    def _switch_tab(self, index: int) -> None:
-        self._first_tab_built = True
-        self._ensure_tab_page(index)
-        self.stacked.setCurrentIndex(index)
-        if self.pivot is not None and 0 <= index < len(self.TAB_KEYS):
-            self.pivot.setCurrentItem(self.TAB_KEYS[index])
-            self._update_tabs_accessibility(self.TAB_KEYS[index])
-
-    def switch_to_tab(self, key: str) -> None:
-        """External API: switch to the named tab."""
-        if key in self.TAB_KEYS:
-            self._switch_tab(self.TAB_KEYS.index(key))
-
-    def _update_tabs_accessibility(self, current: object | None = None) -> None:
-        if self.pivot is None:
-            return
-        labels = self._get_tab_labels()
-        key = str(current or "").strip()
-        if not key:
-            try:
-                key = str(self.pivot.currentRouteKey() or "").strip()
-            except Exception:
-                key = ""
-        if key in self.TAB_KEYS:
-            label = labels[self.TAB_KEYS.index(key)]
-        else:
-            label = labels[0] if labels else ""
-        state = f"Настройки Оркестратора, выбрано: {label}"
-        description_labels = _join_tab_labels(labels)
-        description = (
-            f"Выберите раздел настроек Оркестратора: {description_labels}."
-            if description_labels
-            else "Выберите раздел настроек Оркестратора."
-        )
-        set_state_text(self.pivot, state)
-        set_control_accessibility(
-            self.pivot,
-            name=state,
-            description=description,
-        )
-        set_segmented_items_accessibility(
-            self.pivot,
-            name="Настройки Оркестратора",
-            labels=dict(zip(self.TAB_KEYS, labels)),
-        )
-
-    # ------------------------------------------------------------------
-    # Cleanup
-    # ------------------------------------------------------------------
+    # ---------------------------------------------------------------- data
+    def on_page_activated(self) -> None:
+        self._reload()
 
     def cleanup(self) -> None:
-        for page in self._tab_pages:
-            if page is None:
-                continue
-            cleanup_handler = getattr(page, "cleanup", None)
-            if callable(cleanup_handler):
-                try:
-                    cleanup_handler()
-                except Exception:
-                    pass
+        self._load_bg.close()
+        self._action_bg.close()
+        super().cleanup()
+
+    def _reload(self) -> None:
+        service = self._service()
+        self._load_bg.run(lambda: (service.settings(), service.bans()), self._apply, self._failed)
+
+    def _apply(self, result) -> None:
+        settings, bans = result
+        self._loading = True
+        try:
+            self.lock_successes.setValue(settings.lock_successes)
+            self.unlock_fails.setValue(settings.unlock_fails)
+            self.debug_switch.setChecked(settings.debug_log)
+        finally:
+            self._loading = False
+        self.wl_list.clear()
+        for domain in settings.whitelist_user:
+            self.wl_list.addItem(domain)
+        if not settings.whitelist_user:
+            self.wl_list.addItem(QListWidgetItem("Своих сайтов нет"))
+        self.wl_system.setText(f"Встроенные (не убираются): {len(settings.whitelist_system)} — " + ", ".join(settings.whitelist_system[:12]) + (" …" if len(settings.whitelist_system) > 12 else ""))
+        self.bans_list.clear()
+        for host, pool, strategy, system in bans:
+            item = QListWidgetItem(f"{host}   {POOL_TITLES.get(pool, pool)}   {strategy}" + ("   (системный)" if system else ""))
+            item.setData(Qt.ItemDataRole.UserRole, (host, pool, strategy, system))
+            self.bans_list.addItem(item)
+
+    def _failed(self, error: str) -> None:
+        InfoBar.error("Не получилось", error, parent=self.window(), duration=5000)
+
+    def _done(self, text: str):
+        def done(restarted) -> None:
+            suffix = " Оркестратор перезапущен." if restarted is True else ""
+            InfoBar.success("Готово", text + suffix, parent=self.window(), duration=2500)
+            self._reload()
+        return done
+
+    # ---------------------------------------------------------------- actions
+    def _save_rules(self) -> None:
+        service = self._service()
+        successes, fails = self.lock_successes.value(), self.unlock_fails.value()
+        self._action_bg.run(lambda: service.set_rules(successes, fails), self._done("Правила закрепления сохранены"), self._failed)
+
+    def _save_debug(self, checked: bool) -> None:
+        if self._loading:
+            return
+        service = self._service()
+        self._action_bg.run(lambda: service.set_debug_log(bool(checked)), self._done("Подробный лог " + ("включится со следующего запуска" if checked else "выключен")), self._failed)
+
+    def _wl_add(self) -> None:
+        domain = self.wl_input.text().strip().lower()
+        if not domain:
+            return
+        service = self._service()
+        self.wl_input.clear()
+
+        def done(added) -> None:
+            if added:
+                self._done(f"{domain} в белом списке")(False)
+            else:
+                InfoBar.warning("Уже есть", f"{domain} уже в белом списке", parent=self.window(), duration=2500)
+
+        self._action_bg.run(lambda: service.whitelist_add(domain), done, self._failed)
+
+    def _wl_remove(self) -> None:
+        item = self.wl_list.currentItem()
+        domain = item.text() if item is not None else ""
+        if not domain or " " in domain:
+            return
+        service = self._service()
+        self._action_bg.run(lambda: service.whitelist_remove(domain), self._done(f"{domain} убран из белого списка"), self._failed)
+
+    def _unban(self) -> None:
+        item = self.bans_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        if not data:
+            return
+        host, pool, strategy, system = data
+        if system:
+            InfoBar.warning("Системный запрет", "Его не снять: «pass» для этого сайта точно не поможет", parent=self.window(), duration=3000)
+            return
+        service = self._service()
+        self._action_bg.run(lambda: service.unban(host, pool, strategy), self._done(f"{strategy} снова разрешена для {host}"), self._failed)
+
+    def _clear_bans(self) -> None:
+        if not self._confirm("Снять все ваши запреты?", "Системные запреты останутся."):
+            return
+        service = self._service()
+        self._action_bg.run(service.clear_bans, self._done("Ваши запреты сняты"), self._failed)
+
+    def _reset_learning(self) -> None:
+        if not self._confirm("Сбросить обучение?", "Оркестратор забудет, какие стратегии работают, и снимет все закрепления. Запреты и белый список останутся."):
+            return
+        service = self._service()
+        self._action_bg.run(service.clear_learned, self._done("Обучение сброшено"), self._failed)
+
+    def _confirm(self, title: str, text: str) -> bool:
+        box = MessageBox(title, text, self.window())
+        box.yesButton.setText("Да")
+        box.cancelButton.setText("Отмена")
+        return bool(box.exec())

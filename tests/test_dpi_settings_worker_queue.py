@@ -33,25 +33,6 @@ class DpiSettingsWorkerQueueTests(unittest.TestCase):
         self.assertIn("_dpi_settings_state_obj()", schedule_source)
         self.assertIn("_dpi_settings_state_obj().reset()", cleanup_source)
 
-    def test_orchestra_settings_save_queue_uses_shared_queued_worker_state(self) -> None:
-        from settings.dpi.page import DpiSettingsPage
-        from ui.queued_worker_state import QueuedWorkerState
-
-        page = DpiSettingsPage.__new__(DpiSettingsPage)
-        page._orchestra_settings_save_runtime = SimpleNamespace(is_running=Mock(return_value=False))
-
-        init_source = inspect.getsource(DpiSettingsPage.__init__)
-        request_source = inspect.getsource(DpiSettingsPage._request_orchestra_setting_save)
-        schedule_source = inspect.getsource(DpiSettingsPage._schedule_orchestra_setting_save_worker_start)
-        cleanup_source = inspect.getsource(DpiSettingsPage.cleanup)
-
-        self.assertIsInstance(DpiSettingsPage._orchestra_settings_save_state_obj(page), QueuedWorkerState)
-        self.assertNotIn("_orchestra_settings_save_pending: list", init_source)
-        self.assertNotIn("_orchestra_settings_save_start_scheduled = False", init_source)
-        self.assertIn("_orchestra_settings_save_state_obj()", request_source)
-        self.assertIn("_orchestra_settings_save_state_obj()", schedule_source)
-        self.assertIn("_orchestra_settings_save_state_obj().reset()", cleanup_source)
-
     def test_dpi_settings_pending_restarts_after_event_loop_turn(self) -> None:
         import settings.dpi.page as dpi_page
         from settings.dpi.page import DpiSettingsPage
@@ -153,88 +134,6 @@ class DpiSettingsWorkerQueueTests(unittest.TestCase):
         page._request_launch_method_apply.assert_not_called()
         page._update_method_selection.assert_not_called()
         page._apply_visibility.assert_not_called()
-
-    def test_orchestra_setting_pending_restarts_after_event_loop_turn(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
-
-        page = DpiSettingsPage.__new__(DpiSettingsPage)
-        page._cleanup_in_progress = False
-        page._orchestra_settings_save_pending = [("debug_file", True)]
-        page._start_orchestra_setting_save_worker = Mock()
-        single_shot = Mock(side_effect=lambda _delay, _callback: None)
-
-        with patch.object(dpi_page, "QTimer", SimpleNamespace(singleShot=single_shot), create=True):
-            DpiSettingsPage._on_orchestra_setting_save_worker_finished(page, object())
-
-        single_shot.assert_called_once()
-        self.assertEqual(single_shot.call_args.args[0], 0)
-        page._start_orchestra_setting_save_worker.assert_not_called()
-
-        single_shot.call_args.args[1]()
-
-        page._start_orchestra_setting_save_worker.assert_called_once_with(("debug_file", True))
-
-    def test_stale_orchestra_setting_save_worker_finished_does_not_start_pending_save(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
-
-        page = DpiSettingsPage.__new__(DpiSettingsPage)
-        page._cleanup_in_progress = False
-        page._orchestra_settings_save_runtime = SimpleNamespace(request_id=2)
-        page._orchestra_settings_save_pending = [("debug_file", True)]
-        page._start_orchestra_setting_save_worker = Mock()
-        single_shot = Mock()
-
-        with patch.object(dpi_page, "QTimer", SimpleNamespace(singleShot=single_shot), create=True):
-            DpiSettingsPage._on_orchestra_setting_save_worker_finished(page, SimpleNamespace(_request_id=1))
-
-        single_shot.assert_not_called()
-        page._start_orchestra_setting_save_worker.assert_not_called()
-        self.assertEqual(page._orchestra_settings_save_pending, [("debug_file", True)])
-
-    def test_stale_orchestra_setting_save_worker_object_finished_does_not_start_pending_save(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
-
-        page = DpiSettingsPage.__new__(DpiSettingsPage)
-        page._cleanup_in_progress = False
-        page._orchestra_settings_save_runtime = SimpleNamespace(worker=object())
-        page._orchestra_settings_save_pending = [("debug_file", True)]
-        page._start_orchestra_setting_save_worker = Mock()
-        single_shot = Mock()
-
-        with patch.object(dpi_page, "QTimer", SimpleNamespace(singleShot=single_shot), create=True):
-            DpiSettingsPage._on_orchestra_setting_save_worker_finished(page, object())
-
-        single_shot.assert_not_called()
-        page._start_orchestra_setting_save_worker.assert_not_called()
-        self.assertEqual(page._orchestra_settings_save_pending, [("debug_file", True)])
-
-    def test_orchestra_setting_scheduled_start_queues_latest_value(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
-
-        page = DpiSettingsPage.__new__(DpiSettingsPage)
-        page._cleanup_in_progress = False
-        page._orchestra_settings_save_start_scheduled = False
-        page._orchestra_settings_save_pending = []
-        page._start_orchestra_setting_save_worker = Mock()
-        single_shot = Mock(side_effect=lambda _delay, _callback: None)
-
-        old_payload = ("debug_file", True)
-        new_payload = ("debug_file", False)
-        with patch.object(dpi_page, "QTimer", SimpleNamespace(singleShot=single_shot), create=True):
-            DpiSettingsPage._schedule_orchestra_setting_save_worker_start(page, old_payload)
-            DpiSettingsPage._schedule_orchestra_setting_save_worker_start(page, new_payload)
-
-        single_shot.assert_called_once()
-        self.assertEqual(page._orchestra_settings_save_pending, [new_payload])
-
-        single_shot.call_args.args[1]()
-
-        page._start_orchestra_setting_save_worker.assert_called_once_with(old_payload)
-        self.assertEqual(page._orchestra_settings_save_pending, [new_payload])
 
 
 if __name__ == "__main__":
