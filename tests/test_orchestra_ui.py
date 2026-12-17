@@ -241,6 +241,36 @@ def test_sites_table_changes_in_place_and_stays_fast():
     assert page._selected_site().host == "c.com"
 
 
+def test_find_shortcut_works_from_anywhere_in_the_window():
+    # win10 e2e 2026-12-18: after a click in the sidebar the focus stayed there and Ctrl+F did nothing
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    _KEEP.append(app)
+    from orchestra.ui.sites_page import OrchestraSitesPage
+
+    class _Feature:
+        def service(self):
+            raise AssertionError("not used")
+
+    page = OrchestraSitesPage(orchestra_feature=_Feature())
+    _KEEP.append(page)
+    assert page._find_shortcut.context() == Qt.ShortcutContext.WindowShortcut
+    assert not page._find_shortcut.isEnabled()  # a hidden page does not take Ctrl+F from the shown one
+    page.show()
+    app.processEvents()
+    assert page._find_shortcut.isEnabled()
+    page._find_shortcut.activated.emit()
+    assert page.find_bar.isVisible()
+    page.find_bar.close_bar()
+    page.hide()
+    app.processEvents()
+    assert not page._find_shortcut.isEnabled()
+    page._find_shortcut.activatedAmbiguously.emit()
+    assert not page.find_bar.isVisible()
+
+
 def test_settings_keep_the_migration_flag_and_programs():
     # the flag was dropped on every read: after «Сбросить обучение» the old locks came back
     from settings import normalize

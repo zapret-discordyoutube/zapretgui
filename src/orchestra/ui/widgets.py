@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from PyQt6.QtCore import QEasingCurve, QPoint, Qt, QTimer, QVariantAnimation
+from PyQt6.QtCore import QEasingCurve, QObject, QPoint, Qt, QTimer, QVariantAnimation
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import CaptionLabel, CardWidget, IconWidget, SearchLineEdit, StrongBodyLabel, TitleLabel, TransparentToolButton, FluentIcon
@@ -195,13 +195,44 @@ class FindBar(CardWidget):
         return super().eventFilter(watched, event)
 
 
+class _VisibleOnly(QObject):
+    """Turns a window-wide shortcut on only while its page is shown."""
+
+    def __init__(self, page, shortcut) -> None:
+        super().__init__(page)
+        self._shortcut = shortcut
+        shortcut.setEnabled(page.isVisible())
+        page.installEventFilter(self)
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        from PyQt6.QtCore import QEvent
+
+        if event.type() == QEvent.Type.Show:
+            self._shortcut.setEnabled(True)
+        elif event.type() == QEvent.Type.Hide:
+            self._shortcut.setEnabled(False)
+        return False
+
+
 def bind_find(page, bar: FindBar) -> None:
-    """Ctrl+F on the page opens the bar."""
+    """Ctrl+F opens the bar wherever the focus is in the window, while this page is the one shown.
+
+    A page-wide shortcut fired only with the focus inside the page; after a click in the sidebar the
+    focus stays there and Ctrl+F did nothing (win10 e2e 2026-12-18). The same pattern as the preset
+    editor: a window shortcut, also on an ambiguous press, acting only for the visible page."""
     from PyQt6.QtGui import QKeySequence, QShortcut
 
     shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Find), page)
-    shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-    shortcut.activated.connect(bar.open_bar)
+    shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+
+    def open_if_shown() -> None:
+        if page.isVisible() and bar.parentWidget() is not None and bar.parentWidget().isVisible():
+            bar.open_bar()
+
+    shortcut.activated.connect(open_if_shown)
+    shortcut.activatedAmbiguously.connect(open_if_shown)
+    page._find_shortcut = shortcut
+    page._find_shortcut_guard = _VisibleOnly(page, shortcut)
 
 
 class BadgerTrack(QWidget):
