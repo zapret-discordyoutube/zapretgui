@@ -98,6 +98,10 @@ def test_log_tells_how_a_site_is_blocked():
     stuck = {"t": 0, "ev": "fail", "pool": "quic", "host": "rutracker.org", "strategy": "fake_udplen", "ok": 0, "fail": 1, "why": "quic_stuck"}
     assert "рукопожатие застряло" in format_event(stuck) and "TCP" in block_kind(stuck)
     assert short_reason(stuck) == "застрял QUIC"
+    # the handshake passed and the page data was swallowed (rutracker.org 2026-12-18): the log shows the waiting request
+    swallowed = {**cut, "why": "stalled", "in": 4100, "req": 1, "wait": 4012}
+    assert "запросов 1, без ответа 4,0 с" in format_event(swallowed)
+    assert "запросов" not in format_event({**cut, "req": 0, "wait": -1})
     # a connection judged a success on its first small answer froze later at the volume cut (discord.com 2026-12-18)
     late = {"t": 0, "ev": "fail", "pool": "tls", "host": "discord.com", "strategy": "multidisorder_w3", "ok": 40, "fail": 2, "why": "stalled_late", "in": 16800}
     assert "позже, на 16 КБ" in format_event(late) and "ТСПУ" in block_kind(late) and short_reason(late) == "замер 16 КБ позже"

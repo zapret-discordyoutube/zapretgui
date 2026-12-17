@@ -174,6 +174,16 @@ def details_text(event: dict) -> str:
         parts.append(f"{_count(event.get('kbs'))} КБ/с")
     if _count(event.get("inr")) > 0:
         parts.append(f"повторов от сервера: {_count(event.get('inr'))}")
+    # the browser's requests after the server spoke, and the oldest one still waiting (engine 2026-12-18):
+    # «запросов 1, без ответа 4,0 с» reads as "the handshake passed, the page data was swallowed"
+    if "req" in event:
+        req, wait = _count(event.get("req")), event.get("wait")
+        waiting = isinstance(wait, (int, float)) and wait >= 0
+        if req or waiting:
+            text = f"запросов {req}"
+            if waiting:
+                text += f", без ответа {wait / 1000:.1f} с".replace(".", ",")
+            parts.append(text)
     return " · ".join(parts)
 
 
