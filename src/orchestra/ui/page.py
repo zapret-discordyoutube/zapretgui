@@ -523,6 +523,13 @@ class OrchestraPage(BasePage):
     def _open_history(self) -> None:
         self._set_screen(self.SCREEN_HISTORY)
 
+    def show_site(self, host: str) -> None:
+        """Opened from BlockCheck: the «Сайты» table filtered to this site, scrolled into view."""
+        self._set_screen(self.SCREEN_MAIN)
+        self.pool_combo.setCurrentIndex(0)
+        self.sites_search.setText(str(host or "").strip())
+        self.ensureWidgetVisible(self.sites)
+
     def navigation_screen(self) -> ScreenState:
         if self._screen == self.SCREEN_HISTORY:
             return ScreenState(key="history", title="История запусков")

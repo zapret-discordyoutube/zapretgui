@@ -410,7 +410,8 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(action({"profile": "YouTube", "strategy": True}), ("strategy", "youtubei.googleapis.com"))
         self.assertEqual(action({"profile": "", "strategy": True}), ("profiles", "youtubei.googleapis.com"))
         self.assertEqual(action({"profile": "Исключения", "strategy": False}), ("profiles", "youtubei.googleapis.com"))
-        self.assertEqual(action({"profile": "TLS", "orchestra": True}), ("orchestra_settings", "youtubei.googleapis.com"))
+        self.assertEqual(action({"profile": "TLS", "orchestra": True}), ("orchestra", "youtubei.googleapis.com"))
+        self.assertEqual(action({"profile": "", "orchestra": True}), ("orchestra_settings", "youtubei.googleapis.com"))
         # Кнопка только на экране: текст отчёта её не печатает.
         self.assertTrue(all(not row.action for row in target_rows({"text": "x"})))
 

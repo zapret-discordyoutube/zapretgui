@@ -215,6 +215,8 @@ def _registry_text(item: dict) -> str:
 COVERAGE_ACTION_STRATEGY = "strategy"
 COVERAGE_ACTION_PROFILES = "profiles"
 COVERAGE_ACTION_ORCHESTRA = "orchestra_settings"
+# the site is the orchestrator's: its row in the «Сайты» table of the «Оркестратор» page (unpin, pin another, ban)
+COVERAGE_ACTION_ORCHESTRA_SITE = "orchestra"
 
 
 def _orchestra_coverage_row(coverage: dict, host: str) -> ViewRow:
@@ -239,7 +241,7 @@ def _orchestra_coverage_row(coverage: dict, host: str) -> ViewRow:
     else:
         said = "закреплённой стратегии для этого имени пока нет — оркестратор ещё перебирает стратегии"
     return ViewRow(
-        INFO, "Профиль пресета", f"имя попадает в профиль {where}: {said}", action=COVERAGE_ACTION_ORCHESTRA, target=host
+        INFO, "Профиль пресета", f"имя попадает в профиль {where}: {said}", action=COVERAGE_ACTION_ORCHESTRA_SITE, target=host
     )
 
 

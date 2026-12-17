@@ -153,6 +153,10 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page.start_btn.click()
     assert launch.state == "running" and page.start_btn.text() == "Остановить"
     assert page.onboarding_target("status") is page.status_card
+    # BlockCheck opens the site's row (22.0.0.5 sent it to the settings page, where locks no longer are)
+    page._open_history()
+    page.show_site("youtube.com")
+    assert page.navigation_screen().key == "" and page.sites_search.text() == "youtube.com"
     # the feed shows what happened before the page was opened
     assert "youtube.com" in page.feed.toPlainText() and "discord.com" in page.feed.toPlainText()
     assert page.status_title.text() == "Остановлен"

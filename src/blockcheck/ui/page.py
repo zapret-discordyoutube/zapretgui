@@ -1630,6 +1630,17 @@ class BlockcheckPage(BasePage):
 
             show_page(self.window(), PageName.ORCHESTRA_SETTINGS)
             return
+        if action == "orchestra":
+            # the site is the orchestrator's: show its row in the «Сайты» table
+            from app.page_names import PageName
+            from ui.window_adapter import get_loaded_page, show_page
+
+            show_page(self.window(), PageName.ORCHESTRA)
+            page = get_loaded_page(self.window(), PageName.ORCHESTRA)
+            show_site = getattr(page, "show_site", None)
+            if callable(show_site):
+                show_site(target)
+            return
         if action in ("youtube_block_caches", "youtube_unblock_caches", "youtube_preset"):
             self._on_youtube_fix(action, target)
             return
