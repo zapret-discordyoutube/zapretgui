@@ -31,6 +31,7 @@ from qfluentwidgets import (
     SearchLineEdit,
     StrongBodyLabel,
     TableView,
+    TitleLabel,
     TextBrowser,
     PlainTextEdit,
 )
@@ -142,7 +143,23 @@ class OrchestraPage(BasePage):
         self.status_detail = BodyLabel("", card)
         self.status_detail.setWordWrap(True)
         box.addWidget(self.status_detail)
+        # плитки с числами: сколько сайтов знает, сколько закрепил, что за этот запуск
+        tiles = QHBoxLayout()
+        tiles.setSpacing(10)
+        self._tiles = {}
+        for key, caption in (("sites", "сайтов знает"), ("locked", "закреплено"), ("success", "успехов за запуск"), ("fail", "неудач за запуск")):
+            tile = CardWidget(card)
+            tile_box = QVBoxLayout(tile)
+            tile_box.setContentsMargins(14, 10, 14, 10)
+            tile_box.setSpacing(0)
+            number = TitleLabel("0", tile)
+            tile_box.addWidget(number)
+            tile_box.addWidget(CaptionLabel(caption, tile))
+            tiles.addWidget(tile, 1)
+            self._tiles[key] = number
+        box.addLayout(tiles)
         self.counters = CaptionLabel("", card)
+        self.counters.setVisible(False)
         box.addWidget(self.counters)
         layout.addWidget(card)
 
@@ -267,7 +284,7 @@ class OrchestraPage(BasePage):
     # ---------------------------------------------------------------- events and status
     def _colors(self) -> dict[str, str]:
         tokens = get_theme_tokens()
-        return {"good": "#22c55e", "bad": "#e5484d", "warn": "#f59e0b", "muted": tokens.fg_faint, "fg": tokens.fg}
+        return {"good": "#22c55e", "bad": "#e5484d", "warn": "#f59e0b", "muted": tokens.fg_faint, "fg": tokens.fg, "chip": tokens.surface_bg_hover}
 
     def _poll_events(self) -> None:
         runner = self._runner()
@@ -300,14 +317,19 @@ class OrchestraPage(BasePage):
             empty = "Событий пока нет. Откройте сайт в браузере — здесь появится, какая стратегия сработала." if not self._feed_lines else "Нет событий под этот фильтр."
             self.feed.setHtml(f'<p style="color:{self._colors()["muted"]}">{empty}</p>')
             return
-        self.feed.setHtml("<br>".join(shown[:400]))
+        self.feed.setHtml('<div style="line-height:150%">' + "<br>".join(shown[:400]) + "</div>")
 
     def _render_status(self, runner) -> None:
         view = status_of(facts_from(runner, locked_sites=self._locked_sites, now=time.time()))
-        self.status_dot.setStyleSheet(f"color: {_STATUS_COLORS.get(view.status, '#888')}; font-size: 18px;")
+        color = _STATUS_COLORS.get(view.status, "#888")
+        self.status_dot.setStyleSheet(f"color: {color}; font-size: 22px;")
+        self.status_title.setStyleSheet(f"color: {color};")
         self.status_title.setText(view.title)
         self.status_detail.setText(view.detail)
         counts = getattr(runner, "session_counts", {}) or {}
+        self._tiles["success"].setText(str(counts.get("success", 0)))
+        self._tiles["fail"].setText(str(counts.get("fail", 0)))
+        self._tiles["locked"].setText(str(max(self._locked_sites, 0)))
         self.counters.setText(
             f"За этот запуск: закреплений {counts.get('lock', 0)} · успехов {counts.get('success', 0)} · неудач {counts.get('fail', 0)}"
         )
@@ -325,6 +347,8 @@ class OrchestraPage(BasePage):
     def _apply_data(self, result) -> None:
         overview, rows = result
         self._locked_sites = overview.locked
+        self._tiles["sites"].setText(str(overview.sites))
+        self._tiles["locked"].setText(str(overview.locked))
         self.sites_model.set_rows(rows)
         self.sites_empty.setVisible(not rows)
         runner = self._runner()

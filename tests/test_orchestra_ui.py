@@ -46,6 +46,17 @@ def test_feed_line_shows_what_happened_in_words():
     assert "<script>" not in feed_line({"t": 0, "ev": "lock", "pool": "tls", "host": "<script>", "strategy": "x"}, COLORS).html
 
 
+def test_outcome_reason_is_shown_in_words():
+    from orchestra.native_events import format_event
+
+    cut = {"t": 0, "ev": "fail", "pool": "tls", "host": "rutracker.org", "strategy": "s", "fail": 1, "why": "cut", "in": 15800}
+    assert "поток оборван на 15 КБ" in feed_line(cut, COLORS).text
+    assert "поток оборван" in format_event(cut)
+    assert "ответ пришёл целиком" in feed_line({**cut, "ev": "success", "why": "complete"}, COLORS).text
+    # an older engine without the reason
+    assert "оборван" not in feed_line({k: v for k, v in cut.items() if k != "why"}, COLORS).text
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))

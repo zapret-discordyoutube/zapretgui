@@ -55,6 +55,35 @@ class EventTail:
         return events
 
 
+# почему движок решил «сработала» или «не сработала» (поле why события)
+WHY_TEXT = {
+    "complete": "ответ пришёл целиком",
+    "closed": "сервер закрыл соединение после ответа",
+    "big": "получено {kb} КБ",
+    "udp_answer": "есть ответ",
+    "cut": "поток оборван на {kb} КБ",
+    "silent": "сервер не ответил",
+    "rst": "соединение сброшено",
+    "alert": "отказ TLS",
+    "gave_up": "браузер не дождался ответа",
+    "retrans": "запрос уходил повторно без ответа",
+    "no_answer": "нет ответа на запросы",
+    "udp_no_answer": "нет ответа",
+}
+
+
+def why_text(event: dict) -> str:
+    why = str(event.get("why") or "")
+    template = WHY_TEXT.get(why, "")
+    if not template:
+        return ""
+    try:
+        kb = max(1, round(int(event.get("in") or 0) / 1024))
+    except (TypeError, ValueError):
+        kb = 0
+    return template.format(kb=kb)
+
+
 def _count(value) -> int:
     try:
         return int(round(float(value or 0)))
@@ -73,10 +102,12 @@ def format_event(event: dict) -> str | None:
     except (OverflowError, OSError, ValueError):
         stamp = datetime.now().strftime("%H:%M:%S")
     ok, fail, n = _count(event.get("ok")), _count(event.get("fail")), _count(event.get("n"))
+    why = why_text(event)
+    why = f" — {why}" if why else ""
     if kind == "success":
-        return f"[{stamp}] ✓ SUCCESS: {host} [{pool}] strategy={strategy} ({ok}✓/{fail}✗)"
+        return f"[{stamp}] ✓ SUCCESS: {host} [{pool}] strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "fail":
-        return f"[{stamp}] ✗ FAIL: {host} [{pool}] strategy={strategy} ({ok}✓/{fail}✗)"
+        return f"[{stamp}] ✗ FAIL: {host} [{pool}] strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "lock":
         return f"[{stamp}] 🔒 LOCKED: {host} [{pool}] = strategy {strategy} ({n} проверок)"
     if kind == "unlock":

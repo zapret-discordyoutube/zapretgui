@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
+from orchestra.native_events import why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -54,7 +55,8 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
     if kind == "dpi_changed":
         tail = f"сброшено закреплений: {n}"
     elif kind in ("success", "fail"):
-        tail = f"{strategy}  ✓{ok} ✗{fail}"
+        reason = why_text(event)
+        tail = f"{strategy}  ✓{ok} ✗{fail}" + (f"  · {reason}" if reason else "")
     elif kind == "lock":
         tail = f"{strategy}  после {n} проверок" if n else strategy
     elif kind == "unlock":
@@ -72,7 +74,8 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
     if host:
         parts.append(f"<b>{esc(host)}</b>")
     if pool_title:
-        parts.append(f'<span style="color:{muted}">{esc(pool_title)}</span>')
+        chip = colors.get("chip", "#3a3a3a")
+        parts.append(f'<span style="background:{chip};color:{colors.get("fg", "#ddd")};">&nbsp;{esc(pool_title)}&nbsp;</span>')
     parts.append(f'<span style="color:{color}">{esc(word)}</span>')
     if tail:
         parts.append(f'<span style="font-family:Consolas,monospace;color:{muted}">{esc(tail)}</span>')
