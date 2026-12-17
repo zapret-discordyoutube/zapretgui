@@ -195,6 +195,18 @@ def test_old_numbers_map_to_catalog_ids_through_the_same_desyncs():
     assert number_to_id_map(TEMPLATE, config.pools)["tls"] == {1: "google", 2: "split2"}
 
 
+def test_runner_reads_the_catalogs_and_fakes_next_to_the_program(tmp_path):
+    import orchestra.orchestra_runner as module
+
+    runner = module.OrchestraRunner(zapret_path=str(tmp_path))
+    catalogs = Path(runner.paths.strategy_catalogs_dir) / "winws2"
+    catalogs.mkdir(parents=True)
+    (catalogs / "tcp.txt").write_text("[split2]\nname = Split 2\nlabel = recommended\n--lua-desync=multisplit:pos=2\n", encoding="utf-8")
+    loaded = runner._load_catalogs()
+    assert list(loaded["tcp"]) == ["split2"]
+    assert Path(runner.paths.fakes_catalog_database).parent == Path(runner.paths.strategy_catalogs_dir).parent
+
+
 def test_runner_writes_a_config_with_its_own_data_folder(tmp_path, monkeypatch):
     import orchestra.orchestra_runner as module
 
@@ -217,5 +229,10 @@ def test_runner_writes_a_config_with_its_own_data_folder(tmp_path, monkeypatch):
     assert "youtube.com" in Path(runner.skip_pass_path).read_text(encoding="utf-8")
     assert "--lua-init=@lua/orchestra.lua" in text and "circular" not in text
     assert runner.pool_strategies("tls") == [("google", "Google fake")]
+    # the session logs of the orchestrator (start() rotates them first)
+    Path(runner.logs_path).mkdir(parents=True, exist_ok=True)
+    Path(runner._generate_log_path("20261217_000000")).write_text("x\n", encoding="utf-8")
+    assert [entry["id"] for entry in runner.get_log_history()] == ["20261217_000000"]
+    assert runner._cleanup_old_logs() == 0
     # the folder the sandboxed engine may write to holds nothing but the orchestrator files
     assert {p.name for p in data.iterdir()} <= {"skip-pass.txt", "orchestra.sqlite", "events.jsonl"}

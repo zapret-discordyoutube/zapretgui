@@ -13,6 +13,7 @@
 Подробный вывод движка (--debug) не нужен: он был каналом данных старого оркестратора.
 """
 
+import glob
 import os
 import subprocess
 import threading
@@ -613,9 +614,14 @@ class OrchestraRunner:
     # ==================== CONFIG ====================
 
     def _load_catalogs(self):
+        from pathlib import Path
+
+        from core.paths import AppPaths
         from profile.strategy_catalog import load_strategy_catalogs
 
-        return load_strategy_catalogs(self.paths, "winws2")
+        # the catalogs lie next to the program : <local root>/system/strategy_catalogs
+        local_root = Path(self.paths.strategy_catalogs_dir).parent.parent
+        return load_strategy_catalogs(AppPaths(user_root=Path(self.paths.user_data_root), local_root=local_root), "winws2")
 
     def _load_fakes(self):
         from fakes.catalog_repository import read_fakes_catalog
