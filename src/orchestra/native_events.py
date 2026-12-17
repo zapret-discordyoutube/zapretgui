@@ -123,7 +123,8 @@ def details_text(event: dict) -> str:
     out, inb = _count(event.get("out")), _count(event.get("in"))
     if "out" in event and (out or inb):
         parts.append(f"↑{_kb(out)} ↓{_kb(inb)}")
-    if _count(event.get("kbs")) > 0:
+    # the speed means something only while the answer kept coming (a kept-alive idle connection looks slow)
+    if _count(event.get("kbs")) > 0 and str(event.get("why") or "") in ("big", "throttled", "cut"):
         parts.append(f"{_count(event.get('kbs'))} КБ/с")
     if _count(event.get("inr")) > 0:
         parts.append(f"повторов от сервера: {_count(event.get('inr'))}")
