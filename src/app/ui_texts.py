@@ -1585,8 +1585,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": f"Zapret 2 mode on {ENGINE_WINWS2} ({EXE_NAME_WINWS2}) with ready presets for quick launch. Supports custom Lua code for your own strategies.",
     },
     "page.dpi_settings.method.orchestra.title": {
-        "ru": "Оркестратор v0.9.6 (Beta)",
-        "en": "Orchestrator v0.9.6 (Beta)",
+        "ru": "Оркестратор (Beta)",
+        "en": "Orchestrator (Beta)",
     },
     "page.dpi_settings.method.orchestra.desc": {
         "ru": "Автоматическое обучение. Система сама подбирает лучшие стратегии для каждого домена. Запоминает результаты между запусками.",

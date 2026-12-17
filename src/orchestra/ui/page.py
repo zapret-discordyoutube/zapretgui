@@ -34,6 +34,7 @@ from qfluentwidgets import (
     TitleLabel,
     TextBrowser,
     PlainTextEdit,
+    PrimaryPushButton,
 )
 
 from log.log import log
@@ -76,7 +77,7 @@ class OrchestraPage(BasePage):
     SCREEN_MAIN = ""
     SCREEN_HISTORY = "history"
 
-    def __init__(self, parent=None, *, orchestra_feature, is_runtime_running=None):
+    def __init__(self, parent=None, *, orchestra_feature, is_runtime_running=None, launch_control=None):
         super().__init__(
             "Оркестратор",
             "Сам подбирает стратегию обхода для каждого сайта и запоминает ту, что сработала.",
@@ -86,6 +87,8 @@ class OrchestraPage(BasePage):
         )
         self._orchestra = orchestra_feature
         self._is_runtime_running = is_runtime_running
+        # the shared start/stop switch of the program (ui.launch_control): the same one as on «Управление Zapret 2» and in the tray
+        self._launch_control = launch_control
         self._data_bg = Background()
         self._action_bg = Background()
         self._logs_bg = Background()
@@ -130,12 +133,17 @@ class OrchestraPage(BasePage):
 
         # состояние
         card, box = _card(root, self._t("page.orchestra.section.status", "Состояние"))
+        self.status_card = card
         row = QHBoxLayout()
         self.status_dot = BodyLabel("●", card)
         self.status_title = StrongBodyLabel("—", card)
         row.addWidget(self.status_dot)
         row.addWidget(self.status_title)
         row.addStretch(1)
+        self.start_btn = PrimaryPushButton(FluentIcon.PLAY, "Запустить", card)
+        self.start_btn.clicked.connect(self._toggle_launch)
+        self.start_btn.setVisible(self._launch_control is not None)
+        row.addWidget(self.start_btn)
         self.history_btn = PushButton(FluentIcon.HISTORY, "История запусков", card)
         self.history_btn.clicked.connect(self._open_history)
         row.addWidget(self.history_btn)
@@ -256,6 +264,8 @@ class OrchestraPage(BasePage):
     # ---------------------------------------------------------------- lifecycle
     def on_page_activated(self) -> None:
         self._poll_events()
+        # an empty feed says what to do instead of standing as a blank box
+        self._render_feed()
         self._reload_data()
         self._events_timer.start()
         self._data_timer.start()
@@ -334,6 +344,36 @@ class OrchestraPage(BasePage):
             f"За этот запуск: закреплений {counts.get('lock', 0)} · успехов {counts.get('success', 0)} · неудач {counts.get('fail', 0)}"
         )
         set_control_accessibility(self.status_title, name=f"Состояние оркестратора: {view.title}", description=view.detail)
+        self._render_launch_button()
+
+    def _render_launch_button(self) -> None:
+        control = self._launch_control
+        if control is None:
+            return
+        from ui.launch_control import toggle_action_for_phase
+
+        preparing = bool(control.is_preparing())
+        action = "" if preparing else toggle_action_for_phase(control.phase())
+        if action == "stop":
+            self.start_btn.setText("Остановить")
+            self.start_btn.setIcon(FluentIcon.PAUSE)
+        else:
+            self.start_btn.setText("Запустить" if action == "start" else "Подождите…")
+            self.start_btn.setIcon(FluentIcon.PLAY)
+        self.start_btn.setEnabled(bool(action))
+        set_control_accessibility(self.start_btn, name=f"{self.start_btn.text()} оркестратор" if action else "Оркестратор запускается или останавливается")
+
+    def _toggle_launch(self) -> None:
+        if self._launch_control is None:
+            return
+        self._launch_control.toggle()
+        self._render_launch_button()
+
+    def onboarding_target(self, name: str):
+        """Targets of the «How to use the program» tour on the orchestrator page."""
+        if name == "status":
+            return self.status_card
+        return None
 
     def _copy_feed(self) -> None:
         QGuiApplication.clipboard().setText("\n".join(line.text for line in self._feed_lines))

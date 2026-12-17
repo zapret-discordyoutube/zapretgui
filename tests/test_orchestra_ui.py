@@ -128,9 +128,31 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
         def service(self):
             return OrchestraService(self.runner)
 
+    class _Launch:
+        def __init__(self):
+            self.state = "stopped"
+
+        def phase(self):
+            return self.state
+
+        def is_preparing(self):
+            return False
+
+        def toggle(self):
+            self.state = "stopped" if self.state == "running" else "running"
+
     feature = _Feature()
-    page = OrchestraPage(orchestra_feature=feature)
+    launch = _Launch()
+    page = OrchestraPage(orchestra_feature=feature, launch_control=launch)
+    # an empty feed says what to do (22.0.0.5 showed a blank box)
+    page._render_feed()
+    assert "Событий пока нет" in page.feed.toPlainText()
     page._poll_events()
+    # the page itself starts the orchestrator (22.0.0.5 had no start button in this mode)
+    assert page.start_btn.text() == "Запустить" and page.start_btn.isEnabled()
+    page.start_btn.click()
+    assert launch.state == "running" and page.start_btn.text() == "Остановить"
+    assert page.onboarding_target("status") is page.status_card
     # the feed shows what happened before the page was opened
     assert "youtube.com" in page.feed.toPlainText() and "discord.com" in page.feed.toPlainText()
     assert page.status_title.text() == "Остановлен"

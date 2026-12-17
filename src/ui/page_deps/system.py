@@ -433,7 +433,7 @@ def build_telegram_proxy_advanced_page_kwargs(*, page_name: PageName, telegram_p
     }
 
 
-def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runtime_feature) -> dict:
+def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runtime_feature, launch_control) -> dict:
     _ = page_name
 
     def _is_runtime_running() -> bool:
@@ -442,6 +442,7 @@ def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runti
     return {
         "orchestra_feature": orchestra_feature,
         "is_runtime_running": _is_runtime_running,
+        "launch_control": launch_control,
     }
 
 

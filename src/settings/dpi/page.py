@@ -46,7 +46,7 @@ METHOD_OPTION_TEXT = {
     },
     ORCHESTRA_MODE: {
         "title_key": "page.dpi_settings.method.orchestra.title",
-        "title": "Оркестратор v0.9.6 (Beta)",
+        "title": "Оркестратор (Beta)",
         "desc_key": "page.dpi_settings.method.orchestra.desc",
         "desc": (
             "Автоматическое обучение. Система сама подбирает лучшие стратегии "

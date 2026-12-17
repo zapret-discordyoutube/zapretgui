@@ -212,6 +212,7 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.ORCHESTRA: PageDepsSpec(
         build_orchestra_page_kwargs,
         features=("orchestra", "runtime"),
+        actions=("launch_control",),
     ),
     PageName.ORCHESTRA_SETTINGS: PageDepsSpec(
         build_orchestra_settings_page_kwargs,

@@ -51,7 +51,7 @@ def status_of(facts: Facts) -> StatusView:
     if not facts.running:
         if facts.start_error:
             return StatusView(Status.FAILED, "Не запустился", facts.start_error)
-        return StatusView(Status.STOPPED, "Остановлен", "Запустите Zapret в режиме «Оркестратор»")
+        return StatusView(Status.STOPPED, "Остановлен", "Нажмите «Запустить»: оркестратор начнёт подбирать стратегии для сайтов, которые вы открываете")
     recent = lambda t: t > 0 and facts.now - t <= RELEARN_WINDOW_S  # noqa: E731
     if recent(facts.last_dpi_change_at):
         return StatusView(Status.RELEARNING, "Переобучается", "Провайдер сменил блокировку: закрепления сброшены, стратегии подбираются заново")
