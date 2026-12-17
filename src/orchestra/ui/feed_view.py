@@ -124,6 +124,17 @@ class FeedDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
         return QSize(400, QFontMetrics(option.font).height() + 10)
 
+    def _widths(self, metrics: QFontMetrics) -> tuple[int, int]:
+        key = metrics.height(), metrics.horizontalAdvance("0")
+        if getattr(self, "_widths_key", None) != key:
+            from orchestra.control import POOL_TITLES
+
+            titles = list(POOL_TITLES.values()) + ["UDP (прочее)", "TCP (прочее)"]
+            self._widths_key = key
+            self._widths_val = (max(metrics.horizontalAdvance(t) for t in titles) + 12 + 10,
+                                metrics.horizontalAdvance("✓ 9999  ✗ 999") + 10)
+        return self._widths_val
+
     def _icon(self, kind: str, color: str):
         key = (kind, color)
         if key not in self._icons:
@@ -185,6 +196,9 @@ class FeedDelegate(QStyledItemDelegate):
             icon.paint(painter, QRect(x, r.top() + (h - size) // 2, size, size))
         x += size + 10
         text(line.host, unit * 22, fg, base, bold=True)
+        # the protocol column fits the longest protocol name («UDP (прочее)» ran over the strategy) and the
+        # counts column fits "✓ 9999 ✗ 999" (22.0.0.13 cut "✓ 202 …"); measured once per font
+        chip_col, counts_w = self._widths(sm)
         if line.pool_title:
             chip_w = sm.horizontalAdvance(line.pool_title) + 12
             painter.setPen(Qt.PenStyle.NoPen)
@@ -193,11 +207,11 @@ class FeedDelegate(QStyledItemDelegate):
             painter.setFont(small)
             painter.setPen(fg)
             painter.drawText(QRect(x, r.top(), chip_w, h), Qt.AlignmentFlag.AlignCenter, line.pool_title)
-        x += unit * 13
-        right_w = unit * 22
-        strategy_w = max(0, r.right() - x - right_w - unit * 9)
+        x += chip_col
+        right_w = unit * 16
+        strategy_w = max(0, r.right() - x - right_w - counts_w)
         text(line.strategy, strategy_w, muted, small)
-        text(line.counts, unit * 9, muted, small)
+        text(line.counts, counts_w, muted, small)
         if line.short:
             text(line.short, right_w, tone, small, right=True)
         painter.restore()

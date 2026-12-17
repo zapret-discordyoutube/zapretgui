@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QVBoxLayout, QWidget
-from orchestra.ui.widgets import fix_text_columns
+from orchestra.ui.fast_table import FastTableDelegate
+from orchestra.ui.widgets import CARD_MARGINS, fix_text_columns
 from qfluentwidgets import BodyLabel, CardWidget, FluentIcon, PrimaryPushButton, PushButton, SearchLineEdit, TableView
 
 COLUMNS = ("Стратегия", "Название", "Успехи здесь", "Неудачи здесь")
@@ -83,8 +84,8 @@ class StrategyPicker(QWidget):
         layout.setSpacing(10)
         card = CardWidget(self)
         box = QVBoxLayout(card)
-        box.setContentsMargins(16, 14, 16, 14)
-        box.setSpacing(10)
+        box.setContentsMargins(*CARD_MARGINS)
+        box.setSpacing(8)
         head = QHBoxLayout()
         self.hint = BodyLabel("", card)
         self.hint.setWordWrap(True)
@@ -100,6 +101,7 @@ class StrategyPicker(QWidget):
         self.search.textChanged.connect(self.filter.set_text)
         self.table = TableView(card)
         self.table.setModel(self.filter)
+        self.table.setItemDelegate(FastTableDelegate(self.table, muted_columns=(1,)))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

@@ -84,15 +84,13 @@ class OrchestraService:
 
     def overview(self) -> Overview:
         runner = self.runner
-        locks = runner.store.locks()
-        sites = {(pool, host) for pool, hosts in runner.store.host_stats().items() for host in hosts}
-        sites |= {(pool, host) for pool, hosts in locks.items() for host in hosts}
+        sites, locked, user_locked = runner.store.counts()
         counts = dict(getattr(runner, "session_counts", {}) or {})
         return Overview(
             running=bool(runner.is_running()),
-            sites=len(sites),
-            locked=sum(len(hosts) for hosts in locks.values()),
-            user_locked=sum(1 for hosts in locks.values() for info in hosts.values() if info.user),
+            sites=sites,
+            locked=locked,
+            user_locked=user_locked,
             session_successes=int(counts.get("success", 0)),
             session_failures=int(counts.get("fail", 0)),
             session_locks=int(counts.get("lock", 0)),
@@ -100,33 +98,22 @@ class OrchestraService:
         )
 
     def sites(self) -> list[SiteRow]:
+        # SQLite chooses the shown strategy of each site (store.site_rows): Python only wraps the rows
         store = self.runner.store
-        stats = store.host_stats()
-        locks = store.locks()
         blocks = store.user_blocks()
-        keys = {(pool, host) for pool, hosts in stats.items() for host in hosts}
-        keys |= {(pool, host) for pool, hosts in locks.items() for host in hosts}
-        rows: list[SiteRow] = []
-        for pool, host in keys:
-            per_strategy = stats.get(pool, {}).get(host, {})
-            lock = locks.get(pool, {}).get(host)
-            if lock is not None:
-                strategy = lock.strategy
-            elif per_strategy:
-                strategy = max(per_strategy.items(), key=lambda item: (item[1].rate, item[1].successes))[0]
-            else:
-                strategy = ""
-            stat = per_strategy.get(strategy)
-            rows.append(SiteRow(
+        rows = [
+            SiteRow(
                 host=host,
                 pool=pool,
                 strategy=strategy,
-                locked=lock is not None,
-                user_locked=bool(lock and lock.user),
-                successes=stat.successes if stat else 0,
-                failures=stat.failures if stat else 0,
+                locked=bool(locked),
+                user_locked=bool(user_locked),
+                successes=int(ok),
+                failures=int(fail),
                 banned=tuple(blocks.get(pool, {}).get(host, [])),
-            ))
+            )
+            for pool, host, strategy, locked, user_locked, ok, fail in store.site_rows()
+        ]
         rows.sort(key=lambda row: (not row.locked, row.host, row.pool))
         return rows
 

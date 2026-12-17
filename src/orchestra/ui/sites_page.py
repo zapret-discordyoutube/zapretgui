@@ -14,6 +14,7 @@ from qfluentwidgets import Action, BreadcrumbBar, CaptionLabel, CardWidget, Comb
 from orchestra.control import POOL_TITLES
 from orchestra.ui.background import Background
 from orchestra.ui.sites_model import SHORT_COLUMN_SAMPLES, SitesFilter, SitesModel
+from orchestra.ui.fast_table import FastTableDelegate
 from orchestra.ui.strategy_picker import StrategyPicker
 from orchestra.ui.widgets import FindBar, bind_find, fit_to_viewport, fix_text_columns
 from ui.accessibility import set_breadcrumb_accessibility
@@ -67,8 +68,8 @@ class OrchestraSitesPage(BasePage):
         # no card title and hint: the page title and its subtitle already say it (owner 2026-12-17: empty space on top)
         card = CardWidget(root)
         box = QVBoxLayout(card)
-        box.setContentsMargins(16, 14, 16, 14)
-        box.setSpacing(10)
+        box.setContentsMargins(6, 4, 6, 6)
+        box.setSpacing(6)
         # the search is hidden until Ctrl+F (owner 2026-12-17): the card holds only the table
         self.pool_combo = ComboBox()
         self.pool_combo.addItem("Все протоколы", userData="")
@@ -85,6 +86,7 @@ class OrchestraSitesPage(BasePage):
         self.pool_combo.currentIndexChanged.connect(lambda *_: self.sites_filter.set_pool(self.pool_combo.currentData() or ""))
         self.sites = TableView(card)
         self.sites.setModel(self.sites_filter)
+        self.sites.setItemDelegate(FastTableDelegate(self.sites, muted_columns=(1, 3)))
         self.sites.setSortingEnabled(True)
         self.sites.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.sites.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -138,20 +140,31 @@ class OrchestraSitesPage(BasePage):
 
     # ---------------------------------------------------------------- data
     def _reload_data(self) -> None:
+        # the window does no work here: the read, the comparing and the cell texts run in the background,
+        # the window only applies a ready plan (owner 2026-12-17: «вынесем из потока интерфейса все»)
         service = self._service()
         last = getattr(self, "_data_version", None)
+        snapshot = self.sites_model.snapshot()
 
         def read():
             version = service.version()
-            return (version, None) if version == last else (version, service.sites())
+            if version == last:
+                return version, None, None
+            rows = service.sites()
+            return version, SitesModel.plan(snapshot, rows), bool(rows)
 
         self._data_bg.run(read, self._apply_result)
 
     def _apply_result(self, result) -> None:
-        version, rows = result
-        self._data_version = version
-        if rows is not None:
-            self._apply_rows(rows)
+        version, plan, any_rows = result
+        if plan is None:
+            self._data_version = version
+            return
+        if self.sites_model.apply(plan):
+            self._data_version = version
+            self.sites_empty.setVisible(not any_rows)
+        else:
+            self._data_version = None  # the table changed meanwhile: plan again on the next tick
 
     def _apply_rows(self, rows) -> None:
         self.sites_model.set_rows(rows)

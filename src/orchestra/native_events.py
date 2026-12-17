@@ -71,6 +71,8 @@ WHY_TEXT = {
     "udp_no_answer": "нет ответа",
     "throttled": "скорость урезана: {kbs} КБ/с",
     "stalled": "запрос остался без ответа",
+    "quic_ok": "QUIC-соединение установлено",
+    "quic_stuck": "QUIC: ответ на первый пакет, дальше рукопожатие застряло",
 }
 
 # what such a failure usually means on a Russian network (TSPU, see the orchestrator v2 research of 2026-12-17);
@@ -84,6 +86,7 @@ BLOCK_KIND = {
     "throttled": "замедление: скорость упирается в потолок",
     "stalled": "поток замер после части ответа: так режет ТСПУ по объёму",
     "udp_no_answer": "UDP без ответа: протокол режут целиком (часто QUIC)",
+    "quic_stuck": "QUIC пропущен только до рукопожатия: браузер ждёт его около 10 с и уходит на TCP — страница открывается с задержкой",
 }
 
 
@@ -119,6 +122,7 @@ SHORT_TEXT = {
     "udp_no_answer": "нет ответа",
     "throttled": "замедление {kbs} КБ/с",
     "stalled": "замер",
+    "quic_stuck": "застрял QUIC",
 }
 
 

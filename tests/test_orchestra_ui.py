@@ -81,12 +81,17 @@ def test_feed_is_a_table_and_logs_read_back():
 def test_log_tells_how_a_site_is_blocked():
     # owner 2026-12-17: logs that show the researcher how exactly a site is blocked
     from orchestra.event_view import parse_log_line
-    from orchestra.native_events import block_kind, format_event
+    from orchestra.native_events import block_kind, format_event, short_reason
 
     cut = {"t": 0, "ev": "fail", "pool": "tls", "host": "typekit.net", "strategy": "s", "ok": 3, "fail": 1, "why": "cut", "in": 17400,
            "ip": "104.16.1.1", "port": 443, "ttfb": 80, "dur": 5200, "out": 1800, "inr": 3, "rec": 5, "kbs": 12}
     assert "ТСПУ" in block_kind(cut) and block_kind({**cut, "in": 900}) == "ответ оборван на середине"
     assert "замедление" in block_kind({**cut, "why": "throttled"})
+    # QUIC answered the first packet and then the handshake stuck: the browser waits ~10 s before TCP
+    # (rutracker.org 2026-12-17 was "есть ответ" in 0.2 s and opened 11 s later over TLS)
+    stuck = {"t": 0, "ev": "fail", "pool": "quic", "host": "rutracker.org", "strategy": "fake_udplen", "ok": 0, "fail": 1, "why": "quic_stuck"}
+    assert "рукопожатие застряло" in format_event(stuck) and "TCP" in block_kind(stuck)
+    assert short_reason(stuck) == "застрял QUIC"
     line = format_event(cut)
     assert "104.16.1.1:443" in line and "ответ через 80 мс" in line and "повторов от сервера: 3" in line
     event = parse_log_line(line)
@@ -273,6 +278,13 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page._render_feed()
     assert "Событий пока нет" in page.feed_empty.text() and not page.feed_empty.isHidden()
     page._poll_events()
+    # the events are read and formatted in the background; the window only inserts ready lines
+    for _ in range(200):
+        app.processEvents()
+        if not page._events_busy:
+            break
+        time.sleep(0.01)
+    assert not page._events_busy
     # the page itself starts the orchestrator (22.0.0.5 had no start button in this mode)
     assert page.start_btn.text() == "Запустить" and page.start_btn.isEnabled()
     page.start_btn.click()
@@ -305,6 +317,10 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page.badger.set_state("relearning")
     page.badger.set_state("working")
     assert page.badger.badger.mood() == "happy"
+    # the scene shows the sites of the latest events with their outcome (owner: «пусто, просто один ходит»)
+    page.badger.on_events([{"ev": "success", "host": "a.com"}, {"ev": "fail", "host": "b.com"}, {"ev": "choose", "host": "c.com"}])
+    assert [(t["host"], t["tone"]) for t in page.badger.tokens()][-2:] == [("a.com", "good"), ("b.com", "bad")]
+    assert "youtube.com" in [t["host"] for t in page.badger.tokens()]  # the real feed events reach the scene too
     assert not hasattr(page, "sites")
     sites.cleanup()
     # the feed shows what happened before the page was opened

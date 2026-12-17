@@ -110,6 +110,51 @@ class OrchestraStore:
             result.setdefault(pool, {}).setdefault(host, []).append(strategy)
         return result
 
+    # one row per site: its lock (the user's wins) or else its best strategy, with that strategy's counts.
+    # SQLite picks the best strategy in C and lets the window run meanwhile; the Python loop over every
+    # (site, strategy) row held the interpreter lock for 50-150 ms every 4 s and the big table froze
+    # (owner 2026-12-17: «все еще виснет на большой таблице»)
+    _SITES_SQL = """
+        WITH s AS (
+            SELECT pool, host, id, CAST(ROUND(ok) AS INTEGER) AS ok, CAST(ROUND(fail) AS INTEGER) AS fail
+            FROM host_stat WHERE ROUND(ok) > 0 OR ROUND(fail) > 0),
+        best AS (
+            SELECT pool, host, id, ok, fail, ROW_NUMBER() OVER (
+                PARTITION BY pool, host
+                ORDER BY ROUND(100.0 * ok / (ok + fail)) DESC, ok DESC, id) AS n
+            FROM s),
+        lk AS (
+            SELECT pool, host, id, 1 AS user FROM user_lock
+            UNION ALL
+            SELECT pool, host, id, 0 FROM host_lock h
+            WHERE NOT EXISTS (SELECT 1 FROM user_lock u WHERE u.pool = h.pool AND u.host = h.host)),
+        keys AS (SELECT pool, host FROM s UNION SELECT pool, host FROM lk)
+        SELECT k.pool, k.host,
+               COALESCE(lk.id, best.id, '') AS strategy,
+               lk.id IS NOT NULL AS locked,
+               COALESCE(lk.user, 0) AS user_locked,
+               COALESCE(s.ok, 0), COALESCE(s.fail, 0)
+        FROM keys k
+        LEFT JOIN lk ON lk.pool = k.pool AND lk.host = k.host
+        LEFT JOIN best ON best.pool = k.pool AND best.host = k.host AND best.n = 1
+        LEFT JOIN s ON s.pool = k.pool AND s.host = k.host AND s.id = COALESCE(lk.id, best.id)
+    """
+
+    def site_rows(self) -> list[tuple]:
+        """[(pool, host, strategy, locked, user_locked, successes, failures)] for the sites table."""
+        return self._read(self._SITES_SQL)
+
+    def counts(self) -> tuple[int, int, int]:
+        """(sites, locked, locked by the user), counted by SQLite."""
+        rows = self._read(
+            "SELECT"
+            " (SELECT COUNT(*) FROM (SELECT pool, host FROM host_stat WHERE ROUND(ok) > 0 OR ROUND(fail) > 0"
+            "   UNION SELECT pool, host FROM host_lock UNION SELECT pool, host FROM user_lock)),"
+            " (SELECT COUNT(*) FROM (SELECT pool, host FROM host_lock UNION SELECT pool, host FROM user_lock)),"
+            " (SELECT COUNT(*) FROM user_lock)"
+        )
+        return tuple(int(v or 0) for v in rows[0]) if rows else (0, 0, 0)
+
     def host_stats(self) -> dict[str, dict[str, dict[str, StrategyStat]]]:
         """{pool: {host: {strategy: StrategyStat}}} ; counts the engine saved, rounded."""
         result: dict[str, dict[str, dict[str, StrategyStat]]] = {}

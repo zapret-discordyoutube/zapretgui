@@ -58,8 +58,8 @@ _STATUS_COLORS = {
 }
 
 
-def _card(parent, title: str, icon=None) -> tuple[CardWidget, QVBoxLayout]:
-    return section_card(parent, title, icon)
+def _card(parent, title: str, icon=None, actions=()) -> tuple[CardWidget, QVBoxLayout]:
+    return section_card(parent, title, icon, actions=actions)
 
 
 class OrchestraPage(BasePage):
@@ -81,6 +81,7 @@ class OrchestraPage(BasePage):
         self._data_bg = Background()
         self._action_bg = Background()
         self._logs_bg = Background()
+        self._events_bg = Background()
         self._event_seq = 0
         self._locked_sites = 0
         self._screen = self.SCREEN_MAIN
@@ -117,10 +118,11 @@ class OrchestraPage(BasePage):
     def _build_main(self, root: QWidget) -> None:
         layout = QVBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(10)
 
-        # состояние
-        card, box = _card(root, self._t("page.orchestra.section.status", "Состояние"), FluentIcon.SPEED_HIGH)
+        # состояние: the dot, the state word, the badger and the buttons are the card's title row
+        card, box = _card(root, "", None)
+        card.setAccessibleName(self._t("page.orchestra.section.status", "Состояние"))
         self.status_card = card
         row = QHBoxLayout()
         # the same beating dot as on «Управление Zapret 2»: it beats while the orchestrator runs
@@ -144,7 +146,7 @@ class OrchestraPage(BasePage):
         box.addWidget(self.status_detail)
         # плитки с числами: сколько сайтов знает, сколько закрепил, что за этот запуск
         tiles = QHBoxLayout()
-        tiles.setSpacing(10)
+        tiles.setSpacing(8)
         self._tiles = {}
         for key, caption, icon, color in (
             ("sites", "сайтов знает", FluentIcon.GLOBE, "#60a5fa"),
@@ -162,22 +164,18 @@ class OrchestraPage(BasePage):
         layout.addWidget(card)
 
         # лента событий
-        card, box = _card(root, self._t("page.orchestra.section.feed", "Что происходит"), FluentIcon.MESSAGE)
-        # the search is hidden until Ctrl+F; «Только важное» and «Копировать» stay small in one row
+        # the search is hidden until Ctrl+F; «Только важное» and «Копировать» sit in the title row
+        self.feed_important = CheckBox("Только важное")
+        self.feed_important.stateChanged.connect(lambda *_: self._render_feed())
+        self.feed_copy = PushButton(FluentIcon.COPY, "Копировать")
+        self.feed_copy.clicked.connect(self._copy_feed)
+        card, box = _card(root, self._t("page.orchestra.section.feed", "Что происходит"), FluentIcon.MESSAGE,
+                          actions=(self.feed_important, self.feed_copy))
         self.find_bar = FindBar("Сайт или стратегия (Esc — закрыть)", card)
         self.feed_search = self.find_bar.edit
         self.feed_search.textChanged.connect(self._render_feed)
         box.addWidget(self.find_bar)
         bind_find(self, self.find_bar)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        self.feed_important = CheckBox("Только важное", card)
-        self.feed_important.stateChanged.connect(lambda *_: self._render_feed())
-        row.addWidget(self.feed_important)
-        self.feed_copy = PushButton(FluentIcon.COPY, "Копировать", card)
-        self.feed_copy.clicked.connect(self._copy_feed)
-        row.addWidget(self.feed_copy)
-        box.addLayout(row)
         # a list with a model: new events are inserted on top, only visible rows are drawn (ui/feed_view)
         self.feed = FeedView(self._colors, card)
         set_control_accessibility(self.feed, name="Лента событий оркестратора", description="Закрепления, успехи и неудачи стратегий по сайтам, новые сверху")
@@ -249,7 +247,7 @@ class OrchestraPage(BasePage):
     def cleanup(self) -> None:
         self._events_timer.stop()
         self._data_timer.stop()
-        for bg in (self._data_bg, self._action_bg, self._logs_bg):
+        for bg in (self._data_bg, self._action_bg, self._logs_bg, self._events_bg):
             bg.close()
         super().cleanup()
 
@@ -273,22 +271,47 @@ class OrchestraPage(BasePage):
         return {"good": "#15803d", "bad": "#dc2626", "warn": "#b45309", "muted": "#6b7280", "fg": "#111827", "chip": "#e5e7eb"}
 
     def _poll_events(self) -> None:
+        """New events are read and turned into feed lines in the background; the window only inserts
+        the ready lines (owner 2026-12-17: «интерфейс вообще не должен делать работу внутри себя»)."""
         runner = self._runner()
         if runner is None:
             return
-        seq, events = runner.events_since(self._event_seq)
-        if seq < self._event_seq:
-            # a new session started: its events are counted from 1 again
-            self._event_seq = 0
-            self.feed.feed_model.clear()
-            seq, events = runner.events_since(0)
-        self._event_seq = seq
-        colors = self._colors()
-        fresh = [line for line in (feed_line(event, colors) for event in events) if line is not None]
-        if fresh:
-            self.feed.add_lines(fresh)
-            self._render_feed_empty()
         self._render_status(runner)
+        if getattr(self, "_events_busy", False):
+            return
+        self._events_busy = True
+        since = self._event_seq
+        colors = self._colors()
+
+        def read():
+            seq, events = runner.events_since(since)
+            reset = seq < since  # a new session started: its events are counted from 1 again
+            if reset:
+                seq, events = runner.events_since(0)
+            lines = [line for line in (feed_line(event, colors) for event in events) if line is not None]
+            return seq, reset, lines, events
+
+        def failed(_error) -> None:
+            self._events_busy = False
+
+        self._events_bg.run(read, self._apply_events, failed)
+
+    def _apply_events(self, result) -> None:
+        self._events_busy = False
+        try:
+            self._apply_events_now(*result)
+        except RuntimeError:
+            pass  # the page was closed while the background read: nothing to show
+
+    def _apply_events_now(self, seq, reset, lines, events) -> None:
+        if reset:
+            self.feed.feed_model.clear()
+        self._event_seq = seq
+        if lines:
+            self.feed.add_lines(lines)
+            self._render_feed_empty()
+        if events:
+            self.badger.on_events(events[-12:])
 
     def _render_feed(self, *_args) -> None:
         """The search or «Только важное» changed: the filter is applied to the list."""
