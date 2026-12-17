@@ -185,7 +185,7 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page = OrchestraPage(orchestra_feature=feature, launch_control=launch)
     # an empty feed says what to do (22.0.0.5 showed a blank box)
     page._render_feed()
-    assert "Событий пока нет" in page.feed.toPlainText()
+    assert "Событий пока нет" in page.feed_empty.text() and not page.feed_empty.isHidden()
     page._poll_events()
     # the page itself starts the orchestrator (22.0.0.5 had no start button in this mode)
     assert page.start_btn.text() == "Запустить" and page.start_btn.isEnabled()
@@ -202,7 +202,13 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     assert not hasattr(page, "sites")
     sites.cleanup()
     # the feed shows what happened before the page was opened
-    assert "youtube.com" in page.feed.toPlainText() and "discord.com" in page.feed.toPlainText()
+    shown = [line.text for line in page.feed.feed_model.lines()]
+    assert any("youtube.com" in t for t in shown) and any("discord.com" in t for t in shown)
+    # newest on top; the filter narrows the list without redrawing a document
+    assert "discord.com" in page.feed.feed_model.lines()[0].text
+    page.feed_search.setText("youtube")
+    assert page.feed.shown_count() == 1
+    page.feed_search.setText("")
     assert page.status_title.text() == "Остановлен"
     feature.runner.running = True
     feature.runner.session_counts = {"lock": 1, "success": 1}

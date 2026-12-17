@@ -32,9 +32,10 @@ from qfluentwidgets import (
 )
 
 from log.log import log
-from orchestra.event_view import feed_line, feed_table, log_html, matches
+from orchestra.event_view import feed_line, log_html
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
+from orchestra.ui.feed_view import FeedView
 from orchestra.ui.widgets import StatTile, fit_to_viewport, section_card
 from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
@@ -43,7 +44,6 @@ from ui.pages.base_page import BasePage
 from ui.theme import get_theme_tokens
 from app.ui_texts import tr as tr_catalog
 
-FEED_MAX_LINES = 1500
 # the feed and the state are redrawn at most once a second (twice before; the engine batches events)
 EVENTS_POLL_MS = 1000
 DATA_REFRESH_MS = 4000
@@ -85,7 +85,6 @@ class OrchestraPage(BasePage):
         self._action_bg = Background()
         self._logs_bg = Background()
         self._event_seq = 0
-        self._feed_lines = []
         self._locked_sites = 0
         self._screen = self.SCREEN_MAIN
         self._open_log_id = ""
@@ -177,9 +176,12 @@ class OrchestraPage(BasePage):
         self.feed_copy.clicked.connect(self._copy_feed)
         row.addWidget(self.feed_copy)
         box.addLayout(row)
-        self.feed = TextBrowser(card)
-        self.feed.setOpenLinks(False)
+        # a list with a model: new events are inserted on top, only visible rows are drawn (ui/feed_view)
+        self.feed = FeedView(self._colors, card)
         set_control_accessibility(self.feed, name="Лента событий оркестратора", description="Закрепления, успехи и неудачи стратегий по сайтам, новые сверху")
+        self.feed_empty = CaptionLabel("", card)
+        self.feed_empty.setWordWrap(True)
+        box.addWidget(self.feed_empty)
         box.addWidget(self.feed)
         layout.addWidget(card)
 
@@ -270,35 +272,29 @@ class OrchestraPage(BasePage):
         seq, events = runner.events_since(self._event_seq)
         if seq < self._event_seq:
             # a new session started: its events are counted from 1 again
-            self._event_seq, self._feed_lines = 0, []
+            self._event_seq = 0
+            self.feed.feed_model.clear()
             seq, events = runner.events_since(0)
         self._event_seq = seq
         colors = self._colors()
-        changed = False
-        for event in events:
-            line = feed_line(event, colors)
-            if line is not None:
-                self._feed_lines.append(line)
-                changed = True
-        if len(self._feed_lines) > FEED_MAX_LINES:
-            self._feed_lines = self._feed_lines[-FEED_MAX_LINES:]
-        if changed:
-            self._render_feed()
+        fresh = [line for line in (feed_line(event, colors) for event in events) if line is not None]
+        if fresh:
+            self.feed.add_lines(fresh)
+            self._render_feed_empty()
         self._render_status(runner)
 
     def _render_feed(self, *_args) -> None:
-        text = self.feed_search.text()
-        important = self.feed_important.isChecked()
-        shown = [line for line in reversed(self._feed_lines) if matches(line, text=text, only_important=important)]
-        if not shown:
-            empty = "Событий пока нет. Откройте сайт в браузере — здесь появится, какая стратегия сработала." if not self._feed_lines else "Нет событий под этот фильтр."
-            self.feed.setHtml(f'<p style="color:{self._colors()["muted"]}">{empty}</p>')
+        """The search or «Только важное» changed: the filter is applied to the list."""
+        self.feed.set_filter(self.feed_search.text(), self.feed_important.isChecked())
+        self._render_feed_empty()
+
+    def _render_feed_empty(self) -> None:
+        if self.feed.shown_count():
+            self.feed_empty.setVisible(False)
             return
-        bar = self.feed.verticalScrollBar()
-        at_top = bar.value() == 0
-        self.feed.setHtml(feed_table(shown[:400]))
-        if not at_top:
-            bar.setValue(bar.value())  # reading older lines: new ones do not throw the view to the top
+        total = self.feed.feed_model.rowCount()
+        self.feed_empty.setText("Событий пока нет. Откройте сайт в браузере — здесь появится, какая стратегия сработала." if not total else "Нет событий под этот фильтр.")
+        self.feed_empty.setVisible(True)
 
     def _render_status(self, runner) -> None:
         view = status_of(facts_from(runner, locked_sites=self._locked_sites, now=time.time()))
@@ -357,7 +353,7 @@ class OrchestraPage(BasePage):
         return None
 
     def _copy_feed(self) -> None:
-        QGuiApplication.clipboard().setText("\n".join(line.text for line in self._feed_lines))
+        QGuiApplication.clipboard().setText("\n".join(line.text for line in reversed(self.feed.feed_model.lines())))
         InfoBar.success("Скопировано", "Лента событий в буфере обмена", parent=self.window(), duration=1500)
 
     # ---------------------------------------------------------------- numbers
