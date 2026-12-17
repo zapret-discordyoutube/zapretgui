@@ -169,6 +169,16 @@ class OrchestraStore:
             ("DELETE FROM user_lock WHERE pool=? AND host=?", (pool, host)),
         )
 
+    def drop_user_blocks(self, strategy: str, hosts) -> None:
+        """Remove the bans of one strategy for these sites (and their subdomains)."""
+        statements = []
+        for host in hosts:
+            host = normalize_host(host)
+            if host:
+                statements.append(("DELETE FROM user_block WHERE id=? AND (host=? OR host LIKE ?)", (strategy, host, "%." + host)))
+        if statements:
+            self._write(*statements)
+
     def clear_user_blocks(self) -> None:
         self._write(("DELETE FROM user_block", ()))
 

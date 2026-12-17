@@ -654,14 +654,35 @@ class OrchestraRunner:
         return read_fakes_catalog(self.paths.fakes_catalog_database)
 
     def _write_skip_pass_file(self) -> str:
-        """Сайты, где стратегия pass (ничего не делать) точно не поможет."""
-        from orchestra.defaults import DEFAULT_BLOCKED_PASS_DOMAINS
+        """Sites of known blocked services, from the program's lists: there pass (no bypass) is tried last."""
+        from orchestra.defaults import KNOWN_BLOCKED_LISTS
 
+        domains: set[str] = set()
+        lists_dir = getattr(self.paths, "lists_dir", None)
+        for name in KNOWN_BLOCKED_LISTS:
+            path = os.path.join(str(lists_dir), name) if lists_dir else ""
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    for raw in f:
+                        line = raw.split("#", 1)[0].strip().lower()
+                        if line and "/" not in line and ":" not in line and "." in line:
+                            domains.add(line)
+            except OSError:
+                continue
         os.makedirs(self.data_path, exist_ok=True)
         with open(self.skip_pass_path, "w", encoding="utf-8", newline="\n") as f:
-            for domain in sorted(DEFAULT_BLOCKED_PASS_DOMAINS):
+            for domain in sorted(domains):
                 f.write(domain + "\n")
         return self.skip_pass_path
+
+    def _drop_legacy_pass_bans(self) -> None:
+        """Before 22.0.0.13 the engine saved the built-in "never pass" list as the user's own bans."""
+        from orchestra.defaults import DEFAULT_BLOCKED_PASS_DOMAINS, PASS_STRATEGY
+
+        try:
+            self.store.drop_user_blocks(PASS_STRATEGY, sorted(DEFAULT_BLOCKED_PASS_DOMAINS))
+        except Exception as e:
+            log(f"Оркестратор: не удалось убрать старые запреты pass: {e}", "DEBUG")
 
     def build_config(self, *, write_files: bool = True):
         """Собирает конфиг движка из шаблона и каталогов. Возвращает NativeConfig."""
@@ -678,6 +699,9 @@ class OrchestraRunner:
         }
         if write_files:
             extra["skip_pass"] = self._write_skip_pass_file()
+            if not getattr(self, "_legacy_pass_dropped", False):
+                self._legacy_pass_dropped = True
+                self._drop_legacy_pass_bans()
         config = build_native_config(
             template,
             catalogs,

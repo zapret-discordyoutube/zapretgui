@@ -25,7 +25,6 @@ from qfluentwidgets import (
     InfoBar,
     ListWidget,
     PushButton,
-    SearchLineEdit,
     StrongBodyLabel,
     PrimaryPushButton,
 )
@@ -35,12 +34,11 @@ from orchestra.event_view import feed_line
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
 from orchestra.ui.feed_view import FeedView
-from orchestra.ui.widgets import StatTile, fit_to_viewport, section_card
+from orchestra.ui.widgets import FindBar, StatTile, bind_find, fit_to_viewport, section_card
 from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
 from ui.navigation.history import ScreenState
 from ui.pages.base_page import BasePage
-from ui.theme import get_theme_tokens
 from app.ui_texts import tr as tr_catalog
 
 # the feed and the state are redrawn at most once a second (twice before; the engine batches events)
@@ -163,11 +161,14 @@ class OrchestraPage(BasePage):
 
         # лента событий
         card, box = _card(root, self._t("page.orchestra.section.feed", "Что происходит"), FluentIcon.MESSAGE)
-        row = QHBoxLayout()
-        self.feed_search = SearchLineEdit(card)
-        self.feed_search.setPlaceholderText("Сайт или стратегия")
+        # the search is hidden until Ctrl+F; «Только важное» and «Копировать» stay small in one row
+        self.find_bar = FindBar("Сайт или стратегия (Esc — закрыть)", card)
+        self.feed_search = self.find_bar.edit
         self.feed_search.textChanged.connect(self._render_feed)
-        row.addWidget(self.feed_search, 1)
+        box.addWidget(self.find_bar)
+        bind_find(self, self.find_bar)
+        row = QHBoxLayout()
+        row.addStretch(1)
         self.feed_important = CheckBox("Только важное", card)
         self.feed_important.stateChanged.connect(lambda *_: self._render_feed())
         row.addWidget(self.feed_important)
@@ -262,8 +263,12 @@ class OrchestraPage(BasePage):
 
     # ---------------------------------------------------------------- events and status
     def _colors(self) -> dict[str, str]:
-        tokens = get_theme_tokens()
-        return {"good": "#22c55e", "bad": "#e5484d", "warn": "#f59e0b", "muted": tokens.fg_faint, "fg": tokens.fg, "chip": tokens.surface_bg_hover}
+        # explicit colours per theme: the tokens gave dark text on the dark theme in 22.0.0.12
+        from qfluentwidgets import isDarkTheme
+
+        if isDarkTheme():
+            return {"good": "#4ade80", "bad": "#f87171", "warn": "#fbbf24", "muted": "#9ca3af", "fg": "#f3f4f6", "chip": "#3f4650"}
+        return {"good": "#15803d", "bad": "#dc2626", "warn": "#b45309", "muted": "#6b7280", "fg": "#111827", "chip": "#e5e7eb"}
 
     def _poll_events(self) -> None:
         runner = self._runner()

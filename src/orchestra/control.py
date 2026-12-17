@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from orchestra.defaults import ASKEY_ALL, PASS_STRATEGY, is_default_blocked_pass_domain
+from orchestra.defaults import ASKEY_ALL
 from orchestra.native_store import normalize_host
 
 # Протоколы в порядке показа и их подписи
@@ -161,12 +161,9 @@ class OrchestraService:
         )
 
     def bans(self) -> list[tuple[str, str, str, bool]]:
-        """(сайт, протокол, стратегия, системный) — запреты пользователя и системные pass."""
+        """(сайт, протокол, стратегия, системный) — запреты пользователя; встроенных запретов больше нет."""
         rows = [(host, pool, sid, False) for pool, hosts in self.runner.store.user_blocks().items() for host, ids in hosts.items() for sid in ids]
-        from orchestra.defaults import DEFAULT_BLOCKED_PASS_DOMAINS
-
-        rows += [(host, "tls", PASS_STRATEGY, True) for host in sorted(DEFAULT_BLOCKED_PASS_DOMAINS)]
-        return sorted(rows, key=lambda row: (row[3], row[0], row[1], row[2]))
+        return sorted(rows, key=lambda row: (row[0], row[1], row[2]))
 
     def logs(self) -> list[dict]:
         return list(self.runner.get_log_history())
@@ -199,8 +196,6 @@ class OrchestraService:
 
     def ban(self, host: str, pool: str, strategy: str) -> bool:
         host = normalize_host(host)
-        if strategy == PASS_STRATEGY and is_default_blocked_pass_domain(host):
-            return False
         return self._apply(lambda store: store.add_user_block(pool, host, strategy))
 
     def unban(self, host: str, pool: str, strategy: str) -> bool:

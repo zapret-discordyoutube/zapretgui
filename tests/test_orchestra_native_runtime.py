@@ -131,6 +131,10 @@ def test_runner_writes_a_config_with_its_own_data_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "get_orchestra_lock_successes", lambda: 4)
     monkeypatch.setattr(module, "get_orchestra_unlock_fails", lambda: 2)
     runner.current_log_id = "20261217_000000"
+    # the sites of known blocked services come from the program's lists (pass is tried last there)
+    lists = Path(runner.paths.lists_dir)
+    lists.mkdir(parents=True, exist_ok=True)
+    (lists / "youtube.txt").write_text("# comment\nyoutube.com\nwww.youtube.com\n", encoding="utf-8")
     path = runner._write_runtime_config()
     text = Path(path).read_text(encoding="utf-8")
     orchestra = [line for line in text.splitlines() if line.startswith("--lua-desync=orchestra:")]

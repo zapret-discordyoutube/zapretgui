@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QVBoxLayout
-from qfluentwidgets import Action, CaptionLabel, CardWidget, ComboBox, FluentIcon, InfoBar, RoundMenu, SearchLineEdit, TableView
+from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QVBoxLayout
+from qfluentwidgets import Action, CaptionLabel, CardWidget, ComboBox, FluentIcon, InfoBar, RoundMenu, TableView
 
 from orchestra.control import POOL_TITLES
 from orchestra.ui.background import Background
 from orchestra.ui.sites_model import SitesFilter, SitesModel
-from orchestra.ui.widgets import fit_to_viewport
+from orchestra.ui.widgets import FindBar, bind_find, fit_to_viewport
 from ui.accessibility import set_control_accessibility
 from ui.pages.base_page import BasePage
 from app.ui_texts import tr as tr_catalog
@@ -49,16 +49,15 @@ class OrchestraSitesPage(BasePage):
         box = QVBoxLayout(card)
         box.setContentsMargins(16, 14, 16, 14)
         box.setSpacing(10)
-        row = QHBoxLayout()
-        self.sites_search = SearchLineEdit(card)
-        self.sites_search.setPlaceholderText("Найти сайт")
-        row.addWidget(self.sites_search, 1)
-        self.pool_combo = ComboBox(card)
+        # the search is hidden until Ctrl+F (owner 2026-12-17): the card holds only the table
+        self.pool_combo = ComboBox()
         self.pool_combo.addItem("Все протоколы", userData="")
         for key, title in POOL_TITLES.items():
             self.pool_combo.addItem(title, userData=key)
-        row.addWidget(self.pool_combo)
-        box.addLayout(row)
+        self.find_bar = FindBar("Найти сайт (Esc — закрыть)", root, extra=(self.pool_combo,))
+        self.sites_search = self.find_bar.edit
+        self.layout.addWidget(self.find_bar)
+        bind_find(self, self.find_bar)
         self.sites_model = SitesModel(self)
         self.sites_filter = SitesFilter(self)
         self.sites_filter.setSourceModel(self.sites_model)
@@ -119,6 +118,7 @@ class OrchestraSitesPage(BasePage):
     def show_site(self, host: str) -> None:
         """Opened from BlockCheck: the table filtered to this site."""
         self.pool_combo.setCurrentIndex(0)
+        self.find_bar.open_bar()
         self.sites_search.setText(str(host or "").strip())
 
     # ---------------------------------------------------------------- data

@@ -70,6 +70,7 @@ WHY_TEXT = {
     "no_answer": "нет ответа на запросы",
     "udp_no_answer": "нет ответа",
     "throttled": "скорость урезана: {kbs} КБ/с",
+    "stalled": "запрос остался без ответа",
 }
 
 # what such a failure usually means on a Russian network (TSPU, see the orchestrator v2 research of 2026-12-17);
@@ -81,6 +82,7 @@ BLOCK_KIND = {
     "rst": "соединение сброшено: фильтр провайдера или сам сервер",
     "alert": "отказ TLS: фильтр подменил ответ или сервер отказал",
     "throttled": "замедление: скорость упирается в потолок",
+    "stalled": "поток замер после части ответа: так режет ТСПУ по объёму",
     "udp_no_answer": "UDP без ответа: протокол режут целиком (часто QUIC)",
 }
 
@@ -97,6 +99,16 @@ def why_text(event: dict) -> str:
     return template.format(kb=kb, kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?")
 
 
+# why the engine chose a strategy for a connection of a site being learned (the n of a choose event)
+CHOOSE_REASON = {
+    1: "работала на этом сайте",
+    2: "ещё не пробовали здесь: лучшая по опыту этого компьютера",
+    3: "параллельное соединение: лучшие уже пробуют другие",
+    4: "случайная проверка менее известной",
+    5: "pass последним: сайт из списка известных заблокированных",
+    6: "здесь не сработала ни одна: наименее плохая",
+}
+
 SHORT_TEXT = {
     "cut": "обрыв {kb} КБ",
     "silent": "тишина",
@@ -106,6 +118,7 @@ SHORT_TEXT = {
     "no_answer": "нет ответа",
     "udp_no_answer": "нет ответа",
     "throttled": "замедление {kbs} КБ/с",
+    "stalled": "замер",
 }
 
 
@@ -195,5 +208,7 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
-    # choose : a strategy picked for a new connection, too many to show
+    if kind == "choose":
+        reason = CHOOSE_REASON.get(n, "")
+        return f"[{stamp}] → TRY: {host} [{pool}] strategy={strategy}" + (f" — {reason}" if reason else "")
     return None

@@ -54,9 +54,9 @@ def _stamp(event: dict) -> str:
         return ""
 
 
-def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
+def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine | None:
     kind = str(event.get("ev") or "")
-    if kind not in FEED_KINDS:
+    if kind not in kinds:
         return None
     icon, word, tone = _KINDS[kind]
     host = str(event.get("host") or "")
@@ -79,6 +79,10 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
         reason = f"после {n} проверок" if n else ""
     elif kind == "unlock":
         reason = f"{n} неудач подряд" if n else ""
+    elif kind == "choose":
+        from orchestra.native_events import CHOOSE_REASON
+
+        reason = str(event.get("reason") or "") or CHOOSE_REASON.get(n, "")
     text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", word, strategy, counts, f"· {reason}" if reason else "", f"| {details}" if details else "") if part)
     esc = html.escape
     color = colors.get(tone, colors.get("fg", "#ccc"))
@@ -98,7 +102,7 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
     ]
     return FeedLine(kind=kind, host=host, pool=pool, text=text, html="<tr>" + "".join(cells) + "</tr>", low=text.lower(),
         stamp=stamp, icon=icon, tone=tone, word=word, pool_title=pool_title, strategy=strategy, counts=counts, reason=reason, details=details,
-        short=short_reason(event) if kind == "fail" else ("сменил блокировку" if kind == "dpi_changed" else ""),
+        short=short_reason(event) if kind == "fail" else ("сменил блокировку" if kind == "dpi_changed" else (reason if kind == "choose" else "")),
     )
 
 
@@ -110,12 +114,13 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET):\s+(?P<host>\S+)\s+\[(?P<pool>[^\]]+)\]"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY):\s+(?P<host>\S+)\s+\[(?P<pool>[^\]]+)\]"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
+    r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
     r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?P<un>\d+)\s+неудач[^)]*)?\))?\s*$"
 )
-_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset"}
+_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose"}
 
 
 def parse_log_line(line: str) -> dict | None:
@@ -129,11 +134,11 @@ def parse_log_line(line: str) -> dict | None:
         "stamp": g["stamp"],
         "host": g["host"],
         "pool": _POOL_BY_TITLE.get(g["pool"].upper(), g["pool"].lower()),
-        "strategy": g["s1"] or g["s2"] or g["s3"] or "",
+        "strategy": g["s1"] or g["s2"] or g["s3"] or g["s4"] or "",
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
         "n": g["n"] or g["un"] or 0,
-        "reason": (g["reason"] or "").split(" | ", 1)[0],
+        "reason": (g["reason"] or g["why4"] or "").split(" | ", 1)[0],
         "details": (g["reason"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or "") else "",
     }
 
@@ -143,7 +148,8 @@ def log_lines(text: str, colors: dict[str, str]) -> tuple[list[str], list[FeedLi
     head, lines = [], []
     for raw in str(text or "").splitlines():
         event = parse_log_line(raw)
-        line = feed_line(event, colors) if event else None
+        # the run log shows the choices too: why each strategy was tried (the live feed hides them)
+        line = feed_line(event, colors, FEED_KINDS | {"choose"}) if event else None
         if line is not None:
             lines.append(line)
         elif raw.strip():

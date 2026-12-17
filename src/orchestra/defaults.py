@@ -30,6 +30,9 @@ PASS_STRATEGY = "pass"
 
 # Домены для которых strategy=1 (pass) заблокирована по умолчанию - они точно заблокированы РКН
 # При загрузке blocked_strategies автоматически добавляется s1 для этих доменов
+# Before 22.0.0.13 pass was forbidden for these sites and the engine saved those bans as the user's own:
+# the program removes such rows once (OrchestraRunner). Now pass is only tried last on the sites of the
+# known blocked services, taken from the program's own lists (KNOWN_BLOCKED_LISTS).
 DEFAULT_BLOCKED_PASS_DOMAINS = {
     # Discord
     "discord.com", "discordapp.com", "discord.gg", "discord.media", "discordapp.net",
@@ -91,3 +94,14 @@ def is_default_blocked_pass_domain(hostname: str) -> bool:
         if hostname.endswith("." + domain):
             return True
     return False
+
+
+# hostlists of services known to be blocked in Russia (lists/<name>): on their sites "pass" (no bypass) is tried
+# last, not forbidden: a site may be open on this network, and the orchestrator learns it (owner 2026-12-17:
+# «сайт может быть забанен, а может и нет … у нас есть листы известные дискорда, ютуба»)
+KNOWN_BLOCKED_LISTS = (
+    "discord.txt", "russia-discord.txt", "youtube.txt", "youtube_v2.txt", "youtubeQ.txt", "russia-youtube.txt",
+    "russia-youtubeQ.txt", "google.txt", "google-backend.txt", "i-ytimg.txt", "instagram.txt", "facebook.txt",
+    "faceinsta.txt", "twitter.txt", "twimg.txt", "twitch.txt", "tiktok.txt", "whatsapp.txt", "static-whatsapp-net.txt",
+    "telegram.txt", "rutracker.txt", "rutor.txt", "linkedin.txt", "signal.txt", "soundcloud.txt", "ntcparty.txt",
+)

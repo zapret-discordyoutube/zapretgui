@@ -9,7 +9,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QEasingCurve, QPoint, Qt, QTimer, QVariantAnimation
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
-from qfluentwidgets import CaptionLabel, CardWidget, IconWidget, StrongBodyLabel, TitleLabel
+from qfluentwidgets import CaptionLabel, CardWidget, IconWidget, SearchLineEdit, StrongBodyLabel, TitleLabel, TransparentToolButton, FluentIcon
 
 from ui.animation_policy import are_live_animations_enabled
 
@@ -101,3 +101,54 @@ def fit_to_viewport(page, widget, *, bottom: int = 40, minimum: int = 260) -> No
             pass  # the page is being destroyed
 
     QTimer.singleShot(0, apply)
+
+
+class FindBar(CardWidget):
+    """A search strip hidden until Ctrl+F (owner 2026-12-17: «скроем поиск … по Ctrl+F будет выезжать»).
+
+    Esc or the cross hides it and clears the text; extra widgets (a protocol filter) sit next to the field.
+    """
+
+    def __init__(self, placeholder: str, parent=None, extra=()) -> None:
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 6, 6, 6)
+        row.setSpacing(8)
+        self.edit = SearchLineEdit(self)
+        self.edit.setPlaceholderText(placeholder)
+        row.addWidget(self.edit, 1)
+        for widget in extra:
+            widget.setParent(self)
+            row.addWidget(widget)
+        close = TransparentToolButton(FluentIcon.CLOSE, self)
+        close.setToolTip("Закрыть поиск (Esc)")
+        close.clicked.connect(self.close_bar)
+        row.addWidget(close)
+        self.edit.installEventFilter(self)
+        self.setVisible(False)
+
+    def open_bar(self) -> None:
+        self.setVisible(True)
+        self.edit.setFocus()
+        self.edit.selectAll()
+
+    def close_bar(self) -> None:
+        self.edit.clear()
+        self.setVisible(False)
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        from PyQt6.QtCore import QEvent
+
+        if watched is self.edit and event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            self.close_bar()
+            return True
+        return super().eventFilter(watched, event)
+
+
+def bind_find(page, bar: FindBar) -> None:
+    """Ctrl+F on the page opens the bar."""
+    from PyQt6.QtGui import QKeySequence, QShortcut
+
+    shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Find), page)
+    shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+    shortcut.activated.connect(bar.open_bar)

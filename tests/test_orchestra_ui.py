@@ -143,8 +143,24 @@ def test_service_sites_and_actions(tmp_path):
     assert "youtube.com" not in runner.store.locks().get("tls", {})
     assert service.forget("google.com", "quic") is True
     assert not runner.store.locks().get("quic")
-    # a system ban of pass cannot be added again
-    assert service.ban("youtube.com", "tls", "pass") is False
+    # no built-in bans any more (owner 2026-12-17): pass on youtube.com is only tried last, the user may ban it
+    assert service.ban("youtube.com", "tls", "pass") is True
+    assert all(not system for *_rest, system in service.bans())
+
+
+def test_run_log_shows_why_a_strategy_was_tried():
+    # owner 2026-12-17: the log must show the logic of the orchestrator
+    from orchestra.event_view import log_lines
+    from orchestra.native_events import format_event
+
+    line = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "steampowered.com", "strategy": "s", "n": 3})
+    assert "TRY: steampowered.com" in line and "параллельное соединение" in line
+    head, lines = log_lines("[winws2] start\n" + line, COLORS)
+    assert head == ["[winws2] start"] and lines[0].kind == "choose" and "параллельное" in lines[0].short
+    # the live feed does not show the choices
+    assert feed_line({"t": 0, "ev": "choose", "pool": "tls", "host": "a", "strategy": "s", "n": 1}, COLORS) is None
+    stalled = format_event({"t": 0, "ev": "fail", "pool": "tls", "host": "a", "strategy": "s", "why": "stalled", "in": 9000})
+    assert "запрос остался без ответа" in stalled and "замер" in stalled
 
 
 def test_feed_view_survives_hover_press_and_selection():

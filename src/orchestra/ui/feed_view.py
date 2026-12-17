@@ -25,6 +25,7 @@ _KIND_ICON = {
     "unlock": FluentIcon.UNPIN,
     "dpi_changed": FluentIcon.SYNC,
     "reset": FluentIcon.DELETE,
+    "choose": FluentIcon.RIGHT_ARROW,
 }
 
 

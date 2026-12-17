@@ -133,7 +133,7 @@ class OrchestraSettingsPage(BasePage):
         box.addWidget(self.wl_system)
         self.layout.addWidget(card)
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Системные: «pass» (ничего не делать) для сайтов, которые точно заблокированы.", icon=FluentIcon.CANCEL)
+        card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Встроенных запретов нет: на сайтах известных заблокированных сервисов (Discord, YouTube и другие из списков программы) «pass» — без обхода — просто пробуется последним.", icon=FluentIcon.CANCEL)
         self.bans_list = ListWidget(card)
         self.bans_list.setFixedHeight(200)
         box.addWidget(self.bans_list)
