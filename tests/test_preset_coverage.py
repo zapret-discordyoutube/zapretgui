@@ -301,61 +301,59 @@ class Winws1PresetTests(unittest.TestCase):
 class OrchestraTests(unittest.TestCase):
     """Оркестратор: строка говорит, какую стратегию он закрепил за именем, а не «своя стратегия»."""
 
+    # what orchestra_runner writes : strategies tagged with their catalog id
     SOURCE = (
         "--wf-tcp-out=443\n"
         "--lua-init=@lua/zapret-lib.lua\n"
-        "# Profile 1: TLS (HTTPS 443)\n"
+        "--lua-init=@lua/orchestra.lua\n"
         "--filter-tcp=443\n"
         "--hostlist-exclude=user/lua/whitelist.txt\n"
-        "--lua-desync=circular_quality:key=tls:fails=1:nld=3\n"
-        "--lua-desync=fake:blob=tls_google:repeats=2\n"
-        "--lua-desync=wssize:wsize=1:scale=1 --lua-desync=multidisorder:pos=1:seqovl=1\n"
+        "--lua-desync=orchestra:key=tls:nld=3:db='C\\:/Zapret/user/orchestra/orchestra.sqlite'\n"
+        "--lua-desync=fake:blob=tls_google:repeats=2:strategy=fake_google:stier=r\n"
+        "--lua-desync=wssize:wsize=1:scale=1:strategy=ws_disorder:stier=k --lua-desync=multidisorder:pos=1:seqovl=1:strategy=ws_disorder:stier=k\n"
         "--new\n"
-        "# Profile 3: QUIC\n"
         "--filter-udp=443\n"
         "--filter-l7=quic\n"
         "--payload=quic_initial\n"
-        "--lua-desync=circular_quality:key=quic:fails=3\n"
-        "--lua-desync=drop\n"
+        "--lua-desync=orchestra:key=quic\n"
+        "--lua-desync=drop:strategy=quic_drop:stier=k\n"
     )
 
     def test_locked_strategy_and_its_lines_are_named(self) -> None:
         import tempfile
-
-        from orchestra.runtime_config import build_orchestra_runtime_config
 
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             # Файл, с которым оркестратор запускает winws2, — тем же сборщиком, что у orchestra_runner.
             config = base / "user" / "lua" / pc.ORCHESTRA_AT_CONFIG_NAME
             config.parent.mkdir(parents=True)
-            config.write_text(build_orchestra_runtime_config(self.SOURCE), encoding="utf-8")
+            config.write_text(self.SOURCE, encoding="utf-8")
             (config.parent / "whitelist.txt").write_text("ya.ru\n", encoding="utf-8")
             asked: list = []
 
             def locks(keys):
                 asked.append(list(keys))
-                return {"tls": {"googleapis.com": 1, "youtubei.googleapis.com": 2}, "quic": {}}
+                return {"tls": {"googleapis.com": "fake_google", "youtubei.googleapis.com": "ws_disorder"}, "quic": {}}
 
             running = pc.running_from_at_config(config, "winws2.exe", locks=locks)
 
         self.assertEqual(asked, [["tls", "quic"]])
         site = running.covering("youtubei.googleapis.com", "172.217.112.4")
-        self.assertEqual((site.orchestra, site.profile, site.locked_strategy), (True, "TLS", 2))
+        self.assertEqual((site.orchestra, site.profile, site.locked_strategy), (True, "TLS", "ws_disorder"))
         self.assertEqual(site.strategy_text, "--lua-desync=wssize:wsize=1:scale=1 --lua-desync=multidisorder:pos=1:seqovl=1")
         self.assertEqual((site.custom_strategy, site.strategy_name, site.preset), (False, "", ""))
-        # Запись под родительским именем (nld) тоже находится; не закреплено — номер 0.
-        self.assertEqual(running.covering("www.googleapis.com").locked_strategy, 1)
-        self.assertEqual(running.covering("example.org").locked_strategy, 0)
+        # Запись под родительским именем (nld) тоже находится; не закреплено — пусто.
+        self.assertEqual(running.covering("www.googleapis.com").locked_strategy, "fake_google")
+        self.assertEqual(running.covering("example.org").locked_strategy, "")
         self.assertEqual(running.covering("rr1.googlevideo.com", protocol=pc.PROTOCOL_QUIC).profile, "QUIC")
         # Имя из белого списка оркестратор не трогает.
         white = running.covering("ya.ru", "77.88.55.242")
         self.assertEqual((white.covered, white.orchestra), (False, True))
 
     def test_lock_lookup_needs_at_least_two_labels(self) -> None:
-        self.assertEqual(pc.locked_number({"b.example.com": 5}, "a.b.example.com"), 5)
-        self.assertEqual(pc.locked_number({"com": 5}, "example.com"), 0)
-        self.assertEqual(pc.locked_number({"example.com": "x"}, "example.com"), 0)
+        self.assertEqual(pc.locked_number({"b.example.com": "s5"}, "a.b.example.com"), "s5")
+        self.assertEqual(pc.locked_number({"com": "s5"}, "example.com"), "")
+        self.assertEqual(pc.locked_number({"example.com": ""}, "example.com"), "")
 
 
 class WordsTests(unittest.TestCase):
@@ -390,19 +388,19 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(coverage_cure(None), ())
 
     def test_orchestra_rows_and_advice(self) -> None:
-        locked = {"profile": "TLS", "via": "все сайты", "strategy": True, "orchestra": True, "locked_strategy": 265, "strategy_text": "--lua-desync=drop"}
+        locked = {"profile": "TLS", "via": "все сайты", "strategy": True, "orchestra": True, "locked_strategy": "drop_all", "strategy_text": "--lua-desync=drop"}
         rows = {row.title: row.text for row in target_rows({"text": "x", "coverage": locked})}
         self.assertEqual(
             rows["Профиль пресета"],
-            "имя попадает в профиль «TLS» оркестратора (все сайты): оркестратор закрепил за этим именем стратегию №265 (--lua-desync=drop)",
+            "имя попадает в профиль «TLS» оркестратора (все сайты): оркестратор закрепил за этим именем стратегию «drop_all» (--lua-desync=drop)",
         )
-        rows = {row.title: row.text for row in target_rows({"text": "x", "coverage": {**locked, "locked_strategy": 0}})}
+        rows = {row.title: row.text for row in target_rows({"text": "x", "coverage": {**locked, "locked_strategy": ""}})}
         self.assertIn("пока нет — оркестратор ещё перебирает стратегии", rows["Профиль пресета"])
         self.assertNotIn("пресета", rows["Профиль пресета"].split(":")[0].replace("Профиль пресета", ""))
         rows = {row.title: row.text for row in target_rows({"text": "x", "coverage": {"profile": "", "orchestra": True}})}
         self.assertIn("ни в один его профиль", rows["Профиль пресета"])
         self.assertIn("Белый список", coverage_cure(pc.Coverage(orchestra=True))[0])
-        self.assertEqual(coverage_cure(pc.Coverage("TLS", "все сайты", orchestra=True, locked_strategy=3)), ())
+        self.assertEqual(coverage_cure(pc.Coverage("TLS", "все сайты", orchestra=True, locked_strategy="s3")), ())
 
     def test_row_button_leads_where_it_is_fixed(self) -> None:
         def action(coverage):

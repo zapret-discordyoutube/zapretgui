@@ -89,44 +89,37 @@ def set_orchestra_setting(key: str, value, *, runner=None) -> None:
         from settings.store import set_orchestra_strict_detection
 
         set_orchestra_strict_detection(bool(value))
-        if runner:
-            runner.set_strict_detection(bool(value))
         return
 
     if normalized_key == "debug_file":
         from settings.store import set_orchestra_keep_debug_file
 
         set_orchestra_keep_debug_file(bool(value))
+        if runner:
+            runner.set_keep_debug_file(bool(value))
         return
 
     if normalized_key == "auto_restart_discord":
         from settings.store import set_orchestra_auto_restart_on_discord_fail
 
         set_orchestra_auto_restart_on_discord_fail(bool(value))
-        if runner:
-            runner.auto_restart_on_discord_fail = bool(value)
         return
 
     if normalized_key == "discord_fails":
         from settings.store import set_orchestra_discord_fails_for_restart
 
         set_orchestra_discord_fails_for_restart(int(value))
-        if runner:
-            runner.discord_fails_for_restart = int(value)
         return
 
     if normalized_key == "lock_successes":
         from settings.store import set_orchestra_lock_successes
 
+        # the engine gets it as lock_successes= at the next start of the orchestrator
         set_orchestra_lock_successes(int(value))
-        if runner:
-            runner.lock_successes_threshold = int(value)
         return
 
     if normalized_key == "unlock_fails":
         from settings.store import set_orchestra_unlock_fails
 
         set_orchestra_unlock_fails(int(value))
-        if runner:
-            runner.unlock_fails_threshold = int(value)
         return

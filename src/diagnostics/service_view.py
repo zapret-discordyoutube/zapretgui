@@ -231,10 +231,10 @@ def _orchestra_coverage_row(coverage: dict, host: str) -> ViewRow:
         )
     via = str(coverage.get("via") or "")
     where = f"«{profile}» оркестратора" + (f" ({via})" if via else "")
-    number = int(coverage.get("locked_strategy") or 0)
+    number = str(coverage.get("locked_strategy") or "")
     if number:
         text = str(coverage.get("strategy_text") or "")
-        which = f"стратегию №{number}" + (f" ({text})" if text else "")
+        which = f"стратегию «{number}»" + (f" ({text})" if text else "")
         said = f"оркестратор закрепил за этим именем {which}"
     else:
         said = "закреплённой стратегии для этого имени пока нет — оркестратор ещё перебирает стратегии"
@@ -583,8 +583,8 @@ def _applied_strategy(coverage: object) -> str:
     if not isinstance(coverage, dict) or not coverage.get("profile") or not coverage.get("strategy", True):
         return ""
     if coverage.get("orchestra"):
-        number = int(coverage.get("locked_strategy") or 0)
-        return f"стратегия №{number} оркестратора" if number else ""
+        number = str(coverage.get("locked_strategy") or "")
+        return f"стратегия «{number}» оркестратора" if number else ""
     name = str(coverage.get("strategy_name") or "")
     return f"«{name}»" if name else "стратегия профиля"
 

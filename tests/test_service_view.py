@@ -129,7 +129,7 @@ class BlockerRowsTests(unittest.TestCase):
             None,
             {"profile": ""},
             {"profile": "YouTube", "strategy": False},
-            {"profile": "YouTube", "orchestra": True, "locked_strategy": 0},
+            {"profile": "YouTube", "orchestra": True, "locked_strategy": ""},
         ):
             with self.subTest(coverage=coverage):
                 text = view.blocker_rows(_target(ok=False, kind="sni", coverage=coverage))[0].text
@@ -137,11 +137,11 @@ class BlockerRowsTests(unittest.TestCase):
                 self.assertNotIn("не справилась", text)
 
     def test_cut16_and_orchestra_strategy_get_the_same_honest_cure(self) -> None:
-        coverage = {"profile": "Profile 1 TLS", "orchestra": True, "locked_strategy": 267}
+        coverage = {"profile": "Profile 1 TLS", "orchestra": True, "locked_strategy": "fake_tls_267"}
 
         text = view.blocker_rows(_target(ok=False, kind="cut16", coverage=coverage))[0].text
 
-        self.assertIn("Обрыв стратегия Zapret обходит, но та, что сейчас применяется к этому имени (стратегия №267 оркестратора)", text)
+        self.assertIn("Обрыв стратегия Zapret обходит, но та, что сейчас применяется к этому имени (стратегия «fake_tls_267» оркестратора)", text)
 
     def test_flaky_quic_is_information_and_not_a_blocker(self) -> None:
         item = _target(quic="flaky", quic_text="то теряется, то проходит")

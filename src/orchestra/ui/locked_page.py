@@ -1,8 +1,8 @@
 # ui/pages/orchestra/locked_page.py
 """
 Страница управления залоченными стратегиями оркестратора.
-Каждый домен отображается в виде редактируемого ряда с QSpinBox для номера стратегии.
-Изменения автоматически сохраняются в settings.sqlite3.
+Каждый домен отображается в виде ряда со списком стратегий пула (id из каталога).
+Изменения сохраняются в базе оркестратора.
 """
 from PyQt6.QtCore import Qt, QSize, QTimer, QEvent
 from PyQt6.QtWidgets import (
@@ -22,7 +22,6 @@ from ui.queued_worker_state import QueuedWorkerState
 from qfluentwidgets import (
     ComboBox,
     FluentIcon,
-    SpinBox,
     LineEdit,
     PushButton,
     TransparentToolButton,
@@ -42,6 +41,7 @@ from log.log import log
 
 from orchestra.ignored_targets import is_orchestra_ignored_target
 from orchestra.ui.rows_window import RowsWindow, matching_items
+from orchestra.ui.strategy_picker import StrategyPicker
 from utils.qt_signal_links import SignalLinks
 
 
@@ -51,11 +51,12 @@ class LockedDomainRow(QFrame):
     def __init__(
         self,
         domain: str,
-        strategy: int,
+        strategy: str,
         proto: str,
         parent=None,
         *,
         delete_tooltip: str = "",
+        strategies=(),
     ):
         super().__init__(parent)
         self.domain = domain
@@ -67,10 +68,11 @@ class LockedDomainRow(QFrame):
         self._domain_label = None
         self._proto_label = None
         self._delete_btn = None
+        self._strategies = tuple(strategies or ())
         self._setup_ui(domain, strategy, proto)
         self._theme_refresh = ThemeRefreshBinding(self, self._apply_theme)
 
-    def _setup_ui(self, domain: str, strategy: int, proto: str):
+    def _setup_ui(self, domain: str, strategy: str, proto: str):
         self.setFixedHeight(40)
 
         layout = QHBoxLayout(self)
@@ -88,11 +90,10 @@ class LockedDomainRow(QFrame):
         proto_label.setFixedWidth(45)
         layout.addWidget(proto_label)
 
-        # Стратегия SpinBox
-        self.strat_spin = SpinBox()
-        self.strat_spin.setRange(1, 999)
+        # Стратегия: список стратегий пула
+        self.strat_spin = StrategyPicker()
+        self.strat_spin.set_strategies(self._strategies)
         self.strat_spin.setValue(strategy)
-        self.strat_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.strat_spin.valueChanged.connect(self._on_strategy_changed)
         layout.addWidget(self.strat_spin)
 
@@ -133,7 +134,7 @@ class LockedDomainRow(QFrame):
         if self._delete_btn is not None:
             self._delete_btn.setIcon(FluentIcon.REMOVE)
 
-    def _on_strategy_changed(self, value: int):
+    def _on_strategy_changed(self, value: str):
         """При изменении стратегии - уведомляем родителя для автосохранения"""
         self._update_accessibility(value)
         parent = self.parent()
@@ -150,8 +151,8 @@ class LockedDomainRow(QFrame):
         if parent:
             parent._on_row_delete_requested(self.domain, self.proto)
 
-    def _update_accessibility(self, strategy: int | None = None) -> None:
-        selected_strategy = int(strategy if strategy is not None else self.strat_spin.value())
+    def _update_accessibility(self, strategy: str | None = None) -> None:
+        selected_strategy = str(strategy if strategy is not None else self.strat_spin.value())
         proto_text = str(self.proto or "").upper()
         strategy_state = f"Стратегия для {self.domain} {proto_text}, выбрано: {selected_strategy}"
         set_control_accessibility(
@@ -164,7 +165,7 @@ class LockedDomainRow(QFrame):
         set_control_accessibility(
             self.strat_spin,
             name=strategy_state,
-            description="Стрелками вверх и вниз можно изменить номер стратегии. Изменение сохранится автоматически.",
+            description="Выберите другую стратегию из списка. Изменение сохранится автоматически.",
         )
         if self._delete_btn is not None:
             delete_name = f"Разлочить {self.domain} {proto_text}"
@@ -275,11 +276,12 @@ class OrchestraLockedPage(BasePage):
         self.proto_combo.setFixedWidth(90)
         add_layout.addWidget(self.proto_combo)
 
-        # Стратегия
-        self.strat_spin = SpinBox()
-        self.strat_spin.setRange(1, 999)
-        self.strat_spin.setValue(1)
-        self.strat_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # Стратегия: список стратегий пула выбранного протокола
+        self.strat_spin = StrategyPicker()
+        self.strat_spin.set_strategies(self._strategies_for(self._askey_all[0] if self._askey_all else "tls"))
+        self.proto_combo.currentTextChanged.connect(
+            lambda text: self.strat_spin.set_strategies(self._strategies_for(str(text or "").lower()))
+        )
         add_layout.addWidget(self.strat_spin)
 
         # Кнопка добавления
@@ -347,7 +349,7 @@ class OrchestraLockedPage(BasePage):
         hint_label = CaptionLabel(
             self._tr(
                 "page.orchestra.locked.hint",
-                "Измените номер стратегии и она автоматически сохранится",
+                "Выберите другую стратегию в ряду, и она сохранится автоматически",
             )
         )
         self._hint_label = hint_label
@@ -422,7 +424,7 @@ class OrchestraLockedPage(BasePage):
             self._hint_label.setText(
                 self._tr(
                     "page.orchestra.locked.hint",
-                    "Измените номер стратегии и она автоматически сохранится",
+                    "Выберите другую стратегию в ряду, и она сохранится автоматически",
                 )
             )
             set_state_text(
@@ -459,7 +461,7 @@ class OrchestraLockedPage(BasePage):
         )
         set_control_accessibility(
             self.strat_spin,
-            description="Выберите номер стратегии. Стрелки вверх и вниз меняют значение.",
+            description="Выберите стратегию из списка стратегий пула выбранного протокола.",
         )
         set_control_accessibility(
             self.lock_btn,
@@ -517,7 +519,7 @@ class OrchestraLockedPage(BasePage):
     def _update_accessibility_state(self, *_args) -> None:
         selected_proto = str(self.proto_combo.currentText() or "").strip() or "не выбрано"
         proto_state = f"Протокол залочки стратегии, выбрано: {selected_proto}"
-        strategy_state = f"Номер стратегии для залочки, выбрано: {self.strat_spin.value()}"
+        strategy_state = f"Стратегия для закрепления, выбрано: {self.strat_spin.value()}"
         set_state_text(self.proto_combo, proto_state)
         set_state_text(self.strat_spin, strategy_state)
         set_control_accessibility(
@@ -533,19 +535,19 @@ class OrchestraLockedPage(BasePage):
     def on_page_activated(self) -> None:
         self._run_runtime_init_once()
 
-    def _show_blocked_warning(self, domain: str, strategy: int):
+    def _show_blocked_warning(self, domain: str, strategy: str):
         """
         Показывает предупреждение о заблокированной стратегии.
 
         Args:
             domain: Домен для которого заблокирована стратегия
-            strategy: Номер заблокированной стратегии
+            strategy: id заблокированной стратегии
         """
         if self._cleanup_in_progress:
             return
         message = self._tr(
             "page.orchestra.locked.warning.blocked_strategy",
-            "Стратегия #{strategy} заблокирована для {domain}. Разблокируйте её на странице 'Заблокированные'.",
+            "Стратегия {strategy} заблокирована для {domain}. Разблокируйте её на странице 'Заблокированные'.",
             strategy=strategy,
             domain=domain,
         )
@@ -703,16 +705,16 @@ class OrchestraLockedPage(BasePage):
         context = dict(context or {})
         result = payload.get("result")
         if bool(payload.get("blocked_by_policy")):
-            strategy = int(context.get("new_strategy") or context.get("strategy") or 0)
+            strategy = str(context.get("new_strategy") or context.get("strategy") or "")
             domain = str(context.get("domain") or "")
             askey = str(context.get("askey") or "")
             self._show_blocked_warning(domain, strategy)
-            log(f"[USER] Попытка использовать заблокированную стратегию #{strategy} для {domain}", "WARNING")
+            log(f"[USER] Попытка использовать заблокированную стратегию {strategy} для {domain}", "WARNING")
             if action == "locked_change":
                 self._restore_locked_strategy_spin(
                     domain,
                     askey,
-                    int(payload.get("current_strategy") or 1),
+                    str(payload.get("current_strategy") or ""),
                 )
             return
 
@@ -840,13 +842,20 @@ class OrchestraLockedPage(BasePage):
     def _managed_action_start_scheduled(self, value: bool) -> None:
         self._managed_action_state_obj().start_scheduled = bool(value)
 
-    def _restore_locked_strategy_spin(self, domain: str, askey: str, strategy: int) -> None:
+    def _strategies_for(self, askey: str):
+        try:
+            return self._orchestra.pool_strategies(askey)
+        except Exception as e:
+            log(f"Не удалось получить стратегии пула {askey}: {e}", "WARNING")
+            return []
+
+    def _restore_locked_strategy_spin(self, domain: str, askey: str, strategy: str) -> None:
         key = f"{domain}:{askey}"
         if key not in self._domain_rows:
             return
         row = self._domain_rows[key]
         row.strat_spin.blockSignals(True)
-        row.strat_spin.setValue(int(strategy))
+        row.strat_spin.setValue(str(strategy))
         row.strat_spin.blockSignals(False)
 
     def _refresh_locked_list(self):
@@ -872,6 +881,7 @@ class OrchestraLockedPage(BasePage):
                 item.strategy,
                 item.askey,
                 delete_tooltip=self._tr("page.orchestra.locked.row.unlock.tooltip", "Разлочить"),
+                strategies=self._strategies_for(item.askey),
             )
             key = f"{item.domain}:{item.askey}"
             self._domain_rows[key] = row
@@ -884,8 +894,8 @@ class OrchestraLockedPage(BasePage):
         """Перестраивает список по введённому тексту (с задержкой на набор)"""
         self._rows_window.on_search_changed()
 
-    def _on_row_strategy_changed(self, domain: str, new_strategy: int, askey: str):
-        """Автосохранение при изменении стратегии в SpinBox"""
+    def _on_row_strategy_changed(self, domain: str, new_strategy: str, askey: str):
+        """Автосохранение при выборе другой стратегии в ряду"""
         if is_orchestra_ignored_target(domain):
             self._show_ignored_target_warning(domain)
             self._refresh_data()

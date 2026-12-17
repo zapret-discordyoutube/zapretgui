@@ -1,0 +1,173 @@
+"""Знания встроенного оркестратора winws2: файл SQLite, общий с движком.
+
+Движок (zapret2-fork, nfq2/winnative/orchestra/orch_store.c) создаёт таблицы, пишет туда
+то, чему научился, и читает их при старте. Программа читает тот же файл для страниц
+(закреплённые сайты, рейтинги) и пишет только решения пользователя: user_lock (сайт
+закреплён за стратегией), user_block (стратегия запрещена для сайта). Пишет она их,
+пока движок остановлен: запущенный движок не перечитывает базу, поэтому после
+изменения его перезапускают (OrchestraRunner.restart).
+
+Схема совпадает с движком; CREATE IF NOT EXISTS здесь нужен, чтобы пользователь мог
+закрепить сайт ещё до первого запуска.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass
+
+SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);"
+    "CREATE TABLE IF NOT EXISTS strategy(pool TEXT, id TEXT, tier INTEGER, PRIMARY KEY(pool, id));"
+    "CREATE TABLE IF NOT EXISTS strategy_stat(pool TEXT, id TEXT, ok REAL, fail REAL, t REAL, PRIMARY KEY(pool, id));"
+    "CREATE TABLE IF NOT EXISTS host_stat(pool TEXT, host TEXT, id TEXT, ok REAL, fail REAL, t REAL, PRIMARY KEY(pool, host, id));"
+    "CREATE TABLE IF NOT EXISTS host_lock(pool TEXT, host TEXT, id TEXT, t REAL, PRIMARY KEY(pool, host));"
+    "CREATE TABLE IF NOT EXISTS user_block(pool TEXT, host TEXT, id TEXT, PRIMARY KEY(pool, host, id));"
+    "CREATE TABLE IF NOT EXISTS user_lock(pool TEXT, host TEXT, id TEXT, PRIMARY KEY(pool, host));"
+    "CREATE TABLE IF NOT EXISTS run(id INTEGER PRIMARY KEY, started REAL, ended REAL, chooses INTEGER, successes INTEGER,"
+    " fails INTEGER, locks INTEGER, unlocks INTEGER, dpi_changes INTEGER);"
+    "INSERT OR IGNORE INTO meta VALUES('schema_version', '1');"
+)
+
+
+@dataclass(frozen=True)
+class HostLock:
+    strategy: str
+    user: bool
+
+
+@dataclass(frozen=True)
+class StrategyStat:
+    successes: int
+    failures: int
+
+    @property
+    def rate(self) -> int:
+        total = self.successes + self.failures
+        return round(100 * self.successes / total) if total else 0
+
+
+def normalize_host(host: str) -> str:
+    return str(host or "").strip().lower().rstrip(".")
+
+
+class OrchestraStore:
+    def __init__(self, path: str):
+        self.path = str(path)
+
+    def _connect(self) -> sqlite3.Connection:
+        folder = os.path.dirname(self.path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        # the engine holds the file in WAL mode while it runs : readers do not wait for it
+        con = sqlite3.connect(self.path, timeout=5)
+        con.executescript(SCHEMA)
+        return con
+
+    def _read(self, sql: str, args: tuple = ()) -> list[tuple]:
+        # no schema here : reading must not write into the file of a running engine
+        if not os.path.exists(self.path):
+            return []
+        try:
+            with closing(sqlite3.connect(self.path, timeout=5)) as con:
+                return list(con.execute(sql, args))
+        except sqlite3.OperationalError:
+            # a table an older engine did not create yet
+            return []
+
+    def _write(self, *statements: tuple[str, tuple]) -> None:
+        with closing(self._connect()) as con, con:
+            for sql, args in statements:
+                con.execute(sql, args)
+
+    # ---- reading -------------------------------------------------------------------------
+
+    def locks(self) -> dict[str, dict[str, HostLock]]:
+        """{pool: {host: HostLock}} ; a lock of the user wins over a learned one."""
+        result: dict[str, dict[str, HostLock]] = {}
+        for pool, host, strategy in self._read("SELECT pool, host, id FROM host_lock"):
+            result.setdefault(pool, {})[host] = HostLock(strategy, False)
+        for pool, host, strategy in self._read("SELECT pool, host, id FROM user_lock"):
+            result.setdefault(pool, {})[host] = HostLock(strategy, True)
+        return result
+
+    def user_blocks(self) -> dict[str, dict[str, list[str]]]:
+        result: dict[str, dict[str, list[str]]] = {}
+        for pool, host, strategy in self._read("SELECT pool, host, id FROM user_block ORDER BY pool, host, id"):
+            result.setdefault(pool, {}).setdefault(host, []).append(strategy)
+        return result
+
+    def host_stats(self) -> dict[str, dict[str, dict[str, StrategyStat]]]:
+        """{pool: {host: {strategy: StrategyStat}}} ; counts the engine saved, rounded."""
+        result: dict[str, dict[str, dict[str, StrategyStat]]] = {}
+        rows = self._read("SELECT pool, host, id, ok, fail FROM host_stat")
+        for pool, host, strategy, ok, fail in rows:
+            stat = StrategyStat(int(round(ok or 0)), int(round(fail or 0)))
+            if stat.successes or stat.failures:
+                result.setdefault(pool, {}).setdefault(host, {})[strategy] = stat
+        return result
+
+    def last_runs(self, limit: int = 10) -> list[dict]:
+        rows = self._read(
+            "SELECT id, started, ended, chooses, successes, fails, locks, unlocks, dpi_changes FROM run ORDER BY id DESC LIMIT ?",
+            (int(limit),),
+        )
+        keys = ("id", "started", "ended", "chooses", "successes", "fails", "locks", "unlocks", "dpi_changes")
+        return [dict(zip(keys, row)) for row in rows]
+
+    # ---- decisions of the user (engine stopped) ------------------------------------------
+
+    def set_user_lock(self, pool: str, host: str, strategy: str) -> None:
+        host = normalize_host(host)
+        self._write(
+            ("INSERT OR REPLACE INTO user_lock VALUES(?, ?, ?)", (pool, host, strategy)),
+            # a strategy the user wants is not banned for that site any more
+            ("DELETE FROM user_block WHERE pool=? AND host=? AND id=?", (pool, host, strategy)),
+        )
+
+    def remove_lock(self, pool: str, host: str) -> None:
+        host = normalize_host(host)
+        self._write(
+            ("DELETE FROM user_lock WHERE pool=? AND host=?", (pool, host)),
+            ("DELETE FROM host_lock WHERE pool=? AND host=?", (pool, host)),
+        )
+
+    def add_user_block(self, pool: str, host: str, strategy: str) -> None:
+        host = normalize_host(host)
+        self._write(
+            ("INSERT OR IGNORE INTO user_block VALUES(?, ?, ?)", (pool, host, strategy)),
+            ("DELETE FROM user_lock WHERE pool=? AND host=? AND id=?", (pool, host, strategy)),
+            ("DELETE FROM host_lock WHERE pool=? AND host=? AND id=?", (pool, host, strategy)),
+        )
+
+    def remove_user_block(self, pool: str, host: str, strategy: str) -> bool:
+        host = normalize_host(host)
+        if not self._read("SELECT 1 FROM user_block WHERE pool=? AND host=? AND id=?", (pool, host, strategy)):
+            return False
+        self._write(("DELETE FROM user_block WHERE pool=? AND host=? AND id=?", (pool, host, strategy)))
+        return True
+
+    def clear_user_blocks(self) -> None:
+        self._write(("DELETE FROM user_block", ()))
+
+    def clear_locks(self) -> None:
+        self._write(("DELETE FROM user_lock", ()), ("DELETE FROM host_lock", ()))
+
+    def clear_learned(self) -> None:
+        """Forget what was learned and every lock; the bans of the user stay."""
+        self._write(
+            ("DELETE FROM host_stat", ()),
+            ("DELETE FROM host_lock", ()),
+            ("DELETE FROM user_lock", ()),
+            ("DELETE FROM strategy_stat", ()),
+        )
+
+    def is_empty(self) -> bool:
+        if not os.path.exists(self.path):
+            return True
+        for table in ("host_stat", "host_lock", "user_lock", "user_block", "strategy_stat"):
+            if self._read(f"SELECT 1 FROM {table} LIMIT 1"):
+                return False
+        return True

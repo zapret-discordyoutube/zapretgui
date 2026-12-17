@@ -90,16 +90,16 @@ class OrchestraFeature:
             return []
         return list(runner.get_log_history() or [])
 
-    def is_strategy_blocked(self, *, domain: str, strategy: int) -> bool:
+    def is_strategy_blocked(self, *, domain: str, strategy: str) -> bool:
         return bool(
             orchestra_log_context_actions.is_strategy_blocked(
                 runner=self.runner,
                 domain=domain,
-                strategy=int(strategy or 0),
+                strategy=str(strategy or ""),
             )
         )
 
-    def run_log_context_action(self, *, action: str, domain: str, strategy: int, protocol: str):
+    def run_log_context_action(self, *, action: str, domain: str, strategy: str, protocol: str):
         runner = self.runner
         if runner is None:
             raise RuntimeError("Orchestra runner is not ready")
@@ -109,21 +109,21 @@ class OrchestraFeature:
             return orchestra_log_context_actions.lock_strategy_from_log(
                 runner=runner,
                 domain=domain,
-                strategy=int(strategy or 0),
+                strategy=str(strategy or ""),
                 protocol=protocol,
             )
         if normalized_action == "block":
             return orchestra_log_context_actions.block_strategy_from_log(
                 runner=runner,
                 domain=domain,
-                strategy=int(strategy or 0),
+                strategy=str(strategy or ""),
                 protocol=protocol,
             )
         if normalized_action == "unblock":
             return orchestra_log_context_actions.unblock_strategy_from_log(
                 runner=runner,
                 domain=domain,
-                strategy=int(strategy or 0),
+                strategy=str(strategy or ""),
                 protocol=protocol,
             )
         if normalized_action == "whitelist":
@@ -182,7 +182,7 @@ class OrchestraFeature:
         *,
         action: str,
         domain: str,
-        strategy: int,
+        strategy: str,
         protocol: str,
         parent=None,
     ):
@@ -192,7 +192,7 @@ class OrchestraFeature:
             request_id,
             action=action,
             domain=domain,
-            strategy=int(strategy or 0),
+            strategy=str(strategy or ""),
             protocol=protocol,
             run_action=self.run_log_context_action,
             parent=parent,
@@ -223,8 +223,21 @@ class OrchestraFeature:
             parent=parent,
         )
 
+    def pool_strategies(self, askey: str) -> list[tuple[str, str]]:
+        """Стратегии пула оркестратора для выбора на страницах: [(id, название)]."""
+        return list(self.ensure_runner().pool_strategies(str(askey or "tls").lower()))
+
+    def _warm_pool_strategies(self) -> None:
+        # the snapshot workers run off the GUI thread : the pool is built there, the rows read the cache
+        try:
+            self.pool_strategies("tls")
+        except Exception:
+            pass
+
     def reload_blocked_snapshot(self):
         from orchestra.managed_lists_workflow import reload_blocked_snapshot
+
+        self._warm_pool_strategies()
 
         snapshot = reload_blocked_snapshot(
             orchestra=self,
@@ -266,7 +279,7 @@ class OrchestraFeature:
         self._remember_direct_blocked_snapshot(snapshot)
         return snapshot
 
-    def change_blocked_strategy(self, *, hostname: str, old_strategy: int, new_strategy: int, askey: str):
+    def change_blocked_strategy(self, *, hostname: str, old_strategy: str, new_strategy: str, askey: str):
         from orchestra.managed_lists_workflow import change_blocked_strategy
 
         return change_blocked_strategy(
@@ -277,7 +290,7 @@ class OrchestraFeature:
             askey=askey,
         )
 
-    def remove_blocked_strategy(self, *, hostname: str, strategy: int, askey: str):
+    def remove_blocked_strategy(self, *, hostname: str, strategy: str, askey: str):
         from orchestra.managed_lists_workflow import remove_blocked_strategy
 
         return remove_blocked_strategy(
@@ -287,7 +300,7 @@ class OrchestraFeature:
             askey=askey,
         )
 
-    def add_blocked_strategy(self, *, domain: str, strategy: int, askey: str):
+    def add_blocked_strategy(self, *, domain: str, strategy: str, askey: str):
         from orchestra.managed_lists_workflow import add_blocked_strategy
 
         return add_blocked_strategy(
@@ -309,6 +322,8 @@ class OrchestraFeature:
 
     def reload_locked_snapshot(self):
         from orchestra.managed_lists_workflow import reload_locked_snapshot
+
+        self._warm_pool_strategies()
 
         snapshot = reload_locked_snapshot(
             orchestra=self,
@@ -352,7 +367,7 @@ class OrchestraFeature:
         self._remember_direct_locked_snapshot(snapshot)
         return snapshot
 
-    def is_locked_strategy_blocked(self, *, domain: str, strategy: int) -> bool:
+    def is_locked_strategy_blocked(self, *, domain: str, strategy: str) -> bool:
         from orchestra.managed_lists_workflow import is_blocked_strategy
 
         return is_blocked_strategy(
@@ -362,7 +377,7 @@ class OrchestraFeature:
             strategy=strategy,
         )
 
-    def current_locked_strategy(self, *, domain: str, askey: str) -> int:
+    def current_locked_strategy(self, *, domain: str, askey: str) -> str:
         from orchestra.managed_lists_workflow import current_locked_strategy
 
         return current_locked_strategy(
@@ -372,7 +387,7 @@ class OrchestraFeature:
             askey=askey,
         )
 
-    def change_locked_strategy(self, *, domain: str, new_strategy: int, askey: str):
+    def change_locked_strategy(self, *, domain: str, new_strategy: str, askey: str):
         from orchestra.managed_lists_workflow import change_locked_strategy
 
         return change_locked_strategy(
@@ -384,7 +399,7 @@ class OrchestraFeature:
             askey=askey,
         )
 
-    def add_locked_strategy(self, *, domain: str, strategy: int, askey: str):
+    def add_locked_strategy(self, *, domain: str, strategy: str, askey: str):
         from orchestra.managed_lists_workflow import add_locked_strategy
 
         return add_locked_strategy(

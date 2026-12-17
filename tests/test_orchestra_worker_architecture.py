@@ -262,7 +262,7 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
 
         page = OrchestraPage.__new__(OrchestraPage)
         page._cleanup_in_progress = False
-        page._log_context_action_pending = [("lock", "example.com", 7, "tcp")]
+        page._log_context_action_pending = [("lock", "example.com", "fake_7", "tcp")]
         page._start_log_context_action_worker = Mock()
         single_shot = Mock(side_effect=lambda _delay, _callback: None)
 
@@ -275,7 +275,7 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
 
         single_shot.call_args.args[1]()
 
-        page._start_log_context_action_worker.assert_called_once_with(("lock", "example.com", 7, "tcp"))
+        page._start_log_context_action_worker.assert_called_once_with(("lock", "example.com", "fake_7", "tcp"))
 
     def test_stale_log_context_action_finish_does_not_start_pending_action(self) -> None:
         import orchestra.ui.page as orchestra_page
@@ -284,7 +284,7 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
         page = OrchestraPage.__new__(OrchestraPage)
         page._cleanup_in_progress = False
         page._log_context_action_runtime = SimpleNamespace(request_id=2)
-        page._log_context_action_pending = [("lock", "example.com", 7, "tcp")]
+        page._log_context_action_pending = [("lock", "example.com", "fake_7", "tcp")]
         page._start_log_context_action_worker = Mock()
         single_shot = Mock()
 
@@ -293,7 +293,7 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
 
         single_shot.assert_not_called()
         page._start_log_context_action_worker.assert_not_called()
-        self.assertEqual(page._log_context_action_pending, [("lock", "example.com", 7, "tcp")])
+        self.assertEqual(page._log_context_action_pending, [("lock", "example.com", "fake_7", "tcp")])
 
     def test_stale_log_context_action_object_finish_does_not_start_pending_action(self) -> None:
         import orchestra.ui.page as orchestra_page
@@ -302,7 +302,7 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
         page = OrchestraPage.__new__(OrchestraPage)
         page._cleanup_in_progress = False
         page._log_context_action_runtime = SimpleNamespace(worker=object())
-        page._log_context_action_pending = [("lock", "example.com", 7, "tcp")]
+        page._log_context_action_pending = [("lock", "example.com", "fake_7", "tcp")]
         page._start_log_context_action_worker = Mock()
         single_shot = Mock()
 
@@ -311,7 +311,7 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
 
         single_shot.assert_not_called()
         page._start_log_context_action_worker.assert_not_called()
-        self.assertEqual(page._log_context_action_pending, [("lock", "example.com", 7, "tcp")])
+        self.assertEqual(page._log_context_action_pending, [("lock", "example.com", "fake_7", "tcp")])
 
     def test_orchestra_log_context_scheduled_action_queues_next_payload(self) -> None:
         import orchestra.ui.page as orchestra_page
@@ -325,16 +325,16 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
         single_shot = Mock(side_effect=lambda _delay, _callback: None)
 
         with patch.object(orchestra_page, "QTimer", SimpleNamespace(singleShot=single_shot), create=True):
-            OrchestraPage._schedule_log_context_action_worker_start(page, ("lock", "old.com", 7, "tcp"))
-            OrchestraPage._schedule_log_context_action_worker_start(page, ("lock", "new.com", 8, "udp"))
+            OrchestraPage._schedule_log_context_action_worker_start(page, ("lock", "old.com", "fake_7", "tcp"))
+            OrchestraPage._schedule_log_context_action_worker_start(page, ("lock", "new.com", "fake_8", "udp"))
 
         single_shot.assert_called_once()
-        self.assertEqual(page._log_context_action_pending, [("lock", "new.com", 8, "udp")])
+        self.assertEqual(page._log_context_action_pending, [("lock", "new.com", "fake_8", "udp")])
 
         single_shot.call_args.args[1]()
 
-        page._start_log_context_action_worker.assert_called_once_with(("lock", "old.com", 7, "tcp"))
-        self.assertEqual(page._log_context_action_pending, [("lock", "new.com", 8, "udp")])
+        page._start_log_context_action_worker.assert_called_once_with(("lock", "old.com", "fake_7", "tcp"))
+        self.assertEqual(page._log_context_action_pending, [("lock", "new.com", "fake_8", "udp")])
 
     def test_duplicate_log_context_action_is_queued_once(self) -> None:
         from orchestra.ui.page import OrchestraPage
@@ -347,10 +347,10 @@ class OrchestraWorkerArchitectureTests(unittest.TestCase):
         page._start_log_context_action_worker = Mock()
         page._get_runner = Mock(return_value=object())
 
-        OrchestraPage._request_log_context_action(page, "lock", "same.com", 7, "tcp")
-        OrchestraPage._request_log_context_action(page, "lock", "same.com", 7, "tcp")
+        OrchestraPage._request_log_context_action(page, "lock", "same.com", "fake_7", "tcp")
+        OrchestraPage._request_log_context_action(page, "lock", "same.com", "fake_7", "tcp")
 
-        self.assertEqual(page._log_context_action_pending, [("lock", "same.com", 7, "tcp")])
+        self.assertEqual(page._log_context_action_pending, [("lock", "same.com", "fake_7", "tcp")])
         page._start_log_context_action_worker.assert_not_called()
 
     def test_orchestra_clear_learned_request_queues_while_worker_runs(self) -> None:

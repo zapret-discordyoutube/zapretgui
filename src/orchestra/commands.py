@@ -1,26 +1,29 @@
 from __future__ import annotations
 
-from orchestra.blocked_strategies_manager import ASKEY_ALL
+from orchestra.native_lists import ASKEY_ALL
+
+
+def _offline_runner():
+    # without a running orchestrator the lists are read and written straight in its database
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    return OrchestraRunner()
 
 
 def create_loaded_locked_manager():
-    from orchestra.locked_strategies_manager import LockedStrategiesManager
-
-    manager = LockedStrategiesManager()
+    manager = _offline_runner().locked_manager
     manager.load()
     return manager
 
 
 def create_loaded_blocked_manager():
-    from orchestra.blocked_strategies_manager import BlockedStrategiesManager
-
-    manager = BlockedStrategiesManager()
+    manager = _offline_runner().blocked_manager
     manager.load()
     return manager
 
 
 def is_default_blocked_pass_domain(hostname: str) -> bool:
-    from orchestra.blocked_strategies_manager import is_default_blocked_pass_domain as _is_default
+    from orchestra.native_lists import is_default_blocked_pass_domain as _is_default
 
     return bool(_is_default(hostname))
 

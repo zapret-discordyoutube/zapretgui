@@ -6,14 +6,14 @@ import orchestra.page_runtime as orchestra_page_runtime
 from orchestra.ignored_targets import is_orchestra_ignored_target
 
 
-def is_strategy_blocked(*, runner, domain: str, strategy: int) -> bool:
+def is_strategy_blocked(*, runner, domain: str, strategy: str) -> bool:
     """Проверяет, заблокирована ли стратегия для домена."""
     if runner is None:
         return False
     return bool(runner.blocked_manager.is_blocked(domain, strategy))
 
 
-def lock_strategy_from_log(*, runner, domain: str, strategy: int, protocol: str):
+def lock_strategy_from_log(*, runner, domain: str, strategy: str, protocol: str):
     """Залочить стратегию из строки лога."""
     return orchestra_page_runtime.lock_strategy(
         runner,
@@ -24,7 +24,7 @@ def lock_strategy_from_log(*, runner, domain: str, strategy: int, protocol: str)
     )
 
 
-def block_strategy_from_log(*, runner, domain: str, strategy: int, protocol: str):
+def block_strategy_from_log(*, runner, domain: str, strategy: str, protocol: str):
     """Заблокировать стратегию из строки лога."""
     return orchestra_page_runtime.block_strategy(
         runner,
@@ -35,7 +35,7 @@ def block_strategy_from_log(*, runner, domain: str, strategy: int, protocol: str
     )
 
 
-def unblock_strategy_from_log(*, runner, domain: str, strategy: int, protocol: str):
+def unblock_strategy_from_log(*, runner, domain: str, strategy: str, protocol: str):
     """Разблокировать стратегию из строки лога."""
     return orchestra_page_runtime.unblock_strategy(
         runner,

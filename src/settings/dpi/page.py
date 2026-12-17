@@ -111,10 +111,7 @@ class DpiSettingsPage(BasePage):
         self._orchestra_settings_bound = False
         self._orchestra_settings_built = False
         self.orchestra_settings_container = None
-        self.strict_detection_toggle = None
         self.debug_file_toggle = None
-        self.auto_restart_discord_toggle = None
-        self.discord_fails_spin = None
         self.lock_successes_spin = None
         self.unlock_fails_spin = None
         self._settings_loaded = False
@@ -277,44 +274,13 @@ class DpiSettingsPage(BasePage):
         _set_method_section_accessibility(self._orchestra_label, self._orchestra_label.text())
         orchestra_settings_layout.addWidget(self._orchestra_label)
 
-        self.strict_detection_toggle = Win11ToggleRow(
-            "fa5s.check-double",
-            self._tr("page.dpi_settings.orchestra.strict_detection.title", "Строгий режим детекции"),
-            self._tr("page.dpi_settings.orchestra.strict_detection.desc", "HTTP 200 + проверка блок-страниц"),
-            "#4CAF50",
-        )
-        orchestra_settings_layout.addWidget(self.strict_detection_toggle)
-
         self.debug_file_toggle = Win11ToggleRow(
             "fa5s.file-alt",
-            self._tr("page.dpi_settings.orchestra.debug_file.title", "Сохранять debug файл"),
-            self._tr("page.dpi_settings.orchestra.debug_file.desc", "Сырой debug файл для отладки"),
+            self._tr("page.dpi_settings.orchestra.debug_file.title", "Подробный лог движка"),
+            self._tr("page.dpi_settings.orchestra.debug_file.desc", "Для техподдержки: winws2 пишет подробный лог в папку logs (включается при следующем запуске)"),
             "#8a2be2",
         )
         orchestra_settings_layout.addWidget(self.debug_file_toggle)
-
-        self.auto_restart_discord_toggle = Win11ToggleRow(
-            "fa5b.discord",
-            self._tr("page.dpi_settings.orchestra.auto_restart_discord.title", "Авторестарт Discord при FAIL"),
-            self._tr(
-                "page.dpi_settings.orchestra.auto_restart_discord.desc",
-                "Перезапуск Discord при неудачном обходе",
-            ),
-            "#7289da",
-        )
-        orchestra_settings_layout.addWidget(self.auto_restart_discord_toggle)
-
-        self.discord_fails_spin = Win11NumberRow(
-            "fa5b.discord",
-            self._tr("page.dpi_settings.orchestra.discord_fails.title", "Фейлов для рестарта Discord"),
-            self._tr(
-                "page.dpi_settings.orchestra.discord_fails.desc",
-                "Сколько FAIL подряд для перезапуска Discord",
-            ),
-            "#7289da",
-            min_val=1, max_val=10, default_val=3,
-        )
-        orchestra_settings_layout.addWidget(self.discord_fails_spin)
 
         self.lock_successes_spin = Win11NumberRow(
             "fa5s.lock",
@@ -556,18 +522,12 @@ class DpiSettingsPage(BasePage):
         """Загружает настройки оркестратора"""
         try:
             self._ensure_orchestra_settings_built()
-            self.strict_detection_toggle.setChecked(bool(state.strict_detection), block_signals=True)
             self.debug_file_toggle.setChecked(bool(state.debug_file), block_signals=True)
-            self.auto_restart_discord_toggle.setChecked(bool(state.auto_restart_discord), block_signals=True)
-            self.discord_fails_spin.setValue(int(state.discord_fails))
             self.lock_successes_spin.setValue(int(state.lock_successes))
             self.unlock_fails_spin.setValue(int(state.unlock_fails))
 
             if not self._orchestra_settings_bound:
-                self.strict_detection_toggle.toggled.connect(self._on_strict_detection_changed)
                 self.debug_file_toggle.toggled.connect(self._on_debug_file_changed)
-                self.auto_restart_discord_toggle.toggled.connect(self._on_auto_restart_discord_changed)
-                self.discord_fails_spin.valueChanged.connect(self._on_discord_fails_changed)
                 self.lock_successes_spin.valueChanged.connect(self._on_lock_successes_changed)
                 self.unlock_fails_spin.valueChanged.connect(self._on_unlock_fails_changed)
                 self._orchestra_settings_bound = True
@@ -575,25 +535,10 @@ class DpiSettingsPage(BasePage):
         except Exception as e:
             log(f"Ошибка загрузки настроек оркестратора: {e}", "WARNING")
 
-    def _on_strict_detection_changed(self, enabled: bool):
-        """Обработчик изменения строгого режима детекции"""
-        self._request_orchestra_setting_save("strict_detection", bool(enabled))
-        log(f"Строгий режим детекции: {'включён' if enabled else 'выключен'}", "INFO")
-
     def _on_debug_file_changed(self, enabled: bool):
         """Обработчик изменения сохранения debug файла"""
         self._request_orchestra_setting_save("debug_file", bool(enabled))
         log(f"Сохранение debug файла: {'включено' if enabled else 'выключено'}", "INFO")
-
-    def _on_auto_restart_discord_changed(self, enabled: bool):
-        """Обработчик изменения авторестарта при Discord FAIL"""
-        self._request_orchestra_setting_save("auto_restart_discord", bool(enabled))
-        log(f"Авторестарт при Discord FAIL: {'включён' if enabled else 'выключен'}", "INFO")
-
-    def _on_discord_fails_changed(self, value: int):
-        """Обработчик изменения количества фейлов для рестарта Discord"""
-        self._request_orchestra_setting_save("discord_fails", int(value))
-        log(f"Фейлов для рестарта Discord: {value}", "INFO")
 
     def _on_lock_successes_changed(self, value: int):
         """Обработчик изменения количества успехов для LOCK"""
@@ -807,31 +752,10 @@ class DpiSettingsPage(BasePage):
             *self._method_option_text(ZAPRET1_MODE),
         )
 
-        if self.strict_detection_toggle is not None:
-            self.strict_detection_toggle.set_texts(
-                self._tr("page.dpi_settings.orchestra.strict_detection.title", "Строгий режим детекции"),
-                self._tr("page.dpi_settings.orchestra.strict_detection.desc", "HTTP 200 + проверка блок-страниц"),
-            )
         if self.debug_file_toggle is not None:
             self.debug_file_toggle.set_texts(
-                self._tr("page.dpi_settings.orchestra.debug_file.title", "Сохранять debug файл"),
-                self._tr("page.dpi_settings.orchestra.debug_file.desc", "Сырой debug файл для отладки"),
-            )
-        if self.auto_restart_discord_toggle is not None:
-            self.auto_restart_discord_toggle.set_texts(
-                self._tr("page.dpi_settings.orchestra.auto_restart_discord.title", "Авторестарт Discord при FAIL"),
-                self._tr(
-                    "page.dpi_settings.orchestra.auto_restart_discord.desc",
-                    "Перезапуск Discord при неудачном обходе",
-                ),
-            )
-        if self.discord_fails_spin is not None:
-            self.discord_fails_spin.set_texts(
-                self._tr("page.dpi_settings.orchestra.discord_fails.title", "Фейлов для рестарта Discord"),
-                self._tr(
-                    "page.dpi_settings.orchestra.discord_fails.desc",
-                    "Сколько FAIL подряд для перезапуска Discord",
-                ),
+                self._tr("page.dpi_settings.orchestra.debug_file.title", "Подробный лог движка"),
+                self._tr("page.dpi_settings.orchestra.debug_file.desc", "Для техподдержки: winws2 пишет подробный лог в папку logs (включается при следующем запуске)"),
             )
         if self.lock_successes_spin is not None:
             self.lock_successes_spin.set_texts(

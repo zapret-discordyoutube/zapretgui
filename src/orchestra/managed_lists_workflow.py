@@ -17,7 +17,7 @@ class ManagedListActionResult:
 @dataclass(frozen=True, slots=True)
 class BlockedStrategyItem:
     hostname: str
-    strategy: int
+    strategy: str
     askey: str
     is_default: bool
 
@@ -45,7 +45,7 @@ class BlockedListSnapshot:
 @dataclass(frozen=True, slots=True)
 class LockedStrategyItem:
     domain: str
-    strategy: int
+    strategy: str
     askey: str
 
 
@@ -71,13 +71,13 @@ class LockedListSnapshot:
 def reload_blocked_snapshot(*, orchestra, runner, askey_all: tuple[str, ...]) -> BlockedListSnapshot:
     if runner and hasattr(runner, "blocked_manager"):
         runner.blocked_manager.load()
-        log("Список заблокированных перезагружен из settings.sqlite3 (runner)", "INFO")
+        log("Список заблокированных перезагружен из базы оркестратора (runner)", "INFO")
         return build_blocked_snapshot(orchestra=orchestra, runner=runner, direct_blocked_by_askey=None, askey_all=askey_all)
 
     temp_manager = orchestra.create_loaded_blocked_manager()
     direct = {askey: dict(temp_manager.blocked_by_askey[askey]) for askey in askey_all}
     total = sum(len(strategies) for askey_data in temp_manager.blocked_by_askey.values() for strategies in askey_data.values())
-    log(f"Загружено напрямую из settings.sqlite3: {total} заблокированных стратегий", "INFO")
+    log(f"Загружено напрямую из базы оркестратора: {total} заблокированных стратегий", "INFO")
     return build_blocked_snapshot(orchestra=orchestra, runner=None, direct_blocked_by_askey=direct, askey_all=askey_all)
 
 
@@ -97,7 +97,7 @@ def build_blocked_snapshot(*, orchestra, runner, direct_blocked_by_askey: dict |
                     is_default = bool(blocked_manager.is_default_blocked(hostname, strategy))
                 else:
                     is_default = (
-                        strategy == 1
+                        strategy == "pass"
                         and askey == "tls"
                         and bool(orchestra.is_default_blocked_pass_domain(hostname))
                     )
@@ -119,13 +119,13 @@ def build_blocked_snapshot(*, orchestra, runner, direct_blocked_by_askey: dict |
 def reload_locked_snapshot(*, orchestra, runner, askey_all: tuple[str, ...]) -> LockedListSnapshot:
     if runner and hasattr(runner, "locked_manager"):
         runner.locked_manager.load()
-        log("Список залоченных перезагружен из settings.sqlite3 (runner)", "INFO")
+        log("Список залоченных перезагружен из базы оркестратора (runner)", "INFO")
         return build_locked_snapshot(orchestra=orchestra, runner=runner, direct_locked_by_askey=None, askey_all=askey_all)
 
     temp_manager = orchestra.create_loaded_locked_manager()
     direct = {askey: dict(temp_manager.locked_by_askey[askey]) for askey in askey_all}
     total = sum(len(strategies) for strategies in direct.values())
-    log(f"Загружено напрямую из settings.sqlite3: {total} залоченных стратегий", "INFO")
+    log(f"Загружено напрямую из базы оркестратора: {total} залоченных стратегий", "INFO")
     return build_locked_snapshot(orchestra=orchestra, runner=None, direct_locked_by_askey=direct, askey_all=askey_all)
 
 
@@ -148,30 +148,30 @@ def build_locked_snapshot(*, orchestra, runner, direct_locked_by_askey: dict | N
     )
 
 
-def is_blocked_strategy(*, orchestra, runner, domain: str, strategy: int) -> bool:
+def is_blocked_strategy(*, orchestra, runner, domain: str, strategy: str) -> bool:
     if runner and hasattr(runner, "blocked_manager"):
         return bool(runner.blocked_manager.is_blocked(domain, strategy))
     blocked_manager = orchestra.create_loaded_blocked_manager()
     return bool(blocked_manager.is_blocked(domain, strategy))
 
 
-def change_blocked_strategy(runner, *, hostname: str, old_strategy: int, new_strategy: int, askey: str) -> ManagedListActionResult:
+def change_blocked_strategy(runner, *, hostname: str, old_strategy: str, new_strategy: str, askey: str) -> ManagedListActionResult:
     if not runner or not hasattr(runner, "blocked_manager"):
         log("Не удалось изменить блокировку: оркестратор не запущен", "WARNING")
         return ManagedListActionResult(changed=False)
 
     runner.blocked_manager.unblock(hostname, old_strategy, askey)
     runner.blocked_manager.block(hostname, new_strategy, askey)
-    log(f"Изменена блокировка: {hostname} [{askey.upper()}] #{old_strategy} -> #{new_strategy}", "INFO")
+    log(f"Изменена блокировка: {hostname} [{askey.upper()}] {old_strategy} -> {new_strategy}", "INFO")
     return ManagedListActionResult(changed=True)
 
 
-def add_blocked_strategy(runner, *, domain: str, strategy: int, askey: str) -> ManagedListActionResult:
+def add_blocked_strategy(runner, *, domain: str, strategy: str, askey: str) -> ManagedListActionResult:
     if not runner:
         return ManagedListActionResult(changed=False)
 
     runner.blocked_manager.block(domain, strategy, askey, user_block=True)
-    log(f"Заблокирована стратегия #{strategy} для {domain} [{askey.upper()}]", "INFO")
+    log(f"Заблокирована стратегия {strategy} для {domain} [{askey.upper()}]", "INFO")
     restarted = False
     if runner.is_running():
         runner.restart()
@@ -179,7 +179,7 @@ def add_blocked_strategy(runner, *, domain: str, strategy: int, askey: str) -> M
     return ManagedListActionResult(changed=True, restarted=restarted)
 
 
-def remove_blocked_strategy(runner, *, hostname: str, strategy: int, askey: str) -> ManagedListActionResult:
+def remove_blocked_strategy(runner, *, hostname: str, strategy: str, askey: str) -> ManagedListActionResult:
     if not runner:
         return ManagedListActionResult(changed=False)
 
@@ -187,7 +187,7 @@ def remove_blocked_strategy(runner, *, hostname: str, strategy: int, askey: str)
     if not success:
         return ManagedListActionResult(changed=False)
 
-    log(f"Разблокирована стратегия #{strategy} для {hostname} [{askey.upper()}]", "INFO")
+    log(f"Разблокирована стратегия {strategy} для {hostname} [{askey.upper()}]", "INFO")
     restarted = False
     if runner.is_running():
         runner.restart()
@@ -221,10 +221,10 @@ def clear_user_blocked_strategies(runner, *, user_count: int) -> ManagedListActi
     return ManagedListActionResult(changed=True, restarted=restarted, count=user_count)
 
 
-def current_locked_strategy(*, runner, direct_locked_by_askey: dict, domain: str, askey: str) -> int:
+def current_locked_strategy(*, runner, direct_locked_by_askey: dict, domain: str, askey: str) -> str:
     if runner and hasattr(runner, "locked_manager"):
-        return runner.locked_manager.locked_by_askey.get(askey, {}).get(domain, 1)
-    return direct_locked_by_askey.get(askey, {}).get(domain, 1)
+        return runner.locked_manager.locked_by_askey.get(askey, {}).get(domain, "")
+    return direct_locked_by_askey.get(askey, {}).get(domain, "")
 
 
 def change_locked_strategy(
@@ -233,12 +233,12 @@ def change_locked_strategy(
     runner,
     direct_locked_by_askey: dict,
     domain: str,
-    new_strategy: int,
+    new_strategy: str,
     askey: str,
 ) -> ManagedListActionResult:
     if runner and hasattr(runner, "locked_manager"):
         runner.locked_manager.lock(domain, new_strategy, askey, user_lock=True)
-        log(f"[USER] Изменена стратегия: {domain} [{askey.upper()}] -> #{new_strategy}", "INFO")
+        log(f"[USER] Изменена стратегия: {domain} [{askey.upper()}] -> {new_strategy}", "INFO")
         restarted = _restart_runner_after_locked_change(runner)
         return ManagedListActionResult(changed=True, restarted=restarted)
 
@@ -246,7 +246,7 @@ def change_locked_strategy(
     temp_manager.lock(domain, new_strategy, askey, user_lock=True)
     if askey in direct_locked_by_askey:
         direct_locked_by_askey[askey][domain] = new_strategy
-    log(f"[USER] Изменена стратегия (direct): {domain} [{askey.upper()}] -> #{new_strategy}", "INFO")
+    log(f"[USER] Изменена стратегия (direct): {domain} [{askey.upper()}] -> {new_strategy}", "INFO")
     return ManagedListActionResult(changed=True)
 
 
@@ -256,12 +256,12 @@ def add_locked_strategy(
     runner,
     direct_locked_by_askey: dict,
     domain: str,
-    strategy: int,
+    strategy: str,
     askey: str,
 ) -> ManagedListActionResult:
     if runner and hasattr(runner, "locked_manager"):
         runner.locked_manager.lock(domain, strategy, askey, user_lock=True)
-        log(f"[USER] Залочена стратегия #{strategy} для {domain} [{askey.upper()}]", "INFO")
+        log(f"[USER] Залочена стратегия {strategy} для {domain} [{askey.upper()}]", "INFO")
         restarted = _restart_runner_after_locked_change(runner)
         return ManagedListActionResult(changed=True, restarted=restarted)
 
@@ -269,7 +269,7 @@ def add_locked_strategy(
     temp_manager.lock(domain, strategy, askey, user_lock=True)
     if askey in direct_locked_by_askey:
         direct_locked_by_askey[askey][domain] = strategy
-    log(f"[USER] Залочена стратегия (direct) #{strategy} для {domain} [{askey.upper()}]", "INFO")
+    log(f"[USER] Залочена стратегия (direct) {strategy} для {domain} [{askey.upper()}]", "INFO")
     return ManagedListActionResult(changed=True)
 
 
@@ -344,7 +344,6 @@ def clear_whitelist_user_domains(*, orchestra, runner, user_domains: list[str]) 
 def _restart_runner_after_locked_change(runner) -> bool:
     if not runner.is_running():
         return False
-    runner._generate_learned_lua()
     log("[USER] Перезапуск оркестратора для применения user lock...", "INFO")
     runner.restart()
     return True

@@ -198,6 +198,13 @@ LUA_ARGS: dict[str, LuaArgSpec] = {
         _a("stall_out", "Детектор: сколько исходящих без ответа считать зависанием.", "int"),
         _a("udp_fail_out", "Детектор UDP: отправлено не меньше стольких пакетов.", "int"),
         _a("udp_fail_in", "Детектор UDP: получено не больше стольких пакетов.", "int"),
+        # встроенный оркестратор (orchestra.lua, решает движок)
+        _a("events", "Оркестратор: файл или канал, куда движок пишет события (JSON-строки).", "text"),
+        _a("db", "Оркестратор: файл SQLite, где движок хранит выученное. Папка — только для него.", "text"),
+        _a("lock_successes", "Оркестратор: сколько успехов подряд закрепляют стратегию за сайтом.", "int"),
+        _a("skip_pass", "Оркестратор: файл сайтов, где стратегия pass не выбирается.", "text"),
+        _a("success_bytes", "Оркестратор: сколько байт ответа считать успехом (по умолчанию 2048).", "int"),
+        _a("tcp_out", "Оркестратор: сколько исходящих TCP-пакетов без ответа считать неудачей.", "int"),
         _a("iff", "Функция-условие.", "callback", _COND_CALLBACKS),
         _a("neg", "Обратить условие.", "flag"),
         _a("instances", "Сколько следующих инстансов затрагивает условие.", "int"),
@@ -570,11 +577,11 @@ LUA_FUNCTIONS: tuple[LuaFunctionSpec, ...] = (
     _f("rst_flood", ("zapret-rst-flood.lua",), "Поток ложных RST с подменой источника.",
        ("no_pollution", "flood_count", "src_range", "no_rst", "rst_interval", "rst_bytes", "fin_mode",
         "ttl_fallback"), ("dir", "fooling", "rawsend", "reconstruct")),
-    # ---------------------------------------------- combined-detector / stats
-    _f("circular_quality", ("combined-detector.lua",), "circular с учётом качества и закреплением стратегии.",
-       ("strategy", "hostkey", "failure_detector", "success_detector", "key", "unlock_fails", "fails", "time",
-        "stall_out", "udp_fail_out", "udp_fail_in", "nld")),
-    _f("circular_with_preload", ("strategy-stats.lua",), "circular с загрузкой сохранённой стратегии.", ("key",)),
+    # ----------------------------------------------------------- orchestra.lua
+    # Встроенный оркестратор winws2: функция в Lua пустая, выбор стратегии и обучение делает движок.
+    _f("orchestra", ("orchestra.lua",), "Встроенный оркестратор: движок сам выбирает стратегию для каждого соединения.",
+       ("key", "events", "db", "nld", "lock_successes", "unlock_fails", "skip_pass", "success_bytes", "tcp_out",
+        "retrans", "udp_out", "udp_in")),
 )
 
 LUA_FUNCTIONS_BY_NAME: dict[str, LuaFunctionSpec] = {spec.name: spec for spec in LUA_FUNCTIONS}
@@ -591,10 +598,6 @@ KNOWN_LUA_FILES: frozenset[str] = frozenset(
 ) | frozenset(
     {
         "zapret-tests.lua",
-        "domain-grouping.lua",
-        "silent-drop-detector.lua",
-        "strategy-lock-manager.lua",
-        "strategies.lua",
     }
 )
 

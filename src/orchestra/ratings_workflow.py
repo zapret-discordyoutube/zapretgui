@@ -88,7 +88,7 @@ def build_orchestra_ratings_render_plan(
             failures = history_entry["failures"]
             rate = history_entry["rate"]
             indicator, bar = _rating_indicator(int(rate))
-            lines.append(f"  {indicator} #{strat_num:3d}: {bar} {rate:3d}% ({successes}✓/{failures}✗)")
+            lines.append(f"  {indicator} {bar} {rate:3d}% ({successes}✓/{failures}✗)  {strat_num}")
             total_strategies += 1
         lines.append("")
 

@@ -536,14 +536,12 @@ class OrchestraPage(BasePage):
     def _detect_state_from_line(self, line: str):
         """Определяет состояние оркестратора из строки лога
 
-        Форматы сообщений из orchestra_runner:
-        - "[18:21:27] PRELOADED: domain.com = strategy 1 [tls]" - предзагружено (RUNNING)
-        - "[17:45:13] ✓ SUCCESS: domain.com :443 strategy=1" - обычный успех
-        - "[17:45:13] 🔒 LOCKED: domain.com :443 = strategy 1" - залочен (RUNNING)
-        - "[17:45:13] 🔓 UNLOCKED: domain.com :443 - re-learning..." - разлочен (UNLOCKED)
-        - "[17:45:13] ✗ FAIL: domain.com :443 strategy=1" - провал
-        - "[17:45:13] 🔄 Strategy rotated to 2" - ротация (LEARNING)
-        - "[18:08:36] ⚡ RST detected - DPI block" - RST блок (LEARNING)
+        Форматы строк (orchestra.native_events.format_event):
+        - "[17:45:13] ✓ SUCCESS: domain.com [TLS] strategy=fake_google (3✓/0✗)" - успех
+        - "[17:45:13] 🔒 LOCKED: domain.com [TLS] = strategy fake_google (3 проверок)" - закреплён (RUNNING)
+        - "[17:45:13] 🔓 UNLOCKED: domain.com [TLS] (strategy fake_google, 3 неудач подряд)" - снят (UNLOCKED)
+        - "[17:45:13] ✗ FAIL: domain.com [TLS] strategy=fake_google (0✓/1✗)" - провал
+        - "[17:45:13] ⚠️ DPI CHANGED [TLS]: ..." - переобучение (LEARNING)
         """
         detect_state_transition_from_line(
             line=line,
@@ -1114,12 +1112,10 @@ class OrchestraPage(BasePage):
         """Парсит строку лога и извлекает домен, стратегию и протокол
 
         Форматы строк:
-        - "[20:17:14] ✓ SUCCESS: qms.ru :443 strategy=1"
-        - "[19:55:15] ✓ SUCCESS: youtube.com :443 strategy=5 [tls]"
-        - "[19:55:15] ✗ FAIL: youtube.com :443 strategy=5"
-        - "[19:55:15] 🔒 LOCKED: youtube.com :443 = strategy 5"
-        - "[19:55:15] 🔓 UNLOCKED: youtube.com :443 - re-learning..."
-        - "[HH:MM:SS] ✓ SUCCESS: domain UDP strategy=1"
+        - "[19:55:15] ✓ SUCCESS: youtube.com [TLS] strategy=fake_google (3✓/0✗)"
+        - "[19:55:15] ✗ FAIL: youtube.com [QUIC] strategy=quic_1 (0✓/1✗)"
+        - "[19:55:15] 🔒 LOCKED: youtube.com [TLS] = strategy fake_google (3 проверок)"
+        - "[19:55:15] 🔓 UNLOCKED: youtube.com [TLS] (strategy fake_google)"
         """
         return parse_log_line_for_strategy(line)
 
@@ -1127,8 +1123,8 @@ class OrchestraPage(BasePage):
         """Копирует текст в буфер обмена"""
         copy_line_to_clipboard(text=text, append_log=self.append_log, tr_fn=self._tr)
 
-    def _is_strategy_blocked_from_log(self, domain: str, strategy: int) -> bool:
-        return self._orchestra.is_strategy_blocked(domain=domain, strategy=int(strategy or 0))
+    def _is_strategy_blocked_from_log(self, domain: str, strategy: str) -> bool:
+        return self._orchestra.is_strategy_blocked(domain=domain, strategy=str(strategy or ""))
 
     def create_log_context_action_worker(
         self,
@@ -1136,19 +1132,19 @@ class OrchestraPage(BasePage):
         *,
         action: str,
         domain: str,
-        strategy: int,
+        strategy: str,
         protocol: str,
     ):
         return self._orchestra.create_log_context_action_worker(
             request_id,
             action=action,
             domain=domain,
-            strategy=int(strategy or 0),
+            strategy=str(strategy or ""),
             protocol=protocol,
             parent=self,
         )
 
-    def _request_log_context_action(self, action: str, domain: str, strategy: int = 0, protocol: str = "") -> None:
+    def _request_log_context_action(self, action: str, domain: str, strategy: str = "", protocol: str = "") -> None:
         if self._cleanup_in_progress:
             return
         if self._get_runner() is None:
@@ -1156,7 +1152,7 @@ class OrchestraPage(BasePage):
         payload = (
             str(action or "").strip(),
             str(domain or "").strip(),
-            int(strategy or 0),
+            str(strategy or ""),
             str(protocol or "").strip(),
         )
         if not payload[0] or not payload[1]:
@@ -1171,7 +1167,7 @@ class OrchestraPage(BasePage):
         queued = (
             str(action or "").strip(),
             str(domain or "").strip(),
-            int(strategy or 0),
+            str(strategy or ""),
             str(protocol or "").strip(),
         )
         self._log_context_action_state_obj().append_unique(queued, key=lambda item: item)
@@ -1183,7 +1179,7 @@ class OrchestraPage(BasePage):
                 request_id,
                 action=str(action),
                 domain=str(domain),
-                strategy=int(strategy or 0),
+                strategy=str(strategy or ""),
                 protocol=str(protocol),
             ),
             on_loaded=self._on_log_context_action_finished,
@@ -1242,7 +1238,7 @@ class OrchestraPage(BasePage):
         queued = (
             str(action or "").strip(),
             str(domain or "").strip(),
-            int(strategy or 0),
+            str(strategy or ""),
             str(protocol or "").strip(),
         )
         state = self._log_context_action_state_obj()
@@ -1266,7 +1262,7 @@ class OrchestraPage(BasePage):
                 (
                     str(action or "").strip(),
                     str(domain or "").strip(),
-                    int(strategy or 0),
+                    str(strategy or ""),
                     str(protocol or "").strip(),
                 )
                 for action, domain, strategy, protocol in list(
@@ -1294,7 +1290,7 @@ class OrchestraPage(BasePage):
             (
                 str(action or "").strip(),
                 str(domain or "").strip(),
-                int(strategy or 0),
+                str(strategy or ""),
                 str(protocol or "").strip(),
             )
             for action, domain, strategy, protocol in list(value or [])
@@ -1308,15 +1304,15 @@ class OrchestraPage(BasePage):
     def _log_context_action_start_scheduled(self, value: bool) -> None:
         self._log_context_action_state_obj().start_scheduled = bool(value)
 
-    def _lock_strategy_from_log(self, domain: str, strategy: int, protocol: str):
+    def _lock_strategy_from_log(self, domain: str, strategy: str, protocol: str):
         """Залочивает стратегию из контекстного меню лога"""
         self._request_log_context_action("lock", domain, strategy, protocol)
 
-    def _block_strategy_from_log(self, domain: str, strategy: int, protocol: str):
+    def _block_strategy_from_log(self, domain: str, strategy: str, protocol: str):
         """Блокирует стратегию из контекстного меню лога"""
         self._request_log_context_action("block", domain, strategy, protocol)
 
-    def _unblock_strategy_from_log(self, domain: str, strategy: int, protocol: str):
+    def _unblock_strategy_from_log(self, domain: str, strategy: str, protocol: str):
         """Разблокирует стратегию из контекстного меню лога"""
         self._request_log_context_action("unblock", domain, strategy, protocol)
 

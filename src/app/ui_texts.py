@@ -1572,37 +1572,13 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Настройки оркестратора",
         "en": "Orchestrator settings",
     },
-    "page.dpi_settings.orchestra.strict_detection.title": {
-        "ru": "Строгий режим детекции",
-        "en": "Strict detection mode",
-    },
-    "page.dpi_settings.orchestra.strict_detection.desc": {
-        "ru": "HTTP 200 + проверка блок-страниц",
-        "en": "HTTP 200 + block-page checks",
-    },
     "page.dpi_settings.orchestra.debug_file.title": {
-        "ru": "Сохранять debug файл",
-        "en": "Save debug file",
+        "ru": "Подробный лог движка",
+        "en": "Detailed engine log",
     },
     "page.dpi_settings.orchestra.debug_file.desc": {
-        "ru": "Сырой debug файл для отладки",
-        "en": "Raw debug file for troubleshooting",
-    },
-    "page.dpi_settings.orchestra.auto_restart_discord.title": {
-        "ru": "Авторестарт Discord при FAIL",
-        "en": "Auto-restart Discord on FAIL",
-    },
-    "page.dpi_settings.orchestra.auto_restart_discord.desc": {
-        "ru": "Перезапуск Discord при неудачном обходе",
-        "en": "Restart Discord on failed bypass",
-    },
-    "page.dpi_settings.orchestra.discord_fails.title": {
-        "ru": "Фейлов для рестарта Discord",
-        "en": "Fails before Discord restart",
-    },
-    "page.dpi_settings.orchestra.discord_fails.desc": {
-        "ru": "Сколько FAIL подряд для перезапуска Discord",
-        "en": "How many consecutive FAILs trigger Discord restart",
+        "ru": "Для техподдержки: winws2 пишет подробный лог в папку logs (включается при следующем запуске)",
+        "en": "For support: winws2 writes a detailed log to the logs folder (applies at the next start)",
     },
     "page.dpi_settings.orchestra.lock_successes.title": {
         "ru": "Успехов для LOCK",
@@ -2835,16 +2811,16 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "📋 Copy line",
     },
     "page.orchestra.context.lock_strategy": {
-        "ru": "🔒 Залочить стратегию #{strategy} для {domain}",
-        "en": "🔒 Lock strategy #{strategy} for {domain}",
+        "ru": "🔒 Залочить стратегию {strategy} для {domain}",
+        "en": "🔒 Lock strategy {strategy} for {domain}",
     },
     "page.orchestra.context.unblock_strategy": {
-        "ru": "✅ Разблокировать стратегию #{strategy} для {domain}",
-        "en": "✅ Unblock strategy #{strategy} for {domain}",
+        "ru": "✅ Разблокировать стратегию {strategy} для {domain}",
+        "en": "✅ Unblock strategy {strategy} for {domain}",
     },
     "page.orchestra.context.block_strategy": {
-        "ru": "🚫 Заблокировать стратегию #{strategy} для {domain}",
-        "en": "🚫 Block strategy #{strategy} for {domain}",
+        "ru": "🚫 Заблокировать стратегию {strategy} для {domain}",
+        "en": "🚫 Block strategy {strategy} for {domain}",
     },
     "page.orchestra.context.add_whitelist": {
         "ru": "⬚ Добавить {domain} в белый список",
@@ -2859,8 +2835,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "[WARNING] Cannot lock: strategy is unknown",
     },
     "page.orchestra.log.strategy_locked": {
-        "ru": "[INFO] [USER] 🔒 Залочена стратегия #{strategy} для {domain} [{protocol}]",
-        "en": "[INFO] [USER] 🔒 Locked strategy #{strategy} for {domain} [{protocol}]",
+        "ru": "[INFO] [USER] 🔒 Залочена стратегия {strategy} для {domain} [{protocol}]",
+        "en": "[INFO] [USER] 🔒 Locked strategy {strategy} for {domain} [{protocol}]",
     },
     "page.orchestra.log.apply_user_lock": {
         "ru": "[INFO] Применяю user lock (перезапуск)...",
@@ -2875,8 +2851,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "[ERROR] Failed to restart orchestrator",
     },
     "page.orchestra.log.not_running_user_lock_saved": {
-        "ru": "[WARNING] Оркестратор не запущен, user lock сохранён в settings.sqlite3",
-        "en": "[WARNING] Orchestrator is not running, user lock is saved in settings.sqlite3",
+        "ru": "[WARNING] Оркестратор не запущен, user lock сохранён в базе оркестратора",
+        "en": "[WARNING] Orchestrator is not running, user lock is saved in the orchestrator database",
     },
     "page.orchestra.log.not_initialized": {
         "ru": "[ERROR] Оркестратор не инициализирован",
@@ -2891,16 +2867,16 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "[WARNING] Cannot block: strategy is unknown",
     },
     "page.orchestra.log.strategy_blocked": {
-        "ru": "[INFO] 🚫 Заблокирована стратегия #{strategy} для {domain} [{protocol}]",
-        "en": "[INFO] 🚫 Blocked strategy #{strategy} for {domain} [{protocol}]",
+        "ru": "[INFO] 🚫 Заблокирована стратегия {strategy} для {domain} [{protocol}]",
+        "en": "[INFO] 🚫 Blocked strategy {strategy} for {domain} [{protocol}]",
     },
     "page.orchestra.log.restart_for_block": {
         "ru": "[INFO] Перезапуск оркестратора для применения блокировки...",
         "en": "[INFO] Restarting orchestrator to apply block...",
     },
     "page.orchestra.log.strategy_unblocked": {
-        "ru": "[INFO] ✅ Разблокирована стратегия #{strategy} для {domain} [{protocol}]",
-        "en": "[INFO] ✅ Unblocked strategy #{strategy} for {domain} [{protocol}]",
+        "ru": "[INFO] ✅ Разблокирована стратегия {strategy} для {domain} [{protocol}]",
+        "en": "[INFO] ✅ Unblocked strategy {strategy} for {domain} [{protocol}]",
     },
     "page.orchestra.log.restart_for_unblock": {
         "ru": "[INFO] Перезапуск оркестратора для применения разблокировки...",
@@ -2919,8 +2895,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Blocked Strategies",
     },
     "page.orchestra.blocked.subtitle": {
-        "ru": "Системные блокировки (стратегия 1 для заблокированных РКН сайтов) + пользовательский чёрный список. Оркестратор не будет их использовать.",
-        "en": "System blocks (strategy=1 for blocked sites) plus custom blacklist. Orchestrator will not use them.",
+        "ru": "Системные блокировки (стратегия pass для заблокированных РКН сайтов) + пользовательский чёрный список. Оркестратор не будет их использовать.",
+        "en": "System blocks (the pass strategy for blocked sites) plus custom blacklist. Orchestrator will not use them.",
     },
     "page.orchestra.blocked.card.add": {
         "ru": "Заблокировать стратегию вручную",
@@ -2955,8 +2931,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Delete all custom blocks (system blocks remain)",
     },
     "page.orchestra.blocked.hint": {
-        "ru": "Измените номер стратегии и она автоматически сохранится • Системные блокировки неизменяемы",
-        "en": "Change strategy number and it saves automatically • System blocks are read-only",
+        "ru": "Выберите другую стратегию в ряду, и она сохранится автоматически • Системные блокировки неизменяемы",
+        "en": "Pick another strategy in the row and it saves automatically • System blocks are read-only",
     },
     "page.orchestra.blocked.section.user": {
         "ru": "Пользовательские ({count})",
@@ -2991,12 +2967,12 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Applied",
     },
     "page.orchestra.blocked.infobar.unblocked": {
-        "ru": "Стратегия #{strategy} разблокирована для {domain}. Оркестратор перезапускается.",
-        "en": "Strategy #{strategy} unblocked for {domain}. Orchestrator is restarting.",
+        "ru": "Стратегия {strategy} разблокирована для {domain}. Оркестратор перезапускается.",
+        "en": "Strategy {strategy} unblocked for {domain}. Orchestrator is restarting.",
     },
     "page.orchestra.blocked.infobar.blocked": {
-        "ru": "Стратегия #{strategy} заблокирована для {domain}. Оркестратор перезапускается.",
-        "en": "Strategy #{strategy} blocked for {domain}. Orchestrator is restarting.",
+        "ru": "Стратегия {strategy} заблокирована для {domain}. Оркестратор перезапускается.",
+        "en": "Strategy {strategy} blocked for {domain}. Orchestrator is restarting.",
     },
     "page.orchestra.blocked.infobar.info.title": {
         "ru": "Информация",
@@ -3055,8 +3031,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Unlock all",
     },
     "page.orchestra.locked.hint": {
-        "ru": "Измените номер стратегии и она автоматически сохранится",
-        "en": "Change strategy number and it will be saved automatically",
+        "ru": "Выберите другую стратегию в ряду, и она сохранится автоматически",
+        "en": "Pick another strategy in the row and it will be saved automatically",
     },
     "page.orchestra.rows.show_more": {
         "ru": "Показать ещё {count} (скрыто {hidden})",
@@ -3067,8 +3043,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Unlock",
     },
     "page.orchestra.locked.warning.blocked_strategy": {
-        "ru": "Стратегия #{strategy} заблокирована для {domain}. Разблокируйте её на странице 'Заблокированные'.",
-        "en": "Strategy #{strategy} is blocked for {domain}. Unblock it on the 'Blocked' page.",
+        "ru": "Стратегия {strategy} заблокирована для {domain}. Разблокируйте её на странице 'Заблокированные'.",
+        "en": "Strategy {strategy} is blocked for {domain}. Unblock it on the 'Blocked' page.",
     },
     "page.orchestra.locked.infobar.applied.title": {
         "ru": "Применено",

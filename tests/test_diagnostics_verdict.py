@@ -605,7 +605,7 @@ class BlockCauseInReportTests(unittest.TestCase):
                 "preset": "",
                 "strategy_text": "",
                 "orchestra": False,
-                "locked_strategy": 0,
+                "locked_strategy": "",
             },
         )
         self.assertIn("❌ Профиль пресета: имя не попадает ни в один профиль запущенного пресета", "\n".join(lines))

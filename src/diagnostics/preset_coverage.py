@@ -29,10 +29,10 @@
 пресета, который даёт тот же отпечаток. Стратегия — по каталогам готовых стратегий рядом с
 программой, тем же поиском, что и на странице профилей; своя стратегия показывается кратко как есть.
 
-Оркестратор запускает winws2 как ``winws2.exe @<папка>/user/lua/circular-config.runtime.txt``:
-его профили перебирают пронумерованные стратегии, и для каждого сайта он сам закрепляет рабочую
-(настройки ``orchestra.locked.<tls|quic|…>``: имя → номер). Тогда строка говорит не про пресет,
-а какую стратегию оркестратор закрепил за этим именем — или что ещё перебирает.
+Оркестратор запускает winws2 как ``winws2.exe @<папка>/user/lua/orchestra.runtime.txt``:
+стратегии его профилей помечены ``:strategy=<id из каталога>``, и для каждого сайта движок сам
+закрепляет рабочую (база ``user/orchestra/orchestra.sqlite``: имя → id). Тогда строка говорит не
+про пресет, а какую стратегию оркестратор закрепил за этим именем — или что ещё перебирает.
 """
 
 from __future__ import annotations
@@ -65,14 +65,16 @@ _STRATEGY_PREFIXES = ("--lua-desync", "--dpi-desync")
 # Функции zapret2, которые ничего не меняют: ``pass`` только отмечает вызов (профили-исключения
 # пропускают им трафик без обхода), ``pktdebug`` пишет пакет в лог.
 _NO_OP_DESYNC = frozenset({"pass", "pktdebug", "none"})
-# Оркестраторы zapret2: сами не обходят, а перебирают стратегии профиля с пометкой ``:strategy=N``.
-_ORCHESTRATOR_DESYNC = frozenset({"circular", "circular_quality"})
-_STRATEGY_NUMBER = re.compile(r":strategy=(\d+)(?=:|$)")
+# Оркестраторы: сами не обходят, а выбирают среди стратегий профиля с пометкой ``:strategy=<id>``.
+_ORCHESTRATOR_DESYNC = frozenset({"orchestra", "circular", "circular_quality"})
+_STRATEGY_ID = re.compile(r":strategy=([^:\s]+)(?=:|$)")
+# метки оркестратора на строках стратегий: в кратком тексте стратегии они не нужны
+_ORCHESTRA_TAGS = re.compile(r":(?:strategy|stier)=[^:\s]*(?=:|$)")
 # Папки в полных путях, которые программа пишет в ``@…`` (у winws): в отчёте хватит имени файла.
 _WINDOWS_DIRS = re.compile(r"[A-Za-z]:\\(?:[^\\\s:,]+\\)*")
 _POSIX_DIRS = re.compile(r"(?<=[=:,])/(?:[^/\s:,]+/)+")
 # Файл, с которым оркестратор запускает winws2 (orchestra_runner, ``runtime_config_path``).
-ORCHESTRA_AT_CONFIG_NAME = "circular-config.runtime.txt"
+ORCHESTRA_AT_CONFIG_NAME = "orchestra.runtime.txt"
 # Своя стратегия показывается в строке кратко: длиннее — обрезается.
 _STRATEGY_TEXT_LIMIT = 160
 ENGINE_WINWS1 = "winws1"
@@ -102,7 +104,7 @@ class Coverage:
     # Имя ловит профиль оркестратора: стратегию для сайта выбирает он сам.
     orchestra: bool = False
     # Какую стратегию профиля оркестратор закрепил за этим именем; 0 — пока не закрепил.
-    locked_strategy: int = 0
+    locked_strategy: str = ""
 
     @property
     def covered(self) -> bool:
@@ -155,7 +157,7 @@ class _Profile:
     strategy_lines: list[str] = field(default_factory=list)
     # Профиль оркестратора: ключ его записей (tls, quic, …) и стратегии по номерам.
     orchestra_key: str = ""
-    numbered: dict[int, list[str]] = field(default_factory=dict)
+    numbered: dict[str, list[str]] = field(default_factory=dict)
     ips: list = field(default_factory=list)
     ips_exclude: list = field(default_factory=list)
     ip_files: list[str] = field(default_factory=list)
@@ -317,9 +319,9 @@ def parse_launch_args(
             elif function and function not in _NO_OP_DESYNC:
                 current.strategy = True
                 current.strategy_lines.append(arg.strip())
-                number = _STRATEGY_NUMBER.search(value)
-                if number is not None:
-                    current.numbered.setdefault(int(number.group(1)), []).append(arg.strip())
+                tag = _STRATEGY_ID.search(value)
+                if tag is not None:
+                    current.numbered.setdefault(tag.group(1), []).append(arg.strip())
     return RunningPreset(tuple(profile for profile in profiles if not profile.template))
 
 
@@ -327,7 +329,7 @@ def strategy_text(lines: Iterable[str]) -> str:
     """Стратегия кратко, как написана: строки через пробел, пути — именами файлов, без номеров оркестратора."""
     parts = []
     for line in lines:
-        text = _STRATEGY_NUMBER.sub("", str(line or "").strip())
+        text = _ORCHESTRA_TAGS.sub("", str(line or "").strip())
         text = _POSIX_DIRS.sub("", _WINDOWS_DIRS.sub("", text))
         if text:
             parts.append(text)
@@ -335,8 +337,8 @@ def strategy_text(lines: Iterable[str]) -> str:
     return joined if len(joined) <= _STRATEGY_TEXT_LIMIT else joined[: _STRATEGY_TEXT_LIMIT - 1].rstrip() + "…"
 
 
-def locked_number(locked: Mapping[str, object], host: str) -> int:
-    """Номер стратегии, закреплённой оркестратором за именем; 0 — не закреплена.
+def locked_number(locked: Mapping[str, object], host: str) -> str:
+    """id стратегии, закреплённой оркестратором за именем; пусто — не закреплена.
 
     Оркестратор хранит запись под именем сайта или под его последними уровнями (``nld``):
     ищем само имя, затем его родителей — от длинного к короткому, но не короче двух уровней.
@@ -345,20 +347,17 @@ def locked_number(locked: Mapping[str, object], host: str) -> int:
     for start in range(0, max(1, len(labels) - 1)):
         key = ".".join(labels[start:])
         value = locked.get(key) if key else None
-        try:
-            number = int(value) if value is not None else 0
-        except (TypeError, ValueError):
-            number = 0
-        if number > 0:
-            return number
-    return 0
+        strategy = str(value).strip() if value is not None else ""
+        if strategy:
+            return strategy
+    return ""
 
 
 @dataclass(frozen=True, slots=True)
 class RunningPreset:
     profiles: tuple[_Profile, ...]
     preset: str = ""
-    # Закреплённые оркестратором стратегии: ключ профиля (tls, quic, …) → имя → номер.
+    # Закреплённые оркестратором стратегии: ключ профиля (tls, quic, …) → имя → id стратегии.
     locked: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
 
     def covering(self, host: str, ip: str = "", *, protocol: str = PROTOCOL_TLS, port: int = 443) -> Coverage:
@@ -537,10 +536,12 @@ def with_strategy_names(
 
 
 def orchestra_locks(keys: Iterable[str]) -> dict[str, dict[str, object]]:
-    """Закреплённые оркестратором стратегии по ключам его профилей (из настроек программы)."""
-    from settings.store import get_orchestra_locked_map
+    """Закреплённые оркестратором стратегии по ключам его профилей (из базы оркестратора)."""
+    from config.runtime_layout import APPLICATION_PATHS
+    from orchestra.native_store import OrchestraStore
 
-    return {key: dict(get_orchestra_locked_map(key) or {}) for key in dict.fromkeys(keys) if key}
+    locks = OrchestraStore(str(APPLICATION_PATHS.user_dir / "orchestra" / "orchestra.sqlite")).locks()
+    return {key: {host: info.strategy for host, info in (locks.get(key) or {}).items()} for key in dict.fromkeys(keys) if key}
 
 
 def running_preset(*, locks: Callable[[Iterable[str]], Mapping] = orchestra_locks) -> RunningPreset | None:
@@ -568,7 +569,7 @@ def running_from_at_config(
     parents = config.resolve().parents
     args = read_at_config(config)
     if config.name.lower() == ORCHESTRA_AT_CONFIG_NAME:
-        # <рабочая папка>/user/lua/circular-config.runtime.txt: пути списков — от рабочей папки.
+        # <рабочая папка>/user/lua/orchestra.runtime.txt: пути списков — от рабочей папки.
         base_dir = parents[2] if len(parents) > 2 else config.parent
         running = parse_launch_args(args, base_dir, engine=engine)
         try:

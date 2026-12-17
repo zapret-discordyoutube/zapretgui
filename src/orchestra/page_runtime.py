@@ -12,7 +12,7 @@ class OrchestraStateTransition:
 @dataclass(slots=True)
 class OrchestraParsedStrategyLine:
     domain: str
-    strategy: int
+    strategy: str
     protocol: str
 
 
@@ -165,7 +165,7 @@ def build_clear_learned_button_plan(
 def build_context_menu_plan(
     *,
     domain: str | None,
-    strategy: int | None,
+    strategy: str | None,
     is_blocked: bool,
     copy_label: str,
     lock_label: str | None,
@@ -177,7 +177,7 @@ def build_context_menu_plan(
     has_strategy_actions = False
 
     if domain:
-        if strategy is not None and strategy > 0 and lock_label:
+        if strategy and lock_label:
             actions.append(OrchestraContextActionPlan(action_id="lock", label=lock_label))
             has_strategy_actions = True
             if is_blocked and unblock_label:
@@ -210,13 +210,14 @@ def build_stop_monitoring_plan() -> OrchestraMonitoringPlan:
     )
 
 def detect_state_from_line(*, line: str, current_state: str, idle_state: str, learning_state: str, running_state: str, unlocked_state: str) -> OrchestraStateTransition:
-    if "PRELOADED:" in line or "🔒" in line or "LOCKED:" in line:
-        return OrchestraStateTransition(next_state=running_state)
-
+    # "UNLOCKED:" contains "LOCKED:" : the unlock is checked first
     if "🔓" in line or "UNLOCKED:" in line:
         return OrchestraStateTransition(next_state=unlocked_state)
 
-    if "RST detected" in line or "rotated" in line.lower():
+    if "🔒" in line or "LOCKED:" in line:
+        return OrchestraStateTransition(next_state=running_state)
+
+    if "DPI CHANGED" in line or "RESET:" in line:
         return OrchestraStateTransition(next_state=learning_state)
 
     if "✓" in line or "SUCCESS:" in line or "✗" in line or "FAIL:" in line:
@@ -241,7 +242,7 @@ def matches_filter(*, text: str, domain_filter: str, protocol_filter: str) -> bo
     if protocol == "http":
         return "[HTTP]" in text_upper or "HTTP" in text_upper
     if protocol == "udp":
-        return "UDP" in text_upper
+        return any(f"[{key.upper()}]" in text_upper for key in _UDP_POOLS)
     if protocol == "success":
         return "SUCCESS" in text_upper or "✓" in text
     if protocol == "fail":
@@ -259,39 +260,23 @@ def filter_lines(*, lines: list[str], domain_filter: str, protocol_filter: str) 
         )
     ]
 
+_UDP_POOLS = ("quic", "discord", "wireguard", "dns", "stun", "unknown")
+# строки журнала из orchestra.native_events.format_event
+_RESULT_LINE_RE = re.compile(r"(?:SUCCESS|FAIL):\s*(\S+)\s+\[([A-Za-z0-9_]+)\]\s+strategy=(\S+)")
+_LOCK_LINE_RE = re.compile(r"(?<!UN)LOCKED:\s*(\S+)\s+\[([A-Za-z0-9_]+)\]\s*=\s*strategy\s+(\S+)")
+_UNLOCK_LINE_RE = re.compile(r"UNLOCKED:\s*(\S+)\s+\[([A-Za-z0-9_]+)\]")
+
+
 def parse_log_line_for_strategy(line: str) -> OrchestraParsedStrategyLine | None:
-    match = re.search(r'(?:SUCCESS|FAIL):\s*(\S+)\s+:(\d+)\s+strategy[=:](\d+)', line, re.IGNORECASE)
+    for pattern in (_RESULT_LINE_RE, _LOCK_LINE_RE):
+        match = pattern.search(line)
+        if match:
+            return OrchestraParsedStrategyLine(domain=match.group(1), strategy=match.group(3), protocol=match.group(2).lower())
+    match = _UNLOCK_LINE_RE.search(line)
     if match:
-        domain = match.group(1)
-        port = match.group(2)
-        strategy = int(match.group(3))
-        protocol = "tls" if port == "443" else ("http" if port == "80" else "udp")
-        return OrchestraParsedStrategyLine(domain=domain, strategy=strategy, protocol=protocol)
-
-    match = re.search(r'(?:SUCCESS|FAIL):\s*(\S+)\s+UDP\s+strategy[=:](\d+)', line, re.IGNORECASE)
-    if match:
-        return OrchestraParsedStrategyLine(
-            domain=match.group(1),
-            strategy=int(match.group(2)),
-            protocol="udp",
-        )
-
-    match = re.search(r'LOCKED:\s*(\S+)\s+:(\d+)\s*=\s*strategy\s+(\d+)', line, re.IGNORECASE)
-    if match:
-        domain = match.group(1)
-        port = match.group(2)
-        strategy = int(match.group(3))
-        protocol = "tls" if port == "443" else ("http" if port == "80" else "udp")
-        return OrchestraParsedStrategyLine(domain=domain, strategy=strategy, protocol=protocol)
-
-    match = re.search(r'UNLOCKED:\s*(\S+)\s+:(\d+)', line, re.IGNORECASE)
-    if match:
-        domain = match.group(1)
-        port = match.group(2)
-        protocol = "tls" if port == "443" else ("http" if port == "80" else "udp")
-        return OrchestraParsedStrategyLine(domain=domain, strategy=0, protocol=protocol)
-
+        return OrchestraParsedStrategyLine(domain=match.group(1), strategy="", protocol=match.group(2).lower())
     return None
+
 
 def build_log_history_plan(*, logs: list[dict], current_suffix_text: str, none_text: str) -> OrchestraLogHistoryPlan:
     entries: list[OrchestraLogHistoryEntryPlan] = []
@@ -348,13 +333,13 @@ def build_log_history_clear_all_plan(*, deleted_count: int) -> OrchestraHistoryA
         message_text="[INFO] Нет логов для удаления",
     )
 
-def lock_strategy(runner, *, domain: str, strategy: int, protocol: str, ignored_target: bool) -> OrchestraRunnerActionPlan:
+def lock_strategy(runner, *, domain: str, strategy: str, protocol: str, ignored_target: bool) -> OrchestraRunnerActionPlan:
     if ignored_target:
         return OrchestraRunnerActionPlan(
             messages=[f"[WARNING] {domain} относится к Telegram Proxy модулю и не управляется оркестратором"],
             refresh_learned=False,
         )
-    if strategy == 0:
+    if not strategy:
         return OrchestraRunnerActionPlan(
             messages=["[WARNING] Невозможно залочить: стратегия неизвестна"],
             refresh_learned=False,
@@ -366,9 +351,8 @@ def lock_strategy(runner, *, domain: str, strategy: int, protocol: str, ignored_
         )
 
     runner.locked_manager.lock(domain, strategy, protocol, user_lock=True)
-    messages = [f"[INFO] [USER] 🔒 Залочена стратегия #{strategy} для {domain} [{protocol.upper()}]"]
+    messages = [f"[INFO] [USER] 🔒 Залочена стратегия {strategy} для {domain} [{protocol.upper()}]"]
     is_running = runner.is_running()
-    messages.append(f"[DEBUG] is_running={is_running}, process={runner.running_process}")
     if is_running:
         messages.append("[INFO] Применяю user lock (перезапуск)...")
         runner.stop()
@@ -377,17 +361,17 @@ def lock_strategy(runner, *, domain: str, strategy: int, protocol: str, ignored_
         else:
             messages.append("[ERROR] Не удалось перезапустить оркестратор")
     else:
-        messages.append("[WARNING] Оркестратор не запущен, user lock сохранён в settings.sqlite3")
+        messages.append("[WARNING] Оркестратор не запущен, user lock сохранён в базе оркестратора")
 
     return OrchestraRunnerActionPlan(messages=messages, refresh_learned=True)
 
-def block_strategy(runner, *, domain: str, strategy: int, protocol: str, ignored_target: bool) -> OrchestraRunnerActionPlan:
+def block_strategy(runner, *, domain: str, strategy: str, protocol: str, ignored_target: bool) -> OrchestraRunnerActionPlan:
     if ignored_target:
         return OrchestraRunnerActionPlan(
             messages=[f"[WARNING] {domain} относится к Telegram Proxy модулю и не управляется оркестратором"],
             refresh_learned=False,
         )
-    if strategy == 0:
+    if not strategy:
         return OrchestraRunnerActionPlan(
             messages=["[WARNING] Невозможно заблокировать: стратегия неизвестна"],
             refresh_learned=False,
@@ -399,14 +383,14 @@ def block_strategy(runner, *, domain: str, strategy: int, protocol: str, ignored
         )
 
     runner.blocked_manager.block(domain, strategy, protocol)
-    messages = [f"[INFO] 🚫 Заблокирована стратегия #{strategy} для {domain} [{protocol.upper()}]"]
+    messages = [f"[INFO] 🚫 Заблокирована стратегия {strategy} для {domain} [{protocol.upper()}]"]
     if runner.is_running():
         messages.append("[INFO] Перезапуск оркестратора для применения блокировки...")
         runner.restart()
 
     return OrchestraRunnerActionPlan(messages=messages, refresh_learned=True)
 
-def unblock_strategy(runner, *, domain: str, strategy: int, protocol: str) -> OrchestraRunnerActionPlan:
+def unblock_strategy(runner, *, domain: str, strategy: str, protocol: str) -> OrchestraRunnerActionPlan:
     if runner is None:
         return OrchestraRunnerActionPlan(
             messages=["[ERROR] Оркестратор не инициализирован"],
@@ -414,7 +398,7 @@ def unblock_strategy(runner, *, domain: str, strategy: int, protocol: str) -> Or
         )
 
     runner.blocked_manager.unblock(domain, strategy)
-    messages = [f"[INFO] ✅ Разблокирована стратегия #{strategy} для {domain} [{protocol.upper()}]"]
+    messages = [f"[INFO] ✅ Разблокирована стратегия {strategy} для {domain} [{protocol.upper()}]"]
     if runner.is_running():
         messages.append("[INFO] Перезапуск оркестратора для применения разблокировки...")
         runner.restart()

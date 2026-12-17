@@ -185,7 +185,7 @@ def _template_strategy(key: str, line: str) -> PoolStrategy | None:
     return PoolStrategy(f"{key}_{digest}", "k", desyncs)
 
 
-def _orchestra_line(old_value: str, *, events: str, db: str) -> tuple[str, str]:
+def _orchestra_line(old_value: str, *, events: str, db: str, extra: Mapping[str, str] | None = None) -> tuple[str, str]:
     parsed = dict(arg.split("=", 1) for arg in old_value.split(":")[1:] if "=" in arg)
     key = parsed.get("key", "").strip() or "tls"
     parts = [f"{ORCHESTRA_FUNCTION}:key={key}"]
@@ -196,6 +196,9 @@ def _orchestra_line(old_value: str, *, events: str, db: str) -> tuple[str, str]:
         parts.append(f"events={lua_arg_value(events)}")
     if db:
         parts.append(f"db={lua_arg_value(db)}")
+    for name, value in (extra or {}).items():
+        if str(value).strip():
+            parts.append(f"{name}={lua_arg_value(str(value).strip())}")
     return key, _LUA_DESYNC + ":".join(parts)
 
 
@@ -207,11 +210,13 @@ def build_native_config(
     lua_stub: str,
     events: str = "",
     db: str = "",
+    extra_args: Mapping[str, str] | None = None,
 ) -> NativeConfig:
     """Текст @config нативного оркестратора.
 
     ``lua_stub`` — готовое значение после ``--lua-init=@`` (путь к lua/orchestra.lua);
-    ``events`` и ``db`` — файл или канал событий и база выученного; пусто — не задавать.
+    ``events`` и ``db`` — файл или канал событий и база выученного; пусто — не задавать;
+    ``extra_args`` — ещё аргументы каждой строки orchestra (lock_successes, unlock_fails, skip_pass).
     """
     text = str(template_text or "").replace("\r\n", "\n").lstrip(_BOM)
     declared = declared_blobs(text)
@@ -253,7 +258,7 @@ def build_native_config(
         if index is None:
             lines.extend(section)
             continue
-        key, orchestra = _orchestra_line(section[index][len(_LUA_DESYNC):], events=events, db=db)
+        key, orchestra = _orchestra_line(section[index][len(_LUA_DESYNC):], events=events, db=db, extra=extra_args)
         if key in pools:
             raise ValueError(f"два профиля с одним ключом пула: {key}")
         body = [orchestra]

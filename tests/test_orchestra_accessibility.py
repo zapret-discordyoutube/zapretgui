@@ -24,6 +24,9 @@ from orchestra.ui.whitelist_page import OrchestraWhitelistPage, WhitelistDomainR
 class _OrchestraFeatureStub:
     ASKEY_ALL = ("tcp", "udp")
 
+    def pool_strategies(self, askey):
+        return [("fake_1", "Fake 1"), ("split_2", "Split 2")]
+
 
 class _DialogButton:
     def __init__(self) -> None:
@@ -117,10 +120,10 @@ class OrchestraAccessibilityTests(unittest.TestCase):
             menu.view.item(1).data(Qt.ItemDataRole.AccessibleTextRole),
             "Протокол залочки стратегии: UDP, не выбран",
         )
-        self.assertEqual(page.strat_spin.accessibleName(), "Номер стратегии для залочки, выбрано: 1")
+        self.assertEqual(page.strat_spin.accessibleName(), "Стратегия для закрепления, выбрано: fake_1")
         self.assertEqual(
             page.strat_spin.property("screenReaderStateText"),
-            "Номер стратегии для залочки, выбрано: 1",
+            "Стратегия для закрепления, выбрано: fake_1",
         )
         self.assertEqual(page.lock_btn.accessibleName(), "Залочить стратегию для домена")
         self.assertEqual(page.lock_btn.property("screenReaderStateText"), "Залочить стратегию для домена")
@@ -137,7 +140,7 @@ class OrchestraAccessibilityTests(unittest.TestCase):
         self.assertEqual(page.unlock_all_btn.property("screenReaderStateText"), "Разлочить все стратегии")
         self.assertEqual(
             page._hint_label.property("screenReaderStateText"),
-            "Подсказка залоченных стратегий Оркестратора: Измените номер стратегии и она автоматически сохранится",
+            "Подсказка залоченных стратегий Оркестратора: Выберите другую стратегию в ряду, и она сохранится автоматически",
         )
 
         page.proto_combo.setCurrentIndex(1)
@@ -148,10 +151,10 @@ class OrchestraAccessibilityTests(unittest.TestCase):
             page.proto_combo.property("screenReaderStateText"),
             "Протокол залочки стратегии, выбрано: UDP",
         )
-        self.assertEqual(page.strat_spin.accessibleName(), "Номер стратегии для залочки, выбрано: 7")
+        self.assertEqual(page.strat_spin.accessibleName(), "Стратегия для закрепления, выбрано: 7")
         self.assertEqual(
             page.strat_spin.property("screenReaderStateText"),
-            "Номер стратегии для залочки, выбрано: 7",
+            "Стратегия для закрепления, выбрано: 7",
         )
 
     def test_repeated_accessibility_setup_does_not_add_handlers(self) -> None:
@@ -208,10 +211,10 @@ class OrchestraAccessibilityTests(unittest.TestCase):
             menu.view.item(1).data(Qt.ItemDataRole.AccessibleTextRole),
             "Протокол блокировки стратегии: UDP, не выбран",
         )
-        self.assertEqual(page.strat_spin.accessibleName(), "Номер блокируемой стратегии, выбрано: 1")
+        self.assertEqual(page.strat_spin.accessibleName(), "Блокируемая стратегия, выбрано: fake_1")
         self.assertEqual(
             page.strat_spin.property("screenReaderStateText"),
-            "Номер блокируемой стратегии, выбрано: 1",
+            "Блокируемая стратегия, выбрано: fake_1",
         )
         self.assertEqual(page.block_btn.accessibleName(), "Заблокировать стратегию для домена")
         self.assertEqual(page.block_btn.property("screenReaderStateText"), "Заблокировать стратегию для домена")
@@ -233,7 +236,7 @@ class OrchestraAccessibilityTests(unittest.TestCase):
             page._hint_label.property("screenReaderStateText"),
             (
                 "Подсказка чёрного списка Оркестратора: "
-                "Измените номер стратегии и она автоматически сохранится • Системные блокировки неизменяемы"
+                "Выберите другую стратегию в ряду, и она сохранится автоматически • Системные блокировки неизменяемы"
             ),
         )
 
@@ -245,10 +248,10 @@ class OrchestraAccessibilityTests(unittest.TestCase):
             page.proto_combo.property("screenReaderStateText"),
             "Протокол блокировки стратегии, выбрано: UDP",
         )
-        self.assertEqual(page.strat_spin.accessibleName(), "Номер блокируемой стратегии, выбрано: 9")
+        self.assertEqual(page.strat_spin.accessibleName(), "Блокируемая стратегия, выбрано: 9")
         self.assertEqual(
             page.strat_spin.property("screenReaderStateText"),
-            "Номер блокируемой стратегии, выбрано: 9",
+            "Блокируемая стратегия, выбрано: 9",
         )
 
     def test_blocked_search_arrow_down_moves_focus_to_first_visible_user_row(self) -> None:
@@ -943,11 +946,11 @@ class OrchestraAccessibilityTests(unittest.TestCase):
         )
         self.assertEqual(
             system_blocked_row._default_strat_label.accessibleName(),
-            "Номер системной заблокированной стратегии для system.example TCP: 1",
+            "Системная заблокированная стратегия для system.example TCP: 1",
         )
         self.assertEqual(
             system_blocked_row._default_strat_label.property("screenReaderStateText"),
-            "Номер системной заблокированной стратегии для system.example TCP: 1",
+            "Системная заблокированная стратегия для system.example TCP: 1",
         )
 
         self.assertEqual(whitelist_row.accessibleName(), "Домен белого списка: safe.example")
