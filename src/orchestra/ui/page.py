@@ -34,7 +34,7 @@ from orchestra.event_view import feed_line
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
 from orchestra.ui.feed_view import FeedView
-from orchestra.ui.widgets import FindBar, StatTile, bind_find, fit_to_viewport, section_card
+from orchestra.ui.widgets import BadgerTrack, FindBar, StatTile, bind_find, fit_to_viewport, section_card
 from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
 from ui.navigation.history import ScreenState
@@ -128,7 +128,9 @@ class OrchestraPage(BasePage):
         self.status_title = StrongBodyLabel("—", card)
         row.addWidget(self.status_dot)
         row.addWidget(self.status_title)
-        row.addStretch(1)
+        # the honey badger walks and looks around while the orchestrator learns (owner 2026-12-17)
+        self.badger = BadgerTrack(card)
+        row.addWidget(self.badger, 1)
         self.start_btn = PrimaryPushButton(FluentIcon.PLAY, "Запустить", card)
         self.start_btn.clicked.connect(self._toggle_launch)
         self.start_btn.setVisible(self._launch_control is not None)
@@ -311,6 +313,7 @@ class OrchestraPage(BasePage):
         self._shown_state = state
         color = _STATUS_COLORS.get(view.status, "#888")
         self.status_dot.set_color(color)
+        self.badger.set_state(view.status.value)
         if view.status in _BEATING:
             self.status_dot.start_pulse()
         else:

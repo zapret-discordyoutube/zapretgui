@@ -8,13 +8,16 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QVBoxLayout
-from qfluentwidgets import Action, CaptionLabel, CardWidget, ComboBox, FluentIcon, InfoBar, RoundMenu, TableView
+from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QStackedWidget, QVBoxLayout, QWidget
+from qfluentwidgets import Action, BreadcrumbBar, CaptionLabel, CardWidget, ComboBox, FluentIcon, InfoBar, RoundMenu, TableView
 
 from orchestra.control import POOL_TITLES
 from orchestra.ui.background import Background
 from orchestra.ui.sites_model import SitesFilter, SitesModel
+from orchestra.ui.strategy_picker import StrategyPicker
 from orchestra.ui.widgets import FindBar, bind_find, fit_to_viewport
+from ui.accessibility import set_breadcrumb_accessibility
+from ui.navigation.history import ScreenState
 from ui.accessibility import set_control_accessibility
 from ui.pages.base_page import BasePage
 from app.ui_texts import tr as tr_catalog
@@ -43,7 +46,24 @@ class OrchestraSitesPage(BasePage):
         return tr_catalog(key, language=self._ui_language, default=default)
 
     def _build_ui(self) -> None:
-        root = self.content
+        # «Сайты оркестратора › сайт»: choosing a strategy is a screen of its own with the full-height table
+        self.breadcrumb = BreadcrumbBar(self)
+        self.breadcrumb.currentItemChanged.connect(lambda key: self._show_main() if key == "main" else None)
+        self.breadcrumb.setVisible(False)
+        self.layout.addWidget(self.breadcrumb)
+        self.stack = QStackedWidget(self)
+        self.layout.addWidget(self.stack)
+        self.main_view = QWidget(self.stack)
+        main_layout = QVBoxLayout(self.main_view)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(10)
+        self.stack.addWidget(self.main_view)
+        self.picker = StrategyPicker(self.stack)
+        self.picker.back.connect(self._show_main)
+        self.picker.chosen.connect(self._picked)
+        self.stack.addWidget(self.picker)
+        self._picking = None
+        root = self.main_view
         # no card title and hint: the page title and its subtitle already say it (owner 2026-12-17: empty space on top)
         card = CardWidget(root)
         box = QVBoxLayout(card)
@@ -56,7 +76,7 @@ class OrchestraSitesPage(BasePage):
             self.pool_combo.addItem(title, userData=key)
         self.find_bar = FindBar("Найти сайт (Esc — закрыть)", root, extra=(self.pool_combo,))
         self.sites_search = self.find_bar.edit
-        self.layout.addWidget(self.find_bar)
+        main_layout.addWidget(self.find_bar)
         bind_find(self, self.find_bar)
         self.sites_model = SitesModel(self)
         self.sites_filter = SitesFilter(self)
@@ -91,7 +111,7 @@ class OrchestraSitesPage(BasePage):
         box.addWidget(self.sites, 1)  # spare height goes to the table, not into gaps between the rows above
         self.sites_empty = CaptionLabel("Сайтов пока нет: оркестратор их запомнит, когда вы откроете их в браузере.", card)
         box.addWidget(self.sites_empty)
-        self.layout.addWidget(card)
+        main_layout.addWidget(card)
 
     # ---------------------------------------------------------------- lifecycle
     def on_page_activated(self) -> None:
@@ -178,17 +198,54 @@ class OrchestraSitesPage(BasePage):
         )
 
     def _show_pin_dialog(self, row, strategies, tried) -> None:
-        from orchestra.ui.strategy_dialog import StrategyDialog
-
-        dialog = StrategyDialog(
-            self,
-            title=f"Стратегия для {row.host}",
-            hint=f"Протокол {POOL_TITLES.get(row.pool, row.pool)}. Сверху — стратегии, которые уже пробовали для этого сайта.",
+        self._picking = row
+        self.picker.load(
+            hint=f"Протокол {POOL_TITLES.get(row.pool, row.pool)}. Сверху — стратегии, которые уже пробовали для этого сайта. Двойной щелчок — закрепить.",
             strategies=strategies,
             tried=tried,
         )
-        if dialog.exec() and dialog.chosen:
-            self._act("pin", row, dialog.chosen)
+        self._set_picking(True)
+
+    def _picked(self, strategy: str) -> None:
+        row = self._picking
+        self._show_main()
+        if row is not None:
+            self._act("pin", row, strategy)
+
+    def _show_main(self) -> None:
+        self._set_picking(False)
+
+    def _set_picking(self, picking: bool) -> None:
+        self.stack.setCurrentWidget(self.picker if picking else self.main_view)
+        self.breadcrumb.setVisible(picking)
+        # the breadcrumb is the top line while choosing: the page title and text go away
+        self.title_label.setVisible(not picking)
+        if self.subtitle_label is not None:
+            self.subtitle_label.setVisible(not picking)
+        if picking and self._picking is not None:
+            items = [("main", "Сайты оркестратора"), ("pick", f"{self._picking.host} · {POOL_TITLES.get(self._picking.pool, self._picking.pool)}")]
+            self.breadcrumb.blockSignals(True)
+            try:
+                self.breadcrumb.clear()
+                for key, text in items:
+                    self.breadcrumb.addItem(key, text)
+                set_breadcrumb_accessibility(self.breadcrumb, tuple(text for _key, text in items))
+            finally:
+                self.breadcrumb.blockSignals(False)
+            fit_to_viewport(self, self.picker.table, bottom=110)
+        else:
+            self._picking = None if not picking else self._picking
+            fit_to_viewport(self, self.sites, bottom=96)
+        self.navigation_screen_changed.emit()
+
+    def navigation_screen(self) -> ScreenState:
+        return ScreenState(key="pick", title="Выбор стратегии") if self.stack.currentWidget() is self.picker else ScreenState()
+
+    def restore_navigation_screen(self, screen: ScreenState) -> bool:
+        if not screen.key:
+            self._show_main()
+            return True
+        return False
 
     _ACTION_TEXT = {
         "pin": "Стратегия {strategy} закреплена за {host}",

@@ -244,6 +244,26 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     sites._apply_rows(OrchestraService(feature.runner).sites())
     sites.show_site("youtube.com")
     assert sites.sites_search.text() == "youtube.com"
+    # choosing a strategy is a full-height screen with a breadcrumb, not a small dialog (owner 2026-12-17)
+    sites._apply_rows([SiteRow("youtube.com", "tls", "a", True, False, 3, 0, ())])
+    row = sites.sites_model.row_at(0)
+    sites._show_pin_dialog(row, [("a", "Стратегия A"), ("b", "B")], [("b", 1, 2)])
+    assert sites.navigation_screen().key == "pick" and sites.picker.model.strategy_at(0) == "b"
+    assert sites.breadcrumb.isHidden() is False and sites.title_label.isHidden()
+    picked = []
+    sites._act = lambda action, r, strategy="": picked.append((action, r.host, strategy))
+    sites.picker.table.selectRow(1)
+    sites.picker._pick()
+    assert picked == [("pin", row.host, "a")] and sites.navigation_screen().key == ""
+    # the model repaints changed rows only when the same sites come back
+    resets = []
+    sites.sites_model.modelReset.connect(lambda: resets.append(1))
+    sites.sites_model.set_rows([SiteRow("youtube.com", "tls", "b", True, True, 4, 0, ())])
+    assert resets == []
+    # the honey badger walks while learning and sits when it works
+    page.badger.set_state("relearning")
+    page.badger.set_state("working")
+    assert page.badger.badger.mood() == "happy"
     assert not hasattr(page, "sites")
     sites.cleanup()
     # the feed shows what happened before the page was opened

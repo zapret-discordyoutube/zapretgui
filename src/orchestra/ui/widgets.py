@@ -6,9 +6,11 @@ ui.animation_policy.are_live_animations_enabled): with it off the number is set 
 
 from __future__ import annotations
 
+import math
+
 from PyQt6.QtCore import QEasingCurve, QPoint, Qt, QTimer, QVariantAnimation
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import CaptionLabel, CardWidget, IconWidget, SearchLineEdit, StrongBodyLabel, TitleLabel, TransparentToolButton, FluentIcon
 
 from ui.animation_policy import are_live_animations_enabled
@@ -139,7 +141,7 @@ class FindBar(CardWidget):
     def eventFilter(self, watched, event):  # noqa: N802
         from PyQt6.QtCore import QEvent
 
-        if watched is self.edit and event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+        if watched is getattr(self, "edit", None) and event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
             self.close_bar()
             return True
         return super().eventFilter(watched, event)
@@ -152,3 +154,72 @@ def bind_find(page, bar: FindBar) -> None:
     shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Find), page)
     shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
     shortcut.activated.connect(bar.open_bar)
+
+
+class BadgerTrack(QWidget):
+    """The program's honey badger on a strip of the state card (owner 2026-12-17: «как будто медоед
+    ходит и смотрит»): while the orchestrator learns or relearns it walks back and forth and looks around;
+    when it works it sits happy; stopped — sad; failed — alarmed.
+
+    Cheap on CPU: only the small badger widget moves (one animation, ~30 frames a second, only in the
+    walking states); with the program's live animations off it just stands.
+    """
+
+    WALK_MS = 7000
+
+    def __init__(self, parent=None, *, size: int = 44) -> None:
+        super().__init__(parent)
+        from ui.widgets.fun.badger import DrawnBadger
+
+        self.setFixedHeight(int(size * 1.35))
+        self.setMinimumWidth(size * 2)
+        self.badger = DrawnBadger(self, size=size)
+        self._walking = False
+        self._walk = QVariantAnimation(self)
+        self._walk.setStartValue(0.0)
+        self._walk.setEndValue(1.0)
+        self._walk.setDuration(self.WALK_MS)
+        self._walk.setLoopCount(-1)
+        self._walk.valueChanged.connect(self._place)
+        self._spot = 0.0
+
+    def set_state(self, state: str) -> None:
+        from ui.widgets.fun.mascot import MOOD_ALARM, MOOD_BUSY, MOOD_HAPPY, MOOD_IDLE, MOOD_SAD
+
+        mood = {"learning": MOOD_BUSY, "relearning": MOOD_BUSY, "working": MOOD_HAPPY, "waiting": MOOD_IDLE,
+                "stopped": MOOD_SAD, "failed": MOOD_ALARM}.get(str(state), MOOD_IDLE)
+        self.badger.set_mood(mood)
+        walking = state in ("learning", "relearning") and are_live_animations_enabled()
+        if walking and not self._walking:
+            self._walk.start()
+        elif not walking and self._walking:
+            self._walk.stop()
+        self._walking = walking
+        if not walking:
+            # stands at the end that fits the state: at work on the right, stopped on the left
+            self._spot = 1.0 if state in ("working",) else (0.5 if state == "waiting" else 0.0)
+            self._place_at(self._spot)
+
+    def _place(self, value) -> None:
+        t = float(value)
+        # there and back: 0 -> 1 -> 0 over one loop, eased at the turns
+        x = t * 2 if t < 0.5 else 2 - t * 2
+        self._place_at(0.5 - 0.5 * math.cos(math.pi * x))
+
+    def _place_at(self, spot: float) -> None:
+        room = max(0, self.width() - self.badger.width())
+        self.badger.move(int(room * spot), max(0, self.height() - self.badger.height()))
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        if not self._walking:
+            self._place_at(self._spot)
+
+    def hideEvent(self, event):  # noqa: N802
+        super().hideEvent(event)
+        self._walk.pause() if self._walking else None
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        if self._walking:
+            self._walk.resume() if self._walk.state() == QVariantAnimation.State.Paused else self._walk.start()

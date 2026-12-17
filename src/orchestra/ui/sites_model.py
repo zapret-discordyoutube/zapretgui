@@ -25,8 +25,19 @@ class SitesModel(QAbstractTableModel):
         self._rows: list[SiteRow] = []
 
     def set_rows(self, rows: list[SiteRow]) -> None:
+        """Same sites in the same order: only the changed rows are repainted (a reset rebuilt the whole
+        table and lost the selection every refresh); otherwise the model is reset."""
+        rows = list(rows)
+        old = self._rows
+        if len(old) == len(rows) and all((a.host, a.pool) == (b.host, b.pool) for a, b in zip(old, rows)):
+            self._rows = rows
+            last = self.columnCount() - 1
+            for i, (a, b) in enumerate(zip(old, rows)):
+                if a != b:
+                    self.dataChanged.emit(self.index(i, 0), self.index(i, last))
+            return
         self.beginResetModel()
-        self._rows = list(rows)
+        self._rows = rows
         self.endResetModel()
 
     def row_at(self, row: int) -> SiteRow | None:
