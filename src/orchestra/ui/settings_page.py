@@ -110,7 +110,8 @@ class OrchestraSettingsPage(BasePage):
         row.addWidget(self.wl_remove_btn)
         box.addLayout(row)
         self.wl_list = ListWidget(card)
-        self.wl_list.setMinimumHeight(160)
+        # a fixed height: an empty list must not stand as half a screen of blank space (22.0.0.5)
+        self.wl_list.setFixedHeight(150)
         box.addWidget(self.wl_list)
         self.wl_system = CaptionLabel("", card)
         self.wl_system.setWordWrap(True)
@@ -119,7 +120,7 @@ class OrchestraSettingsPage(BasePage):
 
         card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Системные: «pass» (ничего не делать) для сайтов, которые точно заблокированы.")
         self.bans_list = ListWidget(card)
-        self.bans_list.setMinimumHeight(180)
+        self.bans_list.setFixedHeight(200)
         box.addWidget(self.bans_list)
         row = QHBoxLayout()
         self.unban_btn = PushButton(FluentIcon.ACCEPT, "Разрешить выбранную", card)

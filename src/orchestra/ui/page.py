@@ -219,9 +219,19 @@ class OrchestraPage(BasePage):
         self.sites.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.sites.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.sites.verticalHeader().hide()
-        self.sites.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.sites.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.sites.setMinimumHeight(320)
+        # short columns (protocol, successes, state) take their text width, the names share the rest;
+        # no wrapping: "100% (3/3)" and "🔒 закреплена" stay on one line (22.0.0.5 wrapped and cut them)
+        header = self.sites.horizontalHeader()
+        for column, mode in (
+            (0, QHeaderView.ResizeMode.Stretch),
+            (1, QHeaderView.ResizeMode.ResizeToContents),
+            (2, QHeaderView.ResizeMode.Stretch),
+            (3, QHeaderView.ResizeMode.ResizeToContents),
+            (4, QHeaderView.ResizeMode.ResizeToContents),
+        ):
+            header.setSectionResizeMode(column, mode)
+        self.sites.setWordWrap(False)
+        self.sites.setMinimumHeight(380)
         self.sites.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.sites.customContextMenuRequested.connect(self._sites_menu)
         set_control_accessibility(self.sites, name="Сайты оркестратора", description="Сайт, протокол, стратегия, успехи и состояние. Действия — по правой кнопке")

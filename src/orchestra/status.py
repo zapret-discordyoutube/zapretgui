@@ -57,15 +57,14 @@ def status_of(facts: Facts) -> StatusView:
         return StatusView(Status.RELEARNING, "Переобучается", "Провайдер сменил блокировку: закрепления сброшены, стратегии подбираются заново")
     if facts.events_total == 0:
         if facts.locked_sites:
-            return StatusView(Status.WORKING, "Работает", f"Закреплено сайтов: {facts.locked_sites}. Новых соединений пока не было")
+            return StatusView(Status.WORKING, "Работает", "Закреплённые сайты открываются со своей стратегией. Новых соединений пока не было")
         return StatusView(Status.WAITING, "Ждёт соединений", "Откройте сайт в браузере: оркестратор начнёт подбирать стратегию")
     if recent(facts.last_unlock_at):
         return StatusView(Status.RELEARNING, "Переобучается", "У части сайтов закреплённая стратегия перестала работать: подбирается новая")
     locked = max(facts.locked_sites, facts.locks_session)
-    counts = f"успехов {facts.successes}, неудач {facts.failures}"
     if locked:
-        return StatusView(Status.WORKING, "Работает", f"Закреплено сайтов: {locked}; за сессию {counts}")
-    return StatusView(Status.LEARNING, "Подбирает стратегии", f"Закреплённых сайтов пока нет; за сессию {counts}")
+        return StatusView(Status.WORKING, "Работает", "Закреплённые сайты открываются со своей стратегией, для новых сайтов она подбирается сама")
+    return StatusView(Status.LEARNING, "Подбирает стратегии", "Пробует стратегии на сайтах, которые вы открываете; удачную закрепит после нескольких проверок подряд")
 
 
 def facts_from(runner, *, locked_sites: int, now: float) -> Facts:
