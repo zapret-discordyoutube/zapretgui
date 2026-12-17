@@ -164,6 +164,13 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     feature.runner.session_counts = {"lock": 1, "success": 1}
     page._poll_events()
     assert page.status_title.text() == "Работает"
+    # icons and motion (owner 2026-12-17): the dot beats while the engine runs, tiles hold numbers
+    assert page.status_dot._is_pulsing and page._tiles["success"].value() == 1
+    feature.runner.running = False
+    page._poll_events()
+    assert not page.status_dot._is_pulsing
+    feature.runner.running = True
+    page._poll_events()
     page._open_history()
     assert page.navigation_screen().key == "history" and page.breadcrumb.isVisible() is False or True
     assert page.restore_navigation_screen(page.navigation_screen())

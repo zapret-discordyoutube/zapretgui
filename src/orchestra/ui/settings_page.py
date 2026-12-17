@@ -22,6 +22,7 @@ from qfluentwidgets import (
 
 from orchestra.control import POOL_TITLES
 from orchestra.ui.background import Background
+from orchestra.ui.widgets import section_card
 from ui.accessibility import set_control_accessibility
 from ui.fluent_dialog import MessageBox
 from ui.pages.base_page import BasePage
@@ -29,17 +30,8 @@ from ui.widgets.aligned_switch import AlignedSwitchButton
 from app.ui_texts import tr as tr_catalog
 
 
-def _card(parent, title: str, hint: str = ""):
-    card = CardWidget(parent)
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(20, 16, 20, 16)
-    layout.setSpacing(10)
-    layout.addWidget(StrongBodyLabel(title, card))
-    if hint:
-        label = CaptionLabel(hint, card)
-        label.setWordWrap(True)
-        layout.addWidget(label)
-    return card, layout
+def _card(parent, title: str, hint: str = "", icon=None):
+    return section_card(parent, title, icon, hint)
 
 
 class OrchestraSettingsPage(BasePage):
@@ -65,7 +57,7 @@ class OrchestraSettingsPage(BasePage):
 
     # ---------------------------------------------------------------- build
     def _build_ui(self) -> None:
-        card, box = _card(self, self._t("page.orchestra_settings.section.rules", "Закрепление"), "Сколько успехов подряд закрепляют стратегию за сайтом и сколько неудач подряд её снимают. Закрепления, сделанные вами, не снимаются сами.")
+        card, box = _card(self, self._t("page.orchestra_settings.section.rules", "Закрепление"), "Сколько успехов подряд закрепляют стратегию за сайтом и сколько неудач подряд её снимают. Закрепления, сделанные вами, не снимаются сами.", icon=FluentIcon.PIN)
         row = QHBoxLayout()
         row.addWidget(BodyLabel("Успехов для закрепления", card))
         self.lock_successes = SpinBox(card)
@@ -85,7 +77,7 @@ class OrchestraSettingsPage(BasePage):
         set_control_accessibility(self.unlock_fails, name="Неудач подряд для снятия закрепления")
         self.layout.addWidget(card)
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.debug", "Подробный лог движка"), "Для техподдержки: winws2 пишет подробный журнал в папку logs. Включается со следующего запуска; журнал большой, держите выключенным.")
+        card, box = _card(self, self._t("page.orchestra_settings.section.debug", "Подробный лог движка"), "Для техподдержки: winws2 пишет подробный журнал в папку logs. Включается со следующего запуска; журнал большой, держите выключенным.", icon=FluentIcon.DEVELOPER_TOOLS)
         row = QHBoxLayout()
         row.addWidget(BodyLabel("Писать подробный лог", card))
         row.addStretch(1)
@@ -96,7 +88,7 @@ class OrchestraSettingsPage(BasePage):
         set_control_accessibility(self.debug_switch, name="Подробный лог движка оркестратора")
         self.layout.addWidget(card)
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.whitelist", "Белый список"), "Сайты, которые оркестратор не трогает: трафик к ним идёт без обхода.")
+        card, box = _card(self, self._t("page.orchestra_settings.section.whitelist", "Белый список"), "Сайты, которые оркестратор не трогает: трафик к ним идёт без обхода.", icon=FluentIcon.COMPLETED)
         row = QHBoxLayout()
         self.wl_input = LineEdit(card)
         self.wl_input.setPlaceholderText("example.com")
@@ -118,7 +110,7 @@ class OrchestraSettingsPage(BasePage):
         box.addWidget(self.wl_system)
         self.layout.addWidget(card)
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Системные: «pass» (ничего не делать) для сайтов, которые точно заблокированы.")
+        card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Системные: «pass» (ничего не делать) для сайтов, которые точно заблокированы.", icon=FluentIcon.CANCEL)
         self.bans_list = ListWidget(card)
         self.bans_list.setFixedHeight(200)
         box.addWidget(self.bans_list)
@@ -133,7 +125,7 @@ class OrchestraSettingsPage(BasePage):
         box.addLayout(row)
         self.layout.addWidget(card)
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.learning", "Обучение"), "Забыть всё, что оркестратор выучил, и все закрепления. Запреты и белый список останутся.")
+        card, box = _card(self, self._t("page.orchestra_settings.section.learning", "Обучение"), "Забыть всё, что оркестратор выучил, и все закрепления. Запреты и белый список останутся.", icon=FluentIcon.BROOM)
         row = QHBoxLayout()
         self.reset_btn = PushButton(FluentIcon.SYNC, "Сбросить обучение", card)
         self.reset_btn.clicked.connect(self._reset_learning)
@@ -167,13 +159,14 @@ class OrchestraSettingsPage(BasePage):
             self._loading = False
         self.wl_list.clear()
         for domain in settings.whitelist_user:
-            self.wl_list.addItem(domain)
+            self.wl_list.addItem(QListWidgetItem(FluentIcon.GLOBE.icon(), domain))
         if not settings.whitelist_user:
             self.wl_list.addItem(QListWidgetItem("Своих сайтов нет"))
         self.wl_system.setText(f"Встроенные (не убираются): {len(settings.whitelist_system)} — " + ", ".join(settings.whitelist_system[:12]) + (" …" if len(settings.whitelist_system) > 12 else ""))
         self.bans_list.clear()
         for host, pool, strategy, system in bans:
             item = QListWidgetItem(f"{host}   {POOL_TITLES.get(pool, pool)}   {strategy}" + ("   (системный)" if system else ""))
+            item.setIcon((FluentIcon.SETTING if system else FluentIcon.CANCEL).icon())
             item.setData(Qt.ItemDataRole.UserRole, (host, pool, strategy, system))
             self.bans_list.addItem(item)
 

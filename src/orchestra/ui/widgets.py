@@ -1,0 +1,86 @@
+"""Small widgets of the orchestrator pages: a card header with an icon, a number tile that counts up.
+
+Animations follow the program's switch of light animations (Appearance → «Живые анимации»,
+ui.animation_policy.are_live_animations_enabled): with it off the number is set at once.
+"""
+
+from __future__ import annotations
+
+from PyQt6.QtCore import QEasingCurve, Qt, QVariantAnimation
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from qfluentwidgets import CaptionLabel, CardWidget, IconWidget, StrongBodyLabel, TitleLabel
+
+from ui.animation_policy import are_live_animations_enabled
+
+COUNT_MS = 650
+
+
+def _icon_widget(icon, color: str | None, size: int, parent) -> IconWidget:
+    shown = icon.colored(QColor(color), QColor(color)) if color else icon
+    widget = IconWidget(shown, parent)
+    widget.setFixedSize(size, size)
+    return widget
+
+
+def section_card(parent, title: str, icon=None, hint: str = "") -> tuple[CardWidget, QVBoxLayout]:
+    """A card with «[icon] Title» on top and an optional grey hint under it."""
+    card = CardWidget(parent)
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(20, 16, 20, 16)
+    layout.setSpacing(10)
+    header = QHBoxLayout()
+    header.setSpacing(8)
+    if icon is not None:
+        header.addWidget(_icon_widget(icon, None, 16, card), 0, Qt.AlignmentFlag.AlignVCenter)
+    header.addWidget(StrongBodyLabel(title, card), 0, Qt.AlignmentFlag.AlignVCenter)
+    header.addStretch(1)
+    layout.addLayout(header)
+    if hint:
+        label = CaptionLabel(hint, card)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+    return card, layout
+
+
+class StatTile(CardWidget):
+    """«[icon] 16 / сайтов знает»: when the number grows it counts up to the new value."""
+
+    def __init__(self, caption: str, icon, color: str, parent=None) -> None:
+        super().__init__(parent)
+        self._value = 0
+        box = QVBoxLayout(self)
+        box.setContentsMargins(14, 10, 14, 10)
+        box.setSpacing(2)
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.icon = _icon_widget(icon, color, 20, self)
+        top.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.number = TitleLabel("0", self)
+        top.addWidget(self.number, 0, Qt.AlignmentFlag.AlignVCenter)
+        top.addStretch(1)
+        box.addLayout(top)
+        self.caption = CaptionLabel(caption, self)
+        box.addWidget(self.caption)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(COUNT_MS)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(lambda value: self.number.setText(str(int(value))))
+        self.setAccessibleName(f"{caption}: 0")
+
+    def value(self) -> int:
+        return self._value
+
+    def set_value(self, value: int) -> None:
+        value = max(0, int(value))
+        if value == self._value:
+            return
+        start, self._value = self._value, value
+        self.setAccessibleName(f"{self.caption.text()}: {value}")
+        self._anim.stop()
+        if value > start and self.isVisible() and are_live_animations_enabled():
+            self._anim.setStartValue(start)
+            self._anim.setEndValue(value)
+            self._anim.start()
+        else:
+            self.number.setText(str(value))

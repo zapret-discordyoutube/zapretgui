@@ -43,6 +43,8 @@ from orchestra.control import POOL_TITLES
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
 from orchestra.ui.sites_model import SitesFilter, SitesModel
+from orchestra.ui.widgets import StatTile, section_card
+from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
 from ui.navigation.history import ScreenState
 from ui.pages.base_page import BasePage
@@ -52,6 +54,9 @@ from app.ui_texts import tr as tr_catalog
 FEED_MAX_LINES = 1500
 EVENTS_POLL_MS = 500
 DATA_REFRESH_MS = 4000
+
+# states in which the engine is running: the dot beats
+_BEATING = frozenset({Status.WAITING, Status.LEARNING, Status.WORKING, Status.RELEARNING})
 
 _STATUS_COLORS = {
     Status.STOPPED: "#8a8a8a",
@@ -63,14 +68,8 @@ _STATUS_COLORS = {
 }
 
 
-def _card(parent, title: str) -> tuple[CardWidget, QVBoxLayout]:
-    card = CardWidget(parent)
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(20, 16, 20, 16)
-    layout.setSpacing(10)
-    label = StrongBodyLabel(title, card)
-    layout.addWidget(label)
-    return card, layout
+def _card(parent, title: str, icon=None) -> tuple[CardWidget, QVBoxLayout]:
+    return section_card(parent, title, icon)
 
 
 class OrchestraPage(BasePage):
@@ -132,10 +131,11 @@ class OrchestraPage(BasePage):
         layout.setSpacing(14)
 
         # состояние
-        card, box = _card(root, self._t("page.orchestra.section.status", "Состояние"))
+        card, box = _card(root, self._t("page.orchestra.section.status", "Состояние"), FluentIcon.SPEED_HIGH)
         self.status_card = card
         row = QHBoxLayout()
-        self.status_dot = BodyLabel("●", card)
+        # the same beating dot as on «Управление Zapret 2»: it beats while the orchestrator runs
+        self.status_dot = PulsingDot(card, size=22)
         self.status_title = StrongBodyLabel("—", card)
         row.addWidget(self.status_dot)
         row.addWidget(self.status_title)
@@ -155,16 +155,15 @@ class OrchestraPage(BasePage):
         tiles = QHBoxLayout()
         tiles.setSpacing(10)
         self._tiles = {}
-        for key, caption in (("sites", "сайтов знает"), ("locked", "закреплено"), ("success", "успехов за запуск"), ("fail", "неудач за запуск")):
-            tile = CardWidget(card)
-            tile_box = QVBoxLayout(tile)
-            tile_box.setContentsMargins(14, 10, 14, 10)
-            tile_box.setSpacing(0)
-            number = TitleLabel("0", tile)
-            tile_box.addWidget(number)
-            tile_box.addWidget(CaptionLabel(caption, tile))
+        for key, caption, icon, color in (
+            ("sites", "сайтов знает", FluentIcon.GLOBE, "#60a5fa"),
+            ("locked", "закреплено", FluentIcon.PIN, "#f59e0b"),
+            ("success", "успехов за запуск", FluentIcon.ACCEPT, "#22c55e"),
+            ("fail", "неудач за запуск", FluentIcon.CLOSE, "#e5484d"),
+        ):
+            tile = StatTile(caption, icon, color, card)
             tiles.addWidget(tile, 1)
-            self._tiles[key] = number
+            self._tiles[key] = tile
         box.addLayout(tiles)
         self.counters = CaptionLabel("", card)
         self.counters.setVisible(False)
@@ -172,7 +171,7 @@ class OrchestraPage(BasePage):
         layout.addWidget(card)
 
         # лента событий
-        card, box = _card(root, self._t("page.orchestra.section.feed", "Что происходит"))
+        card, box = _card(root, self._t("page.orchestra.section.feed", "Что происходит"), FluentIcon.MESSAGE)
         row = QHBoxLayout()
         self.feed_search = SearchLineEdit(card)
         self.feed_search.setPlaceholderText("Сайт или стратегия")
@@ -193,7 +192,7 @@ class OrchestraPage(BasePage):
         layout.addWidget(card)
 
         # сайты
-        card, box = _card(root, self._t("page.orchestra.section.sites", "Сайты"))
+        card, box = _card(root, self._t("page.orchestra.section.sites", "Сайты"), FluentIcon.GLOBE)
         row = QHBoxLayout()
         self.sites_search = SearchLineEdit(card)
         self.sites_search.setPlaceholderText("Найти сайт")
@@ -245,7 +244,7 @@ class OrchestraPage(BasePage):
         layout = QVBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
-        card, box = _card(root, self._t("page.orchestra.section.history", "История запусков"))
+        card, box = _card(root, self._t("page.orchestra.section.history", "История запусков"), FluentIcon.HISTORY)
         box.addWidget(CaptionLabel("Каждый запуск оркестратора пишет свой журнал событий. Хранятся последние 10.", card))
         row = QHBoxLayout()
         self.folder_btn = PushButton(FluentIcon.FOLDER, "Открыть папку журналов", card)
@@ -342,14 +341,18 @@ class OrchestraPage(BasePage):
     def _render_status(self, runner) -> None:
         view = status_of(facts_from(runner, locked_sites=self._locked_sites, now=time.time()))
         color = _STATUS_COLORS.get(view.status, "#888")
-        self.status_dot.setStyleSheet(f"color: {color}; font-size: 22px;")
+        self.status_dot.set_color(color)
+        if view.status in _BEATING:
+            self.status_dot.start_pulse()
+        else:
+            self.status_dot.stop_pulse()
         self.status_title.setStyleSheet(f"color: {color};")
         self.status_title.setText(view.title)
         self.status_detail.setText(view.detail)
         counts = getattr(runner, "session_counts", {}) or {}
-        self._tiles["success"].setText(str(counts.get("success", 0)))
-        self._tiles["fail"].setText(str(counts.get("fail", 0)))
-        self._tiles["locked"].setText(str(max(self._locked_sites, 0)))
+        self._tiles["success"].set_value(counts.get("success", 0))
+        self._tiles["fail"].set_value(counts.get("fail", 0))
+        self._tiles["locked"].set_value(max(self._locked_sites, 0))
         self.counters.setText(
             f"За этот запуск: закреплений {counts.get('lock', 0)} · успехов {counts.get('success', 0)} · неудач {counts.get('fail', 0)}"
         )
@@ -397,8 +400,8 @@ class OrchestraPage(BasePage):
     def _apply_data(self, result) -> None:
         overview, rows = result
         self._locked_sites = overview.locked
-        self._tiles["sites"].setText(str(overview.sites))
-        self._tiles["locked"].setText(str(overview.locked))
+        self._tiles["sites"].set_value(overview.sites)
+        self._tiles["locked"].set_value(overview.locked)
         self.sites_model.set_rows(rows)
         self.sites_empty.setVisible(not rows)
         runner = self._runner()
@@ -555,6 +558,7 @@ class OrchestraPage(BasePage):
         for entry in logs:
             current = "  · идёт сейчас" if entry.get("is_current") else ""
             item = QListWidgetItem(f"{entry.get('created', '')}   {entry.get('size_str', '')}{current}")
+            item.setIcon((FluentIcon.PLAY if entry.get("is_current") else FluentIcon.DOCUMENT).icon())
             item.setData(Qt.ItemDataRole.UserRole, entry.get("id"))
             self.logs_list.addItem(item)
         if not logs:
