@@ -271,3 +271,20 @@ def test_program_rule_goes_before_the_first_profile():
     only = _build({}, program_rule=("only", ("tankix.exe",))).text.splitlines()
     assert "--filter-applist-neg" in only and "--filter-app-status=unknown" in only
     assert only.index("--filter-app-status=unknown") < only.index("--filter-tcp=443")
+
+
+def test_voice_profiles_match_any_port():
+    """Discord voice and STUN are recognised by the packet, not by a port (like the builtin presets'
+    «--filter-l7=stun,discord»). Owner 2026-12-18: the Discord call hung on «Проверка маршрута» — with
+    --filter-udp=50000-65535 a call on another port matched no profile at all: recognised as discord it
+    did not fit the catch-all «unknown» either, so it went without bypass and without a line in the log."""
+    import pytest
+
+    template = Path(__file__).resolve().parents[1].parent / "private_zapretgui" / "dist" / "lua" / "circular-config.txt"
+    if not template.exists():
+        pytest.skip("the private build tree is not next to this one")
+    profiles = template.read_text(encoding="utf-8").split("\n--new\n")
+    voice = [p for p in profiles if any(line.startswith("--filter-l7=") and ("discord" in line or "stun" in line) for line in p.splitlines())]
+    assert len(voice) == 2
+    for profile in voice:
+        assert not any(line.startswith("--filter-udp=") for line in profile.splitlines()), profile[:200]
