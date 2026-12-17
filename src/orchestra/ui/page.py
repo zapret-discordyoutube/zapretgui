@@ -27,12 +27,11 @@ from qfluentwidgets import (
     PushButton,
     SearchLineEdit,
     StrongBodyLabel,
-    TextBrowser,
     PrimaryPushButton,
 )
 
 from log.log import log
-from orchestra.event_view import feed_line, log_html
+from orchestra.event_view import feed_line
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
 from orchestra.ui.feed_view import FeedView
@@ -182,7 +181,7 @@ class OrchestraPage(BasePage):
         self.feed_empty = CaptionLabel("", card)
         self.feed_empty.setWordWrap(True)
         box.addWidget(self.feed_empty)
-        box.addWidget(self.feed)
+        box.addWidget(self.feed, 1)
         layout.addWidget(card)
 
         layout.addStretch(1)
@@ -209,10 +208,11 @@ class OrchestraPage(BasePage):
         self.logs_list.setMinimumHeight(180)
         self.logs_list.itemClicked.connect(lambda item: self._open_log(item.data(Qt.ItemDataRole.UserRole)))
         box.addWidget(self.logs_list)
-        # the log is drawn like the live feed: a table of events, newest on top
-        self.log_view = TextBrowser(card)
-        self.log_view.setOpenLinks(False)
-        self.log_view.setPlaceholderText("Выберите журнал в списке")
+        # the log is the same fast list as the live feed (an HTML table of a 700 KB log took seconds)
+        self.log_head = CaptionLabel("Выберите журнал в списке", card)
+        self.log_head.setWordWrap(True)
+        box.addWidget(self.log_head)
+        self.log_view = FeedView(self._colors, card)
         set_control_accessibility(self.log_view, name="Журнал запуска оркестратора", description="События выбранного запуска, новые сверху")
         box.addWidget(self.log_view)
         layout.addWidget(card)
@@ -387,6 +387,10 @@ class OrchestraPage(BasePage):
         history = screen == self.SCREEN_HISTORY
         self.stack.setCurrentWidget(self.history_view if history else self.main_view)
         self.breadcrumb.setVisible(history)
+        # on the history screen the breadcrumb is the top line: the big page title and its text go away
+        self.title_label.setVisible(not history)
+        if self.subtitle_label is not None:
+            self.subtitle_label.setVisible(not history)
         self._rebuild_breadcrumb()
         if history:
             self._reload_logs()
@@ -411,7 +415,7 @@ class OrchestraPage(BasePage):
             self._set_screen(self.SCREEN_MAIN)
         elif key == "history":
             self._open_log_id = ""
-            self.log_view.clear()
+            self.log_view.feed_model.clear()
             self._set_screen(self.SCREEN_HISTORY)
         else:
             self._rebuild_breadcrumb()
@@ -448,7 +452,7 @@ class OrchestraPage(BasePage):
             item.setData(Qt.ItemDataRole.UserRole, entry.get("id"))
             self.logs_list.addItem(item)
         if not logs:
-            self.log_view.setPlainText("Журналов пока нет: они появятся после первого запуска оркестратора.")
+            self.log_head.setText("Журналов пока нет: они появятся после первого запуска оркестратора.")
 
     def _open_log(self, log_id) -> None:
         if not log_id:
@@ -456,7 +460,23 @@ class OrchestraPage(BasePage):
         service = self._service()
         self._open_log_id = str(log_id)
         self._rebuild_breadcrumb()
-        self._logs_bg.run(lambda: service.log_text(str(log_id)), lambda text: self.log_view.setHtml(log_html(text, self._colors()) if text else "Журнал пуст"), self._action_failed)
+        colors = self._colors()
+
+        def parse():
+            # off the UI thread: reading and parsing a big log
+            from orchestra.event_view import log_lines
+
+            return log_lines(service.log_text(str(log_id)) or "", colors)
+
+        self.log_head.setText("Открываю журнал…")
+        self.log_view.feed_model.clear()
+        self._logs_bg.run(parse, self._show_log, self._action_failed)
+
+    def _show_log(self, parsed) -> None:
+        head, lines = parsed
+        self.log_head.setText("\n".join(head[-12:]) if head else ("Журнал пуст" if not lines else ""))
+        self.log_head.setVisible(bool(self.log_head.text()))
+        self.log_view.add_lines(lines)
 
     def _delete_selected_log(self) -> None:
         item = self.logs_list.currentItem()
@@ -464,11 +484,11 @@ class OrchestraPage(BasePage):
             return
         service = self._service()
         log_id = str(item.data(Qt.ItemDataRole.UserRole))
-        self._logs_bg.run(lambda: service.delete_log(log_id), lambda ok: (self.log_view.clear(), self._reload_logs()) if ok else self._action_failed("Текущий журнал удалить нельзя"), self._action_failed)
+        self._logs_bg.run(lambda: service.delete_log(log_id), lambda ok: (self.log_view.feed_model.clear(), self._reload_logs()) if ok else self._action_failed("Текущий журнал удалить нельзя"), self._action_failed)
 
     def _clear_logs(self) -> None:
         service = self._service()
-        self._logs_bg.run(service.clear_logs, lambda _n: (self.log_view.clear(), self._reload_logs()), self._action_failed)
+        self._logs_bg.run(service.clear_logs, lambda _n: (self.log_view.feed_model.clear(), self._reload_logs()), self._action_failed)
 
     def _action_failed(self, error: str) -> None:
         InfoBar.error("Не получилось", error, parent=self.window(), duration=5000)

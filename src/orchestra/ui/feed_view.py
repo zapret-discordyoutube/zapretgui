@@ -1,21 +1,40 @@
 """Лента «Что происходит» как список с моделью: новые строки вставляются сверху, рисуются только видимые.
 
-Раньше лента была таблицей HTML в TextBrowser и перерисовывалась целиком: 400 строк — 75 мс на каждое
-обновление; вставка строк в таблицу документа — около секунды (Qt раскладывает всю таблицу заново).
-Здесь вставка — одна операция модели, а делегат рисует строку сам: время, значок, сайт, протокол,
-вердикт, стратегия, счёт, причина и мелкой второй строкой подробности соединения.
+Строка одна и короткая (owner 2026-12-17: «много текста, мусорно… вместо текста давай иконки»):
+цветная полоска и иконка вердикта, время, сайт, протокол, стратегия, счёт и только у неудач —
+короткая причина («обрыв 17 КБ», «тишина»). Полная причина с видом блокировки и подробности
+соединения — во всплывающей подсказке.
 """
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QAbstractListModel, QModelIndex, QRect, QSize, QSortFilterProxyModel, Qt
+from PyQt6.QtCore import QAbstractListModel, QModelIndex, QRect, QRectF, QSize, QSortFilterProxyModel, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PyQt6.QtWidgets import QAbstractItemView, QStyle, QStyledItemDelegate
-from qfluentwidgets import ListView
+from qfluentwidgets import FluentIcon, ListView
 
 from orchestra.event_view import FeedLine, matches
 
 FEED_MAX_ROWS = 2000
+
+# the verdict as an icon instead of a word
+_KIND_ICON = {
+    "success": FluentIcon.ACCEPT,
+    "fail": FluentIcon.CLOSE,
+    "lock": FluentIcon.PIN,
+    "unlock": FluentIcon.UNPIN,
+    "dpi_changed": FluentIcon.SYNC,
+    "reset": FluentIcon.DELETE,
+}
+
+
+def _tooltip(line: FeedLine) -> str:
+    parts = [f"{line.host} · {line.pool_title} · {line.word}", line.strategy]
+    if line.reason:
+        parts.append(line.reason)
+    if line.details:
+        parts.append(line.details)
+    return "\n".join(part for part in parts if part)
 
 
 class FeedModel(QAbstractListModel):
@@ -32,8 +51,10 @@ class FeedModel(QAbstractListModel):
         if not index.isValid():
             return None
         line = self._rows[index.row()]
-        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole, Qt.ItemDataRole.ToolTipRole):
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
             return line.text
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return _tooltip(line)
         if role == Qt.ItemDataRole.UserRole:
             return line
         return None
@@ -76,15 +97,22 @@ class FeedFilter(QSortFilterProxyModel):
 
 
 class FeedDelegate(QStyledItemDelegate):
-    """Рисует строку ленты колонками; ширины колонок одинаковы для всех строк."""
+    """Одна строка: полоска, иконка, время, сайт, протокол, стратегия, счёт, короткая причина."""
 
     def __init__(self, colors_provider, parent=None) -> None:
         super().__init__(parent)
         self._colors = colors_provider
+        self._icons: dict[tuple, object] = {}
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
-        fm = QFontMetrics(option.font)
-        return QSize(400, fm.height() * 2 + 10)
+        return QSize(400, QFontMetrics(option.font).height() + 10)
+
+    def _icon(self, kind: str, color: str):
+        key = (kind, color)
+        if key not in self._icons:
+            icon = _KIND_ICON.get(kind)
+            self._icons[key] = icon.icon(color=QColor(color)) if icon is not None else None
+        return self._icons[key]
 
     def paint(self, painter: QPainter, option, index) -> None:
         line: FeedLine = index.data(Qt.ItemDataRole.UserRole)
@@ -92,63 +120,64 @@ class FeedDelegate(QStyledItemDelegate):
             return
         colors = self._colors()
         painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        chip = QColor(colors.get("chip", "#333"))
+        r = option.rect
         if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(option.rect, QColor(colors.get("chip", "#333")))
-        rect = option.rect.adjusted(8, 4, -8, -4)
-        base = QFont(option.font)
-        mono = QFont("Consolas")
-        mono.setPointSizeF(base.pointSizeF() * 0.95 if base.pointSizeF() > 0 else 9)
-        small = QFont(base)
-        small.setPointSizeF(base.pointSizeF() * 0.85 if base.pointSizeF() > 0 else 8)
-        fm = QFontMetrics(base)
-        top = QRect(rect.left(), rect.top(), rect.width(), fm.height())
-        tone = QColor(colors.get(line.tone, colors.get("fg", "#ddd")))
-        muted = QColor(colors.get("muted", "#888"))
-        fg = QColor(colors.get("fg", "#ddd"))
-        x = top.left()
+            painter.fillRect(r, chip)
+        elif index.row() % 2:
+            stripe = QColor(chip)
+            stripe.setAlpha(60)
+            painter.fillRect(r, stripe)
+        tone_hex = colors.get(line.tone, colors.get("fg", "#ddd"))
+        tone, muted, fg = QColor(tone_hex), QColor(colors.get("muted", "#888")), QColor(colors.get("fg", "#ddd"))
+        bar = QColor(tone)
+        bar.setAlpha(190)
+        painter.fillRect(QRect(r.left(), r.top() + 4, 3, r.height() - 8), bar)
 
-        def cell(text: str, width: int, color: QColor, font: QFont, *, bold: bool = False) -> None:
+        base = QFont(option.font)
+        fm = QFontMetrics(base)
+        small = QFont(base)
+        small.setPointSizeF(base.pointSizeF() * 0.88 if base.pointSizeF() > 0 else 8)
+        sm = QFontMetrics(small)
+        h = r.height()
+        x = r.left() + 10
+
+        def text(value: str, width: int, color: QColor, font: QFont, *, bold: bool = False, right: bool = False) -> None:
             nonlocal x
             f = QFont(font)
             f.setBold(bold)
             painter.setFont(f)
             painter.setPen(color)
             metrics = QFontMetrics(f)
-            shown = metrics.elidedText(text, Qt.TextElideMode.ElideRight, width - 6) if width > 0 else text
-            painter.drawText(QRect(x, top.top(), max(width, metrics.horizontalAdvance(shown) + 6), top.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, shown)
-            x += width if width > 0 else metrics.horizontalAdvance(shown) + 6
+            shown = metrics.elidedText(value, Qt.TextElideMode.ElideRight, max(0, width - 8))
+            align = (Qt.AlignmentFlag.AlignRight if right else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter
+            painter.drawText(QRect(x, r.top(), max(0, width - 8), h), align, shown)
+            x += width
 
-        # first line: when, what, which site, protocol, verdict, strategy, counts
         unit = fm.horizontalAdvance("0")
-        cell(line.stamp, unit * 9, muted, mono)
-        cell(line.icon, unit * 2 + 4, tone, base, bold=True)
-        cell(line.host, unit * 22, fg, base, bold=True)
+        text(line.stamp, sm.horizontalAdvance("00:00:00") + 12, muted, small)
+        icon = self._icon(line.kind, tone_hex)
+        size = min(16, h - 8)
+        if icon is not None:
+            icon.paint(painter, QRect(x, r.top() + (h - size) // 2, size, size))
+        x += size + 10
+        text(line.host, unit * 22, fg, base, bold=True)
         if line.pool_title:
-            chip_w = fm.horizontalAdvance(line.pool_title) + 12
-            painter.fillRect(QRect(x, top.top() + 1, chip_w, top.height() - 2), QColor(colors.get("chip", "#333")))
+            chip_w = sm.horizontalAdvance(line.pool_title) + 12
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(chip)
+            painter.drawRoundedRect(QRectF(x, r.top() + (h - sm.height() - 4) / 2, chip_w, sm.height() + 4), 4, 4)
+            painter.setFont(small)
             painter.setPen(fg)
-            painter.setFont(base)
-            painter.drawText(QRect(x, top.top(), chip_w, top.height()), Qt.AlignmentFlag.AlignCenter, line.pool_title)
+            painter.drawText(QRect(x, r.top(), chip_w, h), Qt.AlignmentFlag.AlignCenter, line.pool_title)
         x += unit * 13
-        cell(line.word, unit * 15, tone, base)
-        cell(line.counts, unit * 9, muted, mono)
-        cell(line.strategy, max(0, top.right() - x), muted, mono)
-        # second line under the site: why (the kind of block) and the connection details, the full width
-        indent = unit * 9 + unit * 2 + 4
-        second = QRect(rect.left() + indent, top.bottom() + 2, rect.width() - indent, rect.bottom() - top.bottom() - 2)
-        x2 = second.left()
-        if line.reason:
-            painter.setFont(small)
-            painter.setPen(fg)
-            sm = QFontMetrics(small)
-            shown = sm.elidedText(line.reason, Qt.TextElideMode.ElideRight, second.width())
-            painter.drawText(QRect(x2, second.top(), second.width(), second.height()), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, shown)
-            x2 += sm.horizontalAdvance(shown + "  ·  ")
-        if line.details and x2 < second.right():
-            painter.setFont(small)
-            painter.setPen(muted)
-            room = second.right() - x2
-            painter.drawText(QRect(x2, second.top(), room, second.height()), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, QFontMetrics(small).elidedText(line.details, Qt.TextElideMode.ElideRight, room))
+        right_w = unit * 22
+        strategy_w = max(0, r.right() - x - right_w - unit * 9)
+        text(line.strategy, strategy_w, muted, small)
+        text(line.counts, unit * 9, muted, small)
+        if line.short:
+            text(line.short, right_w, tone, small, right=True)
         painter.restore()
 
 

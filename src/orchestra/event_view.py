@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import block_kind, details_text, why_text
+from orchestra.native_events import block_kind, details_text, short_reason, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -44,6 +44,7 @@ class FeedLine:
     counts: str = ""
     reason: str = ""
     details: str = ""
+    short: str = ""   # «обрыв 17 КБ», «тишина»: only failures show it in the row
 
 
 def _stamp(event: dict) -> str:
@@ -97,6 +98,7 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
     ]
     return FeedLine(kind=kind, host=host, pool=pool, text=text, html="<tr>" + "".join(cells) + "</tr>", low=text.lower(),
         stamp=stamp, icon=icon, tone=tone, word=word, pool_title=pool_title, strategy=strategy, counts=counts, reason=reason, details=details,
+        short=short_reason(event) if kind == "fail" else ("сменил блокировку" if kind == "dpi_changed" else ""),
     )
 
 
@@ -134,6 +136,19 @@ def parse_log_line(line: str) -> dict | None:
         "reason": (g["reason"] or "").split(" | ", 1)[0],
         "details": (g["reason"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or "") else "",
     }
+
+
+def log_lines(text: str, colors: dict[str, str]) -> tuple[list[str], list[FeedLine]]:
+    """A session log as (engine and info lines, feed lines oldest first) for the fast list view."""
+    head, lines = [], []
+    for raw in str(text or "").splitlines():
+        event = parse_log_line(raw)
+        line = feed_line(event, colors) if event else None
+        if line is not None:
+            lines.append(line)
+        elif raw.strip():
+            head.append(raw.strip())
+    return head, lines
 
 
 def log_html(text: str, colors: dict[str, str]) -> str:

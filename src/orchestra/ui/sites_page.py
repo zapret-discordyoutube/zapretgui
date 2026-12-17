@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView
-from qfluentwidgets import Action, CaptionLabel, ComboBox, FluentIcon, InfoBar, RoundMenu, SearchLineEdit, TableView
+from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QVBoxLayout
+from qfluentwidgets import Action, CaptionLabel, CardWidget, ComboBox, FluentIcon, InfoBar, RoundMenu, SearchLineEdit, TableView
 
 from orchestra.control import POOL_TITLES
 from orchestra.ui.background import Background
 from orchestra.ui.sites_model import SitesFilter, SitesModel
-from orchestra.ui.widgets import fit_to_viewport, section_card
+from orchestra.ui.widgets import fit_to_viewport
 from ui.accessibility import set_control_accessibility
 from ui.pages.base_page import BasePage
 from app.ui_texts import tr as tr_catalog
@@ -44,7 +44,11 @@ class OrchestraSitesPage(BasePage):
 
     def _build_ui(self) -> None:
         root = self.content
-        card, box = section_card(root, self._t("page.orchestra.section.sites", "Сайты"), FluentIcon.GLOBE)
+        # no card title and hint: the page title and its subtitle already say it (owner 2026-12-17: empty space on top)
+        card = CardWidget(root)
+        box = QVBoxLayout(card)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(10)
         row = QHBoxLayout()
         self.sites_search = SearchLineEdit(card)
         self.sites_search.setPlaceholderText("Найти сайт")
@@ -55,9 +59,6 @@ class OrchestraSitesPage(BasePage):
             self.pool_combo.addItem(title, userData=key)
         row.addWidget(self.pool_combo)
         box.addLayout(row)
-        self.sites_hint = CaptionLabel("Правая кнопка по сайту: закрепить другую стратегию, снять закрепление, запретить стратегию, забыть сайт.", card)
-        self.sites_hint.setWordWrap(True)
-        box.addWidget(self.sites_hint)
         self.sites_model = SitesModel(self)
         self.sites_filter = SitesFilter(self)
         self.sites_filter.setSourceModel(self.sites_model)
@@ -70,6 +71,8 @@ class OrchestraSitesPage(BasePage):
         self.sites.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.sites.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.sites.verticalHeader().hide()
+        # compact rows: more sites on one screen (owner 2026-12-17: «таблицы компактнее»)
+        self.sites.verticalHeader().setDefaultSectionSize(28)
         # short columns (protocol, successes, state) take their text width, the names share the rest;
         # no wrapping: "100% (3/3)" and "🔒 закреплена" stay on one line (22.0.0.5 wrapped and cut them)
         header = self.sites.horizontalHeader()
@@ -86,7 +89,7 @@ class OrchestraSitesPage(BasePage):
         self.sites.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.sites.customContextMenuRequested.connect(self._sites_menu)
         set_control_accessibility(self.sites, name="Сайты оркестратора", description="Сайт, протокол, стратегия, успехи и состояние. Действия — по правой кнопке")
-        box.addWidget(self.sites)
+        box.addWidget(self.sites, 1)  # spare height goes to the table, not into gaps between the rows above
         self.sites_empty = CaptionLabel("Сайтов пока нет: оркестратор их запомнит, когда вы откроете их в браузере.", card)
         box.addWidget(self.sites_empty)
         self.layout.addWidget(card)

@@ -97,6 +97,28 @@ def why_text(event: dict) -> str:
     return template.format(kb=kb, kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?")
 
 
+SHORT_TEXT = {
+    "cut": "обрыв {kb} КБ",
+    "silent": "тишина",
+    "rst": "сброс",
+    "alert": "отказ TLS",
+    "retrans": "нет ответа",
+    "no_answer": "нет ответа",
+    "udp_no_answer": "нет ответа",
+    "throttled": "замедление {kbs} КБ/с",
+}
+
+
+def short_reason(event: dict) -> str:
+    """Two or three words for the compact feed row; the full reason goes to the tooltip."""
+    template = SHORT_TEXT.get(str(event.get("why") or ""), "")
+    if not template:
+        return ""
+    kb = max(1, round(_count(event.get("in")) / 1024))
+    kbs = _count(event.get("kbs"))
+    return template.format(kb=kb, kbs=kbs if kbs > 0 else "?").replace(" ? КБ/с", "")
+
+
 def block_kind(event: dict) -> str:
     """How the site was most likely blocked, from the reason of a failure; empty for successes."""
     why = str(event.get("why") or "")
