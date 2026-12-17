@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -31,7 +32,7 @@ class FeedLine:
     host: str
     pool: str
     text: str     # для поиска и копирования
-    html: str     # для показа
+    html: str     # строка таблицы ленты (<tr>…</tr>) для показа
 
 
 def _stamp(event: dict) -> str:
@@ -50,36 +51,86 @@ def feed_line(event: dict, colors: dict[str, str]) -> FeedLine | None:
     pool = str(event.get("pool") or "")
     pool_title = POOL_TITLES.get(pool, pool.upper())
     strategy = str(event.get("strategy") or "")
-    stamp = _stamp(event)
+    stamp = str(event.get("stamp") or "") or _stamp(event)
     ok, fail, n = (int(round(float(event.get(key) or 0))) for key in ("ok", "fail", "n"))
+    counts = reason = ""
     if kind == "dpi_changed":
-        tail = f"сброшено закреплений: {n}"
+        reason = f"сброшено закреплений: {n}"
     elif kind in ("success", "fail"):
-        reason = why_text(event)
-        tail = f"{strategy}  ✓{ok} ✗{fail}" + (f"  · {reason}" if reason else "")
+        counts = f"✓{ok} ✗{fail}"
+        reason = str(event.get("reason") or "") or why_text(event)
     elif kind == "lock":
-        tail = f"{strategy}  после {n} проверок" if n else strategy
+        reason = f"после {n} проверок" if n else ""
     elif kind == "unlock":
-        tail = f"{strategy}  {n} неудач подряд" if n else strategy
-    else:
-        tail = ""
-    text = f"{stamp} {icon} {host} [{pool_title}] {word} {tail}".strip()
+        reason = f"{n} неудач подряд" if n else ""
+    text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", word, strategy, counts, f"· {reason}" if reason else "") if part)
     esc = html.escape
     color = colors.get(tone, colors.get("fg", "#ccc"))
     muted = colors.get("muted", "#888")
-    parts = [
-        f'<span style="color:{muted}">{esc(stamp)}</span>',
-        f'<span style="color:{color}">{esc(icon)}</span>',
+    fg = colors.get("fg", "#ddd")
+    chip = colors.get("chip", "#3a3a3a")
+    mono = "font-family:Consolas,'Cascadia Mono',monospace;"
+    cells = [
+        f'<td nowrap style="color:{muted};{mono}">{esc(stamp)}</td>',
+        f'<td nowrap align="center" style="color:{color};font-weight:600">{esc(icon)}</td>',
+        f'<td nowrap><b>{esc(host)}</b></td>',
+        f'<td nowrap><span style="background:{chip};color:{fg};">&nbsp;{esc(pool_title)}&nbsp;</span></td>' if pool_title else "<td></td>",
+        f'<td nowrap style="color:{color}">{esc(word)}</td>',
+        f'<td style="color:{muted};{mono}">{esc(strategy)}</td>',
+        f'<td nowrap style="color:{muted};{mono}">{esc(counts)}</td>',
+        f'<td style="color:{fg}">{esc(reason)}</td>',
     ]
-    if host:
-        parts.append(f"<b>{esc(host)}</b>")
-    if pool_title:
-        chip = colors.get("chip", "#3a3a3a")
-        parts.append(f'<span style="background:{chip};color:{colors.get("fg", "#ddd")};">&nbsp;{esc(pool_title)}&nbsp;</span>')
-    parts.append(f'<span style="color:{color}">{esc(word)}</span>')
-    if tail:
-        parts.append(f'<span style="font-family:Consolas,monospace;color:{muted}">{esc(tail)}</span>')
-    return FeedLine(kind=kind, host=host, pool=pool, text=text, html="&nbsp; ".join(parts))
+    return FeedLine(kind=kind, host=host, pool=pool, text=text, html="<tr>" + "".join(cells) + "</tr>")
+
+
+def feed_table(lines: list[FeedLine]) -> str:
+    """The rows as one HTML table: columns stay aligned and long reasons wrap inside their own column."""
+    return '<table width="100%" cellspacing="0" cellpadding="5">' + "".join(line.html for line in lines) + "</table>"
+
+
+# lines of a session log (native_events.format_event) back into events, to draw them like the live feed
+_POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
+_LOG_RE = re.compile(
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET):\s+(?P<host>\S+)\s+\[(?P<pool>[^\]]+)\]"
+    r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
+    r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
+    r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?P<un>\d+)\s+неудач[^)]*)?\))?\s*$"
+)
+_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset"}
+
+
+def parse_log_line(line: str) -> dict | None:
+    """One line of a session log as an event; None for engine and info lines."""
+    match = _LOG_RE.match(str(line or "").strip())
+    if not match:
+        return None
+    g = match.groupdict()
+    return {
+        "ev": _LOG_KIND[g["kind"]],
+        "stamp": g["stamp"],
+        "host": g["host"],
+        "pool": _POOL_BY_TITLE.get(g["pool"].upper(), g["pool"].lower()),
+        "strategy": g["s1"] or g["s2"] or g["s3"] or "",
+        "ok": g["ok"] or 0,
+        "fail": g["fail"] or 0,
+        "n": g["n"] or g["un"] or 0,
+        "reason": g["reason"] or "",
+    }
+
+
+def log_html(text: str, colors: dict[str, str]) -> str:
+    """A session log drawn like the live feed: events as table rows (newest first), engine lines grey on top."""
+    muted = colors.get("muted", "#888")
+    events, other = [], []
+    for raw in str(text or "").splitlines():
+        event = parse_log_line(raw)
+        line = feed_line(event, colors) if event else None
+        if line is not None:
+            events.append(line)
+        elif raw.strip():
+            other.append(html.escape(raw.strip()))
+    head = (f'<p style="color:{muted};font-family:Consolas,monospace;">' + "<br>".join(other) + "</p>") if other else ""
+    return head + feed_table(list(reversed(events)))
 
 
 def matches(line: FeedLine, *, text: str, only_important: bool) -> bool:

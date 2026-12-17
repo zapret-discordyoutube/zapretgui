@@ -1,0 +1,209 @@
+"""Страница «Сайты оркестратора»: все сайты, которые знает оркестратор, и действия по правой кнопке.
+
+Отдельная страница меню (owner 2026-12-17: «сайты вынесем в отдельную боковую вкладку … не влезает в одно окно»):
+таблица занимает всё окно, а главная страница «Оркестратор» — состояние и лента событий.
+"""
+
+from __future__ import annotations
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView
+from qfluentwidgets import Action, CaptionLabel, ComboBox, FluentIcon, InfoBar, RoundMenu, SearchLineEdit, TableView
+
+from orchestra.control import POOL_TITLES
+from orchestra.ui.background import Background
+from orchestra.ui.sites_model import SitesFilter, SitesModel
+from orchestra.ui.widgets import fit_to_viewport, section_card
+from ui.accessibility import set_control_accessibility
+from ui.pages.base_page import BasePage
+from app.ui_texts import tr as tr_catalog
+
+DATA_REFRESH_MS = 4000
+
+
+class OrchestraSitesPage(BasePage):
+    def __init__(self, parent=None, *, orchestra_feature):
+        super().__init__(
+            "Сайты оркестратора",
+            "Какую стратегию оркестратор выбрал для каждого сайта. Правой кнопкой — закрепить другую, снять закрепление, запретить, забыть сайт.",
+            parent,
+            title_key="page.orchestra_sites.title",
+            subtitle_key="page.orchestra_sites.subtitle",
+        )
+        self._orchestra = orchestra_feature
+        self._data_bg = Background()
+        self._action_bg = Background()
+        self._data_timer = QTimer(self)
+        self._data_timer.setInterval(DATA_REFRESH_MS)
+        self._data_timer.timeout.connect(self._reload_data)
+        self._build_ui()
+
+    def _t(self, key: str, default: str) -> str:
+        return tr_catalog(key, language=self._ui_language, default=default)
+
+    def _build_ui(self) -> None:
+        root = self.content
+        card, box = section_card(root, self._t("page.orchestra.section.sites", "Сайты"), FluentIcon.GLOBE)
+        row = QHBoxLayout()
+        self.sites_search = SearchLineEdit(card)
+        self.sites_search.setPlaceholderText("Найти сайт")
+        row.addWidget(self.sites_search, 1)
+        self.pool_combo = ComboBox(card)
+        self.pool_combo.addItem("Все протоколы", userData="")
+        for key, title in POOL_TITLES.items():
+            self.pool_combo.addItem(title, userData=key)
+        row.addWidget(self.pool_combo)
+        box.addLayout(row)
+        self.sites_hint = CaptionLabel("Правая кнопка по сайту: закрепить другую стратегию, снять закрепление, запретить стратегию, забыть сайт.", card)
+        self.sites_hint.setWordWrap(True)
+        box.addWidget(self.sites_hint)
+        self.sites_model = SitesModel(self)
+        self.sites_filter = SitesFilter(self)
+        self.sites_filter.setSourceModel(self.sites_model)
+        self.sites_search.textChanged.connect(self.sites_filter.set_text)
+        self.pool_combo.currentIndexChanged.connect(lambda *_: self.sites_filter.set_pool(self.pool_combo.currentData() or ""))
+        self.sites = TableView(card)
+        self.sites.setModel(self.sites_filter)
+        self.sites.setSortingEnabled(True)
+        self.sites.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.sites.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.sites.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.sites.verticalHeader().hide()
+        # short columns (protocol, successes, state) take their text width, the names share the rest;
+        # no wrapping: "100% (3/3)" and "🔒 закреплена" stay on one line (22.0.0.5 wrapped and cut them)
+        header = self.sites.horizontalHeader()
+        for column, mode in (
+            (0, QHeaderView.ResizeMode.Stretch),
+            (1, QHeaderView.ResizeMode.ResizeToContents),
+            (2, QHeaderView.ResizeMode.Stretch),
+            (3, QHeaderView.ResizeMode.ResizeToContents),
+            (4, QHeaderView.ResizeMode.ResizeToContents),
+        ):
+            header.setSectionResizeMode(column, mode)
+        self.sites.setWordWrap(False)
+        self.sites.setMinimumHeight(380)
+        self.sites.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.sites.customContextMenuRequested.connect(self._sites_menu)
+        set_control_accessibility(self.sites, name="Сайты оркестратора", description="Сайт, протокол, стратегия, успехи и состояние. Действия — по правой кнопке")
+        box.addWidget(self.sites)
+        self.sites_empty = CaptionLabel("Сайтов пока нет: оркестратор их запомнит, когда вы откроете их в браузере.", card)
+        box.addWidget(self.sites_empty)
+        self.layout.addWidget(card)
+
+    # ---------------------------------------------------------------- lifecycle
+    def on_page_activated(self) -> None:
+        self._reload_data()
+        self._data_timer.start()
+        fit_to_viewport(self, self.sites, bottom=96)
+
+    def on_page_hidden(self) -> None:
+        self._data_timer.stop()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        fit_to_viewport(self, self.sites, bottom=96)
+
+    def cleanup(self) -> None:
+        self._data_timer.stop()
+        for bg in (self._data_bg, self._action_bg):
+            bg.close()
+        super().cleanup()
+
+    def _service(self):
+        return self._orchestra.service()
+
+    def show_site(self, host: str) -> None:
+        """Opened from BlockCheck: the table filtered to this site."""
+        self.pool_combo.setCurrentIndex(0)
+        self.sites_search.setText(str(host or "").strip())
+
+    # ---------------------------------------------------------------- data
+    def _reload_data(self) -> None:
+        service = self._service()
+        self._data_bg.run(service.sites, self._apply_rows)
+
+    def _apply_rows(self, rows) -> None:
+        self.sites_model.set_rows(rows)
+        self.sites_empty.setVisible(not rows)
+
+    def _selected_site(self):
+        index = self.sites.currentIndex()
+        if not index.isValid():
+            return None
+        return self.sites_model.row_at(self.sites_filter.mapToSource(index).row())
+
+    def _sites_menu(self, pos) -> None:
+        index = self.sites.indexAt(pos)
+        if index.isValid():
+            self.sites.setCurrentIndex(index)
+        row = self._selected_site()
+        if row is None:
+            return
+        menu = RoundMenu(parent=self)
+        menu.addAction(Action(FluentIcon.PIN, "Закрепить другую стратегию…", triggered=lambda: self._choose_and_pin(row)))
+        if row.locked:
+            menu.addAction(Action(FluentIcon.UNPIN, "Снять закрепление", triggered=lambda: self._act("unpin", row)))
+        if row.strategy:
+            menu.addAction(Action(FluentIcon.CANCEL, f"Запретить {row.strategy}", triggered=lambda: self._act("ban", row)))
+        for banned in row.banned:
+            menu.addAction(Action(FluentIcon.ACCEPT, f"Разрешить {banned}", triggered=lambda _=False, sid=banned: self._act("unban", row, sid)))
+        menu.addSeparator()
+        menu.addAction(Action(FluentIcon.DELETE, "Забыть сайт (подобрать заново)", triggered=lambda: self._act("forget", row)))
+        menu.addAction(Action(FluentIcon.REMOVE_FROM, "Не трогать сайт (белый список)", triggered=lambda: self._act("whitelist", row)))
+        menu.addAction(Action(FluentIcon.COPY, "Копировать имя сайта", triggered=lambda: QGuiApplication.clipboard().setText(row.host)))
+        menu.exec(self.sites.viewport().mapToGlobal(pos))
+
+    def _choose_and_pin(self, row) -> None:
+        service = self._service()
+        self._action_bg.run(
+            lambda: (service.pool_strategies(row.pool), service.strategy_stats(row.host, row.pool)),
+            lambda data: self._show_pin_dialog(row, *data),
+            self._action_failed,
+        )
+
+    def _show_pin_dialog(self, row, strategies, tried) -> None:
+        from orchestra.ui.strategy_dialog import StrategyDialog
+
+        dialog = StrategyDialog(
+            self,
+            title=f"Стратегия для {row.host}",
+            hint=f"Протокол {POOL_TITLES.get(row.pool, row.pool)}. Сверху — стратегии, которые уже пробовали для этого сайта.",
+            strategies=strategies,
+            tried=tried,
+        )
+        if dialog.exec() and dialog.chosen:
+            self._act("pin", row, dialog.chosen)
+
+    _ACTION_TEXT = {
+        "pin": "Стратегия {strategy} закреплена за {host}",
+        "unpin": "Закрепление {host} снято",
+        "ban": "Стратегия {strategy} запрещена для {host}",
+        "unban": "Стратегия {strategy} снова разрешена для {host}",
+        "forget": "{host} забыт: стратегия подберётся заново",
+        "whitelist": "{host} добавлен в белый список: оркестратор его не трогает",
+    }
+
+    def _act(self, action: str, row, strategy: str = "") -> None:
+        service = self._service()
+        strategy = strategy or row.strategy
+        calls = {
+            "pin": lambda: service.pin(row.host, row.pool, strategy),
+            "unpin": lambda: service.unpin(row.host, row.pool),
+            "ban": lambda: service.ban(row.host, row.pool, strategy),
+            "unban": lambda: service.unban(row.host, row.pool, strategy),
+            "forget": lambda: service.forget(row.host, row.pool),
+            "whitelist": lambda: service.whitelist_add(row.host),
+        }
+        text = self._ACTION_TEXT[action].format(host=row.host, strategy=strategy)
+
+        def done(restarted) -> None:
+            suffix = " Оркестратор перезапущен." if restarted is True and action != "whitelist" else ""
+            InfoBar.success("Готово", text + suffix, parent=self.window(), duration=2500)
+            self._reload_data()
+
+        self._action_bg.run(calls[action], done, self._action_failed)
+
+    def _action_failed(self, error: str) -> None:
+        InfoBar.error("Не получилось", error, parent=self.window(), duration=5000)
+

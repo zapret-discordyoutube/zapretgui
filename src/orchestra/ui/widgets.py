@@ -6,9 +6,9 @@ ui.animation_policy.are_live_animations_enabled): with it off the number is set 
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QEasingCurve, Qt, QVariantAnimation
+from PyQt6.QtCore import QEasingCurve, QPoint, Qt, QTimer, QVariantAnimation
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout
 from qfluentwidgets import CaptionLabel, CardWidget, IconWidget, StrongBodyLabel, TitleLabel
 
 from ui.animation_policy import are_live_animations_enabled
@@ -84,3 +84,20 @@ class StatTile(CardWidget):
             self._anim.start()
         else:
             self.number.setText(str(value))
+
+
+def fit_to_viewport(page, widget, *, bottom: int = 40, minimum: int = 260) -> None:
+    """Make ``widget`` reach the bottom of the visible page (the feed, the sites table, a log):
+    the window shows one big list instead of a small box with empty space under it."""
+
+    def apply() -> None:
+        try:
+            if not widget.isVisible():
+                return
+            top = widget.mapTo(page.content, QPoint(0, 0)).y()
+            height = page.viewport().height() - top - bottom
+            widget.setFixedHeight(max(minimum, height))
+        except RuntimeError:
+            pass  # the page is being destroyed
+
+    QTimer.singleShot(0, apply)

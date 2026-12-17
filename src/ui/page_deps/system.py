@@ -446,6 +446,14 @@ def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runti
     }
 
 
+def build_orchestra_sites_page_kwargs(*, page_name: PageName, orchestra_feature) -> dict:
+    _ = page_name
+
+    return {
+        "orchestra_feature": orchestra_feature,
+    }
+
+
 def build_orchestra_settings_page_kwargs(*, page_name: PageName, orchestra_feature) -> dict:
     _ = page_name
 
@@ -469,6 +477,7 @@ __all__ = [
     "build_network_page_kwargs",
     "build_orchestra_page_kwargs",
     "build_orchestra_settings_page_kwargs",
+    "build_orchestra_sites_page_kwargs",
     "build_premium_page_kwargs",
     "build_servers_page_kwargs",
     "build_winws_log_analyzer_page_kwargs",

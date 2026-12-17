@@ -57,6 +57,26 @@ def test_outcome_reason_is_shown_in_words():
     assert "оборван" not in feed_line({k: v for k, v in cut.items() if k != "why"}, COLORS).text
 
 
+def test_feed_is_a_table_and_logs_read_back():
+    from orchestra.event_view import feed_table, log_html, parse_log_line
+
+    line = feed_line({"t": 0, "ev": "fail", "pool": "tls", "host": "meduza.io", "strategy": "m", "ok": 0, "fail": 5, "why": "cut", "in": 16000}, COLORS)
+    table = feed_table([line])
+    assert table.startswith("<table") and "<td" in table and "meduza.io" in table and "поток оборван" in table
+    # the session log written by format_event is drawn like the live feed again
+    from orchestra.native_events import format_event
+
+    text = format_event({"t": 0, "ev": "fail", "pool": "unknown", "host": "2a00::/48", "strategy": "q", "ok": 1, "fail": 2, "why": "udp_no_answer"})
+    event = parse_log_line(text)
+    assert event["ev"] == "fail" and event["pool"] == "unknown" and event["strategy"] == "q" and event["reason"]
+    assert parse_log_line("[18:16:56] 🔒 LOCKED: zapret.moe [TLS] = strategy multidisorder_w3 (3 проверок)")["n"] == "3"
+    unlock = parse_log_line("[18:26:44] 🔓 UNLOCKED: chatgpt.com [TLS] (strategy s1, 3 неудач подряд)")
+    assert unlock["ev"] == "unlock" and unlock["strategy"] == "s1"
+    assert parse_log_line("[winws2] github version") is None
+    html_log = log_html("[winws2] started\n" + text, COLORS)
+    assert "[winws2] started" in html_log and "2a00::/48" in html_log
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))
@@ -153,10 +173,15 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page.start_btn.click()
     assert launch.state == "running" and page.start_btn.text() == "Остановить"
     assert page.onboarding_target("status") is page.status_card
-    # BlockCheck opens the site's row (22.0.0.5 sent it to the settings page, where locks no longer are)
-    page._open_history()
-    page.show_site("youtube.com")
-    assert page.navigation_screen().key == "" and page.sites_search.text() == "youtube.com"
+    # the sites live on their own page (owner 2026-12-17): BlockCheck opens the site's row there
+    from orchestra.ui.sites_page import OrchestraSitesPage
+
+    sites = OrchestraSitesPage(orchestra_feature=feature)
+    sites._apply_rows(OrchestraService(feature.runner).sites())
+    sites.show_site("youtube.com")
+    assert sites.sites_search.text() == "youtube.com"
+    assert not hasattr(page, "sites")
+    sites.cleanup()
     # the feed shows what happened before the page was opened
     assert "youtube.com" in page.feed.toPlainText() and "discord.com" in page.feed.toPlainText()
     assert page.status_title.text() == "Остановлен"

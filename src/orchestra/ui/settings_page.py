@@ -5,11 +5,10 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QListWidgetItem, QVBoxLayout
+from PyQt6.QtWidgets import QHBoxLayout, QListWidgetItem
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
-    CardWidget,
     FluentIcon,
     InfoBar,
     LineEdit,
@@ -17,7 +16,6 @@ from qfluentwidgets import (
     PrimaryPushButton,
     PushButton,
     SpinBox,
-    StrongBodyLabel,
 )
 
 from orchestra.control import POOL_TITLES

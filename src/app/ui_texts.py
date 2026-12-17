@@ -50,6 +50,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Оркестратор",
         "en": "Orchestrator",
     },
+    "nav.page.orchestra_sites": {
+        "ru": "Сайты оркестратора",
+        "en": "Orchestrator sites",
+    },
     "nav.page.orchestra_settings": {
         "ru": "Настройки оркестратора",
         "en": "Orchestrator Settings",
@@ -485,6 +489,14 @@ TEXTS: dict[str, dict[str, str]] = {
     "page.orchestra.title": {
         "ru": "Оркестратор",
         "en": "Orchestrator",
+    },
+    "page.orchestra_sites.title": {
+        "ru": "Сайты оркестратора",
+        "en": "Orchestrator sites",
+    },
+    "page.orchestra_sites.subtitle": {
+        "ru": "Какую стратегию оркестратор выбрал для каждого сайта. Правой кнопкой — закрепить другую, снять закрепление, запретить, забыть сайт.",
+        "en": "Which strategy the orchestrator picked for every site. Right-click to pin another, unpin, ban or forget a site.",
     },
     "page.orchestra.subtitle": {
         "ru": "Сам подбирает стратегию обхода для каждого сайта и запоминает ту, что сработала.",
@@ -6762,6 +6774,7 @@ NAV_PAGE_TEXT_KEYS: dict[PageName, str] = {
     PageName.ZAPRET2_MODE_CONTROL: "nav.page.zapret2_mode_control",
     PageName.ZAPRET1_MODE_CONTROL: "nav.page.zapret1_mode_control",
     PageName.ORCHESTRA: "nav.page.orchestra",
+    PageName.ORCHESTRA_SITES: "nav.page.orchestra_sites",
     PageName.ORCHESTRA_SETTINGS: "nav.page.orchestra_settings",
     PageName.DPI_SETTINGS: "nav.page.dpi_settings",
     PageName.NETWORK: "nav.page.network",

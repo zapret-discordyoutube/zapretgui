@@ -53,7 +53,7 @@ SEARCH_ENTRIES: tuple[SearchEntry, ...] = (
     SearchEntry("orchestra.title", PageName.ORCHESTRA, "page.orchestra.title"),
     SearchEntry("orchestra.status", PageName.ORCHESTRA, "page.orchestra.section.status", section_key="page.orchestra.section.status"),
     SearchEntry("orchestra.feed", PageName.ORCHESTRA, "page.orchestra.section.feed", section_key="page.orchestra.section.feed", keywords=("лог", "журнал", "события", "log")),
-    SearchEntry("orchestra.sites", PageName.ORCHESTRA, "page.orchestra.section.sites", section_key="page.orchestra.section.sites", keywords=("закреплённые", "залоченные", "рейтинги", "стратегии сайтов")),
+    SearchEntry("orchestra.sites", PageName.ORCHESTRA_SITES, "page.orchestra_sites.title", keywords=("закреплённые", "залоченные", "рейтинги", "стратегии сайтов")),
     SearchEntry("dpi.title", PageName.DPI_SETTINGS, "page.dpi_settings.title"),
     SearchEntry("dpi.launch_method", PageName.DPI_SETTINGS, "page.dpi_settings.launch_method", section_key="page.dpi_settings.launch_method"),
     SearchEntry("network.title", PageName.NETWORK, "page.network.title"),

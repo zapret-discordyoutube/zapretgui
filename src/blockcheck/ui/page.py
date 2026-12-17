@@ -1631,12 +1631,12 @@ class BlockcheckPage(BasePage):
             show_page(self.window(), PageName.ORCHESTRA_SETTINGS)
             return
         if action == "orchestra":
-            # the site is the orchestrator's: show its row in the «Сайты» table
+            # the site is the orchestrator's: show its row on the «Сайты оркестратора» page
             from app.page_names import PageName
             from ui.window_adapter import get_loaded_page, show_page
 
-            show_page(self.window(), PageName.ORCHESTRA)
-            page = get_loaded_page(self.window(), PageName.ORCHESTRA)
+            show_page(self.window(), PageName.ORCHESTRA_SITES)
+            page = get_loaded_page(self.window(), PageName.ORCHESTRA_SITES)
             show_site = getattr(page, "show_site", None)
             if callable(show_site):
                 show_site(target)

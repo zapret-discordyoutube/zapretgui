@@ -25,6 +25,7 @@ from ui.page_deps.system import (
     build_network_page_kwargs,
     build_orchestra_page_kwargs,
     build_orchestra_settings_page_kwargs,
+    build_orchestra_sites_page_kwargs,
     build_premium_page_kwargs,
     build_servers_page_kwargs,
     build_support_page_kwargs,
@@ -213,6 +214,10 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
         build_orchestra_page_kwargs,
         features=("orchestra", "runtime"),
         actions=("launch_control",),
+    ),
+    PageName.ORCHESTRA_SITES: PageDepsSpec(
+        build_orchestra_sites_page_kwargs,
+        features=("orchestra",),
     ),
     PageName.ORCHESTRA_SETTINGS: PageDepsSpec(
         build_orchestra_settings_page_kwargs,

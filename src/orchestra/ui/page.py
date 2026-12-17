@@ -14,36 +14,28 @@ import time
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 from qfluentwidgets import (
-    Action,
     BodyLabel,
     BreadcrumbBar,
     CaptionLabel,
     CardWidget,
     CheckBox,
-    ComboBox,
     FluentIcon,
     InfoBar,
     ListWidget,
     PushButton,
-    RoundMenu,
     SearchLineEdit,
     StrongBodyLabel,
-    TableView,
-    TitleLabel,
     TextBrowser,
-    PlainTextEdit,
     PrimaryPushButton,
 )
 
 from log.log import log
-from orchestra.event_view import feed_line, matches
-from orchestra.control import POOL_TITLES
+from orchestra.event_view import feed_line, feed_table, log_html, matches
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
-from orchestra.ui.sites_model import SitesFilter, SitesModel
-from orchestra.ui.widgets import StatTile, section_card
+from orchestra.ui.widgets import StatTile, fit_to_viewport, section_card
 from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
 from ui.navigation.history import ScreenState
@@ -185,59 +177,11 @@ class OrchestraPage(BasePage):
         row.addWidget(self.feed_copy)
         box.addLayout(row)
         self.feed = TextBrowser(card)
-        self.feed.setMinimumHeight(260)
         self.feed.setOpenLinks(False)
         set_control_accessibility(self.feed, name="Лента событий оркестратора", description="Закрепления, успехи и неудачи стратегий по сайтам, новые сверху")
         box.addWidget(self.feed)
         layout.addWidget(card)
 
-        # сайты
-        card, box = _card(root, self._t("page.orchestra.section.sites", "Сайты"), FluentIcon.GLOBE)
-        row = QHBoxLayout()
-        self.sites_search = SearchLineEdit(card)
-        self.sites_search.setPlaceholderText("Найти сайт")
-        row.addWidget(self.sites_search, 1)
-        self.pool_combo = ComboBox(card)
-        self.pool_combo.addItem("Все протоколы", userData="")
-        for key, title in POOL_TITLES.items():
-            self.pool_combo.addItem(title, userData=key)
-        row.addWidget(self.pool_combo)
-        box.addLayout(row)
-        self.sites_hint = CaptionLabel("Правая кнопка по сайту: закрепить другую стратегию, снять закрепление, запретить стратегию, забыть сайт.", card)
-        self.sites_hint.setWordWrap(True)
-        box.addWidget(self.sites_hint)
-        self.sites_model = SitesModel(self)
-        self.sites_filter = SitesFilter(self)
-        self.sites_filter.setSourceModel(self.sites_model)
-        self.sites_search.textChanged.connect(self.sites_filter.set_text)
-        self.pool_combo.currentIndexChanged.connect(lambda *_: self.sites_filter.set_pool(self.pool_combo.currentData() or ""))
-        self.sites = TableView(card)
-        self.sites.setModel(self.sites_filter)
-        self.sites.setSortingEnabled(True)
-        self.sites.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.sites.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.sites.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.sites.verticalHeader().hide()
-        # short columns (protocol, successes, state) take their text width, the names share the rest;
-        # no wrapping: "100% (3/3)" and "🔒 закреплена" stay on one line (22.0.0.5 wrapped and cut them)
-        header = self.sites.horizontalHeader()
-        for column, mode in (
-            (0, QHeaderView.ResizeMode.Stretch),
-            (1, QHeaderView.ResizeMode.ResizeToContents),
-            (2, QHeaderView.ResizeMode.Stretch),
-            (3, QHeaderView.ResizeMode.ResizeToContents),
-            (4, QHeaderView.ResizeMode.ResizeToContents),
-        ):
-            header.setSectionResizeMode(column, mode)
-        self.sites.setWordWrap(False)
-        self.sites.setMinimumHeight(380)
-        self.sites.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.sites.customContextMenuRequested.connect(self._sites_menu)
-        set_control_accessibility(self.sites, name="Сайты оркестратора", description="Сайт, протокол, стратегия, успехи и состояние. Действия — по правой кнопке")
-        box.addWidget(self.sites)
-        self.sites_empty = CaptionLabel("Сайтов пока нет: оркестратор их запомнит, когда вы откроете их в браузере.", card)
-        box.addWidget(self.sites_empty)
-        layout.addWidget(card)
         layout.addStretch(1)
 
     def _build_history(self, root: QWidget) -> None:
@@ -262,10 +206,11 @@ class OrchestraPage(BasePage):
         self.logs_list.setMinimumHeight(180)
         self.logs_list.itemClicked.connect(lambda item: self._open_log(item.data(Qt.ItemDataRole.UserRole)))
         box.addWidget(self.logs_list)
-        self.log_view = PlainTextEdit(card)
-        self.log_view.setReadOnly(True)
-        self.log_view.setMinimumHeight(360)
+        # the log is drawn like the live feed: a table of events, newest on top
+        self.log_view = TextBrowser(card)
+        self.log_view.setOpenLinks(False)
         self.log_view.setPlaceholderText("Выберите журнал в списке")
+        set_control_accessibility(self.log_view, name="Журнал запуска оркестратора", description="События выбранного запуска, новые сверху")
         box.addWidget(self.log_view)
         layout.addWidget(card)
         layout.addStretch(1)
@@ -278,6 +223,18 @@ class OrchestraPage(BasePage):
         self._reload_data()
         self._events_timer.start()
         self._data_timer.start()
+        self._fit()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        # «Что происходит» takes the rest of the window (owner 2026-12-17), the opened log as well
+        if self._screen == self.SCREEN_HISTORY:
+            fit_to_viewport(self, self.log_view, bottom=60, minimum=320)
+        else:
+            fit_to_viewport(self, self.feed, bottom=60)
 
     def on_page_hidden(self) -> None:
         self._events_timer.stop()
@@ -331,12 +288,16 @@ class OrchestraPage(BasePage):
     def _render_feed(self, *_args) -> None:
         text = self.feed_search.text()
         important = self.feed_important.isChecked()
-        shown = [line.html for line in reversed(self._feed_lines) if matches(line, text=text, only_important=important)]
+        shown = [line for line in reversed(self._feed_lines) if matches(line, text=text, only_important=important)]
         if not shown:
             empty = "Событий пока нет. Откройте сайт в браузере — здесь появится, какая стратегия сработала." if not self._feed_lines else "Нет событий под этот фильтр."
             self.feed.setHtml(f'<p style="color:{self._colors()["muted"]}">{empty}</p>')
             return
-        self.feed.setHtml('<div style="line-height:150%">' + "<br>".join(shown[:400]) + "</div>")
+        bar = self.feed.verticalScrollBar()
+        at_top = bar.value() == 0
+        self.feed.setHtml(feed_table(shown[:400]))
+        if not at_top:
+            bar.setValue(bar.value())  # reading older lines: new ones do not throw the view to the top
 
     def _render_status(self, runner) -> None:
         view = status_of(facts_from(runner, locked_sites=self._locked_sites, now=time.time()))
@@ -392,101 +353,18 @@ class OrchestraPage(BasePage):
         QGuiApplication.clipboard().setText("\n".join(line.text for line in self._feed_lines))
         InfoBar.success("Скопировано", "Лента событий в буфере обмена", parent=self.window(), duration=1500)
 
-    # ---------------------------------------------------------------- sites
+    # ---------------------------------------------------------------- numbers
     def _reload_data(self) -> None:
         service = self._service()
-        self._data_bg.run(lambda: (service.overview(), service.sites()), self._apply_data)
+        self._data_bg.run(service.overview, self._apply_data)
 
-    def _apply_data(self, result) -> None:
-        overview, rows = result
+    def _apply_data(self, overview) -> None:
         self._locked_sites = overview.locked
         self._tiles["sites"].set_value(overview.sites)
         self._tiles["locked"].set_value(overview.locked)
-        self.sites_model.set_rows(rows)
-        self.sites_empty.setVisible(not rows)
         runner = self._runner()
         if runner is not None:
             self._render_status(runner)
-
-    def _selected_site(self):
-        index = self.sites.currentIndex()
-        if not index.isValid():
-            return None
-        return self.sites_model.row_at(self.sites_filter.mapToSource(index).row())
-
-    def _sites_menu(self, pos) -> None:
-        index = self.sites.indexAt(pos)
-        if index.isValid():
-            self.sites.setCurrentIndex(index)
-        row = self._selected_site()
-        if row is None:
-            return
-        menu = RoundMenu(parent=self)
-        menu.addAction(Action(FluentIcon.PIN, "Закрепить другую стратегию…", triggered=lambda: self._choose_and_pin(row)))
-        if row.locked:
-            menu.addAction(Action(FluentIcon.UNPIN, "Снять закрепление", triggered=lambda: self._act("unpin", row)))
-        if row.strategy:
-            menu.addAction(Action(FluentIcon.CANCEL, f"Запретить {row.strategy}", triggered=lambda: self._act("ban", row)))
-        for banned in row.banned:
-            menu.addAction(Action(FluentIcon.ACCEPT, f"Разрешить {banned}", triggered=lambda _=False, sid=banned: self._act("unban", row, sid)))
-        menu.addSeparator()
-        menu.addAction(Action(FluentIcon.DELETE, "Забыть сайт (подобрать заново)", triggered=lambda: self._act("forget", row)))
-        menu.addAction(Action(FluentIcon.REMOVE_FROM, "Не трогать сайт (белый список)", triggered=lambda: self._act("whitelist", row)))
-        menu.addAction(Action(FluentIcon.COPY, "Копировать имя сайта", triggered=lambda: QGuiApplication.clipboard().setText(row.host)))
-        menu.exec(self.sites.viewport().mapToGlobal(pos))
-
-    def _choose_and_pin(self, row) -> None:
-        service = self._service()
-        self._action_bg.run(
-            lambda: (service.pool_strategies(row.pool), service.strategy_stats(row.host, row.pool)),
-            lambda data: self._show_pin_dialog(row, *data),
-            self._action_failed,
-        )
-
-    def _show_pin_dialog(self, row, strategies, tried) -> None:
-        from orchestra.ui.strategy_dialog import StrategyDialog
-
-        dialog = StrategyDialog(
-            self,
-            title=f"Стратегия для {row.host}",
-            hint=f"Протокол {POOL_TITLES.get(row.pool, row.pool)}. Сверху — стратегии, которые уже пробовали для этого сайта.",
-            strategies=strategies,
-            tried=tried,
-        )
-        if dialog.exec() and dialog.chosen:
-            self._act("pin", row, dialog.chosen)
-
-    _ACTION_TEXT = {
-        "pin": "Стратегия {strategy} закреплена за {host}",
-        "unpin": "Закрепление {host} снято",
-        "ban": "Стратегия {strategy} запрещена для {host}",
-        "unban": "Стратегия {strategy} снова разрешена для {host}",
-        "forget": "{host} забыт: стратегия подберётся заново",
-        "whitelist": "{host} добавлен в белый список: оркестратор его не трогает",
-    }
-
-    def _act(self, action: str, row, strategy: str = "") -> None:
-        service = self._service()
-        strategy = strategy or row.strategy
-        calls = {
-            "pin": lambda: service.pin(row.host, row.pool, strategy),
-            "unpin": lambda: service.unpin(row.host, row.pool),
-            "ban": lambda: service.ban(row.host, row.pool, strategy),
-            "unban": lambda: service.unban(row.host, row.pool, strategy),
-            "forget": lambda: service.forget(row.host, row.pool),
-            "whitelist": lambda: service.whitelist_add(row.host),
-        }
-        text = self._ACTION_TEXT[action].format(host=row.host, strategy=strategy)
-
-        def done(restarted) -> None:
-            suffix = " Оркестратор перезапущен." if restarted is True and action != "whitelist" else ""
-            InfoBar.success("Готово", text + suffix, parent=self.window(), duration=2500)
-            self._reload_data()
-
-        self._action_bg.run(calls[action], done, self._action_failed)
-
-    def _action_failed(self, error: str) -> None:
-        InfoBar.error("Не получилось", error, parent=self.window(), duration=5000)
 
     # ---------------------------------------------------------------- history screen
     def _set_screen(self, screen: str, *, log_id: str = "") -> None:
@@ -498,6 +376,7 @@ class OrchestraPage(BasePage):
         self._rebuild_breadcrumb()
         if history:
             self._reload_logs()
+        self._fit()
         self.navigation_screen_changed.emit()
 
     def _rebuild_breadcrumb(self) -> None:
@@ -525,13 +404,6 @@ class OrchestraPage(BasePage):
 
     def _open_history(self) -> None:
         self._set_screen(self.SCREEN_HISTORY)
-
-    def show_site(self, host: str) -> None:
-        """Opened from BlockCheck: the «Сайты» table filtered to this site, scrolled into view."""
-        self._set_screen(self.SCREEN_MAIN)
-        self.pool_combo.setCurrentIndex(0)
-        self.sites_search.setText(str(host or "").strip())
-        self.ensureWidgetVisible(self.sites)
 
     def navigation_screen(self) -> ScreenState:
         if self._screen == self.SCREEN_HISTORY:
@@ -570,7 +442,7 @@ class OrchestraPage(BasePage):
         service = self._service()
         self._open_log_id = str(log_id)
         self._rebuild_breadcrumb()
-        self._logs_bg.run(lambda: service.log_text(str(log_id)), lambda text: self.log_view.setPlainText(text or "Журнал пуст"), self._action_failed)
+        self._logs_bg.run(lambda: service.log_text(str(log_id)), lambda text: self.log_view.setHtml(log_html(text, self._colors()) if text else "Журнал пуст"), self._action_failed)
 
     def _delete_selected_log(self) -> None:
         item = self.logs_list.currentItem()
@@ -583,6 +455,9 @@ class OrchestraPage(BasePage):
     def _clear_logs(self) -> None:
         service = self._service()
         self._logs_bg.run(service.clear_logs, lambda _n: (self.log_view.clear(), self._reload_logs()), self._action_failed)
+
+    def _action_failed(self, error: str) -> None:
+        InfoBar.error("Не получилось", error, parent=self.window(), duration=5000)
 
     def _open_logs_folder(self) -> None:
         service = self._service()

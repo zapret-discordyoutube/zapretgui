@@ -360,6 +360,18 @@ PAGE_ROUTE_SPECS: dict[PageName, PageRouteSpec] = {
         breadcrumb_parent=None,
         sidebar_group="root",
     ),
+    # the sites table is its own page right under «Оркестратор» (owner 2026-12-17: it did not fit one window)
+    PageName.ORCHESTRA_SITES: PageRouteSpec(
+        page_name=PageName.ORCHESTRA_SITES,
+        module_name="orchestra.ui.sites_page",
+        class_name="OrchestraSitesPage",
+        route_key="OrchestraSitesPage",
+        is_top_level=True,
+        is_hidden=False,
+        launch_modes=_ORCHESTRA,
+        breadcrumb_parent=None,
+        sidebar_group="root",
+    ),
     PageName.TELEGRAM_PROXY: PageRouteSpec(
         page_name=PageName.TELEGRAM_PROXY,
         module_name="telegram_proxy.ui.page",
@@ -410,6 +422,7 @@ PAGE_CLEANUP_ORDER: tuple[PageName, ...] = (
     PageName.NETWORK_CUSTOM_DNS,
     PageName.NETWORK,
     PageName.ORCHESTRA,
+    PageName.ORCHESTRA_SITES,
     PageName.ORCHESTRA_SETTINGS,
     PageName.APPEARANCE,
     PageName.PREMIUM,
