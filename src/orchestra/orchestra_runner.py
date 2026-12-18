@@ -1037,6 +1037,20 @@ class OrchestraRunner:
         host, bad, pool = str(event.get("host") or ""), str(event.get("ip") or ""), str(event.get("pool") or "")
         if not host or not bad:
             return
+        try:
+            from hosts.commands import names_on_address
+            from hosts.hosts import _iter_managed_hosts_block_rows, safe_read_hosts_file
+
+            # Адрес из файла hosts (посредник профиля) и имя, которое человек сам вписал профилем, — дело движка
+            # hosts, а не этого поиска: проверки адресов hosts идут через обход и без этого фильтра выглядели как
+            # «закрытый адрес» (e2e 2026-12-18: десятки сервисов получили «запасной адрес» поверх своего профиля)
+            if names_on_address(bad):
+                return
+            rows = _iter_managed_hosts_block_rows((safe_read_hosts_file() or "").splitlines(keepends=True))
+            if any(str(domain).strip().casefold() == host.casefold() for domain, _ip in rows):
+                return
+        except Exception:
+            return
         now = time.monotonic()
         seen = getattr(self, "_fallback_tried", None)
         if seen is None:
