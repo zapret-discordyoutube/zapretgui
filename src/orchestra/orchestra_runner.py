@@ -1000,6 +1000,8 @@ class OrchestraRunner:
                 self.last_unlock_at = max(getattr(self, "last_unlock_at", 0.0), stamp)
 
     def _handle_event(self, event: dict) -> None:
+        if event.get("ev") == "unreach":
+            self._note_unreachable(event)
         self._remember_event(event)
         kind = event.get("ev")
         host = str(event.get("host") or "")
@@ -1011,6 +1013,38 @@ class OrchestraRunner:
         text = format_event(event)
         if text:
             self._emit(text)
+
+    def _note_unreachable(self, event: dict) -> None:
+        """Адрес не принимает соединение: журнал называет имена, которые ведёт туда hosts, а сами адреса
+        hosts перепроверяются по этому сигналу (не чаще раза в полчаса на адрес)."""
+        ip = str(event.get("ip") or "")
+        try:
+            from hosts.commands import names_on_address
+
+            names = names_on_address(ip)
+        except Exception as e:
+            log(f"Оркестратор: не удалось прочитать hosts для {ip}: {e}", "DEBUG")
+            return
+        if not names:
+            return
+        event["hosts_names"] = names
+        now = time.monotonic()
+        checked = getattr(self, "_unreach_checked", None)
+        if checked is None:
+            checked = self._unreach_checked = {}
+        if now - checked.get(ip, -1e9) < 1800:
+            return
+        checked[ip] = now
+
+        def _recheck() -> None:
+            try:
+                from hosts.commands import recheck_after_unreachable
+
+                recheck_after_unreachable(ip)
+            except Exception as e:
+                log(f"Оркестратор: проверка адресов hosts после {ip} не удалась: {e}", "WARNING")
+
+        threading.Thread(target=_recheck, name="hosts-unreach-check", daemon=True).start()
 
     def stop(self) -> bool:
         """Останавливает оркестратор. True если выход процесса подтверждён."""

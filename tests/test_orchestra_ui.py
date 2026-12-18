@@ -153,6 +153,26 @@ def test_choice_borrowed_from_neighbouring_addresses_says_so():
     assert "работает у соседних адресов этой же сети" in line
 
 
+def test_unreachable_address_names_the_hosts_entries_and_reads_back():
+    # owner 2026-12-18: gql.twitch.tv sat on three dead relays from the hosts file and the log said nothing
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "unreach", "pool": "tls", "host": "", "strategy": "", "n": 3, "ip": "103.137.248.145", "port": 443,
+             "hosts_names": ["gql.twitch.tv", "usher.ttvnw.net"]}
+    line = format_event(event)
+    assert "UNREACHABLE: 103.137.248.145:443 [TLS]" in line
+    assert "3 попыток без ответа" in line and "gql.twitch.tv, usher.ttvnw.net" in line and "файл hosts" in line
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "unreach" and parsed["pool"] == "tls"
+    shown = feed_line(parsed, COLORS)
+    assert "не принимает соединение" in shown.text and "gql.twitch.tv" in shown.text
+    # a named site: the address goes to the details
+    named = format_event({**event, "host": "example.com", "hosts_names": []})
+    assert "UNREACHABLE: example.com [TLS]" in named and named.endswith("| 103.137.248.145:443")
+    assert "файл hosts" not in named
+
+
 def test_log_says_the_browser_refused_the_answer():
     # google.com over IPv6 2026-12-18: a fake reached the server, the browser showed ERR_SSL_PROTOCOL_ERROR
     from orchestra.event_view import parse_log_line

@@ -311,6 +311,41 @@ def save_hosts_text(text: str) -> HostsCommandResult:
     return HostsCommandResult(True, str(HOSTS_PATH), changed=True)
 
 
+def names_on_address(address: str) -> list[str]:
+    """Имена, которые блок ZapretGUI в hosts ведёт на этот адрес (для строки журнала оркестратора)."""
+    from hosts.hosts import _iter_managed_hosts_block_rows, safe_read_hosts_file
+
+    key = str(address or "").strip().strip("[]").casefold()
+    if not key:
+        return []
+    rows = _iter_managed_hosts_block_rows((safe_read_hosts_file() or "").splitlines(keepends=True))
+    return list(dict.fromkeys(str(domain) for domain, ip in rows if str(ip).strip().casefold() == key))
+
+
+def recheck_after_unreachable(address: str) -> bool:
+    """Оркестратор увидел, что адрес из hosts не принимает соединение: это сигнал беды (utils.probe_gate,
+    Why.SIGNAL) для сервисов, чьи строки ведут на него. Их адреса проверяются сразу, не дожидаясь плановой
+    проверки раз в шесть часов, и блок hosts переписывается. True — проверка прошла."""
+    from hosts.hosts import _build_service_selection_rows
+    from utils.probe_gate import Why, user_run_active
+
+    if user_run_active():
+        # идёт проверка по кнопке: её соединения не смешиваются с чужими
+        return False
+    key = str(address or "").strip().strip("[]").casefold()
+    selection = load_user_selection()
+    services = [
+        name
+        for name, profile in selection.items()
+        if any(str(ip).strip().casefold() == key for _domain, ip in _build_service_selection_rows({name: profile})[0])
+    ]
+    if not services:
+        return False
+    check_addresses(why=Why.SIGNAL, recheck=set(services))
+    refresh_applied_selection()
+    return True
+
+
 def load_user_selection() -> dict[str, str]:
     from hosts.proxy_domains import load_user_hosts_selection
 

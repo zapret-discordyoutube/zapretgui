@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, short_reason, site_label, unlock_reason, why_text
+from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, short_reason, site_label, unlock_reason, unreach_text, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -19,11 +19,12 @@ _KINDS = {
     "dpi_changed": ("⚠", "провайдер сменил блокировку", "warn"),
     "reset": ("↺", "сайт забыт", "muted"),
     "choose": ("→", "пробует", "muted"),
+    "unreach": ("⛔", "не принимает соединение", "bad"),
 }
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
-FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset"})
-IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail"})
+FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach"})
+IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach"})
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,13 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
         reason = unlock_reason(n)
     elif kind == "choose":
         reason = str(event.get("reason") or "") or choose_reason(n, host)
+    elif kind == "unreach":
+        reason = str(event.get("reason") or "") or unreach_text(event)
+        where = str(event.get("details") or "") or details_text({"ip": event.get("ip"), "port": event.get("port")})
+        if not host:
+            host = where
+        elif where != host:
+            details = where
     host = site_label(host)  # rutracker.org#6 reads «rutracker.org (IPv6)»: IPv6 is learned apart
     text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", word, strategy, counts, f"· {reason}" if reason else "", f"| {details}" if details else "") if part)
     esc = html.escape
@@ -113,13 +121,14 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\]"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\]"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
+    r"|\s+—\s+(?P<why5>.*)$"
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
     r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ)))?\))?\s*$"
 )
-_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose"}
+_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach"}
 
 
 def parse_log_line(line: str) -> dict | None:
@@ -137,8 +146,8 @@ def parse_log_line(line: str) -> dict | None:
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
         "n": -1 if g["cut"] else (-2 if g["quic"] else (-3 if g["refused"] else (g["n"] or g["un"] or 0))),
-        "reason": (g["reason"] or g["why4"] or "").split(" | ", 1)[0],
-        "details": (g["reason"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or "") else "",
+        "reason": (g["reason"] or g["why4"] or g["why5"] or "").split(" | ", 1)[0],
+        "details": (g["reason"] or g["why5"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or g["why5"] or "") else "",
     }
 
 

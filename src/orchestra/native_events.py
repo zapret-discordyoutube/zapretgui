@@ -237,6 +237,18 @@ def details_text(event: dict) -> str:
     return " · ".join(parts)
 
 
+def unreach_text(event: dict) -> str:
+    """An address that never answered the connection (engine event «unreach»), with the names the hosts file
+    points there (owner 2026-12-18: gql.twitch.tv sat on three dead relays and the log said nothing)."""
+    n = _count(event.get("n"))
+    text = f"адрес не принимает соединение: {n} попыток без ответа — сервер выключен или адрес закрыт провайдером"
+    names = [str(name) for name in (event.get("hosts_names") or ()) if str(name)]
+    if names:
+        shown = ", ".join(names[:4]) + (f" и ещё {len(names) - 4}" if len(names) > 4 else "")
+        text += f"; сюда ведёт файл hosts: {shown} — запись устарела, программа перепроверит адреса hosts"
+    return text
+
+
 def _kb(n: int) -> str:
     return f"{n} Б" if n < 1024 else f"{round(n / 1024)} КБ"
 
@@ -281,6 +293,10 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
+    if kind == "unreach":
+        where = details_text({"ip": event.get("ip"), "port": event.get("port")})
+        who = host or where
+        return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}] — {unreach_text(event)}" + (f" | {where}" if who != where else "")
     if kind == "choose":
         reason = choose_reason(n, str(event.get("host") or ""))
         return f"[{stamp}] → TRY: {host} [{pool}] strategy={strategy}" + (f" — {reason}" if reason else "")

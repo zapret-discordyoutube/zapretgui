@@ -820,6 +820,42 @@ class ScheduledCheckTests(unittest.TestCase):
         self.assertEqual(_rows(overlay)[0], ("www.youtube.com", "1.1.1.2"))
 
 
+class UnreachableSignalTests(unittest.TestCase):
+    """Оркестратор увидел, что адрес из hosts не принимает соединение (владелец 2026-12-18, Twitch)."""
+
+    HOSTS = (
+        "127.0.0.1 localhost\n"
+        "# >>> zapretgui:hosts managed begin >>>\n"
+        "103.137.248.145 gql.twitch.tv\n"
+        "91.132.224.167 gql.twitch.tv\n"
+        "103.137.248.145 usher.ttvnw.net\n"
+        "1.2.3.4 other.example\n"
+        "# <<< zapretgui:hosts managed end <<<\n"
+    )
+
+    def test_names_on_address_come_from_the_zapretgui_block(self) -> None:
+        from hosts import commands
+
+        with patch("hosts.hosts.safe_read_hosts_file", return_value=self.HOSTS):
+            self.assertEqual(commands.names_on_address("103.137.248.145"), ["gql.twitch.tv", "usher.ttvnw.net"])
+            self.assertEqual(commands.names_on_address("9.9.9.9"), [])
+
+    def test_signal_rechecks_only_the_services_on_that_address(self) -> None:
+        from hosts import commands
+
+        rows = {"Twitch": [("gql.twitch.tv", "103.137.248.145")], "Other": [("other.example", "1.2.3.4")]}
+        calls = []
+        with patch.object(commands, "load_user_selection", return_value={"Twitch": "comss", "Other": "comss"}), \
+             patch("hosts.hosts._build_service_selection_rows", side_effect=lambda sel: (rows[next(iter(sel))], True)), \
+             patch.object(commands, "check_addresses", side_effect=lambda **kw: calls.append(kw)), \
+             patch.object(commands, "refresh_applied_selection") as refresh, \
+             patch("utils.probe_gate.user_run_active", return_value=False):
+            self.assertTrue(commands.recheck_after_unreachable("103.137.248.145"))
+            self.assertEqual(calls, [{"why": Why.SIGNAL, "recheck": {"Twitch"}}])
+            refresh.assert_called_once()
+            self.assertFalse(commands.recheck_after_unreachable("9.9.9.9"))
+
+
 class CommandTests(unittest.TestCase):
     """Команда проверки: сеть подменена, набор адресов лежит в словаре вместо настроек."""
 
