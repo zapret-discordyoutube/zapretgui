@@ -899,6 +899,7 @@ class OrchestraRunner:
             self.output_thread.start()
             self.events_thread = threading.Thread(target=self._read_events, daemon=True)
             self.events_thread.start()
+            self._start_unanswered_watch(self.running_process)
 
             signaled = self._startup_signal.wait(_STARTUP_READY_TIMEOUT_SEC)
             if self._startup_ready:
@@ -1010,9 +1011,34 @@ class OrchestraRunner:
             elif kind == "unlock":
                 self.last_unlock_at = max(getattr(self, "last_unlock_at", 0.0), stamp)
 
+    def _start_unanswered_watch(self, process) -> None:
+        """Соединения, оставшиеся без ответа на SYN (бан по IP): движок их не видит, видит таблица TCP Windows
+        (orchestra.unanswered_watch). Наблюдение живёт, пока жив этот процесс движка."""
+        try:
+            from orchestra.unanswered_watch import start_watch
+
+            start_watch(
+                emit=self._handle_event,
+                running=lambda: self.running_process is process and process.poll() is None,
+                known_names=self._names_seen_on,
+            )
+        except Exception as e:
+            log(f"Оркестратор: наблюдение за соединениями без ответа не запущено: {e}", "DEBUG")
+
+    def _names_seen_on(self, address: str) -> list[str]:
+        """Имена сайтов, которые движок уже видел на этом адресе (из его событий)."""
+        key = str(address or "").strip().casefold()
+        with self._events_lock:
+            hosts = [str(event.get("sni") or event.get("host") or "") for _n, event in self._events
+                     if str(event.get("ip") or "").strip().casefold() == key and event.get("ev") in ("success", "fail", "choose")]
+        return list(dict.fromkeys(host.removesuffix("#6") for host in reversed(hosts) if host and "/" not in host))
+
     def _handle_event(self, event: dict) -> None:
         if event.get("ev") == "unreach":
             self._note_unreachable(event)
+            if event.get("host") and not event.get("hosts_names"):
+                # имя известно и hosts туда не ведёт: сайту ищется другой адрес, как после «адрес закрыт»
+                self._find_fallback(event)
         if event.get("ev") == "addr_blocked":
             self._find_fallback(event)
         self._remember_event(event)
@@ -1046,7 +1072,13 @@ class OrchestraRunner:
             # «закрытый адрес» (e2e 2026-12-18: десятки сервисов получили «запасной адрес» поверх своего профиля)
             from hosts.proxy_domains import get_relay_addresses
 
-            if names_on_address(bad) or bad.casefold() in {str(a).strip().casefold() for a in get_relay_addresses()}:
+            if names_on_address(bad):
+                # посредник из hosts молчит на десятках стратегий: тот же сигнал беды, что и «не принимает
+                # соединение» — адреса hosts перепроверяются сразу (e2e 2026-12-18: посредник GeoHide 193.233.112.67
+                # держал wix, avast, zerossl и ещё десятки сайтов, а проверка шла только раз в шесть часов)
+                self._note_unreachable({"ip": bad})
+                return
+            if bad.casefold() in {str(a).strip().casefold() for a in get_relay_addresses()}:
                 return
             rows = _iter_managed_hosts_block_rows((safe_read_hosts_file() or "").splitlines(keepends=True))
             if any(str(domain).strip().casefold() == host.casefold() for domain, _ip in rows):

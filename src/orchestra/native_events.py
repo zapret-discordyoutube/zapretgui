@@ -269,6 +269,9 @@ def unreach_text(event: dict) -> str:
     if names:
         shown = ", ".join(names[:4]) + (f" и ещё {len(names) - 4}" if len(names) > 4 else "")
         text += f"; сюда ведёт файл hosts: {shown} — запись устарела, программа перепроверит адреса hosts"
+    elif str(event.get("host") or ""):
+        # бан по IP (orchestra.unanswered_watch): стратегии тут бессильны, нужен другой адрес
+        text += "; обход тут не поможет: запрос с именем сайта даже не уходит. Программа ищет сайту другой адрес"
     return text
 
 

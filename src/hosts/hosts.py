@@ -582,13 +582,23 @@ class HostsManager:
         self.set_status("Нет прав для изменения файла hosts")
         log("Нет прав для изменения файла hosts")
 
-    def apply_service_dns_selections(self, service_dns: dict[str, str], static_enabled: set[str] | None = None) -> bool:
+    def apply_service_dns_selections(
+        self,
+        service_dns: dict[str, str],
+        static_enabled: set[str] | None = None,
+        *,
+        leave_out_stranded: bool = False,
+    ) -> bool:
         """
         Применяет выбор DNS-профилей по сервисам.
 
         Args:
             service_dns: {service_name: profile_name or 'off'}
             static_enabled: set(service_name) для сервисов, которые включаются без выбора профиля
+            leave_out_stranded: сервис без единого живого посредника не останавливает запись, а его имена
+                не пишутся (сайт идёт обычным путём через обход). Для проверки без участия человека: при
+                запуске одна такая служба (WorkOS у владельца 2026-12-18) отменяла запись всего файла, и
+                найденные мёртвые посредники GeoHide у десятков сайтов оставались в hosts.
         """
         log("🟡 apply_service_dns_selections начат", "DEBUG")
         # Сервисы, у которых не ответил ни один посредник: запись по ним можно повторить со свежими.
@@ -617,7 +627,13 @@ class HostsManager:
             dead_keys = {str(address).strip().casefold() for address in dead}
             stranded = _services_left_without_relay(service_dns, dead_keys)
             self.stranded_services = list(stranded)
-            if stranded:
+            if stranded and leave_out_stranded:
+                log(
+                    f"Hosts: у сервисов {', '.join(stranded)} не отвечает ни один посредник ({', '.join(dead)}) — "
+                    "их имена не записаны, сайты идут обычным путём через обход",
+                    "WARNING",
+                )
+            elif stranded:
                 self.set_status(
                     f"{', '.join(stranded)}: ни один сервер-посредник профиля не отвечает из вашей сети "
                     f"({', '.join(dead)}) — похоже, их блокирует провайдер. Файл hosts не изменён. "
@@ -698,7 +714,7 @@ class HostsManager:
         if not should_apply:
             log(f"Hosts при запуске: обновление не нужно ({reason})", "DEBUG")
             return False, reason
-        if not self.apply_service_dns_selections(service_dns):
+        if not self.apply_service_dns_selections(service_dns, leave_out_stranded=True):
             self.refresh_write_failed = True
             reason = self.last_status or "не удалось переписать hosts"
             log(f"Hosts при запуске: не удалось обновить адреса: {reason}", "WARNING")

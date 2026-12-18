@@ -120,7 +120,7 @@ class HostsRelayCheckTests(unittest.TestCase):
         ("i.instagram.com", "157.240.245.174"),
     ]
 
-    def _apply(self, selection, *, proxy_services, rows_by_service, written=""):
+    def _apply(self, selection, *, proxy_services, rows_by_service, written="", leave_out=False):
         from hosts import hosts as hosts_module
 
         manager = hosts_module.HostsManager.__new__(hosts_module.HostsManager)
@@ -147,7 +147,7 @@ class HostsRelayCheckTests(unittest.TestCase):
             patch.object(hosts_module, "is_ipv6_available", return_value=True),
             patch.object(hosts_module.HostsManager, "apply_domain_ip_rows", return_value=True) as write,
         ):
-            ok = manager.apply_service_dns_selections(selection)
+            ok = manager.apply_service_dns_selections(selection, leave_out_stranded=leave_out)
         return ok, write, probed
 
     def test_direct_service_address_is_not_a_relay(self) -> None:
@@ -204,6 +204,20 @@ class HostsRelayCheckTests(unittest.TestCase):
         self.assertFalse(ok)
         write.assert_not_called()
         self.assertTrue(self.statuses[-1].startswith("ChatGPT: ни один сервер-посредник"))
+
+    # Проверка при запуске (владелец 2026-12-18): у WorkOS не ответил ни один посредник, и из-за одной этой
+    # службы не записались найденные мёртвые посредники GeoHide у десятков других сайтов.
+    def test_check_without_the_user_leaves_out_a_stranded_service_and_writes_the_rest(self) -> None:
+        ok, write, _probed = self._apply(
+            {"Instagram": "direct", "ChatGPT": "zapret_dns"},
+            proxy_services={"ChatGPT"},
+            rows_by_service={"Instagram": self.DIRECT_ROWS, "ChatGPT": self.ROWS},
+            leave_out=True,
+        )
+        self.assertTrue(ok)
+        written = write.call_args.args[0]
+        self.assertEqual({domain for domain, _ip in written} & {"chatgpt.com", "api.openai.com"}, set())
+        self.assertIn(("instagram.com", "157.240.245.174"), written)
 
     def test_relay_already_written_to_hosts_does_not_block_edits(self) -> None:
         from hosts import hosts as hosts_module

@@ -50,3 +50,19 @@ def test_block_lives_a_day_and_keeps_other_lines():
     block.drop_expired(now=now + timedelta(hours=25),
                        read_hosts_file=lambda: store["text"], write_hosts_file=lambda text: store.update(text=text) or True)
     assert block.BLOCK_BEGIN not in store["text"] and "localhost" in store["text"]
+
+
+def test_blocked_hosts_relay_rechecks_hosts_instead_of_searching(monkeypatch):
+    """Адрес из hosts молчит на десятках стратегий (посредник GeoHide 193.233.112.67, e2e 2026-12-18):
+    поиск запасного адреса его не трогает, а адреса hosts перепроверяются сразу."""
+    from hosts import commands
+    from orchestra import address_fallback
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    noted, searched = [], []
+    runner._note_unreachable = lambda event: noted.append(event["ip"])
+    monkeypatch.setattr(commands, "names_on_address", lambda ip: ["users.wix.com"] if ip == "193.233.112.67" else [])
+    monkeypatch.setattr(address_fallback, "find_alternative", lambda *a, **k: searched.append(a))
+    runner._find_fallback({"host": "users.wix.com", "ip": "193.233.112.67", "pool": "tls"})
+    assert noted == ["193.233.112.67"] and searched == []
