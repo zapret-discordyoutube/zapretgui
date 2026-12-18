@@ -32,7 +32,15 @@ from ipaddress import ip_address
 
 from hosts.catalog_repository import HostsCatalog
 
-__all__ = ["apply_overlay", "clean_overlay", "overlay_rows"]
+__all__ = ["LEFT_OUT", "apply_overlay", "clean_overlay", "overlay_rows"]
+
+# Строка набора «имя, LEFT_OUT»: имя профиля сейчас не пишется в hosts вовсе. Так движок
+# убирает имя, у которого молчат все посредники профиля: запись с мёртвым посредником не
+# открывает сайт, а ломает его (Twitch у владельца 2026-12-18: все три посредника Comss
+# не отвечали, gql.twitch.tv и usher.ttvnw.net стояли на них, видео не грузилось). Без
+# строки сайт идёт обычным DNS и обходом. Имя при этом остаётся в наборе, поэтому набор
+# по-прежнему покрывает все имена каталога.
+LEFT_OUT = "-"
 
 
 def _valid_ip(value: str) -> bool:
@@ -55,7 +63,7 @@ def clean_overlay(raw: object) -> dict:
                 if not isinstance(row, (list, tuple)) or len(row) != 2:
                     continue
                 host, address = str(row[0]).strip().lower(), str(row[1]).strip().lower()
-                if host and _valid_ip(address) and [host, address] not in pairs:
+                if host and (_valid_ip(address) or address == LEFT_OUT) and [host, address] not in pairs:
                     pairs.append([host, address])
             if pairs:
                 kept[str(profile_id)] = pairs
@@ -121,6 +129,8 @@ def _replace_profile(
         lanes[key].append(lane)
     wanted: dict[str, list[str]] = {}
     for host, address in rows:
+        if address == LEFT_OUT:
+            continue
         wanted.setdefault(host.casefold(), []).append(address)
     for key, addresses in wanted.items():
         for position, address in enumerate(addresses):

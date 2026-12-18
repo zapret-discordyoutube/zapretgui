@@ -14,7 +14,7 @@ from unittest.mock import patch
 from hosts import address_engine as engine
 from hosts import address_probe as probe_module
 from hosts.address_probe import ALIVE, DEAD, UNKNOWN, Probe
-from hosts.catalog_overlay import apply_overlay, clean_overlay
+from hosts.catalog_overlay import LEFT_OUT, apply_overlay, clean_overlay
 from hosts.catalog_repository import HOSTS_PROFILE_ID, HostsCatalog
 from utils.probe_gate import Why
 
@@ -311,6 +311,53 @@ class EngineTests(unittest.TestCase):
         self.assertEqual({front for _address, _host, front in asked}, {""})
         # Посредник один на все имена сервиса: проба на адрес, а не на каждое имя.
         self.assertEqual(len(asked), 2)
+
+    def test_relay_that_does_not_connect_leaves_hosts_and_the_others_carry_the_name(self) -> None:
+        """Twitch у владельца 2026-12-18: посредники Comss умерли, а строки с ними остались в hosts."""
+        catalog = _catalog(
+            dns_chatgpt=("ChatGPT", "relay", [("chatgpt.com", "5.5.5.1"), ("chatgpt.com", "5.5.5.2"), ("api.openai.com", "5.5.5.1"), ("api.openai.com", "5.5.5.2")])
+        )
+        verdicts = {"5.5.5.1": Probe(DEAD), "5.5.5.2": Probe(ALIVE, 40.0)}
+
+        overlay, report, _asked = _check(catalog, {"ChatGPT": "relay"}, verdicts, relays={"5.5.5.1", "5.5.5.2"}, strict=False)
+
+        self.assertEqual(_rows(overlay, "dns.chatgpt", "relay"), [("chatgpt.com", "5.5.5.2"), ("api.openai.com", "5.5.5.2")])
+        self.assertEqual(report.dropped, {"ChatGPT": ("5.5.5.1",)})
+
+    def test_name_whose_relays_are_all_dead_is_left_out_of_hosts(self) -> None:
+        """Все посредники имени молчат, а сеть есть: имя не пишется вовсе — сайт идёт обычным DNS и обходом."""
+        catalog = _catalog(
+            dns_twitch=("Twitch", "relay", [(host, address) for host in ("gql.twitch.tv", "usher.ttvnw.net") for address in ("5.5.5.1", "5.5.5.2", "5.5.5.3")])
+        )
+        verdicts = {address: Probe(DEAD) for address in ("5.5.5.1", "5.5.5.2", "5.5.5.3")}
+
+        overlay, report, _asked = _check(catalog, {"Twitch": "relay"}, verdicts, relays={"5.5.5.1", "5.5.5.2", "5.5.5.3"}, strict=False)
+
+        self.assertEqual(_rows(overlay, "dns.twitch", "relay"), [("gql.twitch.tv", LEFT_OUT), ("usher.ttvnw.net", LEFT_OUT)])
+        self.assertTrue(report.changed)
+        self.assertIn("Twitch", report.dropped)
+        # Набор принимается каталогом, и в hosts по этим именам не идёт ни одной строки.
+        applied = apply_overlay(catalog, overlay)
+        self.assertEqual([values for _host, values in applied.service_entries["Twitch"] if any(values)], [])
+        # Без связи — ничего не трогается.
+        offline, _report, _asked = _check(catalog, {"Twitch": "relay"}, verdicts, relays={"5.5.5.1", "5.5.5.2", "5.5.5.3"}, network=False)
+        self.assertIsNone(offline)
+
+    def test_left_out_name_comes_back_when_its_relay_answers_again(self) -> None:
+        catalog = _catalog(
+            dns_twitch=("Twitch", "relay", [(host, address) for host in ("gql.twitch.tv", "usher.ttvnw.net") for address in ("5.5.5.1", "5.5.5.2")])
+        )
+        relays = {"5.5.5.1", "5.5.5.2"}
+        dead = {address: Probe(DEAD) for address in relays}
+        left, _report, _asked = _check(catalog, {"Twitch": "relay"}, dead, relays=relays, strict=False)
+        self.assertEqual(clean_overlay(left)["services"], left["services"])
+
+        alive = {"5.5.5.1": Probe(ALIVE, 30.0), "5.5.5.2": Probe(DEAD)}
+        back, report, asked = _check(catalog, {"Twitch": "relay"}, alive, relays=relays, previous=left, why=Why.SCHEDULE)
+
+        self.assertIsNotNone(back)
+        self.assertEqual(_rows(back, "dns.twitch", "relay"), [("gql.twitch.tv", "5.5.5.1"), ("usher.ttvnw.net", "5.5.5.1")])
+        self.assertIn("5.5.5.1", {address for address, _host, _front in asked})
 
     def test_dns_profile_rows_that_are_not_relays_are_left_alone(self) -> None:
         """В профиле DNS рядом с посредником лежат обычные адреса сайтов (почта, внутренние серверы):

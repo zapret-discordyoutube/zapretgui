@@ -71,7 +71,7 @@ from datetime import datetime
 
 from hosts.address_probe import ALIVE, DEAD, UNKNOWN, Probe
 from hosts.address_scan import neighbours
-from hosts.catalog_overlay import clean_overlay
+from hosts.catalog_overlay import LEFT_OUT, clean_overlay
 from hosts.catalog_repository import HOSTS_PROFILE_ID, HostsCatalog
 from utils.probe_gate import Why, may_search
 
@@ -286,17 +286,26 @@ def check_selection(
         } if same_catalog else {}
         firsts: dict[tuple[str, str, str, str], tuple[str, str, str]] = {}
         owner: dict[tuple[str, str, str, str], str] = {}
+        revive: set[tuple[str, str, str, str]] = set()
         for plan in plans:
             rows = written.get((plan.service_id, plan.profile_id))
             current = _by_host([(str(host), str(address)) for host, address in rows]) if rows else plan.hosts
             for host, addresses in current.items():
+                left_out = addresses == [LEFT_OUT]
+                if left_out:
+                    # Имя убрано, потому что молчали все посредники: проверяется первый из каталога,
+                    # ответит — имя вернётся в hosts.
+                    addresses = plan.hosts.get(host, [])
                 first = next((address for address in addresses if _checked(plan, plan.hosts.get(host, addresses), address)), "")
                 if first:
                     key = plan.key(host, first)
                     firsts.setdefault(key, (first, host, plan.front_for(first)))
                     owner.setdefault(key, plan.service_id)
+                    if left_out:
+                        revive.add(key)
         light = _probe_all(firsts, probe)
-        troubled = {owner[key] for key, found in light.items() if found.verdict == DEAD}
+        troubled = {owner[key] for key, found in light.items() if found.verdict == DEAD and key not in revive}
+        troubled.update(owner[key] for key in revive if key in light and light[key].verdict == ALIVE)
         # Сервер профиля отдаёт посредник, которого в hosts нет: тоже беда, даже если старый ещё отвечает.
         for plan in plans:
             rows = written.get((plan.service_id, plan.profile_id))
@@ -463,6 +472,18 @@ def check_selection(
                     for address in addresses
                     if address in relay_set and address not in handed and address not in doomed
                 )
+            if not full:
+                # Профиль DNS: посредник, который не соединяется, когда сеть работает (до этого места
+                # доходит только проверка, где сеть есть), не открывает сайт, а ломает его — Chrome
+                # берёт первую строку имени. Он уходит из hosts; вернётся, когда снова ответит.
+                doomed.extend(
+                    address
+                    for address in addresses
+                    if address in relay_set
+                    and address not in doomed
+                    and (probed := verdicts.get(plan.key(host, address))) is not None
+                    and probed.verdict == DEAD
+                )
             if full:
                 # Адрес IPv4 считается мёртвым, только когда рядом отвечает другой IPv4. Не ответил ни
                 # один — значит, слепа проба (ей мешает обход, антивирус, сбой связи), а не умерли все
@@ -486,7 +507,7 @@ def check_selection(
             suspects_after.update(doubted)
             # Имя не остаётся без адреса, которым этот компьютер может пользоваться.
             usable = [address for address, _rank in ranked if address not in doomed and (ipv6 or not _is_v6(address))]
-            if not usable:
+            if not usable and full:
                 doomed = []
             ranked = [(address, rank) for address, rank in ranked if address not in unwritten]
             before_rows = [address for row_host, address in remembered.get((plan.service_id, plan.profile_id), ()) if row_host == host]
@@ -503,6 +524,9 @@ def check_selection(
             if newly:
                 added.setdefault(plan.service_name, set()).update(newly)
             result.extend([host, address] for address in ordered)
+            if not ordered and not full:
+                # Молчат все посредники имени: имя не пишется вовсе, сайт идёт обычным DNS и обходом.
+                result.append([host, LEFT_OUT])
             if full and plan.passport.fresh:
                 # Копилка: живые находки от быстрой к медленной; заминка не выбрасывает адрес,
                 # явный отказ — выбрасывает. Адреса другого вида (IPv6 без IPv6) ждут своего часа.

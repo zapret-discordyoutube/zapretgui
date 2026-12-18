@@ -143,6 +143,16 @@ def test_ipv6_is_learned_apart_and_quic_off_is_short():
     assert parse_log_line(unlock)["n"] == -2 and "застрял QUIC" in feed_line(parse_log_line(unlock), COLORS).text
 
 
+def test_choice_borrowed_from_neighbouring_addresses_says_so():
+    # Discord voice servers 2026-12-18: a voice server the call has not reached yet starts with what worked
+    # on another server of the same network (engine choose n 9)
+    from orchestra.native_events import format_event
+
+    line = format_event({"t": 0, "ev": "choose", "pool": "stun", "host": "35.217.8.0/24", "strategy": "fake_x6_stun_discord", "n": 9})
+    assert "TRY: 35.217.8.0/24 [STUN] strategy=fake_x6_stun_discord" in line
+    assert "работает у соседних адресов этой же сети" in line
+
+
 def test_log_says_the_browser_refused_the_answer():
     # google.com over IPv6 2026-12-18: a fake reached the server, the browser showed ERR_SSL_PROTOCOL_ERROR
     from orchestra.event_view import parse_log_line
