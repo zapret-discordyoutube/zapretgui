@@ -235,236 +235,162 @@ def bind_find(page, bar: FindBar) -> None:
     page._find_shortcut_guard = _VisibleOnly(page, shortcut)
 
 
-class BadgerTrack(QWidget):
-    """The orchestrator's little scene on the state card (owner 2026-12-17: «как будто медоед ходит и
-    смотрит»; then «сейчас он просто стоит некрасиво … когда ходит пусто, просто один ходит»).
+class ActivityStrip(QWidget):
+    """The orchestrator's live strip on the state card (owner 2026-12-18: the walking badger among circled site
+    letters on a dashed line was «некрасиво очень»).
 
-    On a thin ground line stand tokens of the sites the latest events were about (a circle with the first
-    letter). Every event pops its sign over its site — ✓ green, ✗ red, a pin for a lock — and tints the
-    token. While the orchestrator learns, the badger walks from site to site where something happens,
-    stops, looks and taps it with its «Z» paw; at work it breathes, looks around and now and then strolls
-    to a site that had an event; stopped, it sits sad by the first token and the tokens fade.
+    The honey badger sits at the left and only breathes, blinks and shows the mood of the state. To its right
+    the last minute of work flows from right to left as thin rounded bars, one per second: successes rise green
+    above a soft centre line, failures hang red below it, a lock lights its second amber. The bars fade toward
+    the past, the newest second glows at the right edge. With nothing happening the line just breathes.
 
-    Cheap on CPU: one animation drives everything and runs only while something moves (a walk or a sign
-    in the air); with the program's live animations off nothing moves, the signs just tint the tokens.
+    Cheap: one 30 fps timer runs only while the strip is visible and the program's live animations are on;
+    otherwise the strip repaints once a second.
     """
 
-    TOKENS = 6
-    STEP_PX_PER_S = 70.0
-    POP_MS = 900
-    STROLL_MS = (6000, 11000)
-
-    _SIGN = {"success": ("✓", "good"), "fail": ("✗", "bad"), "lock": ("📌", "warn"), "unlock": ("↺", "warn")}
+    SECONDS = 60
+    FRAME_MS = 33
 
     def __init__(self, parent=None, *, size: int = 40) -> None:
         super().__init__(parent)
-        import random
+        import time as _time
+        from collections import deque
 
         from ui.widgets.fun.badger import DrawnBadger
 
-        self._random = random.Random()
-        self.setFixedHeight(int(size * 1.5))
-        self.setMinimumWidth(size * 4)
+        self._clock = _time.monotonic
+        self.setFixedHeight(int(size * 1.35))
+        self.setMinimumWidth(size * 5)
         self.badger = DrawnBadger(self, size=size)
         self._state = "waiting"
-        self._tokens: list[dict] = []          # {"host", "x" (0..1), "tone"}
-        self._pops: list[dict] = []            # {"x", "sign", "tone", "t0"}
-        self._queue: list[float] = []          # spots to walk to, in order
-        self._x = 0.0                          # badger spot 0..1
-        self._target = None
-        self._facing = 1
-        self._last_ms = 0
-        self._tick = QVariantAnimation(self)
-        self._tick.setStartValue(0.0)
-        self._tick.setEndValue(1.0)
-        self._tick.setDuration(1000)
-        self._tick.setLoopCount(-1)
-        self._tick.valueChanged.connect(self._frame)
-        self._stroll = QTimer(self)
-        self._stroll.setSingleShot(True)
-        self._stroll.timeout.connect(self._take_a_stroll)
+        # (second, successes, failures, locks), the newest last
+        self._buckets: deque = deque(maxlen=self.SECONDS + 2)
+        self._scale = 3.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.update)
 
-    # ------------------------------------------------------------------ state from the page
+    # ---- from the page --------------------------------------------------------------------------------
     def set_state(self, state: str) -> None:
         from ui.widgets.fun.mascot import MOOD_ALARM, MOOD_BUSY, MOOD_HAPPY, MOOD_IDLE, MOOD_SAD
 
-        state = str(state)
-        self._state = state
+        self._state = str(state)
         mood = {"learning": MOOD_BUSY, "relearning": MOOD_BUSY, "working": MOOD_HAPPY, "waiting": MOOD_IDLE,
-                "stopped": MOOD_SAD, "failed": MOOD_ALARM}.get(state, MOOD_IDLE)
+                "stopped": MOOD_SAD, "failed": MOOD_ALARM}.get(self._state, MOOD_IDLE)
         self.badger.set_mood(mood)
-        if state in ("stopped", "failed"):
-            self._queue.clear()
-            self._target = None
-            self._stroll.stop()
-            self._go_to(0.0, instant=True)
-        elif state == "working":
-            self._schedule_stroll()
+        self._restart_timer()
         self.update()
 
     def on_events(self, events) -> None:
-        """New engine events (dicts with ev and host): tokens, signs, and where the badger walks next."""
+        """New engine events: each success, failure and lock goes into the bar of its second."""
+        now = int(self._clock())
         for event in events:
             kind = str(event.get("ev") or "")
-            sign = self._SIGN.get(kind)
-            host = str(event.get("host") or "")
-            if sign is None or not host:
+            if kind not in ("success", "fail", "lock"):
                 continue
-            token = self._token(host)
-            token["tone"] = sign[1]
-            self._pops.append({"x": token["x"], "sign": sign[0], "tone": sign[1], "t0": None})
-            if self._state in ("learning", "relearning") and (not self._queue or self._queue[-1] != token["x"]):
-                self._queue.append(token["x"])
-        del self._pops[:-8]
-        del self._queue[:-3]
-        if self._state in ("learning", "relearning") and self._target is None:
-            self._next_target()
-        self._wake()
+            if not self._buckets or self._buckets[-1][0] != now:
+                self._buckets.append([now, 0, 0, 0])
+            bucket = self._buckets[-1]
+            bucket[{"success": 1, "fail": 2, "lock": 3}[kind]] += 1
+        if events and self.badger is not None and are_live_animations_enabled():
+            # a short look at the news: the paw goes up and back
+            self.badger.set_scene_pose(0.3, 18.0, 0.6)
+            QTimer.singleShot(220, lambda: self.badger.set_scene_pose(0.0, 0.0, 0.0))
         self.update()
 
-    def tokens(self) -> list[dict]:
-        return list(self._tokens)
+    def buckets(self) -> list[tuple[int, int, int, int]]:
+        return [tuple(item) for item in self._buckets]
 
-    # ------------------------------------------------------------------ inner workings
-    def _token(self, host: str) -> dict:
-        for token in self._tokens:
-            if token["host"] == host:
-                return token
-        if len(self._tokens) >= self.TOKENS:
-            self._tokens.pop(0)
-        token = {"host": host, "x": 0.0, "tone": "muted"}
-        self._tokens.append(token)
-        # evenly spread, the newest on the right
-        n = len(self._tokens)
-        for i, item in enumerate(self._tokens):
-            item["x"] = 0.18 + 0.78 * (i + 1) / (self.TOKENS + 0.0) if n else 0.5
-        return token
-
-    def _animating(self) -> bool:
+    # ---- inner workings -------------------------------------------------------------------------------
+    def _live(self) -> bool:
         return are_live_animations_enabled() and self.isVisible()
 
-    def _wake(self) -> None:
-        if not self._animating():
-            self._pops.clear()
-            if self._target is not None:
-                self._go_to(self._target, instant=True)
-                self._target = None
-                self._queue.clear()
+    def _restart_timer(self) -> None:
+        if not self.isVisible():
+            self._timer.stop()
             return
-        if self._tick.state() != QVariantAnimation.State.Running:
-            self._last_ms = 0
-            self._tick.start()
-
-    def _schedule_stroll(self) -> None:
-        if self._state == "working" and self._animating():
-            self._stroll.start(self._random.randint(*self.STROLL_MS))
-
-    def _take_a_stroll(self) -> None:
-        if self._state != "working":
-            return
-        spots = [token["x"] for token in self._tokens] or [0.3, 0.7]
-        self._queue = [self._random.choice(spots)]
-        self._next_target()
-        self._wake()
-
-    def _next_target(self) -> None:
-        self._target = self._queue.pop(0) if self._queue else None
-        if self._target is not None:
-            self._facing = 1 if self._target >= self._x else -1
-
-    def _go_to(self, spot: float, *, instant: bool = False) -> None:
-        self._x = max(0.0, min(1.0, spot))
-        self._place()
+        self._timer.start(self.FRAME_MS if self._live() else 1000)
 
     def _place(self) -> None:
-        room = max(0, self.width() - self.badger.width())
-        self.badger.move(int(room * self._x), max(0, self.height() - self.badger.height() - 2))
+        self.badger.move(0, max(0, self.height() - self.badger.height()))
 
-    def _frame(self, _value) -> None:
-        import time as _time
-
-        now = int(_time.monotonic() * 1000)
-        dt = (now - self._last_ms) / 1000.0 if self._last_ms else 0.0
-        self._last_ms = now
-        moving = False
-        if self._target is not None:
-            room = max(1, self.width() - self.badger.width())
-            step = self.STEP_PX_PER_S * dt / room
-            gap = self._target - self._x
-            if abs(gap) <= step:
-                self._go_to(self._target)
-                self._arrive()
-            else:
-                self._go_to(self._x + step * (1 if gap > 0 else -1))
-                # a little bounce of the walk
-                self.badger.set_scene_pose(0.0, 10.0 * abs(math.sin(now / 120.0)), 0.0)
-            moving = True
-        for pop in self._pops:
-            if pop["t0"] is None:
-                pop["t0"] = now
-        self._pops = [pop for pop in self._pops if now - pop["t0"] < self.POP_MS]
-        if self._pops:
-            moving = True
-            self.update()
-        if not moving:
-            self._tick.stop()
-            self.badger.set_scene_pose(0.0, 0.0, 0.0)
-            self._schedule_stroll()
-
-    def _arrive(self) -> None:
-        # at the site: a tap with the «Z» paw and a look around, then the next site
-        self.badger.set_scene_pose(0.6, 30.0, 1.0)
-        QTimer.singleShot(260, lambda: self.badger.set_scene_pose(0.0, 0.0, 0.0))
-        self._next_target()
-
-    # ------------------------------------------------------------------ Qt
+    # ---- Qt -------------------------------------------------------------------------------------------
     def paintEvent(self, event):  # noqa: N802
-        from PyQt6.QtGui import QFont, QPainter, QPen
+        from PyQt6.QtCore import QRectF
+        from PyQt6.QtGui import QLinearGradient, QPainter, QPen
         from qfluentwidgets import isDarkTheme
 
         dark = isDarkTheme()
-        tones = {"good": QColor("#4ade80" if dark else "#15803d"), "bad": QColor("#f87171" if dark else "#dc2626"),
-                 "warn": QColor("#fbbf24" if dark else "#b45309"), "muted": QColor(255, 255, 255, 90) if dark else QColor(0, 0, 0, 80)}
+        good = QColor("#4ade80" if dark else "#16a34a")
+        bad = QColor("#f87171" if dark else "#dc2626")
+        warn = QColor("#fbbf24" if dark else "#d97706")
+        stopped = self._state in ("stopped", "failed")
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        ground_y = self.height() - 3
-        line = QColor(255, 255, 255, 28) if dark else QColor(0, 0, 0, 24)
-        painter.setPen(QPen(line, 1.2, Qt.PenStyle.DashLine))
-        painter.drawLine(4, ground_y, self.width() - 4, ground_y)
-        stopped = self._state in ("stopped", "failed")
-        room = max(0, self.width() - self.badger.width())
-        half = self.badger.width() / 2
-        font = QFont(self.font())
-        font.setPointSizeF(max(6.5, font.pointSizeF() * 0.75))
-        font.setBold(True)
-        painter.setFont(font)
-        r = 8
-        for token in self._tokens:
-            cx = room * token["x"] + half
-            cy = ground_y - r - 3
-            tone = QColor(tones["muted"] if stopped else tones.get(token["tone"], tones["muted"]))
-            fill = QColor(tone)
-            fill.setAlpha(55 if not stopped else 25)
-            painter.setPen(QPen(tone, 1.4))
-            painter.setBrush(fill)
-            painter.drawEllipse(QPoint(int(cx), int(cy)), r, r)
-            painter.setPen(tone)
-            painter.drawText(int(cx - r), int(cy - r), 2 * r, 2 * r, int(Qt.AlignmentFlag.AlignCenter), token["host"][:1].upper())
-        if self._pops:
-            import time as _time
-
-            now = int(_time.monotonic() * 1000)
-            big = QFont(self.font())
-            big.setBold(True)
-            painter.setFont(big)
-            for pop in self._pops:
-                k = (now - (pop["t0"] or now)) / self.POP_MS
-                color = QColor(tones.get(pop["tone"], tones["muted"]))
-                color.setAlpha(int(255 * max(0.0, 1.0 - k)))
-                painter.setPen(color)
-                cx = room * pop["x"] + half
-                y = ground_y - 2 * r - 8 - 18 * k
-                painter.drawText(int(cx - 12), int(y - 14), 24, 16, int(Qt.AlignmentFlag.AlignCenter), pop["sign"])
+        left = self.badger.width() + 12
+        right = self.width() - 6
+        if right - left < 40:
+            painter.end()
+            return
+        mid = self.height() / 2.0 + 2
+        half = self.height() / 2.0 - 6
+        now = self._clock()
+        sec = int(now)
+        frac = now - sec if self._live() else 0.0
+        step = (right - left) / float(self.SECONDS)
+        bar = max(2.0, step * 0.58)
+        # the centre line breathes softly while the orchestrator runs
+        base = QColor(255, 255, 255, 34) if dark else QColor(0, 0, 0, 30)
+        if not stopped and self._live():
+            base.setAlpha(int(base.alpha() * (0.75 + 0.25 * math.sin(now * 2.2))))
+        painter.setPen(QPen(base, 1.0))
+        painter.drawLine(int(left), int(mid), int(right), int(mid))
+        window = [item for item in self._buckets if sec - item[0] <= self.SECONDS]
+        peak = max([max(item[1] + item[3], item[2]) for item in window] + [1])
+        # the scale follows the peak smoothly, so one busy second does not flatten the rest at once
+        self._scale += (max(3.0, float(peak)) - self._scale) * 0.15
+        painter.setPen(Qt.PenStyle.NoPen)
+        for item in window:
+            age = (sec - item[0]) + frac
+            x = right - step * (age + 0.5)
+            if x < left:
+                continue
+            fade = max(0.18, 1.0 - age / self.SECONDS)
+            if stopped:
+                fade *= 0.35
+            ups = item[1] + item[3]
+            if ups:
+                h = max(3.0, half * min(1.0, ups / self._scale))
+                color = QColor(warn if item[3] else good)
+                top = QColor(color)
+                top.setAlphaF(fade)
+                low = QColor(color)
+                low.setAlphaF(fade * 0.35)
+                gradient = QLinearGradient(0, mid - h, 0, mid)
+                gradient.setColorAt(0.0, top)
+                gradient.setColorAt(1.0, low)
+                painter.setBrush(gradient)
+                painter.drawRoundedRect(QRectF(x - bar / 2, mid - h - 1, bar, h), bar / 2, bar / 2)
+            if item[2]:
+                h = max(3.0, half * min(1.0, item[2] / self._scale))
+                top = QColor(bad)
+                top.setAlphaF(fade * 0.35)
+                low = QColor(bad)
+                low.setAlphaF(fade)
+                gradient = QLinearGradient(0, mid, 0, mid + h)
+                gradient.setColorAt(0.0, top)
+                gradient.setColorAt(1.0, low)
+                painter.setBrush(gradient)
+                painter.drawRoundedRect(QRectF(x - bar / 2, mid + 1, bar, h), bar / 2, bar / 2)
+        # «now»: a small glowing dot at the right end of the line
+        if not stopped:
+            glow = QColor(good if self._state == "working" else warn)
+            pulse = 0.5 + 0.5 * math.sin(now * 3.0) if self._live() else 1.0
+            halo = QColor(glow)
+            halo.setAlphaF(0.18 + 0.12 * pulse)
+            painter.setBrush(halo)
+            painter.drawEllipse(QPoint(int(right - 4), int(mid)), 7, 7)
+            painter.setBrush(glow)
+            painter.drawEllipse(QPoint(int(right - 4), int(mid)), 3, 3)
         painter.end()
 
     def resizeEvent(self, event):  # noqa: N802
@@ -473,12 +399,9 @@ class BadgerTrack(QWidget):
 
     def hideEvent(self, event):  # noqa: N802
         super().hideEvent(event)
-        self._tick.stop()
-        self._stroll.stop()
+        self._timer.stop()
 
     def showEvent(self, event):  # noqa: N802
         super().showEvent(event)
         self._place()
-        if self._target is not None or self._pops:
-            self._wake()
-        self._schedule_stroll()
+        self._restart_timer()

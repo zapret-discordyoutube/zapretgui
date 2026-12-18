@@ -463,10 +463,11 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page.badger.set_state("relearning")
     page.badger.set_state("working")
     assert page.badger.badger.mood() == "happy"
-    # the scene shows the sites of the latest events with their outcome (owner: «пусто, просто один ходит»)
+    # the live strip counts the last minute by second (owner 2026-12-18: the letters on a dashed line were ugly)
+    before = sum(b[1] + b[2] for b in page.badger.buckets())
     page.badger.on_events([{"ev": "success", "host": "a.com"}, {"ev": "fail", "host": "b.com"}, {"ev": "choose", "host": "c.com"}])
-    assert [(t["host"], t["tone"]) for t in page.badger.tokens()][-2:] == [("a.com", "good"), ("b.com", "bad")]
-    assert "youtube.com" in [t["host"] for t in page.badger.tokens()]  # the real feed events reach the scene too
+    buckets = page.badger.buckets()
+    assert sum(b[1] + b[2] for b in buckets) == before + 2 and buckets[-1][1] >= 1 and buckets[-1][2] >= 1
     assert not hasattr(page, "sites")
     sites.cleanup()
     # the feed shows what happened before the page was opened

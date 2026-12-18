@@ -17,6 +17,7 @@ from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 from qfluentwidgets import (
     BodyLabel,
+    SubtitleLabel,
     BreadcrumbBar,
     CaptionLabel,
     CardWidget,
@@ -34,7 +35,7 @@ from orchestra.event_view import feed_line
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
 from orchestra.ui.feed_view import FeedView
-from orchestra.ui.widgets import BadgerTrack, FindBar, StatTile, bind_find, fit_to_viewport, section_card
+from orchestra.ui.widgets import ActivityStrip, FindBar, StatTile, bind_find, fit_to_viewport, section_card
 from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
 from ui.navigation.history import ScreenState
@@ -127,11 +128,12 @@ class OrchestraPage(BasePage):
         row = QHBoxLayout()
         # the same beating dot as on «Управление Zapret 2»: it beats while the orchestrator runs
         self.status_dot = PulsingDot(card, size=22)
-        self.status_title = StrongBodyLabel("—", card)
+        self.status_title = SubtitleLabel("—", card)
         row.addWidget(self.status_dot)
         row.addWidget(self.status_title)
-        # the honey badger walks and looks around while the orchestrator learns (owner 2026-12-17)
-        self.badger = BadgerTrack(card)
+        # the honey badger and the last minute of work as a live strip (owner 2026-12-18: the walking badger
+        # among circled site letters was «некрасиво очень»)
+        self.badger = ActivityStrip(card)
         row.addWidget(self.badger, 1)
         self.start_btn = PrimaryPushButton(FluentIcon.PLAY, "Запустить", card)
         self.start_btn.clicked.connect(self._toggle_launch)
