@@ -28,7 +28,7 @@ SYN_SENT = 3  # MIB_TCP_STATE_SYN_SENT
 MIN_WAIT = 7.0
 REPEAT_AFTER = 600.0  # один адрес — не чаще раза в 10 минут
 NETWORK_DOWN = 8  # столько разных адресов молчат сразу — пропала связь, а не закрыт адрес
-PORTS = frozenset({443})
+PORTS = frozenset({80, 443})  # 80: адрес, набранный как http://, тоже (rt.pornhub.com 2026-12-19)
 
 Row = tuple  # (state, remote address, remote port, local port, pid)
 
