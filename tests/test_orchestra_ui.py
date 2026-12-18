@@ -151,6 +151,9 @@ def test_choice_borrowed_from_neighbouring_addresses_says_so():
     line = format_event({"t": 0, "ev": "choose", "pool": "stun", "host": "35.217.8.0/24", "strategy": "fake_x6_stun_discord", "n": 9})
     assert "TRY: 35.217.8.0/24 [STUN] strategy=fake_x6_stun_discord" in line
     assert "работает у соседних адресов этой же сети" in line
+    # a named site on the servers of a network where the strategy worked for other sites (engine n 10)
+    net = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "krymr.com#6", "strategy": "s", "n": 10})
+    assert "TRY: krymr.com (IPv6) [TLS]" in net and "работает у других сайтов на серверах этой же сети" in net
 
 
 def test_unreachable_address_names_the_hosts_entries_and_reads_back():
