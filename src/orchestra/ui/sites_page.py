@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QStackedWidget, QVBo
 from qfluentwidgets import Action, BreadcrumbBar, CaptionLabel, CardWidget, ComboBox, FluentIcon, InfoBar, RoundMenu, TableView
 
 from orchestra.control import POOL_TITLES
+from orchestra.native_events import site_label, site_name
 from orchestra.ui.background import Background
 from orchestra.ui.sites_model import SHORT_COLUMN_SAMPLES, SitesFilter, SitesModel
 from orchestra.ui.fast_table import FastTableDelegate
@@ -194,7 +195,7 @@ class OrchestraSitesPage(BasePage):
         menu.addSeparator()
         menu.addAction(Action(FluentIcon.DELETE, "Забыть сайт (подобрать заново)", triggered=lambda: self._act("forget", row)))
         menu.addAction(Action(FluentIcon.REMOVE_FROM, "Не трогать сайт (белый список)", triggered=lambda: self._act("whitelist", row)))
-        menu.addAction(Action(FluentIcon.COPY, "Копировать имя сайта", triggered=lambda: QGuiApplication.clipboard().setText(row.host)))
+        menu.addAction(Action(FluentIcon.COPY, "Копировать имя сайта", triggered=lambda: QGuiApplication.clipboard().setText(site_name(row.host))))
         menu.exec(self.sites.viewport().mapToGlobal(pos))
 
     def _choose_and_pin(self, row) -> None:
@@ -231,7 +232,7 @@ class OrchestraSitesPage(BasePage):
         if self.subtitle_label is not None:
             self.subtitle_label.setVisible(not picking)
         if picking and self._picking is not None:
-            items = [("main", "Сайты оркестратора"), ("pick", f"{self._picking.host} · {POOL_TITLES.get(self._picking.pool, self._picking.pool)}")]
+            items = [("main", "Сайты оркестратора"), ("pick", f"{site_label(self._picking.host)} · {POOL_TITLES.get(self._picking.pool, self._picking.pool)}")]
             self.breadcrumb.blockSignals(True)
             try:
                 self.breadcrumb.clear()
@@ -273,9 +274,9 @@ class OrchestraSitesPage(BasePage):
             "ban": lambda: service.ban(row.host, row.pool, strategy),
             "unban": lambda: service.unban(row.host, row.pool, strategy),
             "forget": lambda: service.forget(row.host, row.pool),
-            "whitelist": lambda: service.whitelist_add(row.host),
+            "whitelist": lambda: service.whitelist_add(site_name(row.host)),
         }
-        text = self._ACTION_TEXT[action].format(host=row.host, strategy=strategy)
+        text = self._ACTION_TEXT[action].format(host=site_label(row.host), strategy=strategy)
 
         def done(restarted) -> None:
             suffix = " Оркестратор перезапущен." if restarted is True and action != "whitelist" else ""

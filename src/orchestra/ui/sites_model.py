@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 
 from orchestra.control import POOL_TITLES, SiteRow
+from orchestra.native_events import site_label
 
 COLUMNS = ("Сайт", "Протокол", "Стратегия", "Успехи", "Состояние")
 
@@ -32,7 +33,7 @@ def state_text(row: SiteRow) -> str:
 def _cells(row: SiteRow) -> tuple[str, str, str, str, str]:
     total = row.successes + row.failures
     return (
-        row.host,
+        site_label(row.host),  # rutracker.org#6 reads «rutracker.org (IPv6)»: IPv6 is learned apart
         POOL_TITLES.get(row.pool, row.pool.upper()),
         row.strategy or "—",
         f"{row.rate}% ({row.successes}/{total})" if total else "—",
@@ -195,4 +196,4 @@ class SitesFilter(QSortFilterProxyModel):
             return False
         if self._pool and row.pool != self._pool:
             return False
-        return not self._text or self._text in row.host or self._text in row.strategy.lower()
+        return not self._text or self._text in site_label(row.host).lower() or self._text in row.strategy.lower()

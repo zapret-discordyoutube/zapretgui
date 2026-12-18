@@ -55,6 +55,23 @@ class EventTail:
         return events
 
 
+# the engine learns a named site over IPv6 apart from the same site over IPv4 (ORCH_V6_TAG of orch_core.h):
+# its key is the name + "#6". IPv6 is never switched off (owner 2026-12-18), each family finds its own strategy
+V6_TAG = "#6"
+
+
+def site_name(host: str) -> str:
+    """The site name without the IP family tag: rutracker.org#6 -> rutracker.org (for lists, copying, the whitelist)."""
+    host = str(host or "")
+    return host[: -len(V6_TAG)] if host.endswith(V6_TAG) and len(host) > len(V6_TAG) else host
+
+
+def site_label(host: str) -> str:
+    """How a site key reads in the program: rutracker.org#6 -> «rutracker.org (IPv6)»."""
+    name = site_name(host)
+    return f"{name} (IPv6)" if name != str(host or "") else name
+
+
 # почему движок решил «сработала» или «не сработала» (поле why события)
 WHY_TEXT = {
     "complete": "ответ пришёл целиком",
@@ -103,7 +120,12 @@ def why_text(event: dict) -> str:
         kb = max(1, round(int(event.get("in") or 0) / 1024))
     except (TypeError, ValueError):
         kb = 0
-    return template.format(kb=kb, kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?")
+    text = template.format(kb=kb, kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?")
+    # a stuck QUIC handshake turns QUIC off only for a short while, then another strategy is tried (engine 2026-12-18)
+    off = _count(event.get("off"))
+    if off > 0:
+        text += f"; QUIC здесь выключен на {max(1, round(off / 60))} мин, потом попробуем другую стратегию"
+    return text
 
 
 # why the engine chose a strategy for a connection of a site being learned (the n of a choose event)
@@ -114,8 +136,26 @@ CHOOSE_REASON = {
     4: "случайная проверка менее известной",
     5: "pass последним: сайт из списка известных заблокированных",
     6: "здесь не сработала ни одна: наименее плохая",
-    7: "QUIC здесь выключен на время: застревал, браузер сразу идёт на TCP",
+    7: "QUIC здесь ненадолго выключен: застревал, браузер сразу идёт на TCP, потом пробуем другую стратегию",
+    8: "ещё не пробовали здесь, но работает у этого сайта по другому протоколу IP",
 }
+
+
+def choose_reason(n: int, host: str = "") -> str:
+    """Why a strategy was chosen (the n of a choose event); 8 names the other IP family of this site."""
+    if n == 8:
+        other = "IPv4" if str(host or "").endswith(V6_TAG) else "IPv6"
+        return f"ещё не пробовали здесь, но работает у этого сайта по {other}"
+    return CHOOSE_REASON.get(n, "")
+
+
+def unlock_reason(n: int) -> str:
+    """Why a lock was dropped: n failures in a row; -1 one cut by volume; -2 the QUIC handshake got stuck."""
+    if n == -2:
+        return "застрял QUIC"
+    if n < 0:
+        return "обрыв по объёму"
+    return f"{n} неудач подряд" if n else ""
 
 SHORT_TEXT = {
     "cut": "обрыв {kb} КБ",
@@ -202,7 +242,7 @@ def format_event(event: dict) -> str | None:
     """Строка журнала для события ; None для событий, которые журнал не показывает."""
     kind = str(event.get("ev") or "")
     pool = str(event.get("pool") or "").upper()
-    host = str(event.get("host") or "")
+    host = site_label(str(event.get("host") or ""))
     strategy = str(event.get("strategy") or "")
     try:
         stamp = datetime.fromtimestamp(float(event.get("t") or 0)).strftime("%H:%M:%S")
@@ -223,14 +263,15 @@ def format_event(event: dict) -> str | None:
     if kind == "lock":
         return f"[{stamp}] 🔒 LOCKED: {host} [{pool}] = strategy {strategy} ({n} проверок)"
     if kind == "unlock":
-        # n < 0: one cut by volume was the proof (engine 2026-12-18), not failures in a row
-        reason = ", обрыв по объёму" if n < 0 else (f", {n} неудач подряд" if n else "")
+        # n < 0: one cut by volume (-1) or a stuck QUIC handshake (-2) was the proof, not failures in a row
+        reason = unlock_reason(n)
+        reason = f", {reason}" if reason else ""
         return f"[{stamp}] 🔓 UNLOCKED: {host} [{pool}] (strategy {strategy}{reason})"
     if kind == "dpi_changed":
         return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
     if kind == "choose":
-        reason = CHOOSE_REASON.get(n, "")
+        reason = choose_reason(n, str(event.get("host") or ""))
         return f"[{stamp}] → TRY: {host} [{pool}] strategy={strategy}" + (f" — {reason}" if reason else "")
     return None

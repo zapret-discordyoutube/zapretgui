@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import block_kind, details_text, short_reason, why_text
+from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, short_reason, site_label, unlock_reason, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -78,11 +78,10 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
     elif kind == "lock":
         reason = f"после {n} проверок" if n else ""
     elif kind == "unlock":
-        reason = "обрыв по объёму" if n < 0 else (f"{n} неудач подряд" if n else "")
+        reason = unlock_reason(n)
     elif kind == "choose":
-        from orchestra.native_events import CHOOSE_REASON
-
-        reason = str(event.get("reason") or "") or CHOOSE_REASON.get(n, "")
+        reason = str(event.get("reason") or "") or choose_reason(n, host)
+    host = site_label(host)  # rutracker.org#6 reads «rutracker.org (IPv6)»: IPv6 is learned apart
     text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", word, strategy, counts, f"· {reason}" if reason else "", f"| {details}" if details else "") if part)
     esc = html.escape
     color = colors.get(tone, colors.get("fg", "#ccc"))
@@ -114,11 +113,11 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY):\s+(?P<host>\S+)\s+\[(?P<pool>[^\]]+)\]"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\]"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
-    r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)))?\))?\s*$"
+    r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)))?\))?\s*$"
 )
 _LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose"}
 
@@ -132,12 +131,12 @@ def parse_log_line(line: str) -> dict | None:
     return {
         "ev": _LOG_KIND[g["kind"]],
         "stamp": g["stamp"],
-        "host": g["host"],
+        "host": g["host"] + (V6_TAG if g["v6"] else ""),
         "pool": _POOL_BY_TITLE.get(g["pool"].upper(), g["pool"].lower()),
         "strategy": g["s1"] or g["s2"] or g["s3"] or g["s4"] or "",
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
-        "n": -1 if g["cut"] else (g["n"] or g["un"] or 0),
+        "n": -1 if g["cut"] else (-2 if g["quic"] else (g["n"] or g["un"] or 0)),
         "reason": (g["reason"] or g["why4"] or "").split(" | ", 1)[0],
         "details": (g["reason"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or "") else "",
     }

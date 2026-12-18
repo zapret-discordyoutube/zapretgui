@@ -115,6 +115,34 @@ def test_log_tells_how_a_site_is_blocked():
     assert parse_log_line(format_event({k: v for k, v in cut.items() if k not in ("ip", "port", "ttfb", "dur", "out", "inr", "rec", "kbs")}))["details"] == ""
 
 
+def test_ipv6_is_learned_apart_and_quic_off_is_short():
+    # owner 2026-12-18: IPv6 is never switched off, it is learned apart from IPv4 (engine key "name#6");
+    # QUIC off is a short window after a stuck handshake, then another strategy is tried
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import format_event, site_label, site_name
+    from orchestra.ui.sites_model import _cells
+
+    assert site_label("rutracker.org#6") == "rutracker.org (IPv6)" and site_name("rutracker.org#6") == "rutracker.org"
+    assert site_label("rutracker.org") == "rutracker.org" and site_label("2a00:1450::/48") == "2a00:1450::/48"
+    fail = {"t": 0, "ev": "fail", "pool": "tls", "host": "rutracker.org#6", "strategy": "s", "ok": 0, "fail": 1, "why": "stalled", "in": 4100}
+    line = format_event(fail)
+    assert "FAIL: rutracker.org (IPv6) [TLS]" in line
+    parsed = parse_log_line(line)
+    assert parsed["host"] == "rutracker.org#6" and parsed["pool"] == "tls"
+    assert "rutracker.org (IPv6)" in feed_line(parsed, COLORS).text
+    assert _cells(SiteRow("rutracker.org#6", "tls", "s", False, False, 0, 1, ()))[0] == "rutracker.org (IPv6)"
+    # the choice that borrows from the other family names it
+    try_v6 = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "x.org#6", "strategy": "s", "n": 8})
+    try_v4 = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "x.org", "strategy": "s", "n": 8})
+    assert "работает у этого сайта по IPv4" in try_v6 and "работает у этого сайта по IPv6" in try_v4
+    # a stuck handshake says how long QUIC is off; its lock drop reads «застрял QUIC» and reads back
+    stuck = {"t": 0, "ev": "fail", "pool": "quic", "host": "meduza.io", "strategy": "q", "ok": 0, "fail": 1, "why": "quic_stuck", "off": 120}
+    assert "QUIC здесь выключен на 2 мин, потом попробуем другую стратегию" in format_event(stuck)
+    unlock = format_event({"t": 0, "ev": "unlock", "pool": "quic", "host": "meduza.io", "strategy": "q", "n": -2})
+    assert "застрял QUIC" in unlock and "обрыв" not in unlock
+    assert parse_log_line(unlock)["n"] == -2 and "застрял QUIC" in feed_line(parse_log_line(unlock), COLORS).text
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))
