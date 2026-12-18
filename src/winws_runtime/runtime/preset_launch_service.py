@@ -383,22 +383,43 @@ class PresetLaunchService:
             self._progress(summary)
             return False
 
+    def _orchestra_handoff_possible(self) -> bool:
+        """Движок работает, но не у этого оркестратора: его можно сменить без перерыва обхода."""
+        if not is_orchestra_launch_method(self.launch_method):
+            return False
+        try:
+            runner = self._runtime_feature.dependencies.orchestra_feature.ensure_runner()
+            if runner.is_running():
+                return False
+            runner.handoff = True
+            return True
+        except Exception as e:
+            log(f"Передача движка без перерыва недоступна: {e}", "DEBUG")
+            return False
+
     def _start_orchestra(self) -> bool:
         try:
             log("Запуск оркестратора...", "INFO")
 
             runner = self._runtime_feature.dependencies.orchestra_feature.ensure_runner()
+            handoff = bool(getattr(runner, "handoff", False))
 
             attempts = 2
             for attempt in range(1, attempts + 1):
                 if runner.start():
                     log("Оркестратор успешно запущен", "✅ SUCCESS")
+                    runner.handoff = False
                     # the engine the file update left running hands over now: the new one is already up
-                    from winws_runtime.runtime.system_ops import stop_moved_engines_runtime
+                    from winws_runtime.runtime.system_ops import stop_moved_engines_runtime, stop_previous_engines_runtime
                     from winws_runtime.runtime.process_probe import moved_engine_paths
 
-                    handed_over = bool(moved_engine_paths())
-                    stop_moved_engines_runtime()
+                    handed_over = handoff or bool(moved_engine_paths())
+                    if handoff:
+                        new_pid = int(getattr(runner.running_process, "pid", 0) or 0)
+                        log("Новый движок работает — прежний останавливается", "INFO")
+                        stop_previous_engines_runtime(new_pid)
+                    else:
+                        stop_moved_engines_runtime()
                     if not handed_over:
                         # the bypass was off before this start: connections the browsers opened meanwhile hang
                         from winws_runtime.runtime.stale_connections import reset_browser_connections
@@ -527,6 +548,11 @@ class PresetLaunchService:
                 if handed_over is not None:
                     return handed_over
 
+            if previous_process_running and self._orchestra_handoff_possible():
+                # движок прежней программы (после обновления) работает дальше, пока не запустится новый:
+                # новый запускается рядом с ним (--wf-dup-check=0) и потом останавливает его по номеру процесса
+                log("Прежний движок работает до запуска нового: обход не прерывается", "INFO")
+                skip_stop = True
             self._stop_previous_process_if_needed(
                 skip_stop=skip_stop,
                 process_running=previous_process_running,

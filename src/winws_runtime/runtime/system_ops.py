@@ -80,6 +80,21 @@ def stop_moved_engines_runtime(*, timeout: float = 5.0) -> bool:
         return False
 
 
+def stop_previous_engines_runtime(keep_pid: int, *, timeout: float = 5.0) -> bool:
+    """Остановить свои прежние движки, кроме только что запущенного: передача работы без перерыва обхода.
+
+    Движок, оставленный обновлением, сообщает Windows свой прежний путь (exe/winws2.exe), даже когда файл уже
+    переименован, поэтому его не отличить от нового по пути — только по номеру процесса."""
+    try:
+        from winws_runtime.runtime.process_probe import get_expected_winws_paths, moved_engine_paths
+
+        paths = [*get_expected_winws_paths().values(), *moved_engine_paths()]
+        return bool(stop_engine_processes(paths, timeout=timeout, keep_pids=(int(keep_pid),)).ok)
+    except Exception as e:
+        log(f"Ошибка остановки прежнего движка: {e}", "WARNING")
+        return False
+
+
 def own_windivert_roots() -> list[str]:
     """Папки нашей установки, в которых может лежать файл драйвера."""
     roots: list[str] = []

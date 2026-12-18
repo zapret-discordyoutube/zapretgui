@@ -301,7 +301,9 @@ def _has_exited(handle: int) -> bool:
         return False
 
 
-def stop_engine_processes(expected_paths: Iterable[str], *, timeout: float = 5.0) -> EngineStopResult:
+def stop_engine_processes(
+    expected_paths: Iterable[str], *, timeout: float = 5.0, keep_pids: Iterable[int] = ()
+) -> EngineStopResult:
     """Завершает все процессы движка, запущенные из наших exe.
 
     Принадлежность проверяется по тому же хэндлу, через который процесс затем
@@ -326,7 +328,10 @@ def stop_engine_processes(expected_paths: Iterable[str], *, timeout: float = 5.0
     foreign: list[EngineProcessRecord] = []
 
     try:
+        keep = {int(pid) for pid in keep_pids}
         for pid, name in candidates:
+            if int(pid) in keep:
+                continue  # движок, который только что принял работу (передача без перерыва обхода)
             try:
                 handle = winapi.open_process(pid, _STOP_ACCESS)
             except winapi.WinApiError as exc:

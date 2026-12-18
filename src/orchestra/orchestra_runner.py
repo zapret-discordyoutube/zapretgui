@@ -209,6 +209,8 @@ class OrchestraRunner:
         # Белый список (exclude list) - домены которые НЕ обрабатываются
         self.user_whitelist: list = []
         self.whitelist: set = set()
+        # следующий запуск сменяет движок, который ещё работает (после обновления): см. preset_launch_service
+        self.handoff: bool = False
 
         # Callbacks
         self.output_callback: Optional[Callable[[str], None]] = None
@@ -765,6 +767,9 @@ class OrchestraRunner:
         for problem in self.last_config_problems:
             log(f"Оркестратор: стратегия {problem.strategy_id} ({problem.pool}) не вошла в пул: {problem.reason}", "WARNING")
         text = config.text
+        if getattr(self, "handoff", False):
+            # прежний движок ещё работает с тем же фильтром: без этого новый откажется стартовать рядом
+            text = text.rstrip("\n") + "\n--wf-dup-check=0\n"
         if self.keep_debug_file and self.current_log_id:
             debug_path = os.path.join(self.logs_path, f"winws2_debug_{self.current_log_id}.log").replace("\\", "/")
             text = f"--debug=@{debug_path}\n" + text
