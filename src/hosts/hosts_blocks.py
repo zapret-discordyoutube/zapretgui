@@ -15,6 +15,7 @@ BLOCK_MAX = "max"
 BLOCK_STATE_MEDIA = "state_media"
 BLOCK_YOUTUBE_CACHE = "youtube_cache"
 BLOCK_ADOBE = "adobe"
+BLOCK_ADDRESS_FALLBACK = "address_fallback"
 BLOCK_USER = "user"
 
 BLOCK_ORDER = (
@@ -24,6 +25,7 @@ BLOCK_ORDER = (
     BLOCK_STATE_MEDIA,
     BLOCK_YOUTUBE_CACHE,
     BLOCK_ADOBE,
+    BLOCK_ADDRESS_FALLBACK,
     BLOCK_USER,
 )
 
@@ -38,6 +40,7 @@ _BEGIN_END_MARKERS = {
         BLOCK_STATE_MEDIA,
     ),
     "# >>> zapretgui:youtube-cache-block begin >>>": ("# <<< zapretgui:youtube-cache-block end <<<", BLOCK_YOUTUBE_CACHE),
+    "# >>> zapretgui:address-fallback begin >>>": ("# <<< zapretgui:address-fallback end <<<", BLOCK_ADDRESS_FALLBACK),
 }
 # У этих блоков нет строки конца: блок — это идущие подряд записи после заголовка.
 _HEADER_ONLY_MARKERS = {

@@ -189,6 +189,22 @@ def test_forged_dns_answer_is_named_and_reads_back():
     assert "подменённый ответ DNS отброшен" in shown.text and "1.1.1.1" in shown.text
 
 
+def test_closed_address_and_the_fallback_read_back():
+    # owner 2026-12-18: playtester.io on 216.150.1.1, 12 strategies failed alike; other Vercel addresses worked
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import format_event
+
+    blocked = format_event({"t": 0, "ev": "addr_blocked", "pool": "tls", "host": "playtester.io", "ip": "216.150.1.1", "n": 6})
+    assert "ADDRESS BLOCKED: playtester.io [TLS]" in blocked and "адрес 216.150.1.1 закрыт провайдером: 6 разных стратегий" in blocked
+    assert parse_log_line(blocked)["ev"] == "addr_blocked"
+    found = format_event({"t": 0, "ev": "addr_fallback", "pool": "tls", "host": "playtester.io", "ip": "76.76.21.21", "bad_ip": "216.150.1.1", "n": 1})
+    assert "ADDRESS: playtester.io [TLS]" in found and "взят 76.76.21.21" in found and "на сутки" in found
+    parsed = parse_log_line(found)
+    assert parsed["ev"] == "addr_fallback" and "76.76.21.21" in feed_line(parsed, COLORS).text
+    none = format_event({"t": 0, "ev": "addr_fallback", "pool": "tls", "host": "x.io", "ip": "", "bad_ip": "1.2.3.4", "n": 3})
+    assert "не нашлось (проверено 3)" in none
+
+
 def test_log_says_the_browser_refused_the_answer():
     # google.com over IPv6 2026-12-18: a fake reached the server, the browser showed ERR_SSL_PROTOCOL_ERROR
     from orchestra.event_view import parse_log_line

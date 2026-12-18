@@ -36,6 +36,15 @@ from settings.store import (
 )
 from orchestra.ignored_targets import get_orchestra_ignored_exact_domains
 from orchestra.native_events import EventTail, format_event
+
+
+def _drop_expired_fallbacks() -> None:
+    try:
+        from hosts.address_fallback_block import drop_expired
+
+        drop_expired()
+    except Exception as e:
+        log(f"Оркестратор: устаревшие запасные адреса hosts не убраны: {e}", "DEBUG")
 from orchestra.native_store import OrchestraStore
 from winws_runtime.engine.process_control import stop_process, wait_process_exit
 from winws_runtime.engine.startup import (
@@ -831,6 +840,8 @@ class OrchestraRunner:
         self._startup_forwarded_signatures.clear()
 
         self._apply_pending_changes()
+        # fallback addresses of sites whose address the provider closed live a day (orchestra.address_fallback)
+        threading.Thread(target=_drop_expired_fallbacks, name="address-fallback-expiry", daemon=True).start()
 
         self.current_log_id = self._generate_log_id()
         self.debug_log_path = self._generate_log_path(self.current_log_id)
@@ -1002,6 +1013,8 @@ class OrchestraRunner:
     def _handle_event(self, event: dict) -> None:
         if event.get("ev") == "unreach":
             self._note_unreachable(event)
+        if event.get("ev") == "addr_blocked":
+            self._find_fallback(event)
         self._remember_event(event)
         kind = event.get("ev")
         host = str(event.get("host") or "")
@@ -1017,6 +1030,40 @@ class OrchestraRunner:
         text = format_event(event)
         if text:
             self._emit(text)
+
+    def _find_fallback(self, event: dict) -> None:
+        """Адрес сайта закрыт провайдером: в фоне ищется другой адрес того же имени (orchestra.address_fallback),
+        найденный пишется в hosts на сутки; итог — строкой журнала. Не чаще раза в полчаса на имя."""
+        host, bad, pool = str(event.get("host") or ""), str(event.get("ip") or ""), str(event.get("pool") or "")
+        if not host or not bad:
+            return
+        now = time.monotonic()
+        seen = getattr(self, "_fallback_tried", None)
+        if seen is None:
+            seen = self._fallback_tried = {}
+        if now - seen.get(host, -1e9) < 1800:
+            return
+        seen[host] = now
+
+        def _search() -> None:
+            try:
+                from orchestra.address_fallback import apply_fallback, find_alternative
+                from utils.probe_gate import user_run_active
+
+                if user_run_active():
+                    return
+                found = find_alternative(host, bad)
+                applied = apply_fallback(found)
+                result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host, "strategy": "",
+                          "ok": 0, "fail": 0, "n": found.tried, "ip": found.ip if applied else "", "bad_ip": bad}
+                self._remember_event(result)
+                text = format_event(result)
+                if text:
+                    self._emit(text)
+            except Exception as e:
+                log(f"Оркестратор: поиск другого адреса для {host} не удался: {e}", "WARNING")
+
+        threading.Thread(target=_search, name="address-fallback", daemon=True).start()
 
     def _flush_dns_cache(self, server: str) -> None:
         def _flush() -> None:

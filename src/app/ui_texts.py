@@ -1854,6 +1854,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Кэши YouTube",
         "en": "YouTube caches",
     },
+    "page.hosts_file.owner.address_fallback": {
+        "ru": "Запасные адреса",
+        "en": "Fallback addresses",
+    },
     "page.hosts_file.owner.adobe": {
         "ru": "Adobe",
         "en": "Adobe",

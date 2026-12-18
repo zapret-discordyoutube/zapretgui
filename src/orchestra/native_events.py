@@ -238,6 +238,20 @@ def details_text(event: dict) -> str:
     return " · ".join(parts)
 
 
+def addr_blocked_text(event: dict) -> str:
+    """The engine saw many strategies fail alike on one address of a site (event «addr_blocked»)."""
+    ip, n = str(event.get("ip") or ""), _count(event.get("n"))
+    return f"адрес {ip} закрыт провайдером: {n} разных стратегий не получили ответа. Программа ищет сайту другой адрес"
+
+
+def addr_fallback_text(event: dict) -> str:
+    """What the search for another address found (GUI event «addr_fallback»)."""
+    bad, ip, tried = str(event.get("bad_ip") or ""), str(event.get("ip") or ""), _count(event.get("n"))
+    if ip:
+        return f"вместо закрытого {bad} взят {ip}: записан в hosts на сутки (блок «Запасные адреса»), кэш DNS очищен"
+    return f"другого рабочего адреса вместо {bad} не нашлось (проверено {tried})"
+
+
 def dns_forged_text(server: str) -> str:
     """A DNS server whose answers the provider forges (engine event «dns_forged»)."""
     return (
@@ -302,6 +316,10 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
+    if kind == "addr_blocked":
+        return f"[{stamp}] ⛔ ADDRESS BLOCKED: {host} [{pool}] — {addr_blocked_text(event)}"
+    if kind == "addr_fallback":
+        return f"[{stamp}] 🔀 ADDRESS: {host} [{pool}] — {addr_fallback_text(event)}"
     if kind == "dns_forged":
         server = str(event.get("ip") or "")
         return f"[{stamp}] 🛡 DNS FORGED: {host} [DNS] — {dns_forged_text(server)}"
