@@ -549,3 +549,9 @@ def test_a_duplicate_engine_is_named_as_such_not_as_a_lua_error():
     assert "Lua" not in runner._guess_start_failure_reason(1)
     runner._recent_output_lines = deque(["LUA ERROR: C:/Zapret/Dev/lua/zapret-lib.lua:982: boom"])
     assert runner._guess_start_failure_reason(1) == "ошибка Lua-скрипта"
+
+
+def test_the_reason_of_a_network_exception_to_a_lock_is_named():
+    from orchestra.native_events import choose_reason
+
+    assert "серверах этой сети" in choose_reason(11, "twitch.tv")

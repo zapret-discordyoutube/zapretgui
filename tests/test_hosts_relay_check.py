@@ -120,7 +120,7 @@ class HostsRelayCheckTests(unittest.TestCase):
         ("i.instagram.com", "157.240.245.174"),
     ]
 
-    def _apply(self, selection, *, proxy_services, rows_by_service, written="", leave_out=False):
+    def _apply(self, selection, *, proxy_services, rows_by_service, written="", leave_out=False, internet=lambda: True):
         from hosts import hosts as hosts_module
 
         manager = hosts_module.HostsManager.__new__(hosts_module.HostsManager)
@@ -143,7 +143,7 @@ class HostsRelayCheckTests(unittest.TestCase):
             patch.object(hosts_module, "safe_read_hosts_file", return_value=written),
             patch.object(hosts_module, "get_relay_addresses", return_value=set(self.RELAYS)),
             patch.object(relay_check, "_connects", side_effect=connects),
-            patch.object(hosts_module, "internet_reachable", return_value=True),
+            patch.object(hosts_module, "internet_reachable", side_effect=internet),
             patch.object(hosts_module, "is_ipv6_available", return_value=True),
             patch.object(hosts_module.HostsManager, "apply_domain_ip_rows", return_value=True) as write,
         ):
@@ -218,6 +218,21 @@ class HostsRelayCheckTests(unittest.TestCase):
         written = write.call_args.args[0]
         self.assertEqual({domain for domain, _ip in written} & {"chatgpt.com", "api.openai.com"}, set())
         self.assertIn(("instagram.com", "157.240.245.174"), written)
+
+    def test_check_without_the_user_does_not_ask_about_the_internet(self) -> None:
+        """«Нет связи» после 500 проб отменяло запись hosts при живой сети (Tailscale, 2026-12-19)."""
+        def asked():
+            raise AssertionError("the check without the user asked about the internet")
+
+        ok, write, _probed = self._apply(
+            {"Instagram": "direct", "ChatGPT": "zapret_dns"},
+            proxy_services={"ChatGPT"},
+            rows_by_service={"Instagram": self.DIRECT_ROWS, "ChatGPT": self.ROWS},
+            leave_out=True,
+            internet=asked,
+        )
+        self.assertTrue(ok)
+        write.assert_called_once()
 
     def test_relay_already_written_to_hosts_does_not_block_edits(self) -> None:
         from hosts import hosts as hosts_module

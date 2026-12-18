@@ -613,7 +613,12 @@ class HostsManager:
 
         # Посредник, заблокированный провайдером, не открыл бы сервис, а сломал его.
         dead = unreachable_relays(self._new_relay_rows(service_dns), get_relay_addresses(), ipv6=is_ipv6_available())
-        if dead and not internet_reachable():
+        # Проверка без человека (leave_out_stranded) связь не спрашивает: молчащие новые посредники просто не
+        # пишутся, а строки, что уже в файле, остаются. Без связи это лишь откладывает новые строки до следующей
+        # проверки. Ложное «нет связи» (контрольные адреса не ответили сразу после 500 проб) отменяло запись,
+        # и посредник GeoHide у controlplane.tailscale.com оставался в hosts: Tailscale висел на «Starting…»
+        # (владелец 2026-12-19)
+        if dead and not leave_out_stranded and not internet_reachable():
             # Молчат и контрольные адреса: дело в связи, а не в провайдере и не в посреднике.
             self.set_status(
                 "Нет связи с интернетом: не отвечают ни сервер-посредник, ни контрольные адреса. "
