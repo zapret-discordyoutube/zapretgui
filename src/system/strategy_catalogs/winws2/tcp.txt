@@ -380,15 +380,15 @@ name = Fake + MultiDisorder
 old_name = fake + multidisorder
 author = loop-uh
 blobs = tls_google
---lua-desync=fake:blob=tls_google:ip_ttl=-1,3-20:ip6_autottl=-1,3-20
---lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:ip_ttl=-1,3-20:ip6_ttl=-1,3-20
+--lua-desync=fake:blob=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20
+--lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:ip_autottl=-1,3-20:ip6_autottl=-1,3-20
 
 [multidisorder_680_seqovl]
 name = MultiDisorder 680
 old_name = multidisorder 680
 author = loop-uh
 blobs = tls_google
---lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:ip_ttl=-1,3-20:ip6_ttl=-1,3-20
+--lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:ip_autottl=-1,3-20:ip6_autottl=-1,3-20
 
 [censorliber_google_syndata_tcpack]
 name = Censorliber Google + Syndata + TCP ACK
@@ -398,7 +398,7 @@ description = Моя стратегия с паттерном Google TLS ClientH
 blobs = tls_google
 --lua-desync=send:repeats=2
 --lua-desync=syndata:blob=tls_google
---lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:tcp_ack=-66000:ip_ttl=-1,3-20:ip6_ttl=-1,3-20
+--lua-desync=multidisorder:pos=1,midsld:seqovl=680:seqovl_pattern=tls_google:tls_mod=rnd,rndsni,dupsid:tcp_ack=-66000:ip_autottl=-1,3-20:ip6_autottl=-1,3-20
 
 [alt11]
 name = General ALT11

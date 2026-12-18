@@ -194,6 +194,11 @@ def test_closed_address_and_the_fallback_read_back():
     from orchestra.event_view import parse_log_line
     from orchestra.native_events import format_event
 
+    # the reason and the kind of block are joined once: no «соединение сброшено: соединение сброшено»
+    for why in ("rst", "alert", "udp_no_answer", "silent", "retrans"):
+        line = format_event({"t": 0, "ev": "fail", "pool": "tls", "host": "x.com", "strategy": "s", "why": why})
+        head = line.split(" — ", 1)[1].split(": ", 1)[0]
+        assert head not in line.split(" — ", 1)[1].split(": ", 1)[1], line
     blocked = format_event({"t": 0, "ev": "addr_blocked", "pool": "tls", "host": "playtester.io", "ip": "216.150.1.1", "n": 6})
     assert "ADDRESS BLOCKED: playtester.io [TLS]" in blocked and "адрес 216.150.1.1 закрыт провайдером: 6 разных стратегий" in blocked
     assert parse_log_line(blocked)["ev"] == "addr_blocked"

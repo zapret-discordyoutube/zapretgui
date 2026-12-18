@@ -170,3 +170,16 @@ class ParseCatalogWarningsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_winws2_ttl_arguments_are_plain_numbers():
+    """ip_ttl / ip6_ttl take one number 0..255 (zapret-lib.lua apply_fooling); a range like «-1,3-20» belongs to
+    ip_autottl. Four strategies had it wrong and failed with «LUA ERROR: ip_ttl and ip6_ttl require valid value»
+    on every packet (owner's log 2026-12-18, censorliber_google_syndata_tcpack)."""
+    bad = []
+    for path in _catalog_files("winws2"):
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for value in re.findall(r"[:=]ip6?_ttl=([^:\s]*)", line):
+                if not value.isdigit() or int(value) > 255:
+                    bad.append(f"{path.name}:{number}: {value}")
+    assert bad == []
