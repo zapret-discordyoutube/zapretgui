@@ -238,6 +238,14 @@ def details_text(event: dict) -> str:
     return " · ".join(parts)
 
 
+def dns_forged_text(server: str) -> str:
+    """A DNS server whose answers the provider forges (engine event «dns_forged»)."""
+    return (
+        f"DNS-сервер {server} в этой сети подменяют: на заблокированные имена приходит «такого имени нет». "
+        "Подменённый ответ отброшен, Windows берёт ответ другого DNS-сервера"
+    )
+
+
 def unreach_text(event: dict) -> str:
     """An address that never answered the connection (engine event «unreach»), with the names the hosts file
     points there (owner 2026-12-18: gql.twitch.tv sat on three dead relays and the log said nothing)."""
@@ -294,6 +302,9 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
+    if kind == "dns_forged":
+        server = str(event.get("ip") or "")
+        return f"[{stamp}] 🛡 DNS FORGED: {host} [DNS] — {dns_forged_text(server)}"
     if kind == "unreach":
         where = details_text({"ip": event.get("ip"), "port": event.get("port")})
         who = host or where

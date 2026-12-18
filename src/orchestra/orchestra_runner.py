@@ -1006,6 +1006,10 @@ class OrchestraRunner:
         kind = event.get("ev")
         host = str(event.get("host") or "")
         strategy = str(event.get("strategy") or "")
+        if kind == "lock" and str(event.get("pool") or "") == "dns":
+            # the engine found a DNS server whose answers are forged: Windows keeps the forged «no such name»
+            # in its cache for minutes, so the cache goes now (owner 2026-12-18, ru.euronews.com)
+            self._flush_dns_cache(host)
         if kind == "lock" and self.lock_callback:
             self.lock_callback(host, strategy)
         elif kind in ("unlock", "reset") and self.unlock_callback:
@@ -1013,6 +1017,18 @@ class OrchestraRunner:
         text = format_event(event)
         if text:
             self._emit(text)
+
+    def _flush_dns_cache(self, server: str) -> None:
+        def _flush() -> None:
+            try:
+                from dns.commands import flush_dns_cache
+
+                flush_dns_cache()
+                log(f"Оркестратор: DNS-сервер {server} подменяют — кэш DNS Windows очищен", "INFO")
+            except Exception as e:
+                log(f"Оркестратор: кэш DNS не очищен: {e}", "WARNING")
+
+        threading.Thread(target=_flush, name="dns-cache-flush", daemon=True).start()
 
     def _note_unreachable(self, event: dict) -> None:
         """Адрес не принимает соединение: журнал называет имена, которые ведёт туда hosts, а сами адреса

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, short_reason, site_label, unlock_reason, unreach_text, why_text
+from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, short_reason, site_label, unlock_reason, unreach_text, dns_forged_text, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -20,10 +20,11 @@ _KINDS = {
     "reset": ("↺", "сайт забыт", "muted"),
     "choose": ("→", "пробует", "muted"),
     "unreach": ("⛔", "не принимает соединение", "bad"),
+    "dns_forged": ("🛡", "подменённый ответ DNS отброшен", "warn"),
 }
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
-FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach"})
+FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged"})
 IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach"})
 
 
@@ -82,6 +83,8 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
         reason = unlock_reason(n)
     elif kind == "choose":
         reason = str(event.get("reason") or "") or choose_reason(n, host)
+    elif kind == "dns_forged":
+        reason = str(event.get("reason") or "") or dns_forged_text(str(event.get("ip") or ""))
     elif kind == "unreach":
         reason = str(event.get("reason") or "") or unreach_text(event)
         where = str(event.get("details") or "") or details_text({"ip": event.get("ip"), "port": event.get("port")})
@@ -121,14 +124,14 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\]"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\]"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+—\s+(?P<why5>.*)$"
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
     r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ)))?\))?\s*$"
 )
-_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach"}
+_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged"}
 
 
 def parse_log_line(line: str) -> dict | None:

@@ -176,6 +176,19 @@ def test_unreachable_address_names_the_hosts_entries_and_reads_back():
     assert "файл hosts" not in named
 
 
+def test_forged_dns_answer_is_named_and_reads_back():
+    # owner 2026-12-18: ru.euronews.com «server IP address could not be found» — 1.1.1.1 was answered by the provider
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import format_event
+
+    line = format_event({"t": 0, "ev": "dns_forged", "pool": "dns", "host": "ru.euronews.com", "ip": "1.1.1.1", "port": 53})
+    assert "DNS FORGED: ru.euronews.com [DNS]" in line and "DNS-сервер 1.1.1.1 в этой сети подменяют" in line
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "dns_forged" and parsed["host"] == "ru.euronews.com"
+    shown = feed_line(parsed, COLORS)
+    assert "подменённый ответ DNS отброшен" in shown.text and "1.1.1.1" in shown.text
+
+
 def test_log_says_the_browser_refused_the_answer():
     # google.com over IPv6 2026-12-18: a fake reached the server, the browser showed ERR_SSL_PROTOCOL_ERROR
     from orchestra.event_view import parse_log_line

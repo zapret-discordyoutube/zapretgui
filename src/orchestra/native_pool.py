@@ -230,6 +230,11 @@ def _orchestra_line(old_value: str, *, events: str, db: str, extra: Mapping[str,
     return key, _LUA_DESYNC + ":".join(parts)
 
 
+# The DNS pool's drop of forged answers (see build_native_config): incoming DNS answers only.
+DNS_FORGED_DROP_STRATEGY = "dns_forged_drop"
+DNS_FORGED_DROP_LINES = ("--payload=dns_response", f"--lua-desync=drop:payload=all:strategy={DNS_FORGED_DROP_STRATEGY}:stier=k")
+
+
 def build_native_config(
     template_text: str,
     catalogs: Mapping[str, Mapping[str, StrategyEntryLike]],
@@ -311,6 +316,11 @@ def build_native_config(
             strategies = list(template_strategies.values())
         pools[key] = tuple(strategies)
         lines.extend([*section[:index], *body, *(strategy.line() for strategy in strategies)])
+        if key == "dns":
+            # Not a strategy to choose: the engine throws away with it the NXDOMAIN answers of a DNS server that
+            # forges them (winws2 orch_engine dns_packet; owner 2026-12-18, 1.1.1.1 and 8.8.8.8 answered
+            # ru.euronews.com and download.torproject.org with NXDOMAIN, the router with addresses).
+            lines.extend(DNS_FORGED_DROP_LINES)
 
     # блок --lua-init: обязательный блок пресетов winws2 + заглушка оркестратора, на месте первого --lua-init
     first_init = next((i for i, line in enumerate(lines) if line.startswith("--lua-init=")), 0)

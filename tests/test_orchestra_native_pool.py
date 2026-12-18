@@ -316,3 +316,21 @@ def test_stun_pool_has_the_voice_strategies():
                               lua_stub="lua/orchestra.lua", events="e", db="d")
     stun = [s.strategy_id for s in cfg.pools["stun"]]
     assert len(stun) > 10 and stun == [s.strategy_id for s in cfg.pools["discord"]]
+
+
+def test_dns_profile_gets_the_drop_of_forged_answers():
+    """Owner 2026-12-18: 1.1.1.1 and 8.8.8.8 answered ru.euronews.com with NXDOMAIN at once, the router with
+    its addresses; Windows took the first answer. The engine throws such answers away with a lone «drop» of the
+    DNS pool, on DNS answers only, and never chooses it as a strategy (winws2 orch_engine dns_packet)."""
+    from orchestra.native_pool import DNS_FORGED_DROP_LINES, build_native_config
+
+    template = TEMPLATE + "--new\n--filter-l7=dns\n--filter-udp=53\n--lua-desync=circular:key=dns\n--payload=dns_query\n"
+    cfg = build_native_config(template, {}, None, lua_stub="lua/orchestra.lua")
+    lines = cfg.text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("--lua-desync=orchestra:key=dns"))
+    tail = lines[start:start + 4]
+    assert list(DNS_FORGED_DROP_LINES) == tail[-2:]
+    assert tail[-2] == "--payload=dns_response"
+    assert tail[-1].startswith("--lua-desync=drop:") and "strategy=dns_forged_drop" in tail[-1]
+    # other profiles do not get it
+    assert sum(line.startswith("--lua-desync=drop:") and "dns_forged_drop" in line for line in lines) == 1
