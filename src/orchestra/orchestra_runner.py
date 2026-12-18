@@ -1035,15 +1035,35 @@ class OrchestraRunner:
 
         threading.Thread(target=_revive, name="orchestra-revive", daemon=True).start()
 
+    _PICTURE_EVERY_S = 300.0
+
     def _read_events(self):
         tail = EventTail(self.events_path)
+        started = last_picture = time.time()
         while True:
             stopping = self.stop_event.wait(_EVENTS_POLL_SEC)
             for event in tail.read():
                 self._handle_event(event)
+            now = time.time()
+            if stopping or now - last_picture >= self._PICTURE_EVERY_S:
+                # сводка по сайтам с бедой: как их блокируют и что сработало (владелец 2026-12-19: «улучши логи»)
+                self._write_picture(since=started if stopping else last_picture, final=stopping)
+                last_picture = now
             self._flush_session_log(close=stopping)
             if stopping:
                 break
+
+    def _write_picture(self, *, since: float, final: bool) -> None:
+        try:
+            from orchestra.block_picture import summary_lines
+
+            with self._events_lock:
+                events = [event for _n, event in self._events]
+            title = "ИТОГ ЗАПУСКА" if final else "КАРТИНА за 5 минут"
+            for line in summary_lines(events, since=since, title=title, limit=25 if final else 12):
+                self._write_session_log(line)
+        except Exception as e:
+            log(f"Оркестратор: сводка по сайтам не собрана: {e}", "DEBUG")
 
     def events_since(self, seq: int) -> tuple[int, list[dict]]:
         """События с номером больше seq: (последний номер, события)."""

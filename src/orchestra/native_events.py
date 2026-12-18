@@ -211,6 +211,10 @@ def block_kind(event: dict) -> str:
 def details_text(event: dict) -> str:
     """Where and how the connection went, in plain words: 104.16.1.1:443 · ответ через 80 мс · 1,2 с · ↑2 КБ ↓17 КБ."""
     parts = []
+    sni = str(event.get("sni") or "")
+    if sni:
+        # the full name the browser asked for: the site key is cut (ei.phncdn.com is learned as phncdn.com)
+        parts.append(sni)
     ip, port = str(event.get("ip") or ""), _count(event.get("port"))
     if ip:
         parts.append(f"[{ip}]:{port}" if ":" in ip and port else (f"{ip}:{port}" if port else ip))

@@ -1,0 +1,37 @@
+"""Картина блокировок по сайтам в журнале (владелец 2026-12-19: «блокируют по-разному, программа должна понимать»)."""
+
+from __future__ import annotations
+
+from orchestra.block_picture import pictures, summary_lines
+from orchestra.native_events import details_text
+
+
+def _ev(kind, host="phncdn.com", why="", strategy="s1", t=100, **kw):
+    return {"t": t, "ev": kind, "pool": "tls", "host": host, "strategy": strategy, "why": why, **kw}
+
+
+def test_a_site_cut_by_volume_is_named_so_with_advice_and_names():
+    events = [_ev("fail", why="stalled", strategy=f"s{i}", sni="ei.phncdn.com", app="chrome.exe") for i in range(5)]
+    events += [_ev("fail", why="retrans", strategy="s9"), _ev("success", host="ok.com")]
+    [site] = [s for s in pictures(events) if s.host == "phncdn.com"]
+    assert (site.ok, site.fail, site.main_kind, len(site.tried)) == (0, 6, "обрыв по объёму", 6)
+    lines = summary_lines(events, title="ИТОГ ЗАПУСКА", now=0)
+    text = "\n".join(lines)
+    assert "ИТОГ ЗАПУСКА: сайты с блокировкой — 1" in text
+    assert "обрыв по объёму ×5" in text and "ни одна не сработала" in text and "большие ответы" in text
+    assert "ei.phncdn.com" in text and "chrome.exe" in text and "ok.com" not in text
+
+
+def test_ip_ban_and_what_worked_are_shown():
+    events = [_ev("unreach", host="www.pornhub.com"), _ev("fail", host="x.com", why="rst"),
+              _ev("fail", host="x.com", why="rst", strategy="s2"), _ev("success", host="x.com", strategy="s3")]
+    text = "\n".join(summary_lines(events, now=0))
+    assert "адрес закрыт (по IP)" in text and "сработала s3" in text
+
+
+def test_events_before_since_are_left_out():
+    assert summary_lines([_ev("fail", why="rst", t=1), _ev("fail", why="rst", t=2)], since=50, now=0) == []
+
+
+def test_details_name_the_full_server_name():
+    assert details_text({"sni": "ei.phncdn.com", "ip": "1.2.3.4", "port": 443}).startswith("ei.phncdn.com · 1.2.3.4:443")

@@ -1,0 +1,140 @@
+"""Картина блокировок по сайтам: как именно провайдер мешает каждому сайту и что оркестратор успел с этим сделать.
+
+Владелец 2026-12-19: «блокируют по-разному, нужно чтобы программа всё это понимала» и «улучши логи, чтобы понять, как
+работало». Журнал пишет события по одному; эта сводка собирает их по сайту: сколько удач и неудач, какими способами
+сайт блокируют (по объёму, по имени, по адресу, сбросом, подменой DNS…), сколько стратегий перепробовано, какая
+сработала и кто сайт открывал. Раз в пять минут в журнал запуска идёт сводка по сайтам с бедой, при остановке — итог.
+Чистые функции: без Qt и ввода-вывода.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from orchestra.control import POOL_TITLES
+from orchestra.native_events import site_label
+
+__all__ = ["KINDS", "SitePicture", "pictures", "summary_lines"]
+
+# why события -> вид блокировки (одно слово-понятие на вид)
+KINDS = {
+    "cut": "обрыв по объёму",
+    "stalled": "обрыв по объёму",
+    "cut_late": "обрыв по объёму",
+    "stalled_late": "обрыв по объёму",
+    "throttled": "замедление",
+    "retrans": "запрос не доходит (по имени)",
+    "no_answer": "запрос не доходит (по имени)",
+    "silent": "тишина после запроса",
+    "rst": "сброс соединения",
+    "alert": "подмена ответа TLS",
+    "udp_no_answer": "UDP/QUIC режут",
+    "quic_stuck": "UDP/QUIC режут",
+    "client_alert": "стратегия ломает соединение",
+    "client_alert_late": "стратегия ломает соединение",
+    "gave_up": "браузер не дождался",
+}
+# что с видом делать: подсказка для человека и для разбора журнала
+ADVICE = {
+    "обрыв по объёму": "нужны стратегии, которые проносят большие ответы",
+    "замедление": "нужны стратегии против замедления",
+    "запрос не доходит (по имени)": "провайдер узнаёт имя сайта: нужна стратегия, которая прячет имя",
+    "тишина после запроса": "имя сайта или адрес под блокировкой",
+    "сброс соединения": "провайдер сбрасывает соединение по имени",
+    "подмена ответа TLS": "провайдер подменяет ответ",
+    "UDP/QUIC режут": "браузер уйдёт на TCP, это нормально",
+    "стратегия ломает соединение": "фейк стратегии доходит до сервера: она не подходит",
+    "адрес закрыт (по IP)": "обход не поможет, нужен другой адрес",
+    "подмена DNS": "ответ DNS подменяют, программа его отбрасывает",
+}
+
+
+@dataclass
+class SitePicture:
+    host: str
+    pool: str
+    ok: int = 0
+    fail: int = 0
+    kinds: Counter = field(default_factory=Counter)
+    tried: set = field(default_factory=set)
+    worked: Counter = field(default_factory=Counter)
+    apps: Counter = field(default_factory=Counter)
+    names: Counter = field(default_factory=Counter)
+    locked: str = ""
+
+    @property
+    def main_kind(self) -> str:
+        return self.kinds.most_common(1)[0][0] if self.kinds else ""
+
+
+def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
+    """Сводка по (сайт, протокол) из событий начиная с since (unix-время)."""
+    found: dict[tuple[str, str], SitePicture] = {}
+    for event in events:
+        try:
+            if float(event.get("t") or 0) < since:
+                continue
+        except (TypeError, ValueError):
+            continue
+        kind, host, pool = str(event.get("ev") or ""), str(event.get("host") or ""), str(event.get("pool") or "")
+        if kind not in ("success", "fail", "addr_blocked", "unreach", "dns_forged", "lock") or not host:
+            continue
+        site = found.setdefault((host, pool), SitePicture(host, pool))
+        strategy = str(event.get("strategy") or "")
+        if event.get("app"):
+            site.apps[str(event["app"])] += 1
+        if event.get("sni"):
+            site.names[str(event["sni"])] += 1
+        if kind == "success":
+            site.ok += 1
+            site.tried.add(strategy)
+            site.worked[strategy] += 1
+        elif kind == "fail":
+            site.fail += 1
+            site.tried.add(strategy)
+            site.kinds[KINDS.get(str(event.get("why") or ""), "другое")] += 1
+        elif kind in ("addr_blocked", "unreach"):
+            site.kinds["адрес закрыт (по IP)"] += 1
+        elif kind == "dns_forged":
+            site.kinds["подмена DNS"] += 1
+        elif kind == "lock":
+            site.locked = strategy
+    return list(found.values())
+
+
+def _line(site: SitePicture) -> str:
+    title = POOL_TITLES.get(site.pool, site.pool.upper())
+    parts = [f"{site.ok}✓/{site.fail}✗"]
+    if site.kinds:
+        parts.append("блокировка: " + ", ".join(f"{kind} ×{n}" for kind, n in site.kinds.most_common(3)))
+    if site.tried:
+        parts.append(f"перепробовано стратегий: {len(site.tried)}")
+    if site.locked:
+        parts.append(f"закреплена {site.locked}")
+    elif site.worked:
+        best, n = site.worked.most_common(1)[0]
+        parts.append(f"сработала {best} ×{n}")
+    else:
+        parts.append("ни одна не сработала")
+    advice = ADVICE.get(site.main_kind, "")
+    if advice and not site.worked:
+        parts.append(advice)
+    if site.names:
+        parts.append("имена: " + ", ".join(name for name, _n in site.names.most_common(3)))
+    if site.apps:
+        parts.append("программы: " + ", ".join(app for app, _n in site.apps.most_common(3)))
+    return f"{site_label(site.host)} [{title}] — " + " · ".join(parts)
+
+
+def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", limit: int = 15, now: float | None = None) -> list[str]:
+    """Строки сводки для журнала: сайты с бедой (неудачи без удач — первыми), не больше limit."""
+    sites = [site for site in pictures(events, since=since) if site.fail >= 2 or (site.kinds and not site.ok)]
+    if not sites:
+        return []
+    sites.sort(key=lambda s: (s.ok > 0, -(s.fail - s.ok), s.host))
+    stamp = datetime.fromtimestamp(now).strftime("%H:%M:%S") if now else datetime.now().strftime("%H:%M:%S")
+    lines = [f"[{stamp}] 📋 {title}: сайты с блокировкой — {len(sites)}" + (f", показаны {limit}" if len(sites) > limit else "")]
+    lines += [f"[{stamp}] 📋   {_line(site)}" for site in sites[:limit]]
+    return lines
