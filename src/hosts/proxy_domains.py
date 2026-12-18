@@ -442,6 +442,11 @@ def get_service_domain_ip_map(service_name: str, profile_name: str) -> dict[str,
     return result
 
 
+# замена пропавшего профиля пишется в журнал один раз за запуск: выбор читается при каждой проверке hosts,
+# и одна и та же строка про WorkOS повторялась в журнале владельца по пять раз (2026-12-18)
+_SWITCH_LOGGED: set[tuple[str, str]] = set()
+
+
 def load_user_hosts_selection() -> dict[str, str]:
     """Translate durable service IDs from settings.sqlite3 to current names."""
     try:
@@ -468,6 +473,9 @@ def load_user_hosts_selection() -> dict[str, str]:
             # сервис не выключается молча, а переходит на первый доступный профиль.
             # Блок hosts переписывается при запуске (refresh_applied_selection).
             result[service_name] = available[0]
+            if (service_name, str(profile_id)) in _SWITCH_LOGGED:
+                continue
+            _SWITCH_LOGGED.add((service_name, str(profile_id)))
             _log(
                 f"Hosts: у «{service_name}» больше нет профиля {profile_id}, выбран {available[0]}",
                 "INFO",

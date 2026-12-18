@@ -66,3 +66,20 @@ def test_many_silent_addresses_at_once_mean_no_connection_not_a_ban():
     watch.scan()
     clock.now += MIN_WAIT
     assert watch.scan() == []
+
+
+def test_the_program_that_waits_is_named_when_the_site_name_is_unknown():
+    rows = [(SYN_SENT, "149.154.170.100", 443, 50001, 42)]
+    clock, sent = _Clock(), []
+    watch = UnansweredWatch(table=lambda: list(rows), names_for=lambda ip: [], emit=sent.append, own_pid=1,
+                            process_name=lambda pid: "Telegram.exe" if pid == 42 else "", clock=clock, wall=lambda: 0.0)
+    watch.scan()
+    clock.now += MIN_WAIT
+    [event] = watch.scan()
+    line = format_event(event)
+    assert "UNREACHABLE: 149.154.170.100:443" in line and "соединялась программа Telegram.exe" in line
+    assert "ищет сайту другой адрес" not in line
+
+
+def test_one_lost_syn_is_not_a_ban():
+    assert MIN_WAIT >= 7.0  # Windows 10: повтор SYN через 3 с, ложные строки при 4 с (e2e 2026-12-18)

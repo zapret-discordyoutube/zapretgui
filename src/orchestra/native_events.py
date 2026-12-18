@@ -277,11 +277,14 @@ def unreach_text(event: dict) -> str:
     """An address that never answered the connection (engine event «unreach»), with the names the hosts file
     points there (owner 2026-12-18: gql.twitch.tv sat on three dead relays and the log said nothing)."""
     n = _count(event.get("n"))
+    app = str(event.get("app") or "")
     text = f"адрес не отвечает на соединение ({_attempts(n)} без ответа) — сервер выключен или адрес закрыт провайдером"
+    if app:
+        text += f"; соединялась программа {app}"
     names = [str(name) for name in (event.get("hosts_names") or ()) if str(name)]
     if names:
         shown = ", ".join(names[:4]) + (f" и ещё {len(names) - 4}" if len(names) > 4 else "")
-        text += f"; сюда ведёт файл hosts: {shown} — запись устарела, программа перепроверит адреса hosts"
+        text += f"; сюда ведёт файл hosts: {shown} — программа сразу перепроверит адреса hosts"
     elif str(event.get("host") or ""):
         # бан по IP (orchestra.unanswered_watch): стратегии тут бессильны, нужен другой адрес
         text += "; обход тут не поможет: запрос с именем сайта даже не уходит. Программа ищет сайту другой адрес"

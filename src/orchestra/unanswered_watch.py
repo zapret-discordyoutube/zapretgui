@@ -23,7 +23,9 @@ from typing import Callable, Iterable
 __all__ = ["UnansweredWatch", "SYN_SENT", "MIN_WAIT", "start_watch"]
 
 SYN_SENT = 3  # MIB_TCP_STATE_SYN_SENT
-MIN_WAIT = 4.0  # Windows повторяет SYN через 1 и 3 секунды: дольше 4 с — это уже не потеря одного пакета
+# Windows 10 повторяет SYN через 3 и ещё 6 секунд (RTO 3 с): за 7 с без ответа остались хотя бы два SYN, это не
+# потеря одного пакета (e2e 2026-12-18: при 4 с одна потеря у Discord и посредника hosts давала ложную строку)
+MIN_WAIT = 7.0
 REPEAT_AFTER = 600.0  # один адрес — не чаще раза в 10 минут
 NETWORK_DOWN = 8  # столько разных адресов молчат сразу — пропала связь, а не закрыт адрес
 PORTS = frozenset({443})
@@ -47,11 +49,13 @@ class UnansweredWatch:
         names_for: Callable[[str], list[str]],
         emit: Callable[[dict], None],
         own_pid: int | None = None,
+        process_name: Callable[[int], str] | None = None,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
     ) -> None:
         self._table, self._names_for, self._emit = table, names_for, emit
         self._own_pid = os.getpid() if own_pid is None else own_pid
+        self._process_name = process_name or (lambda _pid: "")
         self._clock, self._wall = clock, wall
         self._first: dict[tuple[str, int, int], float] = {}
         self._reported: dict[str, float] = {}
@@ -59,11 +63,13 @@ class UnansweredWatch:
     def scan(self) -> list[dict]:
         now = self._clock()
         current: set[tuple[str, int, int]] = set()
+        pids: dict[str, int] = {}
         for state, remote, rport, lport, pid in self._table():
             # проверки самой программы (адреса hosts, запасные адреса) свои молчащие адреса знают и так
             if state != SYN_SENT or rport not in PORTS or pid == self._own_pid or not _public(str(remote)):
                 continue
             current.add((str(remote), int(rport), int(lport)))
+            pids[str(remote)] = int(pid)
         self._first = {key: self._first.get(key, now) for key in current}
         waiting: dict[tuple[str, int], int] = {}
         for (remote, port, _lport), since in self._first.items():
@@ -80,8 +86,13 @@ class UnansweredWatch:
                 names = list(self._names_for(remote) or [])
             except Exception:
                 names = []
+            try:
+                app = str(self._process_name(pids.get(remote, 0)) or "")
+            except Exception:
+                app = ""
             event = {"t": self._wall(), "ev": "unreach", "pool": "tls", "host": names[0] if names else "",
-                     "strategy": "", "ok": 0, "fail": 0, "n": count, "ip": remote, "port": port, "names": names}
+                     "strategy": "", "ok": 0, "fail": 0, "n": count, "ip": remote, "port": port, "names": names,
+                     "app": app}
             events.append(event)
             self._emit(event)
         return events
@@ -102,7 +113,12 @@ def start_watch(*, emit: Callable[[dict], None], running: Callable[[], bool], kn
             pass
         return names
 
-    watch = UnansweredWatch(table=tcp_connections, names_for=names_for, emit=emit)
+    def process_name(pid: int) -> str:
+        from platforms import current as current_platform
+
+        return next((str(name) for p, name in current_platform().processes.list_processes() if int(p) == int(pid)), "")
+
+    watch = UnansweredWatch(table=tcp_connections, names_for=names_for, emit=emit, process_name=process_name)
 
     def _loop() -> None:
         while running():

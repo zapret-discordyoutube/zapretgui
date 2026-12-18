@@ -56,7 +56,9 @@ def _connects(address: str) -> bool:
 def internet_reachable() -> bool:
     """Есть ли связь с интернетом: отвечает хоть один контрольный адрес."""
     with ThreadPoolExecutor(max_workers=len(CONTROL_ADDRESSES), thread_name_prefix="hosts-control") as pool:
-        return any(pool.map(_connect_once, CONTROL_ADDRESSES))
+        # две попытки на адрес, как у посредника: одна потеря у Яндекса не значит «нет связи» (e2e 2026-12-18:
+        # «Нет связи с интернетом» при живой сети отменило запись hosts)
+        return any(pool.map(_connects, CONTROL_ADDRESSES))
 
 
 def unreachable_relays(rows: list[tuple[str, str]], known_relays: set[str], *, ipv6: bool = True) -> list[str]:
