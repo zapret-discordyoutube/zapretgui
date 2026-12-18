@@ -500,6 +500,17 @@ def check_selection(
                     and (probed := verdicts.get(plan.key(host, address))) is not None
                     and probed.verdict == DEAD
                 )
+                # Посредник, который соединение принимает, а на приветствие с именем сервиса молчит две проверки
+                # подряд, этот сервис не открывает: проба идёт через обход, и живой посредник ответил бы. Первый
+                # раз он только под подозрением (GeoHide 193.233.112.67 у controlplane.tailscale.com, 2026-12-19:
+                # «неизвестно» оставляло его в hosts навсегда, Tailscale висел на «Starting…»)
+                for address in addresses:
+                    probed = verdicts.get(plan.key(host, address))
+                    if address in relay_set and address not in doomed and probed is not None and probed.verdict == UNKNOWN:
+                        if address in suspects_before:
+                            doomed.append(address)
+                        else:
+                            doubted.append(address)
             if full:
                 # Адрес IPv4 считается мёртвым, только когда рядом отвечает другой IPv4. Не ответил ни
                 # один — значит, слепа проба (ей мешает обход, антивирус, сбой связи), а не умерли все

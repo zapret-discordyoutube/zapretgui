@@ -368,6 +368,18 @@ class EngineTests(unittest.TestCase):
         self.assertIn("5.5.5.9", {address for address, _host, _front in asked})
         self.assertEqual(_rows(overlay, "dns.spotify", "relay"), [("open.spotify.com", LEFT_OUT), ("i.scdn.co", LEFT_OUT)])
 
+    def test_relay_silent_on_the_hello_twice_leaves_hosts(self) -> None:
+        """Tailscale 2026-12-19: GeoHide 193.233.112.67 took the connection and never answered the hello; «unknown»
+        kept it in hosts forever and Tailscale hung on «Starting…». The first time is a suspicion, the second a verdict."""
+        catalog = _catalog(dns_ts=("Tailscale", "relay", [("controlplane.tailscale.com", "5.5.5.1"), ("controlplane.tailscale.com", "5.5.5.2")]))
+        relays = {"5.5.5.1", "5.5.5.2"}
+        silent = {address: Probe(UNKNOWN) for address in relays}
+
+        first, report, _asked = _check(catalog, {"Tailscale": "relay"}, silent, relays=relays, strict=False)
+        self.assertNotIn("Tailscale", report.dropped)
+        second, report, _asked = _check(catalog, {"Tailscale": "relay"}, silent, relays=relays, strict=False, previous=first)
+        self.assertEqual(_rows(second, "dns.ts", "relay"), [("controlplane.tailscale.com", LEFT_OUT)])
+
     def test_dns_profile_rows_that_are_not_relays_are_left_alone(self) -> None:
         """В профиле DNS рядом с посредником лежат обычные адреса сайтов (почта, внутренние серверы):
         на стенде 2026-10-13 их пробы дали сотню ложных «мёртв»."""
