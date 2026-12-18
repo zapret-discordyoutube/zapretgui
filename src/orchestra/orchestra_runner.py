@@ -1295,6 +1295,12 @@ class OrchestraRunner:
         if getattr(self, "_site_apps_cache", None):
             self._save_site_apps()
         if not self.is_running():
+            # движок уже закрыт (его закрыли снаружи): потоки чтения прошлого запуска останавливаются и здесь,
+            # иначе после «Запустить» события читали два потока и каждая строка журнала шла дважды (2026-12-19)
+            self.stop_event.set()
+            for reader in (self.output_thread, self.events_thread):
+                if reader is not None and reader is not threading.current_thread():
+                    reader.join(timeout=_READER_JOIN_TIMEOUT_SEC)
             self.running_process = None
             self._apply_pending_changes()
             return True
