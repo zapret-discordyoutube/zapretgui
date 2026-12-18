@@ -711,6 +711,10 @@ class OrchestraRunner:
             "nld": "2",
             "lock_successes": str(int(get_orchestra_lock_successes())),
             "unlock_fails": str(int(get_orchestra_unlock_fails())),
+            # проверки самой программы (посредники hosts, запасные адреса) идут через обход, но не учат
+            # оркестратор и не пишутся в журнал: 103 из 172 неудач в журнале владельца 2026-12-19 были пробами
+            # мёртвых посредников, и стратегии amd.com, brave.com… «не работали» из-за посредника
+            "quiet_apps": "zapret.exe",
         }
         if write_files:
             extra["skip_pass"] = self._write_skip_pass_file()
