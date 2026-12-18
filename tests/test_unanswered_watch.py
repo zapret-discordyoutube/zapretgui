@@ -77,7 +77,7 @@ def test_the_program_that_waits_is_named_when_the_site_name_is_unknown():
     clock.now += MIN_WAIT
     [event] = watch.scan()
     line = format_event(event)
-    assert "UNREACHABLE: 149.154.170.100:443" in line and "соединялась программа Telegram.exe" in line
+    assert "UNREACHABLE: 149.154.170.100:443" in line and "[TLS] ‹Telegram.exe›" in line
     assert "ищет сайту другой адрес" not in line
 
 

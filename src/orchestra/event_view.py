@@ -49,6 +49,7 @@ class FeedLine:
     reason: str = ""
     details: str = ""
     short: str = ""   # «обрыв 17 КБ», «тишина»: only failures show it in the row
+    app: str = ""     # the program that opened the connection (chrome.exe, a game)
 
 
 def _stamp(event: dict) -> str:
@@ -99,7 +100,8 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
         elif where != host:
             details = where
     host = site_label(host)  # rutracker.org#6 reads «rutracker.org (IPv6)»: IPv6 is learned apart
-    text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", word, strategy, counts, f"· {reason}" if reason else "", f"| {details}" if details else "") if part)
+    app = str(event.get("app") or "").strip()
+    text = " ".join(part for part in (stamp, icon, host, f"[{pool_title}]" if pool_title else "", f"‹{app}›" if app else "", word, strategy, counts, f"· {reason}" if reason else "", f"| {details}" if details else "") if part)
     esc = html.escape
     color = colors.get(tone, colors.get("fg", "#ccc"))
     muted = colors.get("muted", "#888")
@@ -111,13 +113,14 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
         f'<td nowrap align="center" style="color:{color};font-weight:600">{esc(icon)}</td>',
         f'<td nowrap><b>{esc(host)}</b></td>',
         f'<td nowrap><span style="background:{chip};color:{fg};">&nbsp;{esc(pool_title)}&nbsp;</span></td>' if pool_title else "<td></td>",
+        f'<td nowrap style="color:{muted}">{esc(app)}</td>',
         f'<td nowrap style="color:{color}">{esc(word)}</td>',
         f'<td style="color:{muted};{mono}">{esc(strategy)}</td>',
         f'<td nowrap style="color:{muted};{mono}">{esc(counts)}</td>',
         f'<td style="color:{fg}">{esc(reason)}' + (f'<br><span style="color:{muted};font-size:small">{esc(details)}</span>' if details else "") + "</td>",
     ]
     return FeedLine(kind=kind, host=host, pool=pool, text=text, html="<tr>" + "".join(cells) + "</tr>", low=text.lower(),
-        stamp=stamp, icon=icon, tone=tone, word=word, pool_title=pool_title, strategy=strategy, counts=counts, reason=reason, details=details,
+        stamp=stamp, icon=icon, tone=tone, word=word, pool_title=pool_title, strategy=strategy, counts=counts, reason=reason, details=details, app=app,
         short=short_reason(event) if kind == "fail" else ("сменил блокировку" if kind == "dpi_changed" else (reason if kind == "choose" else "")),
     )
 
@@ -130,7 +133,7 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\]"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+—\s+(?P<why5>.*)$"
@@ -152,6 +155,7 @@ def parse_log_line(line: str) -> dict | None:
         "host": g["host"] + (V6_TAG if g["v6"] else ""),
         "pool": _POOL_BY_TITLE.get(g["pool"].upper(), g["pool"].lower()),
         "strategy": g["s1"] or g["s2"] or g["s3"] or g["s4"] or "",
+        "app": g["app"] or "",
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
         "n": -1 if g["cut"] else (-2 if g["quic"] else (-3 if g["refused"] else (g["n"] or g["un"] or 0))),

@@ -41,6 +41,7 @@ class SiteRow:
     successes: int
     failures: int
     banned: tuple[str, ...] = ()
+    apps: tuple[str, ...] = ()   # программы, которые открывали сайт (chrome.exe, игра), последние сначала
 
     @property
     def rate(self) -> int:
@@ -101,6 +102,7 @@ class OrchestraService:
         # SQLite chooses the shown strategy of each site (store.site_rows): Python only wraps the rows
         store = self.runner.store
         blocks = store.user_blocks()
+        apps_for = getattr(self.runner, "apps_for", None) or (lambda _pool, _host: ())
         rows = [
             SiteRow(
                 host=host,
@@ -111,6 +113,7 @@ class OrchestraService:
                 successes=int(ok),
                 failures=int(fail),
                 banned=tuple(blocks.get(pool, {}).get(host, [])),
+                apps=apps_for(pool, host),
             )
             for pool, host, strategy, locked, user_locked, ok, fail in store.site_rows()
         ]

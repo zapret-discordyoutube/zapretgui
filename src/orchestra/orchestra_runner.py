@@ -1002,8 +1002,67 @@ class OrchestraRunner:
             items = [event for number, event in self._events if number > seq]
             return self._event_seq, items
 
+    # ==================== WHICH PROGRAM ASKED FOR A SITE ====================
+
+    def _site_apps_path(self) -> str:
+        return os.path.join(self.data_path, "site_apps.json")
+
+    def _site_apps(self) -> dict:
+        """(протокол, сайт) -> {программа: когда видели}; читается с диска один раз."""
+        apps = getattr(self, "_site_apps_cache", None)
+        if apps is None:
+            apps = {}
+            try:
+                import json
+
+                with open(self._site_apps_path(), "r", encoding="utf-8") as f:
+                    for pool, host, app, seen in json.load(f):
+                        apps.setdefault((str(pool), str(host)), {})[str(app)] = float(seen)
+            except (OSError, ValueError, TypeError):
+                pass
+            self._site_apps_cache = apps
+            self._site_apps_saved = time.monotonic()
+        return apps
+
+    def _note_site_app(self, event: dict) -> None:
+        app, host, pool = str(event.get("app") or "").strip(), str(event.get("host") or ""), str(event.get("pool") or "")
+        if not app or not host or "/" in host:
+            return
+        with self._events_lock:
+            apps = self._site_apps()
+            known = apps.setdefault((pool, host), {})
+            fresh = app not in known
+            known[app] = float(event.get("t") or time.time())
+        if time.monotonic() - getattr(self, "_site_apps_saved", 0.0) > (5 if fresh else 60):
+            self._save_site_apps()
+
+    def _save_site_apps(self) -> None:
+        import json
+
+        with self._events_lock:
+            rows = [[pool, host, app, seen] for (pool, host), apps in self._site_apps().items() for app, seen in apps.items()]
+            self._site_apps_saved = time.monotonic()
+        # не больше 20 000 строк: старые уходят первыми
+        rows.sort(key=lambda row: row[3])
+        try:
+            os.makedirs(self.data_path, exist_ok=True)
+            tmp = self._site_apps_path() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(rows[-20000:], f, ensure_ascii=False)
+            os.replace(tmp, self._site_apps_path())
+        except OSError as e:
+            log(f"Оркестратор: не удалось сохранить программы сайтов: {e}", "DEBUG")
+
+    def apps_for(self, pool: str, host: str) -> tuple[str, ...]:
+        """Программы, которые открывали этот сайт, последние сначала (таблица сайтов, 2026-12-19)."""
+        with self._events_lock:
+            apps = dict(self._site_apps().get((str(pool), str(host)), {}))
+        return tuple(app for app, _seen in sorted(apps.items(), key=lambda item: -item[1]))
+
     def _remember_event(self, event: dict) -> None:
         kind = str(event.get("ev") or "")
+        if event.get("app"):
+            self._note_site_app(event)
         with self._events_lock:
             self._event_seq += 1
             self._events.append((self._event_seq, event))
@@ -1187,6 +1246,8 @@ class OrchestraRunner:
 
     def stop(self) -> bool:
         """Останавливает оркестратор. True если выход процесса подтверждён."""
+        if getattr(self, "_site_apps_cache", None):
+            self._save_site_apps()
         if not self.is_running():
             self.running_process = None
             self._apply_pending_changes()

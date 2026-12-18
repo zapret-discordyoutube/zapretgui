@@ -282,10 +282,7 @@ def unreach_text(event: dict) -> str:
     """An address that never answered the connection (engine event «unreach»), with the names the hosts file
     points there (owner 2026-12-18: gql.twitch.tv sat on three dead relays and the log said nothing)."""
     n = _count(event.get("n"))
-    app = str(event.get("app") or "")
     text = f"адрес не отвечает на соединение ({_attempts(n)} без ответа) — сервер выключен или адрес закрыт провайдером"
-    if app:
-        text += f"; соединялась программа {app}"
     names = [str(name) for name in (event.get("hosts_names") or ()) if str(name)]
     if names:
         shown = ", ".join(names[:4]) + (f" и ещё {len(names) - 4}" if len(names) > 4 else "")
@@ -318,6 +315,17 @@ def _count(value) -> int:
         return 0
 
 
+def app_name(event: dict) -> str:
+    """The program that opened the connection (engine: the program lookup of winws2), «» when unknown."""
+    return str(event.get("app") or "").strip()
+
+
+def app_tag(event: dict) -> str:
+    """« ‹chrome.exe›» after the protocol of a log line: which program asked for the site (owner 2026-12-19)."""
+    app = app_name(event)
+    return f" ‹{app}›" if app else ""
+
+
 def format_event(event: dict) -> str | None:
     """Строка журнала для события ; None для событий, которые журнал не показывает."""
     kind = str(event.get("ev") or "")
@@ -337,9 +345,9 @@ def format_event(event: dict) -> str | None:
     details = details_text(event)
     why += f" | {details}" if details else ""
     if kind == "success":
-        return f"[{stamp}] ✓ SUCCESS: {host} [{pool}] strategy={strategy} ({ok}✓/{fail}✗){why}"
+        return f"[{stamp}] ✓ SUCCESS: {host} [{pool}]{app_tag(event)} strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "fail":
-        return f"[{stamp}] ✗ FAIL: {host} [{pool}] strategy={strategy} ({ok}✓/{fail}✗){why}"
+        return f"[{stamp}] ✗ FAIL: {host} [{pool}]{app_tag(event)} strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "lock":
         return f"[{stamp}] 🔒 LOCKED: {host} [{pool}] = strategy {strategy} ({n} проверок)"
     if kind == "unlock":
@@ -352,7 +360,7 @@ def format_event(event: dict) -> str | None:
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
     if kind == "addr_blocked":
-        return f"[{stamp}] ⛔ ADDRESS BLOCKED: {host} [{pool}] — {addr_blocked_text(event)}"
+        return f"[{stamp}] ⛔ ADDRESS BLOCKED: {host} [{pool}]{app_tag(event)} — {addr_blocked_text(event)}"
     if kind == "addr_fallback":
         return f"[{stamp}] 🔀 ADDRESS: {host} [{pool}] — {addr_fallback_text(event)}"
     if kind == "dns_forged":
@@ -361,8 +369,8 @@ def format_event(event: dict) -> str | None:
     if kind == "unreach":
         where = details_text({"ip": event.get("ip"), "port": event.get("port")})
         who = host or where
-        return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}] — {unreach_text(event)}" + (f" | {where}" if who != where else "")
+        return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
     if kind == "choose":
         reason = choose_reason(n, str(event.get("host") or ""))
-        return f"[{stamp}] → TRY: {host} [{pool}] strategy={strategy}" + (f" — {reason}" if reason else "")
+        return f"[{stamp}] → TRY: {host} [{pool}]{app_tag(event)} strategy={strategy}" + (f" — {reason}" if reason else "")
     return None

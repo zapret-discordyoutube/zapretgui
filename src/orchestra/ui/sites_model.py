@@ -9,7 +9,7 @@ from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel
 from orchestra.control import POOL_TITLES, SiteRow
 from orchestra.native_events import site_label
 
-COLUMNS = ("Сайт", "Протокол", "Стратегия", "Успехи", "Состояние")
+COLUMNS = ("Сайт", "Протокол", "Стратегия", "Успехи", "Состояние", "Программы")
 
 # the longest texts of the short columns: their widths are fixed from these (no ResizeToContents)
 STATE_TEXTS = ("закреплена вами", "закреплена", "ещё не пробовали", "подбирается")
@@ -30,7 +30,13 @@ def state_text(row: SiteRow) -> str:
     return "подбирается"
 
 
-def _cells(row: SiteRow) -> tuple[str, str, str, str, str]:
+def apps_text(apps: tuple[str, ...]) -> str:
+    """«chrome.exe, discord.exe и ещё 2»: какие программы открывали сайт (владелец 2026-12-19)."""
+    shown = ", ".join(apps[:3])
+    return shown + (f" и ещё {len(apps) - 3}" if len(apps) > 3 else "") if apps else "—"
+
+
+def _cells(row: SiteRow) -> tuple[str, str, str, str, str, str]:
     total = row.successes + row.failures
     return (
         site_label(row.host),  # rutracker.org#6 reads «rutracker.org (IPv6)»: IPv6 is learned apart
@@ -38,11 +44,12 @@ def _cells(row: SiteRow) -> tuple[str, str, str, str, str]:
         row.strategy or "—",
         f"{row.rate}% ({row.successes}/{total})" if total else "—",
         ("🔒 " if row.locked else "") + state_text(row),
+        apps_text(row.apps),
     )
 
 
 def _sort_keys(row: SiteRow) -> tuple:
-    return (row.host, row.pool, row.strategy, row.rate, (not row.locked, not row.user_locked))
+    return (row.host, row.pool, row.strategy, row.rate, (not row.locked, not row.user_locked), row.apps)
 
 
 @dataclass

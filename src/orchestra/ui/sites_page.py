@@ -87,7 +87,7 @@ class OrchestraSitesPage(BasePage):
         self.pool_combo.currentIndexChanged.connect(lambda *_: self.sites_filter.set_pool(self.pool_combo.currentData() or ""))
         self.sites = TableView(card)
         self.sites.setModel(self.sites_filter)
-        self.sites.setItemDelegate(FastTableDelegate(self.sites, muted_columns=(1, 3)))
+        self.sites.setItemDelegate(FastTableDelegate(self.sites, muted_columns=(1, 3, 5)))
         self.sites.setSortingEnabled(True)
         self.sites.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.sites.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -100,6 +100,7 @@ class OrchestraSitesPage(BasePage):
         header = self.sites.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)  # программы, открывавшие сайт
         fix_text_columns(self.sites, SHORT_COLUMN_SAMPLES)
         self.sites.setWordWrap(False)
         self.sites.setMinimumHeight(380)

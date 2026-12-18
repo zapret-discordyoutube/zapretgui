@@ -98,7 +98,7 @@ class FeedFilter(QSortFilterProxyModel):
 
 
 class FeedDelegate(QStyledItemDelegate):
-    """Одна строка: полоска, иконка, время, сайт, протокол, стратегия, счёт, короткая причина."""
+    """Одна строка: полоска, иконка, время, сайт, протокол, программа, стратегия, счёт, короткая причина."""
 
     def __init__(self, colors_provider, parent=None) -> None:
         super().__init__(parent)
@@ -208,6 +208,8 @@ class FeedDelegate(QStyledItemDelegate):
             painter.setPen(fg)
             painter.drawText(QRect(x, r.top(), chip_w, h), Qt.AlignmentFlag.AlignCenter, line.pool_title)
         x += chip_col
+        # which program asked for the site: a browser, a game, Discord (owner 2026-12-19)
+        text(line.app, unit * 13, muted, small)
         right_w = unit * 16
         strategy_w = max(0, r.right() - x - right_w - counts_w)
         text(line.strategy, strategy_w, muted, small)

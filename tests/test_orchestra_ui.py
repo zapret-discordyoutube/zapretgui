@@ -503,3 +503,31 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page.cleanup()
     settings.cleanup()
     assert app is not None
+
+
+def test_the_program_that_asked_for_the_site_is_in_the_log_line_and_back():
+    """Владелец 2026-12-19: «какое приложение этот сайт запросило» — игра отдельно, браузер отдельно."""
+    from orchestra.event_view import feed_line, parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "success", "pool": "tls", "host": "kick.com", "strategy": "s", "ok": 3, "fail": 0,
+             "why": "big", "in": 70000, "app": "chrome.exe"}
+    line = format_event(event)
+    assert "SUCCESS: kick.com [TLS] ‹chrome.exe› strategy=s" in line
+    parsed = parse_log_line(line)
+    assert parsed["app"] == "chrome.exe" and parsed["strategy"] == "s"
+    assert feed_line(parsed, {}).app == "chrome.exe"
+    choose = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "x.com", "strategy": "a", "n": 0, "app": "game.exe"})
+    assert parse_log_line(choose)["app"] == "game.exe"
+    # without a program the line is as before
+    assert "‹" not in format_event({**event, "app": ""})
+
+
+def test_sites_table_names_the_programs():
+    from orchestra.control import SiteRow
+    from orchestra.ui.sites_model import COLUMNS, _cells
+
+    row = SiteRow("kick.com", "tls", "s", False, False, 3, 0, apps=("chrome.exe", "discord.exe", "a.exe", "b.exe"))
+    cells = _cells(row)
+    assert COLUMNS[-1] == "Программы" and cells[-1] == "chrome.exe, discord.exe, a.exe и ещё 1"
+    assert _cells(SiteRow("x.com", "tls", "", False, False, 0, 0))[-1] == "—"

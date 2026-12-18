@@ -115,3 +115,22 @@ def test_nameless_closed_address_in_a_browser_is_searched_and_telegram_is_not(mo
     runner._handle_event({**base, "ip": "66.254.114.41", "app": "chrome.exe"})
     runner._handle_event({**base, "ip": "149.154.170.100", "app": "Telegram.exe"})
     assert searched == ["66.254.114.41"]
+
+
+def test_programs_of_a_site_are_remembered_and_survive_a_restart(tmp_path):
+    from orchestra.orchestra_runner import OrchestraRunner
+    import threading
+
+    def runner():
+        r = OrchestraRunner.__new__(OrchestraRunner)
+        r.data_path = str(tmp_path)
+        r._events_lock = threading.Lock()
+        return r
+
+    first = runner()
+    first._note_site_app({"t": 10, "pool": "tls", "host": "kick.com", "app": "chrome.exe"})
+    first._note_site_app({"t": 20, "pool": "tls", "host": "kick.com", "app": "game.exe"})
+    first._note_site_app({"t": 30, "pool": "tls", "host": "1.2.3.0/24", "app": "game.exe"})  # address keys: no
+    first._save_site_apps()
+    assert runner().apps_for("tls", "kick.com") == ("game.exe", "chrome.exe")
+    assert runner().apps_for("tls", "1.2.3.0/24") == ()
