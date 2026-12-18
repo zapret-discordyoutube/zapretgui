@@ -754,6 +754,30 @@ class ProfileServerTests(unittest.TestCase):
         self.assertNotIn("9.9.9.9", {address for address, _host, _front in asked})
         self.assertNotIn("9.9.9.9", {address for _host, address in _rows(overlay, "dns.gemini", "relay")} if overlay["services"] else set())
 
+    def test_name_the_profile_no_longer_proxies_follows_the_dns_and_leaves_hosts(self) -> None:
+        # Comss 2026-12-18: gql.twitch.tv answered with Twitch's own address, hosts still had the old relays
+        answers = {"gemini.google.com": ["9.9.9.1"], "aistudio.google.com": ["9.9.9.2"], "bard.google.com": []}
+        verdicts = {"5.5.5.1": Probe(ALIVE, 20.0), "5.5.5.2": Probe(ALIVE, 25.0)}
+
+        overlay, report, asked = _check(GEMINI, {"Gemini AI": "relay"}, verdicts, relays=OLD_RELAYS, profile_answers=answers)
+
+        self.assertEqual(_rows(overlay, "dns.gemini", "relay"), [(host, LEFT_OUT) for host in GEMINI_HOSTS])
+        self.assertEqual(report.released, ("Gemini AI",))
+        self.assertNotIn("9.9.9.1", {address for address, _host, _front in asked})
+        self.assertIn("больше не ведёт через посредника: Gemini AI", __import__("hosts.commands", fromlist=["x"]).describe_address_check(report))
+
+    def test_scheduled_check_notices_a_name_the_profile_released(self) -> None:
+        # each name gets its own site address (one address for three names would be a new relay)
+        answers = {host: [f"9.9.9.{index}"] for index, host in enumerate(GEMINI_HOSTS, 1)}
+        verdicts = {"5.5.5.1": Probe(ALIVE, 20.0), "5.5.5.2": Probe(ALIVE, 25.0)}
+
+        overlay, report, _asked = _check(
+            GEMINI, {"Gemini AI": "relay"}, verdicts, relays=OLD_RELAYS, profile_answers=answers, why=Why.SCHEDULE
+        )
+
+        self.assertIsNotNone(overlay)
+        self.assertEqual(_rows(overlay, "dns.gemini", "relay"), [(host, LEFT_OUT) for host in GEMINI_HOSTS])
+
     def test_silent_profile_server_changes_nothing(self) -> None:
         verdicts = {"5.5.5.1": Probe(ALIVE, 20.0), "5.5.5.2": Probe(ALIVE, 25.0)}
 

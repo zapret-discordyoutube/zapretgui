@@ -151,6 +151,12 @@ def describe_address_check(report) -> str:
         parts.append("Взяты свежие адреса: " + ", ".join(_short(name) for name in report.added) + ".")
     if report.dropped:
         parts.append("Неработающие адреса убраны: " + ", ".join(_short(name) for name in report.dropped) + ".")
+    if report.released:
+        parts.append(
+            "DNS-сервер профиля больше не ведёт через посредника: "
+            + ", ".join(_short(name) for name in report.released)
+            + " — эти имена убраны из hosts, сайт идёт обычным путём."
+        )
     if report.silent:
         parts.append(
             "Ни один адрес не ответил: " + ", ".join(_short(name) for name in report.silent) + " — оставлены прежние адреса."
