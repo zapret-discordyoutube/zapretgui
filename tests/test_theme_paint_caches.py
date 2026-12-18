@@ -11,7 +11,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import QApplication
 
 from ui import theme
@@ -58,9 +58,29 @@ class FailedIconCacheTests(unittest.TestCase):
         with patch.object(theme, "_render_qta_pixmap", side_effect=RuntimeError("нет шрифта")) as render:
             results = [theme.get_cached_qta_pixmap("zz.missing", color="#ffffff", size=14) for _ in range(5)]
 
-        self.assertEqual(render.call_count, 1)
+        # одна попытка самого значка и одна — глобуса вместо него; дальше всё из кэша
+        self.assertEqual(render.call_count, 2)
         self.assertTrue(all(pixmap.isNull() for pixmap in results))
         self.assertIn("zz.missing", theme._QTA_FAILED_ICONS)
+        theme._QTA_PIXMAP_CACHE.clear()
+
+    def test_unknown_icon_is_drawn_as_a_globe(self) -> None:
+        """«Adobe AI» в каталоге hosts с fa5b.adobe, которого нет в шрифте: пустое место вместо значка."""
+        theme._QTA_PIXMAP_CACHE.clear()
+        theme._QTA_FAILED_ICONS.clear()
+        globe = QPixmap(4, 4)
+        drawn = []
+
+        def render(_qta, name, _color, _size):
+            drawn.append(name)
+            if name != "fa5s.globe":
+                raise RuntimeError("нет такого значка")
+            return globe
+
+        with patch.object(theme, "_render_qta_pixmap", side_effect=render):
+            pixmap = theme.get_cached_qta_pixmap("fa5b.adobe", color="#ffffff", size=14)
+        self.assertEqual(drawn, ["fa5b.adobe", "fa5s.globe"])
+        self.assertFalse(pixmap.isNull())
         theme._QTA_PIXMAP_CACHE.clear()
 
 

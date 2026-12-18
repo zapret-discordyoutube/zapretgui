@@ -1089,7 +1089,12 @@ def get_cached_qta_pixmap(
                 log(f"Значок «{icon_name}» не нарисован: {exc}", "WARNING")
             except Exception:
                 pass
-        pixmap = QPixmap()
+        # пустое место в списке выглядит как поломка: вместо неизвестного значка — глобус
+        # (у «Adobe AI» в каталоге hosts стоял fa5b.adobe, которого нет в шрифте; 2026-12-18)
+        try:
+            pixmap = _render_qta_pixmap(qta, "fa5s.globe", resolved_color, safe_size)
+        except Exception:
+            pixmap = QPixmap()
 
     _QTA_PIXMAP_CACHE[key] = QPixmap(pixmap)
     _QTA_PIXMAP_CACHE.move_to_end(key)
