@@ -249,6 +249,9 @@ def addr_blocked_text(event: dict) -> str:
 def addr_fallback_text(event: dict) -> str:
     """What the search for another address found (GUI event «addr_fallback»)."""
     bad, ip, tried = str(event.get("bad_ip") or ""), str(event.get("ip") or ""), _count(event.get("n"))
+    if event.get("noname"):
+        return (f"имя сайта на адресе {bad} узнать не удалось: браузер спрашивает DNS сам (DoH), "
+                "а соседние адреса этой сети его не называют — другой адрес искать не для чего")
     search = _search_text(event)
     if ip:
         return f"вместо закрытого {bad} взят {ip}: записан в hosts на сутки (блок «Запасные адреса»), кэш DNS очищен{search}"

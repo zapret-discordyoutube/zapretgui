@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-__all__ = ["Fallback", "find_alternative", "apply_fallback"]
+__all__ = ["Fallback", "find_alternative", "apply_fallback", "names_on_closed_address"]
 
 # сколько соседей проверять соединением и сколько лучших проверять настоящей пробой
 NEIGHBOURS_LIMIT = 48
@@ -125,6 +125,78 @@ def find_alternative(
         if probe(ip, host):
             return Fallback(host, bad, ip, tried, **counts)
     return Fallback(host, bad, "", tried, **counts)
+
+
+def _cert_names(ip: str, *, timeout: float = 4.0) -> list[str]:
+    """Имена из сертификата сервера (без имени в приветствии): кого этот адрес обслуживает."""
+    import os
+    import socket
+    import ssl
+    import tempfile
+
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((ip, 443), timeout=timeout) as raw:
+            with context.wrap_socket(raw, server_hostname=None) as tls:
+                der = tls.getpeercert(binary_form=True)
+    except (OSError, ssl.SSLError):
+        return []
+    decode = getattr(getattr(ssl, "_ssl", None), "_test_decode_cert", None)
+    if not der or decode is None:
+        return []
+    fd, path = tempfile.mkstemp(suffix=".pem")
+    try:
+        os.write(fd, ssl.DER_cert_to_PEM_cert(der).encode("ascii"))
+        os.close(fd)
+        info = decode(path)
+    except Exception:
+        return []
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    return [str(value) for kind, value in info.get("subjectAltName", ()) if kind == "DNS"]
+
+
+def names_on_closed_address(
+    bad_ip: str,
+    *,
+    sweep: Callable[[list[str]], dict[str, float]] | None = None,
+    cert_names: Callable[[str], list[str]] | None = None,
+    resolve: Callable[[str], list[str]] | None = None,
+    limit: int = PROBE_LIMIT,
+) -> list[str]:
+    """Имена сайта на закрытом адресе, когда браузер спросил его сам (Chrome с DoH: в кэше DNS Windows имени нет).
+
+    Соседи той же подсети обычно обслуживают тот же сайт или сайты того же владельца: их сертификат называет
+    имена, и имя подходит, если DNS-серверы ведут его как раз на закрытый адрес (pornhub 2026-12-18: соседний
+    66.254.114.40 с *.pornhub.com, 66.254.114.39 с tube8.com; www.pornhub.com — на закрытый 66.254.114.41)."""
+    if sweep is None:
+        from hosts.address_probe import sweep as _sweep
+
+        sweep = _sweep
+    cert_names = cert_names or _cert_names
+    resolve = resolve or _dns_answers
+    bad = str(bad_ip or "").strip()
+    accepted = sweep(_same_subnet(bad))
+    found: list[str] = []
+    tried: set[str] = set()
+    for ip in sorted(accepted, key=lambda ip: accepted[ip])[:limit]:
+        for name in cert_names(ip):
+            base = name[2:] if name.startswith("*.") else name
+            for candidate in ([f"www.{base}", base] if name.startswith("*.") else [base]):
+                key = candidate.casefold()
+                if key in tried or "*" in key:
+                    continue
+                tried.add(key)
+                if bad in resolve(candidate):
+                    found.append(candidate)
+        if found:
+            break
+    return found
 
 
 def apply_fallback(found: Fallback, *, write: Callable[[str, str], bool] | None = None, flush: Callable[[], object] | None = None) -> bool:

@@ -70,6 +70,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from hosts.address_probe import ALIVE, DEAD, UNKNOWN, Probe
+from hosts.engine_verdicts import is_condemned
 from hosts.address_scan import neighbours
 from hosts.catalog_overlay import LEFT_OUT, clean_overlay
 from hosts.catalog_repository import HOSTS_PROFILE_ID, HostsCatalog
@@ -665,7 +666,11 @@ def _probe_all(
 
     def _gated(address: str, host: str, front: str) -> Probe:
         with gates[address]:
-            return probe(address, host, front)
+            found = probe(address, host, front)
+        if found.verdict == UNKNOWN and is_condemned(address, host):
+            # «на приветствие нет ответа» + приговор оркестратора (десятки стратегий без ответа): мёртв
+            return Probe(DEAD, reason="оркестратор: ни одна стратегия обхода не получила ответа")
+        return found
 
     with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(units)), thread_name_prefix="hosts-engine") as pool:
         futures = {key: pool.submit(_gated, *unit) for key, unit in units.items()}

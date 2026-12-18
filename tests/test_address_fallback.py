@@ -84,3 +84,34 @@ def test_a_neighbour_in_the_same_subnet_is_tried_and_the_log_says_how_the_search
                          "bad_ip": "66.254.114.41", "n": found.tried, "answers": found.answers,
                          "candidates": found.candidates, "accepted": found.accepted})
     assert "взят 66.254.114.40" in line and "приняли соединение 1" in line and "от DNS-серверов 0" in line
+
+
+def test_the_name_on_a_closed_address_comes_from_the_neighbours_certificate():
+    """Chrome спрашивает DNS сам (DoH): имени pornhub в кэше Windows нет (e2e 2026-12-18)."""
+    from orchestra.address_fallback import names_on_closed_address
+
+    certs = {"66.254.114.40": ["*.pornhub.com", "pornhub.com"], "66.254.114.39": ["*.tube8.com", "tube8.com"]}
+    dns = {"www.pornhub.com": ["66.254.114.41"], "pornhub.com": ["66.254.114.41"], "www.tube8.com": ["66.254.114.39"]}
+    names = names_on_closed_address(
+        "66.254.114.41",
+        sweep=lambda ips: {ip: 10.0 for ip in ips if ip in certs},
+        cert_names=lambda ip: certs.get(ip, []),
+        resolve=lambda name: dns.get(name, []),
+    )
+    assert names == ["www.pornhub.com", "pornhub.com"]
+
+
+def test_nameless_closed_address_in_a_browser_is_searched_and_telegram_is_not(monkeypatch):
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    searched = []
+    runner._note_unreachable = lambda event: None
+    runner._find_fallback = lambda event: searched.append(event["ip"])
+    runner._remember_event = lambda event: None
+    runner._emit = lambda text: None
+    runner.lock_callback = runner.unlock_callback = None
+    base = {"t": 0, "ev": "unreach", "pool": "tls", "host": "", "port": 443, "n": 2}
+    runner._handle_event({**base, "ip": "66.254.114.41", "app": "chrome.exe"})
+    runner._handle_event({**base, "ip": "149.154.170.100", "app": "Telegram.exe"})
+    assert searched == ["66.254.114.41"]

@@ -1041,8 +1041,13 @@ class OrchestraRunner:
     def _handle_event(self, event: dict) -> None:
         if event.get("ev") == "unreach":
             self._note_unreachable(event)
-            if event.get("host") and not event.get("hosts_names"):
-                # имя известно и hosts туда не ведёт: сайту ищется другой адрес, как после «адрес закрыт»
+            from winws_runtime.runtime.stale_connections import BROWSERS
+
+            app = str(event.get("app") or "").casefold()
+            if not event.get("hosts_names") and (event.get("host") or not app or app in BROWSERS):
+                # hosts туда не ведёт: сайту ищется другой адрес, как после «адрес закрыт»; имя, если его нет,
+                # ищется по сертификатам соседних адресов (без имени — только для браузеров: у Telegram и игр свои
+                # адреса, сайта там нет)
                 self._find_fallback(event)
         if event.get("ev") == "addr_blocked":
             self._find_fallback(event)
@@ -1066,7 +1071,7 @@ class OrchestraRunner:
         """Адрес сайта закрыт провайдером: в фоне ищется другой адрес того же имени (orchestra.address_fallback),
         найденный пишется в hosts на сутки; итог — строкой журнала. Не чаще раза в полчаса на имя."""
         host, bad, pool = str(event.get("host") or ""), str(event.get("ip") or ""), str(event.get("pool") or "")
-        if not host or not bad:
+        if not bad:
             return
         try:
             from hosts.commands import names_on_address
@@ -1080,13 +1085,19 @@ class OrchestraRunner:
             if names_on_address(bad):
                 # посредник из hosts молчит на десятках стратегий: тот же сигнал беды, что и «не принимает
                 # соединение» — адреса hosts перепроверяются сразу (e2e 2026-12-18: посредник GeoHide 193.233.112.67
-                # держал wix, avast, zerossl и ещё десятки сайтов, а проверка шла только раз в шесть часов)
+                # держал wix, avast, zerossl и ещё десятки сайтов, а проверка шла только раз в шесть часов).
+                # Проба hosts через такой посредник видит лишь «на приветствие нет ответа» и оставляла его:
+                # приговор оркестратора (десятки стратегий без ответа) делает её ответ «мёртв» (hosts.engine_verdicts)
+                if event.get("ev") == "addr_blocked" and host:
+                    from hosts.engine_verdicts import condemn
+
+                    condemn(bad, host)
                 self._note_unreachable({"ip": bad})
                 return
             if bad.casefold() in {str(a).strip().casefold() for a in get_relay_addresses()}:
                 return
             rows = _iter_managed_hosts_block_rows((safe_read_hosts_file() or "").splitlines(keepends=True))
-            if any(str(domain).strip().casefold() == host.casefold() for domain, _ip in rows):
+            if host and any(str(domain).strip().casefold() == host.casefold() for domain, _ip in rows):
                 return
         except Exception:
             return
@@ -1094,26 +1105,37 @@ class OrchestraRunner:
         seen = getattr(self, "_fallback_tried", None)
         if seen is None:
             seen = self._fallback_tried = {}
-        if now - seen.get(host, -1e9) < 1800:
+        if now - seen.get(host or bad, -1e9) < 1800:
             return
-        seen[host] = now
+        seen[host or bad] = now
 
         def _search() -> None:
             try:
-                from orchestra.address_fallback import apply_fallback, find_alternative
+                from orchestra.address_fallback import apply_fallback, find_alternative, names_on_closed_address
                 from utils.probe_gate import user_run_active
 
                 if user_run_active():
                     return
-                found = find_alternative(host, bad)
-                applied = apply_fallback(found)
-                result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host, "strategy": "",
-                          "ok": 0, "fail": 0, "n": found.tried, "ip": found.ip if applied else "", "bad_ip": bad,
-                          "answers": found.answers, "candidates": found.candidates, "accepted": found.accepted}
-                self._remember_event(result)
-                text = format_event(result)
-                if text:
-                    self._emit(text)
+                # имени нет, когда браузер спросил DNS сам (Chrome с DoH): его называют сертификаты соседей
+                names = [host] if host else names_on_closed_address(bad)
+                if not names:
+                    result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": bad, "strategy": "",
+                              "ok": 0, "fail": 0, "n": 0, "ip": "", "bad_ip": bad, "noname": True}
+                    self._remember_event(result)
+                    text = format_event(result)
+                    if text:
+                        self._emit(text)
+                    return
+                for name in names:
+                    found = find_alternative(name, bad)
+                    applied = apply_fallback(found)
+                    result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": name, "strategy": "",
+                              "ok": 0, "fail": 0, "n": found.tried, "ip": found.ip if applied else "", "bad_ip": bad,
+                              "answers": found.answers, "candidates": found.candidates, "accepted": found.accepted}
+                    self._remember_event(result)
+                    text = format_event(result)
+                    if text:
+                        self._emit(text)
             except Exception as e:
                 log(f"Оркестратор: поиск другого адреса для {host} не удался: {e}", "WARNING")
 
