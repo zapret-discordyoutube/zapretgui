@@ -25,6 +25,9 @@ __all__ = ["Fallback", "find_alternative", "apply_fallback"]
 # сколько соседей проверять соединением и сколько лучших проверять настоящей пробой
 NEIGHBOURS_LIMIT = 48
 PROBE_LIMIT = 6
+# ближние номера той же подсети: провайдер часто закрывает один адрес, а сосед того же сайта
+# работает (pornhub 2026-12-18: закрыт 66.254.114.41, открыт 66.254.114.40 с *.pornhub.com)
+SAME_SUBNET_SPAN = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +36,29 @@ class Fallback:
     bad_ip: str
     ip: str = ""
     tried: int = 0
+    answers: int = 0  # других адресов дали DNS-серверы
+    candidates: int = 0  # всего адресов проверено соединением
+    accepted: int = 0  # из них приняли соединение
+
+
+def _same_subnet(address: str, span: int = SAME_SUBNET_SPAN) -> list[str]:
+    """Ближние номера в подсети /24 адреса IPv4, ближние раньше (для IPv6 — пусто)."""
+    from ipaddress import IPv4Address, ip_address
+
+    try:
+        ip = ip_address(str(address).strip())
+    except ValueError:
+        return []
+    if ip.version != 4:
+        return []
+    value = int(ip)
+    base, number = value & ~0xFF, value & 0xFF
+    found = []
+    for step in range(1, span + 1):
+        for target in (number - step, number + step):
+            if 1 <= target <= 254:
+                found.append(str(IPv4Address(base | target)))
+    return found
 
 
 def _dns_answers(host: str) -> list[str]:
@@ -83,11 +109,12 @@ def find_alternative(
     bad = str(bad_ip or "").strip()
     v4 = ":" not in bad
     answers = [ip for ip in resolve(host) if ip != bad and (":" not in ip) == v4]
-    candidates = list(dict.fromkeys([*answers, *neighbours([bad, *answers])]))
+    candidates = list(dict.fromkeys([*answers, *_same_subnet(bad), *neighbours([bad, *answers])]))
     candidates = [ip for ip in candidates if ip != bad]
     if not candidates:
         return Fallback(host, bad)
     accepted = sweep(candidates)
+    counts = {"answers": len(answers), "candidates": len(candidates), "accepted": len(accepted)}
     # адреса из DNS — первыми: это адреса самого сайта; соседи — по скорости соединения
     ordered = [ip for ip in answers if ip in accepted] + sorted(
         (ip for ip in accepted if ip not in answers), key=lambda ip: accepted[ip]
@@ -96,8 +123,8 @@ def find_alternative(
     for ip in ordered[:PROBE_LIMIT]:
         tried += 1
         if probe(ip, host):
-            return Fallback(host, bad, ip, tried)
-    return Fallback(host, bad, "", tried)
+            return Fallback(host, bad, ip, tried, **counts)
+    return Fallback(host, bad, "", tried, **counts)
 
 
 def apply_fallback(found: Fallback, *, write: Callable[[str, str], bool] | None = None, flush: Callable[[], object] | None = None) -> bool:

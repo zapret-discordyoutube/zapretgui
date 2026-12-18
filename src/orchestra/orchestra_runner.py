@@ -1103,7 +1103,8 @@ class OrchestraRunner:
                 found = find_alternative(host, bad)
                 applied = apply_fallback(found)
                 result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host, "strategy": "",
-                          "ok": 0, "fail": 0, "n": found.tried, "ip": found.ip if applied else "", "bad_ip": bad}
+                          "ok": 0, "fail": 0, "n": found.tried, "ip": found.ip if applied else "", "bad_ip": bad,
+                          "answers": found.answers, "candidates": found.candidates, "accepted": found.accepted}
                 self._remember_event(result)
                 text = format_event(result)
                 if text:

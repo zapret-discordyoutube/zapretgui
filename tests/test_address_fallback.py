@@ -20,7 +20,7 @@ def test_search_takes_the_dns_answer_that_answers_and_skips_the_closed_address()
         sweep=lambda ips: {ip: 10.0 for ip in ips if ip != "216.150.1.2"},
         probe=lambda ip, host: probed.append(ip) or ip == "76.76.21.21",
     )
-    assert found == Fallback("playtester.io", "216.150.1.1", "76.76.21.21", 1)
+    assert (found.host, found.bad_ip, found.ip, found.tried) == ("playtester.io", "216.150.1.1", "76.76.21.21", 1)
     assert "216.150.1.1" not in probed and "2a00::1" not in probed
 
 
@@ -29,7 +29,7 @@ def test_nothing_alive_means_no_fallback():
         "x.io", "1.2.3.4", resolve=lambda host: ["1.2.3.5"], neighbours=lambda known: [],
         sweep=lambda ips: {ip: 5.0 for ip in ips}, probe=lambda ip, host: False,
     )
-    assert found.ip == "" and found.tried == 1
+    assert found.ip == "" and found.tried == 6  # PROBE_LIMIT: DNS-адрес и ближние номера той же подсети
     assert not apply_fallback(found, write=lambda *a: True, flush=lambda: None)
 
 
@@ -66,3 +66,21 @@ def test_blocked_hosts_relay_rechecks_hosts_instead_of_searching(monkeypatch):
     monkeypatch.setattr(address_fallback, "find_alternative", lambda *a, **k: searched.append(a))
     runner._find_fallback({"host": "users.wix.com", "ip": "193.233.112.67", "pool": "tls"})
     assert noted == ["193.233.112.67"] and searched == []
+
+
+def test_a_neighbour_in_the_same_subnet_is_tried_and_the_log_says_how_the_search_went():
+    """pornhub 2026-12-18: закрыт 66.254.114.41, работает 66.254.114.40 — соседний номер той же подсети,
+    а поиск соседей менял только третье число адреса и «проверил 0»."""
+    from orchestra.native_events import format_event
+
+    found = find_alternative(
+        "www.pornhub.com", "66.254.114.41",
+        resolve=lambda host: ["66.254.114.41"], neighbours=lambda known: [],
+        sweep=lambda ips: {ip: 20.0 for ip in ips if ip == "66.254.114.40"},
+        probe=lambda ip, host: ip == "66.254.114.40",
+    )
+    assert (found.ip, found.answers, found.accepted, found.tried) == ("66.254.114.40", 0, 1, 1)
+    line = format_event({"t": 0, "ev": "addr_fallback", "pool": "tls", "host": "www.pornhub.com", "ip": found.ip,
+                         "bad_ip": "66.254.114.41", "n": found.tried, "answers": found.answers,
+                         "candidates": found.candidates, "accepted": found.accepted})
+    assert "взят 66.254.114.40" in line and "приняли соединение 1" in line and "от DNS-серверов 0" in line

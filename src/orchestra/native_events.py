@@ -247,9 +247,22 @@ def addr_blocked_text(event: dict) -> str:
 def addr_fallback_text(event: dict) -> str:
     """What the search for another address found (GUI event «addr_fallback»)."""
     bad, ip, tried = str(event.get("bad_ip") or ""), str(event.get("ip") or ""), _count(event.get("n"))
+    search = _search_text(event)
     if ip:
-        return f"вместо закрытого {bad} взят {ip}: записан в hosts на сутки (блок «Запасные адреса»), кэш DNS очищен"
-    return f"другого рабочего адреса вместо {bad} не нашлось (проверено {tried})"
+        return f"вместо закрытого {bad} взят {ip}: записан в hosts на сутки (блок «Запасные адреса»), кэш DNS очищен{search}"
+    return f"другого рабочего адреса вместо {bad} не нашлось{search or f' (проверено {tried})'}"
+
+
+def _search_text(event: dict) -> str:
+    """Как шёл поиск другого адреса: что дали DNS-серверы, сколько соседей ответило, сколько открылось с именем."""
+    if "candidates" not in event:
+        return ""
+    answers, candidates = _count(event.get("answers")), _count(event.get("candidates"))
+    accepted, tried = _count(event.get("accepted")), _count(event.get("n"))
+    return (
+        f" · поиск: других адресов от DNS-серверов {answers}, проверено соединением {candidates}, "
+        f"приняли соединение {accepted}, проверено с именем сайта {tried}"
+    )
 
 
 def dns_forged_text(server: str) -> str:
@@ -264,7 +277,7 @@ def unreach_text(event: dict) -> str:
     """An address that never answered the connection (engine event «unreach»), with the names the hosts file
     points there (owner 2026-12-18: gql.twitch.tv sat on three dead relays and the log said nothing)."""
     n = _count(event.get("n"))
-    text = f"адрес не принимает соединение: {n} попыток без ответа — сервер выключен или адрес закрыт провайдером"
+    text = f"адрес не отвечает на соединение ({_attempts(n)} без ответа) — сервер выключен или адрес закрыт провайдером"
     names = [str(name) for name in (event.get("hosts_names") or ()) if str(name)]
     if names:
         shown = ", ".join(names[:4]) + (f" и ещё {len(names) - 4}" if len(names) > 4 else "")
@@ -273,6 +286,17 @@ def unreach_text(event: dict) -> str:
         # бан по IP (orchestra.unanswered_watch): стратегии тут бессильны, нужен другой адрес
         text += "; обход тут не поможет: запрос с именем сайта даже не уходит. Программа ищет сайту другой адрес"
     return text
+
+
+def _attempts(n: int) -> str:
+    """«1 попытка», «3 попытки», «5 попыток»."""
+    if n % 10 == 1 and n % 100 != 11:
+        word = "попытка"
+    elif 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        word = "попытки"
+    else:
+        word = "попыток"
+    return f"{n} {word}"
 
 
 def _kb(n: int) -> str:

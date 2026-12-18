@@ -165,7 +165,7 @@ def test_unreachable_address_names_the_hosts_entries_and_reads_back():
              "hosts_names": ["gql.twitch.tv", "usher.ttvnw.net"]}
     line = format_event(event)
     assert "UNREACHABLE: 103.137.248.145:443 [TLS]" in line
-    assert "3 попыток без ответа" in line and "gql.twitch.tv, usher.ttvnw.net" in line and "файл hosts" in line
+    assert "3 попытки без ответа" in line and "gql.twitch.tv, usher.ttvnw.net" in line and "файл hosts" in line
     parsed = parse_log_line(line)
     assert parsed["ev"] == "unreach" and parsed["pool"] == "tls"
     shown = feed_line(parsed, COLORS)
