@@ -54,10 +54,30 @@ class WinDivertRuntimeProbeResult:
 
 
 def own_engine_exe_paths() -> list[str]:
-    """Полные пути к winws.exe и winws2.exe нашей установки."""
-    from winws_runtime.runtime.process_probe import get_expected_winws_paths
+    """Полные пути к winws.exe и winws2.exe нашей установки и к движкам, которые обновление отодвинуло в .update."""
+    from winws_runtime.runtime.process_probe import get_expected_winws_paths, moved_engine_paths
 
-    return list(get_expected_winws_paths().values())
+    paths = list(get_expected_winws_paths().values())
+    try:
+        paths.extend(path for path in moved_engine_paths() if path not in paths)
+    except Exception:
+        pass
+    return paths
+
+
+def stop_moved_engines_runtime(*, timeout: float = 5.0) -> bool:
+    """Остановить движки, отодвинутые обновлением, когда свой уже работает. True — их нет или все вышли."""
+    try:
+        from winws_runtime.runtime.process_probe import moved_engine_paths
+
+        paths = moved_engine_paths()
+        if not paths:
+            return True
+        log(f"Прежний движок после обновления останавливается: {', '.join(paths)}", "INFO")
+        return bool(stop_engine_processes(paths, timeout=timeout).ok)
+    except Exception as e:
+        log(f"Ошибка остановки прежнего движка: {e}", "WARNING")
+        return False
 
 
 def own_windivert_roots() -> list[str]:

@@ -393,6 +393,17 @@ class PresetLaunchService:
             for attempt in range(1, attempts + 1):
                 if runner.start():
                     log("Оркестратор успешно запущен", "✅ SUCCESS")
+                    # the engine the file update left running hands over now: the new one is already up
+                    from winws_runtime.runtime.system_ops import stop_moved_engines_runtime
+                    from winws_runtime.runtime.process_probe import moved_engine_paths
+
+                    handed_over = bool(moved_engine_paths())
+                    stop_moved_engines_runtime()
+                    if not handed_over:
+                        # the bypass was off before this start: connections the browsers opened meanwhile hang
+                        from winws_runtime.runtime.stale_connections import reset_browser_connections
+
+                        reset_browser_connections()
                     return True
 
                 start_reason = str(getattr(runner, "last_start_error", "") or "").strip()

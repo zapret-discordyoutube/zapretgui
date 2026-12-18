@@ -26,3 +26,14 @@ class ProcessProbePathTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_engine_moved_aside_by_a_file_update_is_still_ours(monkeypatch):
+    """Owner 2026-12-18: the update switched the bypass off for ~25 s and tabs opened then hung. The file update
+    now moves the running engine into <root>/.update and the new version hands over to its own engine."""
+    from winws_runtime.runtime import process_probe
+
+    monkeypatch.setattr(process_probe, "_moved_engine_dir", lambda: "c:\\zapret\\dev\\.update\\")
+    assert process_probe.is_moved_own_engine("C:\\Zapret\\Dev\\.update\\22.0.1.0\\swap\\old\\exe\\winws2.exe")
+    assert not process_probe.is_moved_own_engine("C:\\Zapret\\Dev\\exe\\winws2.exe")
+    assert not process_probe.is_moved_own_engine("C:\\Other\\.update\\winws2.exe")

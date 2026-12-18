@@ -187,7 +187,9 @@ def adopt_engine_process(pid: int, expected_exe_path: str) -> AdoptedProcess | N
         image = winapi.query_image_path(handle)
     except winapi.WinApiError:
         image = ""
-    if not image or normalize_image_path(image) != normalize_image_path(expected_exe_path):
+    from winws_runtime.runtime.process_probe import is_moved_own_engine
+
+    if not image or (normalize_image_path(image) != normalize_image_path(expected_exe_path) and not is_moved_own_engine(image)):
         winapi.close_handle(handle)
         return None
     return AdoptedProcess(pid, handle)

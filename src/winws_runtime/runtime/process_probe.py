@@ -26,6 +26,48 @@ class WinwsProcessRecord:
     exe_path: str
 
 
+def _moved_engine_dir() -> str:
+    from config.runtime_layout import APPLICATION_PATHS
+
+    base = _plain(str(APPLICATION_PATHS.root / ".update"))
+    return (base.rstrip("\\") + "\\") if base else ""
+
+
+def is_moved_own_engine(path: str) -> bool:
+    """Движок этой программы, который обновление по файлам отодвинуло в ``<корень>/.update``.
+
+    Обновление больше не останавливает работающий движок, даже когда меняет его файлы: файл
+    работающего exe Windows разрешает переименовать, и он уезжает в папку обновления, а на его
+    место встаёт новый. Обход работает всю установку (владелец 2026-12-18: обновление выключало
+    обход секунд на 25, и вкладки, открытые в это время, зависали). Новая версия принимает такой
+    движок как свой и передаёт работу своему движку.
+    """
+    base = _moved_engine_dir()
+    current = _plain(path)
+    return bool(base and current and current.startswith(base))
+
+
+def _plain(path: str) -> str:
+    """Путь для сравнения по началу: без префикса длинного пути, с обратными косыми, без регистра."""
+    text = str(path or "").strip().strip('"')
+    for prefix in ("\\\\?\\", "\\??\\"):
+        if text.startswith(prefix):
+            text = text[len(prefix):]
+    return text.replace("/", "\\").casefold()
+
+
+def moved_engine_paths() -> list[str]:
+    """Пути работающих движков, отодвинутых обновлением (is_moved_own_engine)."""
+    found: list[str] = []
+    if not current_platform().has(Cap.DIRECT_ENGINE_PROCESS):
+        return found
+    for pid, _name in _iter_winws_process_entries():
+        path = _query_process_image_path(pid)
+        if path and is_moved_own_engine(path) and path not in found:
+            found.append(path)
+    return found
+
+
 def get_expected_winws_paths() -> dict[str, str]:
     paths = {
         EXE_NAME_WINWS1: _normalize_path(exe_path_for_launch_method(ZAPRET1_MODE)),
@@ -82,7 +124,7 @@ def find_expected_winws_processes(expected_exe_path: str) -> list[WinwsProcessRe
         if process_name != expected_name:
             continue
         process_path = _query_process_image_path(pid)
-        if not process_path or process_path != normalized_expected_path:
+        if not process_path or (process_path != normalized_expected_path and not is_moved_own_engine(process_path)):
             continue
         matches.append(
             WinwsProcessRecord(
@@ -110,7 +152,7 @@ def find_foreign_winws_processes() -> list[WinwsProcessRecord]:
         if not process_path:
             continue
         expected_path = expected_paths.get(process_name, "")
-        if expected_path and process_path == expected_path:
+        if (expected_path and process_path == expected_path) or is_moved_own_engine(process_path):
             continue
         foreign.append(
             WinwsProcessRecord(
@@ -161,7 +203,7 @@ def scan_winws_processes() -> WinwsProcessScan:
         if not process_path:
             continue
         expected_path = expected_paths.get(process_name, "")
-        if expected_path and process_path == expected_path:
+        if expected_path and (process_path == expected_path or is_moved_own_engine(process_path)):
             if process_name in existing_expected:
                 canonical.setdefault(process_name, []).append(int(pid))
             continue
