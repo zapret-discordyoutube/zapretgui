@@ -77,7 +77,7 @@
 --blob=hex_00:0x00
 
 --wf-tcp-out=80,443,1080,2053,2083,2087,2096,8443,8080
---wf-udp-out=443-65535
+--wf-udp-out=443-545,548-1899,1901-5352,5354,5356-65535
 --wf-raw-part=@windivert.filter/windivert_part.discord_media.txt
 --wf-raw-part=@windivert.filter/windivert_part.stun.txt
 --wf-raw-part=@windivert.filter/windivert_part.wireguard.txt

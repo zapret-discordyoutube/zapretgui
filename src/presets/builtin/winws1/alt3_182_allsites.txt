@@ -4,7 +4,7 @@
 # Description: Imported from bat/alt3_182_allsites.txt
 
 --wf-tcp=80,443,1024-65535
---wf-udp=443,1024-65535,5056,27002,50000-50100
+--wf-udp=443,1024-1899,1901-5352,5354,5356-65535,5056,27002,50000-50100
 
 --filter-udp=443
 --hostlist=lists/list-general.txt

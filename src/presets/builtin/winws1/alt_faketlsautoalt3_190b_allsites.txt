@@ -4,7 +4,7 @@
 # Description: Imported from bat/alt_faketlsautoalt3_190b_allsites.txt
 
 --wf-tcp=80,443,444-65535,2053,2083,2087,2096,8443
---wf-udp=443,444-65535,19294-19344,50000-50100
+--wf-udp=443,444-545,548-1899,1901-5352,5354,5356-65535,19294-19344,50000-50100
 
 --filter-udp=443
 --hostlist=lists/list-general.txt

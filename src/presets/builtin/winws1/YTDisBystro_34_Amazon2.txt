@@ -4,7 +4,7 @@
 # Description: Imported from bat/YTDisBystro_34_Amazon2.txt
 
 --wf-tcp=80,443,444-65535
---wf-udp=443,444-65535,50000-50090
+--wf-udp=443,444-545,548-1899,1901-5352,5354,5356-65535,50000-50090
 
 # === zapret.moe ===
 --comment=zapret.moe
