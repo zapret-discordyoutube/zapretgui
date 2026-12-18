@@ -274,8 +274,13 @@ def check_selection(
         if _is_v6(address) and not ipv6:
             return False
         if plan.passport is None:
+            if plan.profile_id != HOSTS_PROFILE_ID:
+                # Профиль DNS: посредник проверяется всегда, и у имени с одним посредником тоже — мёртвый
+                # единственный посредник ломает имя совсем (Spotify у владельца 2026-12-18: все имена на одном
+                # 217.60.179.6, тот не отвечал, open.spotify.com висел 12 с). Адреса сайтов не проверяются.
+                return address in relay_set
             rivals = [other for other in addresses if _is_v6(other) == _is_v6(address)]
-            if len(rivals) < 2 or (plan.profile_id != HOSTS_PROFILE_ID and address not in relay_set):
+            if len(rivals) < 2:
                 return False
         return True
 

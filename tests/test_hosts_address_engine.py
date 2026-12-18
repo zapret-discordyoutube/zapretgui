@@ -359,6 +359,15 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(_rows(back, "dns.twitch", "relay"), [("gql.twitch.tv", "5.5.5.1"), ("usher.ttvnw.net", "5.5.5.1")])
         self.assertIn("5.5.5.1", {address for address, _host, _front in asked})
 
+    def test_name_with_a_single_dead_relay_is_checked_and_left_out(self) -> None:
+        """Spotify 2026-12-18: every name on one relay 217.60.179.6 that did not answer; a single relay was never probed."""
+        catalog = _catalog(dns_spotify=("Spotify", "relay", [("open.spotify.com", "5.5.5.9"), ("i.scdn.co", "5.5.5.9")]))
+
+        overlay, report, asked = _check(catalog, {"Spotify": "relay"}, {"5.5.5.9": Probe(DEAD)}, relays={"5.5.5.9"}, strict=False)
+
+        self.assertIn("5.5.5.9", {address for address, _host, _front in asked})
+        self.assertEqual(_rows(overlay, "dns.spotify", "relay"), [("open.spotify.com", LEFT_OUT), ("i.scdn.co", LEFT_OUT)])
+
     def test_dns_profile_rows_that_are_not_relays_are_left_alone(self) -> None:
         """В профиле DNS рядом с посредником лежат обычные адреса сайтов (почта, внутренние серверы):
         на стенде 2026-10-13 их пробы дали сотню ложных «мёртв»."""
@@ -368,7 +377,8 @@ class EngineTests(unittest.TestCase):
 
         overlay, report, asked = _check(catalog, {"Naukri": "relay"}, {"8.8.1.1": Probe(DEAD)}, relays={"5.5.5.1"})
 
-        self.assertEqual(asked, [])
+        # only the relay is probed (a single relay too, 2026-12-18), never the site addresses next to it
+        self.assertEqual(asked, [("5.5.5.1", "naukri.com", "")])
         self.assertEqual(overlay["services"], {})
         self.assertFalse(report.changed)
 
