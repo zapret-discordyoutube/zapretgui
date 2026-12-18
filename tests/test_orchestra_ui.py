@@ -143,6 +143,19 @@ def test_ipv6_is_learned_apart_and_quic_off_is_short():
     assert parse_log_line(unlock)["n"] == -2 and "застрял QUIC" in feed_line(parse_log_line(unlock), COLORS).text
 
 
+def test_log_says_the_browser_refused_the_answer():
+    # google.com over IPv6 2026-12-18: a fake reached the server, the browser showed ERR_SSL_PROTOCOL_ERROR
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import block_kind, format_event, short_reason
+
+    fail = {"t": 0, "ev": "fail", "pool": "tls", "host": "google.com#6", "strategy": "s", "ok": 5, "fail": 1, "why": "client_alert", "in": 9000}
+    line = format_event(fail)
+    assert "браузер отверг ответ сервера" in line and "ERR_SSL_PROTOCOL_ERROR" in block_kind(fail) and short_reason(fail) == "отказ браузера"
+    unlock = format_event({"t": 0, "ev": "unlock", "pool": "tls", "host": "google.com#6", "strategy": "s", "n": -3})
+    assert "браузер отверг ответ" in unlock and parse_log_line(unlock)["n"] == -3
+    assert "браузер отверг ответ" in feed_line(parse_log_line(unlock), COLORS).text
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))
