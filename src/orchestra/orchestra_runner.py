@@ -842,6 +842,7 @@ class OrchestraRunner:
 
         self.last_start_error = ""
         self.last_exit_info = None
+        self._stopping = False
         self._recent_output_lines.clear()
         self.last_start_attempt_ts = 0.0
         self.last_launch_config_path = ""
@@ -989,6 +990,46 @@ class OrchestraRunner:
         finally:
             # вывод закончился : процесс умер или остановлен
             self._startup_signal.set()
+            if self._startup_ready and not getattr(self, "_stopping", False) and process is self.running_process:
+                self._engine_died(process)
+
+    # не больше трёх перезапусков за десять минут: движок, который падает сразу, не перезапускается по кругу
+    _REVIVE_LIMIT = 3
+    _REVIVE_WINDOW_S = 600.0
+
+    def _engine_died(self, process) -> None:
+        """Движок закрылся сам, без «Стоп» (его убила другая программа или он упал): обход выключен, а программа
+        этого не замечала (владелец 2026-12-19: winws2 закрыли в 01:51, страница показывала «работает», сайты не
+        открывались 15 минут). Причина пишется в журнал, и движок запускается снова."""
+        try:
+            process.wait(timeout=2)
+        except Exception:
+            pass
+        code = process.poll()
+        text = f"Движок обхода закрылся сам (код {code}) — обход не работал, запускаю его снова"
+        log(text, "WARNING")
+        self._emit(f"[WARNING] {text}")
+        now = time.monotonic()
+        recent = [t for t in getattr(self, "_revived_at", []) if now - t < self._REVIVE_WINDOW_S]
+        if len(recent) >= self._REVIVE_LIMIT:
+            log(f"Движок обхода закрывается снова и снова ({len(recent)} раза за 10 минут) — не перезапускаю", "ERROR")
+            self._emit("[ERROR] Движок обхода закрывается снова и снова — нажмите «Запустить» или пришлите журнал")
+            return
+        self._revived_at = recent + [now]
+
+        def _revive() -> None:
+            time.sleep(2.0)
+            if getattr(self, "_stopping", False) or self.running_process is not process:
+                return
+            self.stop_event.set()
+            events = self.events_thread
+            if events is not None and events is not threading.current_thread():
+                events.join(timeout=_READER_JOIN_TIMEOUT_SEC)
+            self.running_process = None
+            if not self.start():
+                log(f"Движок обхода не запустился снова: {self.last_start_error}", "ERROR")
+
+        threading.Thread(target=_revive, name="orchestra-revive", daemon=True).start()
 
     def _read_events(self):
         tail = EventTail(self.events_path)
@@ -1250,6 +1291,7 @@ class OrchestraRunner:
 
     def stop(self) -> bool:
         """Останавливает оркестратор. True если выход процесса подтверждён."""
+        self._stopping = True  # конец вывода движка после этого — остановка, а не падение (_engine_died)
         if getattr(self, "_site_apps_cache", None):
             self._save_site_apps()
         if not self.is_running():
