@@ -376,8 +376,19 @@ def rescue_dir() -> str:
     return str(update_state_dir() / "rescue")
 
 
-def housekeeping(*, root: Path | None = None, now: float | None = None) -> None:
-    """При запуске: откатить оборванную замену и убрать старые рабочие папки."""
+def _version_key(text: str) -> tuple[int, ...] | None:
+    try:
+        return tuple(int(part) for part in str(text).strip().split("."))
+    except ValueError:
+        return None
+
+
+def housekeeping(*, root: Path | None = None, now: float | None = None, current_version: str | None = None) -> None:
+    """При запуске: откатить оборванную замену и убрать старые рабочие папки.
+
+    Папка версии старше запущенной убирается сразу: программа уже работает на новой, а такая папка держит полную
+    копию прежней поставки (около 170 МБ). Ждать сутки было мало толку: на Dev за день выходит 20 версий, и у
+    владельца 2026-12-18 в .update лежали 24 такие папки — 4 ГБ."""
     import shutil
 
     from zapret_update import handoff as core_handoff
@@ -390,6 +401,12 @@ def housekeeping(*, root: Path | None = None, now: float | None = None) -> None:
     if not updates.is_dir():
         return
     moment = time.time() if now is None else now
+    if current_version is None:
+        try:
+            from config.build_info import APP_VERSION as current_version
+        except Exception:
+            current_version = ""
+    running = _version_key(current_version or "")
     for work in sorted(path for path in updates.iterdir() if path.is_dir()):
         journal = work / "swap" / swap.JOURNAL_NAME
         try:
@@ -410,7 +427,9 @@ def housekeeping(*, root: Path | None = None, now: float | None = None) -> None:
         if swap.pending(work / "swap"):
             continue
         try:
-            if moment - work.stat().st_mtime >= LEFTOVER_MIN_AGE_SECONDS:
+            version = _version_key(work.name)
+            older = running is not None and version is not None and version < running
+            if older or moment - work.stat().st_mtime >= LEFTOVER_MIN_AGE_SECONDS:
                 shutil.rmtree(work, ignore_errors=True)
         except OSError:
             pass

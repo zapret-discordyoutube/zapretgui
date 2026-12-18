@@ -160,7 +160,7 @@ def catalog_pool(
         if not desyncs:
             skipped.append(Skipped(key, entry.strategy_id, "не стратегия: нужны только строки --lua-desync"))
             continue
-        problem = blob_problem(desyncs)
+        problem = missing_blob(desyncs) or blob_problem(desyncs)
         if problem:
             skipped.append(Skipped(key, entry.strategy_id, problem))
             continue
@@ -177,6 +177,20 @@ def catalog_pool(
                 continue
             pool.append(strategy)
     return pool, skipped
+
+
+# функции движка, которым нужен blob= : без него zapret-antidpi.lua отвергает каждый пакет
+# («LUA ERROR: fake: 'blob' arg required», шаблон владельца 2026-12-18, fake-r6-all_0f01)
+_BLOB_REQUIRED = frozenset({"fake"})
+
+
+def missing_blob(desyncs: tuple[str, ...]) -> str:
+    """Причина отказа, если функции, которой нужен фейк, его не дали; пусто — всё в порядке."""
+    for value in desyncs:
+        name, *args = value.split(":")
+        if name in _BLOB_REQUIRED and not any(arg.startswith("blob=") and arg[5:] for arg in args):
+            return f"фейки не заданы: {name} без blob= — движок отверг бы каждый пакет"
+    return ""
 
 
 def _template_strategy(key: str, line: str) -> PoolStrategy | None:
@@ -303,7 +317,11 @@ def build_native_config(
                 strategy_started = True
                 strategy = _template_strategy(key, line)
                 if strategy is not None:
-                    template_strategies.setdefault(strategy.strategy_id, strategy)
+                    problem = missing_blob(strategy.desyncs) or blob_problem(strategy.desyncs)
+                    if problem:
+                        skipped.append(Skipped(key, strategy.strategy_id, problem))
+                    else:
+                        template_strategies.setdefault(strategy.strategy_id, strategy)
                 continue
             if strategy_started:
                 raise ValueError(f"профиль {key}: строка {line!r} среди стратегий шаблона")

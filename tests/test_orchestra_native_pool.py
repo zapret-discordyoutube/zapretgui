@@ -334,3 +334,17 @@ def test_dns_profile_gets_the_drop_of_forged_answers():
     assert tail[-1].startswith("--lua-desync=drop:") and "strategy=dns_forged_drop" in tail[-1]
     # other profiles do not get it
     assert sum(line.startswith("--lua-desync=drop:") and "dns_forged_drop" in line for line in lines) == 1
+
+
+def test_fake_without_a_blob_stays_out_of_the_pool_and_is_reported():
+    """«LUA ERROR: fake: 'blob' arg required» on every packet (owner's template 2026-12-18, fake-r6-all_0f01)."""
+    template = TEMPLATE.replace(
+        "--lua-desync=fake:blob=quic_google:payload=all:strategy=1",
+        "--lua-desync=fake:blob=quic_google:payload=all:strategy=1\n--lua-desync=fake:repeats=6:payload=all:strategy=9",
+    )
+    assert template != TEMPLATE
+    cfg = build_native_config(template, {}, _fakes("quic_google"), lua_stub="x")
+    assert all("blob=" in s.desyncs[0] for s in cfg.pools["unknown"] if s.desyncs[0].startswith("fake"))
+    assert any("без blob=" in p.reason for p in cfg.problems())
+    catalog = _build({"tcp": {"a": Entry("a", "--lua-desync=fake:repeats=6"), "b": Entry("b", "--lua-desync=multisplit")}})
+    assert [s.strategy_id for s in catalog.pools["tls"]] == ["b"]

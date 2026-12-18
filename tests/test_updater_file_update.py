@@ -166,13 +166,24 @@ def test_old_work_folders_are_removed(tmp_path) -> None:
     assert not old.exists()
 
 
+def test_folders_of_versions_older_than_the_running_one_go_at_once(tmp_path) -> None:
+    """24 папки по 170 МБ в .update у владельца 2026-12-18: ждать сутки на Dev — это 4 ГБ."""
+    app = tmp_path / "app"
+    for name in ("22.0.1.4", "22.0.1.5", "22.0.1.6"):
+        (app / ".update" / name / "tree").mkdir(parents=True)
+
+    file_update.housekeeping(root=app, now=time.time() + 60, current_version="22.0.1.5")
+
+    assert sorted(path.name for path in (app / ".update").iterdir()) == ["22.0.1.5", "22.0.1.6"]
+
+
 def test_folder_with_a_rollback_that_could_not_finish_is_never_removed(tmp_path, monkeypatch) -> None:
     app = _interrupted(tmp_path)
     monkeypatch.delenv("ZAPRET_UPDATE_HOLD", raising=False)
     # Файл всё ещё занят: вернуть прежний exe и сейчас не выходит.
     monkeypatch.setattr(swap.FileSwap, "_move", lambda self, s, d: (_ for _ in ()).throw(PermissionError(13, "занят")))
 
-    file_update.housekeeping(root=app, now=time.time() + 25 * 3600)
+    file_update.housekeeping(root=app, now=time.time() + 25 * 3600, current_version="9.0.0.0")
 
     # Раньше через сутки папка стиралась вместе с последней копией программы.
     assert (app / ".update" / "1.0.0.2" / "swap" / "old" / "_internal" / "Zapret.exe").read_text() == "old"
