@@ -1044,7 +1044,9 @@ class OrchestraRunner:
             # Адрес из файла hosts (посредник профиля) и имя, которое человек сам вписал профилем, — дело движка
             # hosts, а не этого поиска: проверки адресов hosts идут через обход и без этого фильтра выглядели как
             # «закрытый адрес» (e2e 2026-12-18: десятки сервисов получили «запасной адрес» поверх своего профиля)
-            if names_on_address(bad):
+            from hosts.proxy_domains import get_relay_addresses
+
+            if names_on_address(bad) or bad.casefold() in {str(a).strip().casefold() for a in get_relay_addresses()}:
                 return
             rows = _iter_managed_hosts_block_rows((safe_read_hosts_file() or "").splitlines(keepends=True))
             if any(str(domain).strip().casefold() == host.casefold() for domain, _ip in rows):

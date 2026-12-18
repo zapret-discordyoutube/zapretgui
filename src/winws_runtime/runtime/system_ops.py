@@ -97,7 +97,11 @@ def stop_own_winws_processes_runtime(*, timeout: float = 5.0) -> bool:
     имени процесса нельзя.
     """
     try:
-        return bool(stop_engine_processes(own_engine_exe_paths(), timeout=timeout).ok)
+        # the engine a file update moved aside keeps the bypass up until the new one runs: it is stopped after
+        # the start (stop_moved_engines_runtime), not before it (e2e 2026-12-18: stopping it first left a 1 s gap)
+        from winws_runtime.runtime.process_probe import get_expected_winws_paths
+
+        return bool(stop_engine_processes(list(get_expected_winws_paths().values()), timeout=timeout).ok)
     except Exception as e:
         log(f"Ошибка остановки процессов winws: {e}", "WARNING")
         return False
