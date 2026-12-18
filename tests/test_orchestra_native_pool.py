@@ -288,3 +288,31 @@ def test_voice_profiles_match_any_port():
     assert len(voice) == 2
     for profile in voice:
         assert not any(line.startswith("--filter-udp=") for line in profile.splitlines()), profile[:200]
+
+
+def test_stun_pool_has_the_voice_strategies():
+    """A call in a browser (Discord in Chromium, WebRTC) starts with STUN, not with Discord's IP discovery.
+    Owner 2026-12-18: the call hung on «Проверка маршрута» with no stun or discord line in the log — the
+    STUN profile of the template had no strategies, so the orchestrator had nothing to choose and the
+    packets went without bypass. STUN takes the voice catalog, like «--filter-l7=stun,discord» presets."""
+    import pytest
+    from profile.preset_blob_declarations import required_blob_names
+
+    template = Path(__file__).resolve().parents[1].parent / "private_zapretgui" / "dist" / "lua" / "circular-config.txt"
+    if not template.exists():
+        pytest.skip("the private build tree is not next to this one")
+    catalogs = {path.stem: _parse_catalog_file(path, path.stem) for path in sorted(CATALOGS.glob("*.txt"))}
+    names: set[str] = set()
+    for catalog in catalogs.values():
+        for entry in catalog.values():
+            names |= required_blob_names(entry.args.splitlines())
+
+    class AnyFakes:
+        @property
+        def entries(self):
+            return {name: Fake(name, f"@bin/{name}.bin") for name in names}
+
+    cfg = build_native_config(template.read_text(encoding="utf-8"), catalogs, lambda: AnyFakes(),
+                              lua_stub="lua/orchestra.lua", events="e", db="d")
+    stun = [s.strategy_id for s in cfg.pools["stun"]]
+    assert len(stun) > 10 and stun == [s.strategy_id for s in cfg.pools["discord"]]

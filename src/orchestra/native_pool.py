@@ -18,7 +18,7 @@ s stable, k stock, e experimental). Выученное хранится в SQLit
 - шапка (фильтры WinDivert, объявления фейков) и профили (фильтры, диапазоны, ``--payload``) —
   из шаблона, сегодня это ``lua/circular-config.txt`` поставки; строка ``circular_quality``
   профиля становится строкой ``orchestra``;
-- стратегии профилей tls, http, quic, discord — из каталогов tcp, http80, udp, voice: все записи,
+- стратегии профилей tls, http, quic, discord, stun — из каталогов tcp, http80, udp, voice, voice: все записи,
   кроме пометки caution, по уровням r → s → k → e, внутри уровня в порядке каталога;
   одинаковые стратегии под разными id берутся один раз (первая, то есть с более высоким уровнем);
 - фейки, которых нет в шаблоне, объявляются из реестра фейков; стратегия с фейком, которого нет
@@ -40,7 +40,10 @@ from profile.preset_blob_declarations import FakesCatalogLike, declared_blobs, p
 from profile.winws2_preset_source import WINWS2_LUA_INIT_LINES
 
 # ключ пула (key= строки оркестратора) -> каталог готовых стратегий
-CATALOG_BY_POOL: Mapping[str, str] = {"tls": "tcp", "http": "http80", "quic": "udp", "discord": "voice"}
+# stun shares the voice catalog, like the builtin presets' «--filter-l7=stun,discord»: a call in a browser (WebRTC)
+# starts with STUN, not with Discord's IP discovery, and an empty STUN pool let it through with no bypass at all
+# (owner 2026-12-18: Discord in Chromium hung on «Проверка маршрута», no stun or discord line in the log)
+CATALOG_BY_POOL: Mapping[str, str] = {"tls": "tcp", "http": "http80", "quic": "udp", "discord": "voice", "stun": "voice"}
 # пометка каталога -> уровень стратегии; всё прочее (stock, game, без пометки) — k
 TIER_BY_LABEL: Mapping[str, str] = {"recommended": "r", "stable": "s", "experimental": "e"}
 TIER_ORDER = ("r", "s", "k", "e")
