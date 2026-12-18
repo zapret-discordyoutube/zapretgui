@@ -96,24 +96,19 @@ class ZapretDnsWatchGateTests(unittest.TestCase):
         self.assertEqual(dying.provider_calls, 1)
         self.assertNotIn("dns_provider_addresses", self.gate.stored, "«сделано» без окончания проверки записывать нельзя")
 
-        self.gate.now += 10  # второй запуск через секунды: пачку запросов не повторяем
+        # каждый запуск программы проверяет адреса заново (владелец 2026-12-18) и доводит оборванную до конца
+        self.gate.now += 10
         quick = _Dns()
         _launch(self.gate, quick)
-        self.assertEqual(quick.provider_calls, 0)
-
-        self.gate.now += 1800  # а через полчаса оборванную проверку нужно довести до конца
-        later = _Dns()
-        _launch(self.gate, later)
-        self.assertEqual(later.provider_calls, 1)
+        self.assertEqual(quick.provider_calls, 1)
         self.assertIn("dns_provider_addresses", self.gate.stored)
 
-    def test_finished_provider_check_waits_a_day(self) -> None:
+    def test_every_launch_checks_the_provider_addresses(self) -> None:
+        # owner 2026-12-18: DNS and hosts learn the current addresses at every start; the day interval only
+        # spaces the checks while the program keeps running
         _launch(self.gate, _Dns())
         self.gate.now += 6 * 3600
         again = _Dns()
-        _launch(self.gate, again)
-        self.assertEqual(again.provider_calls, 0)
-        self.gate.now += 24 * 3600
         _launch(self.gate, again)
         self.assertEqual(again.provider_calls, 1)
 

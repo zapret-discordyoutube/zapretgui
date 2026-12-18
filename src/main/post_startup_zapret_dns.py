@@ -4,8 +4,8 @@ from log.log import log
 from main.post_startup_gate import bind_startup_gate, is_startup_host_alive
 from main.post_startup_threading import enqueue_subsystem_task, schedule_after
 
-# Как часто спрашивать шлюз проб, не пора ли. Сам интервал решает шлюз:
-# utils.probe_gate.ZAPRET_DNS_ADDRESS (сутки).
+# Как часто спрашивать шлюз проб, не пора ли. При запуске программы проверки идут всегда (владелец 2026-12-18);
+# дальше интервал решает шлюз: utils.probe_gate.ZAPRET_DNS_ADDRESS (сутки).
 ZAPRET_DNS_TICK_MS = 3600 * 1000
 
 
@@ -24,10 +24,11 @@ def install_zapret_dns_server_watch(
     блок hosts переписывается по каталогу. Задача ходит в сеть и идёт в очереди «dns».
     """
 
-    def _refresh_address() -> None:
+    def _refresh_address(at_start: bool = False) -> None:
         from utils.probe_gate import ZAPRET_DNS_ADDRESS, try_background
 
-        permit = try_background(ZAPRET_DNS_ADDRESS)
+        # at every program start, then once a day (owner 2026-12-18: DNS and hosts learn the current addresses by themselves)
+        permit = try_background(ZAPRET_DNS_ADDRESS, at_start=at_start)
         if permit is None:
             return
         with permit:
@@ -43,7 +44,7 @@ def install_zapret_dns_server_watch(
         if (changed or relay_changed) and hosts_feature is not None:
             enqueue_subsystem_task("hosts", "ZapretDnsHostsRefresh", hosts_feature.refresh_applied_selection)
 
-    def _refresh_provider_addresses() -> None:
+    def _refresh_provider_addresses(at_start: bool = False) -> None:
         """Чужие серверы с адресами по имени DoH: своё разрешение шлюза и своя отметка «сделано».
 
         Проверка идёт около минуты. Своё разрешение (а не общее с быстрой проверкой Zapret DNS) нужно,
@@ -52,7 +53,7 @@ def install_zapret_dns_server_watch(
         """
         from utils.probe_gate import PROVIDER_ADDRESSES, try_background
 
-        permit = try_background(PROVIDER_ADDRESSES)
+        permit = try_background(PROVIDER_ADDRESSES, at_start=at_start)
         if permit is None:
             return
         with permit:
@@ -72,22 +73,22 @@ def install_zapret_dns_server_watch(
         if changed_names:
             dns_feature.migrate_outdated_dns_addresses()
 
-    def _run() -> None:
+    def _run(at_start: bool = False) -> None:
         if not is_startup_host_alive(startup_host):
             return
         try:
-            _refresh_address()
+            _refresh_address(at_start)
         except Exception as exc:
             log(f"Zapret DNS: плановая задача не выполнена: {exc}", "WARNING")
         # Вторая проверка независима от первой: сбой одной не отменяет другую.
         try:
-            _refresh_provider_addresses()
+            _refresh_provider_addresses(at_start)
         except Exception as exc:
             log(f"Адреса чужих серверов DNS: плановая задача не выполнена: {exc}", "WARNING")
 
-    def _enqueue() -> None:
+    def _enqueue(at_start: bool = False) -> None:
         if is_startup_host_alive(startup_host):
-            enqueue_subsystem_task("dns", "ZapretDnsServerWatch", _run)
+            enqueue_subsystem_task("dns", "ZapretDnsServerWatch", lambda: _run(at_start))
 
     def _on_tick() -> None:
         if not is_startup_host_alive(startup_host):
@@ -96,7 +97,7 @@ def install_zapret_dns_server_watch(
         schedule_after(ZAPRET_DNS_TICK_MS, _on_tick)
 
     def _start() -> None:
-        _enqueue()
+        _enqueue(at_start=True)
         schedule_after(ZAPRET_DNS_TICK_MS, _on_tick)
 
     bind_startup_gate(
