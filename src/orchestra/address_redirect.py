@@ -1,0 +1,70 @@
+"""Подмена закрытого адреса рабочим прямо в движке, для всех сайтов на нём (владелец 2026-12-19: rt.pornhub.org).
+
+Запасной адрес в hosts помогает только именам, которые программа знает. Браузер, который спрашивает DNS сам (DoH),
+имени не сообщает: rt.pornhub.org вёл на закрытый 66.254.114.41, а программа знала только www.pornhub.com. Когда
+поиск находит рабочий соседний адрес того же сайта, пара «закрытый → рабочий» запоминается на сутки, и движок
+(winws2 redirect.c, переменная WN_REDIRECT) сам отправляет туда пакеты к закрытому адресу, а ответы возвращает
+под закрытым. Так открываются все сайты этого адреса, с любым именем. Только IPv4.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import time
+
+__all__ = ["TTL_S", "load", "add", "active", "env_value", "filter_text"]
+
+TTL_S = 24 * 3600
+
+
+def _v4(address: str) -> bool:
+    try:
+        return ipaddress.ip_address(str(address)).version == 4
+    except ValueError:
+        return False
+
+
+def load(path: str) -> dict[str, dict]:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return {str(k): dict(v) for k, v in data.items() if isinstance(v, dict)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def add(path: str, bad: str, good: str, *, now: float | None = None) -> bool:
+    """Запомнить пару на сутки; True — пара новая или сменился рабочий адрес (движку нужен перезапуск)."""
+    if not (_v4(bad) and _v4(good)) or bad == good:
+        return False
+    moment = time.time() if now is None else now
+    data = {k: v for k, v in load(path).items() if float(v.get("until", 0)) > moment}
+    fresh = data.get(bad, {}).get("good") != good
+    data[bad] = {"good": good, "until": moment + TTL_S}
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except OSError:
+        return False
+    return fresh
+
+
+def active(path: str, *, now: float | None = None) -> list[tuple[str, str]]:
+    moment = time.time() if now is None else now
+    return sorted((bad, str(v.get("good"))) for bad, v in load(path).items()
+                  if float(v.get("until", 0)) > moment and _v4(bad) and _v4(str(v.get("good"))))
+
+
+def env_value(pairs: list[tuple[str, str]]) -> str:
+    return ";".join(f"{bad}>{good}" for bad, good in pairs)
+
+
+def filter_text(pairs: list[tuple[str, str]]) -> str:
+    """Часть фильтра WinDivert: пакеты к закрытым адресам и все ответы рабочих — целиком, со всеми флагами TCP."""
+    parts = [f"ip.DstAddr=={bad} or ip.SrcAddr=={good}" for bad, good in pairs]
+    return " or ".join(parts)

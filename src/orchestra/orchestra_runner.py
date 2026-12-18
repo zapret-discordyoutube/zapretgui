@@ -775,6 +775,11 @@ class OrchestraRunner:
         for problem in self.last_config_problems:
             log(f"Оркестратор: стратегия {problem.strategy_id} ({problem.pool}) не вошла в пул: {problem.reason}", "WARNING")
         text = config.text
+        redirect_part = self._redirect_filter_line()
+        if redirect_part:
+            # подмена закрытых адресов (orchestra.address_redirect): фильтр берёт оба адреса целиком; общий ключ
+            # движка, поэтому строка идёт первой, до профилей
+            text = redirect_part + "\n" + text
         if getattr(self, "handoff", False):
             # прежний движок ещё работает с тем же фильтром: без этого новый откажется стартовать рядом
             text = text.rstrip("\n") + "\n--wf-dup-check=0\n"
@@ -907,6 +912,7 @@ class OrchestraRunner:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
+                env=self._engine_env(),
             )
 
             self.output_thread = threading.Thread(target=self._read_output, daemon=True)
@@ -1070,6 +1076,57 @@ class OrchestraRunner:
         with self._events_lock:
             items = [event for number, event in self._events if number > seq]
             return self._event_seq, items
+
+    # ==================== CLOSED ADDRESS -> WORKING ONE ====================
+
+    def _redirects_path(self) -> str:
+        return os.path.join(getattr(self, "data_path", "") or ".", "redirects.json")
+
+    def _engine_env(self) -> dict:
+        from orchestra.address_redirect import active, env_value
+
+        env = dict(os.environ)
+        pairs = active(self._redirects_path())
+        if pairs:
+            env["WN_REDIRECT"] = env_value(pairs)
+        else:
+            env.pop("WN_REDIRECT", None)
+        return env
+
+    def _redirect_filter_line(self) -> str:
+        from orchestra.address_redirect import active, filter_text
+
+        if not getattr(self, "data_path", ""):
+            return ""
+        pairs = active(self._redirects_path())
+        if not pairs:
+            return ""
+        path = os.path.join(self.user_lua_path, "redirect.filter.txt")
+        try:
+            os.makedirs(self.user_lua_path, exist_ok=True)
+            with open(path, "w", encoding="ascii", newline="\n") as f:
+                f.write(filter_text(pairs) + "\n")
+        except OSError as e:
+            log(f"Оркестратор: фильтр подмены адресов не записан: {e}", "WARNING")
+            return ""
+        return f"--wf-raw-part=@{path.replace(chr(92), '/')}"
+
+    def _add_redirect(self, bad: str, good: str, host: str) -> None:
+        """Рабочий соседний адрес найден: движок подменяет закрытый для всех сайтов на нём (перезапуск движка)."""
+        from orchestra.address_redirect import add
+
+        if not add(self._redirects_path(), bad, good):
+            return
+        text = f"Адрес {bad} закрыт: движок отправляет всё, что шло на него, на {good} (как у {host}) — на сутки"
+        log(text, "INFO")
+        self._emit(f"[INFO] {text}")
+
+        def _restart() -> None:
+            time.sleep(1.0)
+            if self.is_running() and not getattr(self, "_stopping", False):
+                self.restart()
+
+        threading.Thread(target=_restart, name="orchestra-redirect-restart", daemon=True).start()
 
     # ==================== WHICH PROGRAM ASKED FOR A SITE ====================
 
@@ -1257,6 +1314,10 @@ class OrchestraRunner:
                 for name in names:
                     found = find_alternative(name, bad)
                     applied = apply_fallback(found)
+                    if applied and found.ip and event.get("ev") == "unreach":
+                        # адрес не отвечает вовсе (а не молчит на одно имя): все имена закрытого адреса идут на рабочий
+                        # соседний того же сайта (rt.pornhub.org без имени)
+                        self._add_redirect(bad, found.ip, name)
                     result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": name, "strategy": "",
                               "ok": 0, "fail": 0, "n": found.tried, "ip": found.ip if applied else "", "bad_ip": bad,
                               "answers": found.answers, "candidates": found.candidates, "accepted": found.accepted}
