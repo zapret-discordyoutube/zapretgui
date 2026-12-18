@@ -531,3 +531,21 @@ def test_sites_table_names_the_programs():
     cells = _cells(row)
     assert COLUMNS[-1] == "Программы" and cells[-1] == "chrome.exe, discord.exe, a.exe и ещё 1"
     assert _cells(SiteRow("x.com", "tls", "", False, False, 0, 0))[-1] == "—"
+
+
+def test_a_duplicate_engine_is_named_as_such_not_as_a_lua_error():
+    """22.0.1.7: «A copy of winws2 is already running» читалось как «ошибка Lua-скрипта» из-за пути …/lua/whitelist.txt."""
+    from collections import deque
+
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner._recent_output_lines = deque([
+        "Loading hostlist C:/Zapret/Dev/user/lua/whitelist.txt",
+        "A copy of winws2 is already running with the same filter",
+    ])
+    assert "уже работает другой" in runner._guess_start_failure_reason(1)
+    runner._recent_output_lines = deque(["Loading hostlist C:/Zapret/Dev/user/lua/whitelist.txt"])
+    assert "Lua" not in runner._guess_start_failure_reason(1)
+    runner._recent_output_lines = deque(["LUA ERROR: C:/Zapret/Dev/lua/zapret-lib.lua:982: boom"])
+    assert runner._guess_start_failure_reason(1) == "ошибка Lua-скрипта"

@@ -429,6 +429,14 @@ class PresetLaunchService:
 
                 start_reason = str(getattr(runner, "last_start_error", "") or "").strip()
                 if attempt < attempts:
+                    if "уже работает другой" in start_reason:
+                        # прежний движок не остановлен (22.0.1.7 после обновления движка, 2026-12-19): он
+                        # останавливается — свой и отодвинутый обновлением, — и запуск повторяется
+                        from winws_runtime.runtime.system_ops import stop_previous_engines_runtime
+
+                        log("Прежний движок мешает запуску — останавливаем его и пробуем снова", "WARNING")
+                        stop_previous_engines_runtime(0)
+                        runner.handoff = False
                     if start_reason:
                         log(
                             f"Оркестратор не стартовал (попытка {attempt}/{attempts}): {start_reason}. Повторяем...",

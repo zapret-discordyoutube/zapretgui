@@ -379,11 +379,15 @@ class OrchestraRunner:
             return f"некорректный параметр запуска (проверьте конфиг и параметры {ENGINE_WINWS2})"
 
         checks = (
+            # раньше Lua: в строке «A copy of winws2 is already running» нет слова lua, а вывод выше его есть
+            # («LUA v5.1»), и причина читалась как «ошибка Lua-скрипта» (22.0.1.7 у владельца 2026-12-19)
+            (("already running with the same filter",), f"уже работает другой {ENGINE_WINWS2} с тем же фильтром (прежний движок не остановлен)"),
             (("windivert", "filter driver", "wd_filter"), "ошибка WinDivert (драйвер/доступ/занято)"),
             (("access is denied", "permission denied", "denied"), "недостаточно прав (запуск без администратора)"),
             (("no such file", "not found", "cannot open", "failed to open"), "не найден файл из конфигурации (lua/bin/lists)"),
             (("unknown option", "invalid option", "bad option", "invalid argument", "error_invalid_parameter"), "некорректный параметр в конфиге/команде"),
-            (("lua", "syntax error", "runtime error", "stack traceback"), "ошибка Lua-скрипта"),
+            # «lua» без двоеточия было и в пути «…/user/lua/whitelist.txt» строкой загрузки списка
+            (("lua error", ".lua:", "syntax error", "runtime error", "stack traceback"), "ошибка Lua-скрипта"),
         )
 
         for tokens, reason in checks:

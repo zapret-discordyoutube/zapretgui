@@ -253,8 +253,10 @@ class EngineStopResult:
         return not self.failed and not self.snapshot_failed
 
 
-def _expected_by_name(expected_paths: Iterable[str]) -> dict[str, str]:
-    result: dict[str, str] = {}
+def _expected_by_name(expected_paths: Iterable[str]) -> dict[str, frozenset[str]]:
+    """Имя exe -> все ожидаемые пути: у одного имени их бывает несколько (свой движок и движок, отодвинутый
+    обновлением в .update; 22.0.1.8: словарь хранил один путь, и второй оставался работать)."""
+    result: dict[str, set[str]] = {}
     for path in expected_paths:
         normalized = normalize_image_path(path)
         if not normalized:
@@ -263,8 +265,8 @@ def _expected_by_name(expected_paths: Iterable[str]) -> dict[str, str]:
         # и на Windows, и в тестах на другой системе.
         name = normalized.replace("\\", "/").rsplit("/", 1)[-1].strip().lower()
         if name:
-            result[name] = normalized
-    return result
+            result.setdefault(name, set()).add(normalized)
+    return {name: frozenset(paths) for name, paths in result.items()}
 
 
 def list_engine_processes(names: Iterable[str]) -> list[tuple[int, str]]:
@@ -350,7 +352,7 @@ def stop_engine_processes(
                 except winapi.WinApiError:
                     image_path = ""
 
-                if image_path != expected[name]:
+                if image_path not in expected[name]:
                     foreign.append(EngineProcessRecord(pid=pid, name=name, exe_path=image_path))
                     continue
 
@@ -439,7 +441,7 @@ def reload_engine_lists(expected_paths: Iterable[str]) -> int:
                     image_path = normalize_image_path(winapi.query_image_path(handle))
                 except winapi.WinApiError:
                     continue
-                if image_path != expected[name]:
+                if image_path not in expected[name]:
                     continue
                 if send_engine_signal(pid, ENGINE_SIGNAL_HUP):
                     accepted += 1

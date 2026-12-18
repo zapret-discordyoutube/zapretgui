@@ -222,6 +222,23 @@ class StopEngineProcessesTests(_FakeEngineWorld):
         self.assertEqual([record.pid for record in result.foreign], [11])
         self.assertEqual(result.foreign[0].exe_path, FOREIGN_EXE.lower())
 
+    def test_own_and_moved_engine_of_one_name_both_stop_and_the_new_one_is_kept(self) -> None:
+        """22.0.1.7 у владельца 2026-12-19: движок, отодвинутый обновлением в .update, и свой движок — одно имя
+        winws2.exe с двумя путями. Словарь «имя -> путь» держал один, второй оставался работать, и новый движок
+        не запускался («A copy of winws2 is already running with the same filter»)."""
+        moved = r"C:\Zapret\Dev\.update\22.0.1.7\swap\old\exe\winws2.exe"
+        self.processes = {
+            10: ("winws2.exe", OWN_EXE),
+            11: ("winws2.exe", moved),
+            12: ("winws2.exe", OWN_EXE),
+        }
+
+        result = process_control.stop_engine_processes([OWN_EXE, moved], keep_pids=(12,))
+
+        self.assertTrue(result.ok)
+        self.assertEqual(sorted(result.stopped), [10, 11])
+        self.assertNotIn(12, [pid for pid, _kind in self.signalled])
+
     def test_graceful_stop_does_not_call_terminate_process(self) -> None:
         self.processes = {10: ("winws2.exe", OWN_EXE), 13: ("winws2.exe", OWN_EXE)}
 
