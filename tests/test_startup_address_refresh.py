@@ -242,7 +242,7 @@ class StartupAddressRefreshInstallTests(unittest.TestCase):
             patch.object(
                 probe_gate,
                 "try_background",
-                side_effect=lambda kind: probe_gate.BackgroundPermit(kind, probe_gate.Why.SCHEDULE) if gate_allows else None,
+                side_effect=lambda kind, **kw: (self.gate_calls.append(kw), probe_gate.BackgroundPermit(kind, probe_gate.Why.SCHEDULE) if gate_allows else None)[1],
             ),
             patch.object(probe_gate.BackgroundPermit, "release", lambda self: None),
         ):
@@ -256,6 +256,7 @@ class StartupAddressRefreshInstallTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.scheduled: list[int] = []
+        self.gate_calls: list[dict] = []
 
     def test_addresses_are_checked_in_a_waiting_queue_and_only_then_hosts_is_rewritten(self) -> None:
         calls: list[str] = []
@@ -279,6 +280,8 @@ class StartupAddressRefreshInstallTests(unittest.TestCase):
         self.assertEqual(calls, [f"check:{Why.SCHEDULE}", "refresh"])
         # Дальше раз в час спрашиваем шлюз проб; сам интервал (6 ч) решает он.
         self.assertEqual(self.scheduled, [3600 * 1000])
+        # При запуске программы проверка идёт всегда (владелец 2026-12-18), без оглядки на интервал.
+        self.assertEqual(self.gate_calls, [{"at_start": True}])
 
     def test_gate_refusal_skips_the_address_check_but_not_the_hosts_refresh(self) -> None:
         # Перезапуск через час после прошлой проверки: шлюз не пускает — ни одной пробы.

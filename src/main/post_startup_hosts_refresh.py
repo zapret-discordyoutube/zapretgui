@@ -4,8 +4,9 @@ from log.log import log
 from main.post_startup_gate import bind_startup_gate, is_startup_host_alive
 from main.post_startup_threading import enqueue_subsystem_task, schedule_after
 
-# Как часто спрашивать шлюз проб, не пора ли проверить адреса. Сам интервал проверки
-# (раз в шесть часов, и через перезапуск тоже; оборванную — через полчаса) решает шлюз: utils.probe_gate.HOSTS_ADDRESSES.
+# Как часто спрашивать шлюз проб, не пора ли проверить адреса. При каждом запуске программы проверка идёт
+# всегда (владелец 2026-12-18); дальше интервал (раз в шесть часов, оборванную — через полчаса) решает шлюз:
+# utils.probe_gate.HOSTS_ADDRESSES.
 HOSTS_ADDRESS_CHECK_TICK_MS = 3600 * 1000
 
 
@@ -48,12 +49,13 @@ def install_hosts_applied_selection_refresh(
             _run_hosts_applied_selection_refresh,
         )
 
-    def _run_hosts_address_check() -> None:
+    def _run_hosts_address_check(at_start: bool = False) -> None:
         from utils.probe_gate import HOSTS_ADDRESSES, Why, try_background
 
         try:
             if is_startup_host_alive(startup_host) and hosts_feature is not None:
-                permit = try_background(HOSTS_ADDRESSES)
+                # at the start of the program always (owner 2026-12-18), then by the six-hour interval
+                permit = try_background(HOSTS_ADDRESSES, at_start=at_start)
                 if permit is None:
                     log_startup_metric("StartupHostsAddressCheckSkipped", "шлюз проб: ещё рано или идёт проверка по кнопке")
                     return
@@ -73,10 +75,10 @@ def install_hosts_applied_selection_refresh(
             # Запись в hosts — на общей дорожке: она не должна идти одновременно с другими задачами диска.
             _enqueue_refresh()
 
-    def _start_hosts_applied_selection_refresh() -> None:
+    def _start_hosts_applied_selection_refresh(at_start: bool = False) -> None:
         if not is_startup_host_alive(startup_host):
             return
-        enqueue_subsystem_task("dns", "HostsAddressCheck", _run_hosts_address_check)
+        enqueue_subsystem_task("dns", "HostsAddressCheck", lambda: _run_hosts_address_check(at_start))
 
     def _on_periodic_tick() -> None:
         if not is_startup_host_alive(startup_host):
@@ -85,7 +87,7 @@ def install_hosts_applied_selection_refresh(
         schedule_after(HOSTS_ADDRESS_CHECK_TICK_MS, _on_periodic_tick)
 
     def _start_and_schedule() -> None:
-        _start_hosts_applied_selection_refresh()
+        _start_hosts_applied_selection_refresh(at_start=True)
         schedule_after(HOSTS_ADDRESS_CHECK_TICK_MS, _on_periodic_tick)
 
     bind_startup_gate(

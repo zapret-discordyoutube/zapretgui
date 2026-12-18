@@ -184,27 +184,21 @@ class HostsAddressCheckGateTests(unittest.TestCase):
         def refresh_applied_selection(self):
             return SimpleNamespace(changed=False, message="")
 
-    def test_launch_that_dies_mid_check_retries_in_half_an_hour_not_in_six_hours(self) -> None:
+    def test_launch_that_dies_mid_check_checks_again_at_the_next_launch(self) -> None:
+        # owner 2026-12-18: every program start learns the current addresses, whatever the interval says
         with self.assertRaises(SystemExit):
             self._launch(self._Feature(die=True))
         self.assertNotIn("hosts_addresses", self.gate.stored)
         self.gate.now += 10
         quick = self._Feature()
         self._launch(quick)
-        self.assertEqual(quick.checks, 0)
-        self.gate.now += 1800
-        later = self._Feature()
-        self._launch(later)
-        self.assertEqual(later.checks, 1)
+        self.assertEqual(quick.checks, 1)
         self.assertIn("hosts_addresses", self.gate.stored)
 
-    def test_finished_check_waits_six_hours(self) -> None:
+    def test_every_launch_checks_even_soon_after_the_last_check(self) -> None:
         self._launch(self._Feature())
         self.gate.now += 3600
         again = self._Feature()
-        self._launch(again)
-        self.assertEqual(again.checks, 0)
-        self.gate.now += 6 * 3600
         self._launch(again)
         self.assertEqual(again.checks, 1)
 

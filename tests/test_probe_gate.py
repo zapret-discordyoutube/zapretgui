@@ -48,6 +48,22 @@ class ProbeGateTests(unittest.TestCase):
         self.assertIsNotNone(again)
         again.release()
 
+    def test_program_start_checks_whatever_the_interval_says(self) -> None:
+        # owner 2026-12-18: hosts learns the current addresses at every start, by itself
+        clock = _Clock(LONG_KIND)
+        clock.stored = {"test_long": clock.now - 60, "test_long.attempt": clock.now - 60}
+        self.assertIsNone(clock.ask())
+        permit = try_background(
+            LONG_KIND, at_start=True, clock=lambda: clock.now,
+            last_run=lambda key: clock.stored.get(key, 0.0), store_last_run=clock.stored.__setitem__,
+        )
+        self.assertIsNotNone(permit)
+        permit.release()
+        # but never during a run started by a button
+        with user_run("test"):
+            self.assertIsNone(try_background(LONG_KIND, at_start=True, clock=lambda: clock.now,
+                last_run=lambda key: 0.0, store_last_run=lambda *_: None))
+
     def test_long_check_cut_short_is_retried_in_half_an_hour_not_in_a_day(self) -> None:
         # Так было на деле: запуск взял разрешение, умер через 7 секунд, а следующий получил отказ на сутки.
         clock = _Clock(LONG_KIND)

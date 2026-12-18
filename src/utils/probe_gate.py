@@ -197,6 +197,7 @@ class BackgroundPermit:
 def try_background(
     kind: BackgroundKind,
     *,
+    at_start: bool = False,
     clock: Callable[[], float] = time.time,
     last_run: Callable[[str], float] = _stored_last_run,
     store_last_run: Callable[[str, float], None] = _store_last_run,
@@ -214,9 +215,11 @@ def try_background(
         return None
     now = clock()
     previous = last_run(kind.key)
-    if 0 < now - previous < kind.min_interval_s:
+    # at_start: the check at every program start (owner 2026-12-18: hosts must learn the current addresses
+    # at each start by itself); the interval only spaces the checks while the program keeps running
+    if not at_start and 0 < now - previous < kind.min_interval_s:
         return None
-    if kind.retry_after_s is not None:
+    if kind.retry_after_s is not None and not at_start:
         attempt = last_run(kind.attempt_key)
         if 0 < now - attempt < kind.retry_after_s:
             return None
