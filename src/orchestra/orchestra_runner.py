@@ -705,6 +705,8 @@ class OrchestraRunner:
         # путь передаётся всегда: обновление может положить файл на миг позже запуска движка, и движок
         # перечитывает его сам, пока список пуст (владелец 2026-12-19: российские сайты шли через обход)
         extra["home_ipset"] = str(self.paths.shipped_lists_dir / "ipset-ru-white.txt")
+        # адреса, которые проба признала закрытыми по IP: движок не перебирает на них стратегии (orchestra.closed_addresses)
+        extra["closed_ips"] = self._closed_ips_path()
         if write_files:
             extra["skip_pass"] = self._write_skip_pass_file()
             if not getattr(self, "_legacy_pass_dropped", False):
@@ -1084,6 +1086,16 @@ class OrchestraRunner:
 
     # ==================== CLOSED ADDRESS -> WORKING ONE ====================
 
+    def _closed_ips_path(self) -> str:
+        return os.path.join(getattr(self, "data_path", "") or ".", "closed-ips.txt")
+
+    def _note_closed(self, ip: str) -> None:
+        """Проба признала адрес закрытым по IP: движок перестаёт перебирать на нём стратегии (на час)."""
+        from orchestra.closed_addresses import add
+
+        if add(self._closed_ips_path(), ip):
+            log(f"Оркестратор: адрес {ip} закрыт по IP — на час без перебора стратегий", "INFO")
+
     def _redirects_path(self) -> str:
         return os.path.join(getattr(self, "data_path", "") or ".", "redirects.json")
 
@@ -1270,6 +1282,21 @@ class OrchestraRunner:
         if not bad:
             return
         try:
+            port = int(event.get("port") or 443)
+        except (TypeError, ValueError):
+            port = 443
+        # свои сети (Tailscale 100.64.0.0/10, домашняя, петля) провайдер не закрывает: 100.123.78.59:8449 на ПК
+        # владельца 2026-12-20 был «закрыт по IP» — это устройство Tailscale, и проба шла не на тот порт
+        try:
+            import ipaddress
+
+            address = ipaddress.ip_address(bad.strip("[]"))
+            if (address.is_private or address.is_loopback or address.is_link_local or address.is_reserved
+                    or (address.version == 4 and address in ipaddress.ip_network("100.64.0.0/10"))):
+                return
+        except ValueError:
+            return
+        try:
             from hosts.commands import names_on_address
             from hosts.hosts import _iter_managed_hosts_block_rows, safe_read_hosts_file
 
@@ -1296,7 +1323,7 @@ class OrchestraRunner:
                         from hosts.engine_verdicts import condemn
                         from orchestra.address_fallback import probe_address
 
-                        probe = probe_address(bad)
+                        probe = probe_address(bad, port=port)
                         result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host, "strategy": "",
                                   "ok": 0, "fail": 0, "n": 0, "ip": "", "bad_ip": bad, "probe": probe.verdict,
                                   "tcp_ms": probe.tcp_ms, "ping": probe.ping, "tls": probe.tls, "hosts": True,
@@ -1307,6 +1334,7 @@ class OrchestraRunner:
                             self._emit(text)
                         if probe.verdict == "ip_banned":
                             condemn(bad, host)
+                            self._note_closed(bad)
                             self._note_unreachable({"ip": bad})
                     except Exception as e:
                         log(f"Оркестратор: проба адреса hosts {bad} не удалась: {e}", "WARNING")
@@ -1351,7 +1379,7 @@ class OrchestraRunner:
                 # систему но правильную»). Подключение TCP молчит, а контрольные адреса отвечают — закрыт по IP, ищется
                 # другой адрес; молчат и они — лежит сеть; адрес отвечает TLS на чужое имя (отказ тоже ответ) — режут имя
                 # сайта, нужна стратегия, а не другой адрес (pic.cdnx365.com 2026-12-19). Пинг только для журнала
-                probe = probe_address(bad)
+                probe = probe_address(bad, port=port)
                 result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host or bad, "strategy": "",
                           "ok": 0, "fail": 0, "n": 0, "ip": "", "bad_ip": bad, "probe": probe.verdict,
                           "tcp_ms": probe.tcp_ms, "ping": probe.ping, "tls": probe.tls,
@@ -1363,6 +1391,7 @@ class OrchestraRunner:
                 # другой адрес — только когда закрыт сам адрес: всё остальное в hosts не пишется (владелец 2026-12-20)
                 if probe.verdict != "ip_banned":
                     return
+                self._note_closed(bad)
                 # имени нет, когда браузер спросил DNS сам (Chrome с DoH): его называют сертификаты соседей
                 names = [host] if host else names_on_closed_address(bad)
                 if not names:
