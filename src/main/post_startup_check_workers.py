@@ -81,6 +81,16 @@ def collect_startup_checks_payload(*, verbose_logging_enabled: bool) -> dict:
     except Exception:
         pass
 
+    try:
+        # чужие строки «0.0.0.0 сайт» в hosts закрывают заблокированные сайты раньше любого обхода (2026-12-19)
+        from hosts.foreign_blocks import startup_notification
+
+        hosts_notification = startup_notification()
+        if hosts_notification is not None:
+            notifications.append(hosts_notification)
+    except Exception as exc:
+        log(f"Проверка чужих строк hosts не удалась: {exc}", "DEBUG")
+
     if verbose_logging_enabled:
         from startup.admin_check_debug import debug_admin_status
 

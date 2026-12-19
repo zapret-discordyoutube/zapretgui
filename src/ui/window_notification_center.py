@@ -67,6 +67,7 @@ class WindowNotificationCenter(QObject):
             open_url=self._request_external_open_url,
             request_disable_proxy=self._request_disable_proxy,
             request_browser_fix=self._request_browser_fix,
+            request_hosts_foreign=self._request_hosts_foreign,
             request_install_package_update=self._request_install_package_update,
             request_disable_kaspersky_warning=self._request_disable_kaspersky_warning,
             request_disable_telega_warning=self._request_disable_telega_warning,
@@ -280,6 +281,23 @@ class WindowNotificationCenter(QObject):
         if not text:
             return
         self._request_notification_action("browser_fix", lambda: run_fix(text), bar=bar, context={"value": text})
+
+    def _request_hosts_foreign(self, kind: str, value: str, bar=None) -> None:
+        """Кнопки уведомления о чужих строках hosts: «Убрать эти строки» и «Оставить» (``hosts.foreign_blocks``)."""
+        from hosts import foreign_blocks
+
+        text = str(value or "").strip()
+        if kind == foreign_blocks.ACTION_KEEP:
+            self._request_notification_action(
+                "browser_fix",
+                lambda: (foreign_blocks.keep(text), "Эти строки hosts остаются, напоминаний о них больше не будет.", []),
+                bar=bar,
+                context={"value": text},
+            )
+            return
+        names = [name for name in text.split(",") if name.strip()]
+        if names:
+            self._request_notification_action("browser_fix", lambda: foreign_blocks.unblock(names), bar=bar, context={"value": text})
 
     def _request_install_package_update(self, value: str, bar=None) -> None:
         from updater import package_update

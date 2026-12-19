@@ -969,12 +969,26 @@ class OrchestraRunner:
             self._emit(f"[INFO] Лог сессии: {self.current_log_id}")
             if total_locked:
                 self._emit(f"[INFO] Закреплено сайтов: {total_locked}")
+            threading.Thread(target=self._report_hosts_sinks, name="hosts-foreign-blocks", daemon=True).start()
             return True
 
         except Exception as e:
             self.last_start_error = f"Ошибка запуска оркестратора: {e}"
             log(self.last_start_error, "ERROR")
             return False
+
+    def _report_hosts_sinks(self) -> None:
+        """Чужие строки hosts «0.0.0.0 сайт» закрывают сайт раньше движка: в журнале запуска о таком сайте иначе ни
+        строки (porno365.plus у владельца 2026-12-19, ERR_NAME_NOT_RESOLVED). Сообщает ``hosts.foreign_blocks``."""
+        try:
+            from hosts.foreign_blocks import log_text, scan
+
+            text = log_text(scan())
+        except Exception as e:
+            log(f"Оркестратор: проверка чужих строк hosts не удалась: {e}", "DEBUG")
+            return
+        if text:
+            self._emit(f"[WARNING] {text[0].upper()}{text[1:]}")
 
     def _read_output(self):
         """Вывод winws2: без --debug это несколько строк о запуске и ошибки."""
