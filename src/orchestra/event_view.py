@@ -138,7 +138,7 @@ _LOG_RE = re.compile(
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+—\s+(?P<why5>.*)$"
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
-    r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ)))?\))?\s*$"
+    r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ)|(?P<stub>заглушка провайдера вместо сайта)))?\))?\s*$"
 )
 _LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS": "addr_fallback"}
 
@@ -158,7 +158,7 @@ def parse_log_line(line: str) -> dict | None:
         "app": g["app"] or "",
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
-        "n": -1 if g["cut"] else (-2 if g["quic"] else (-3 if g["refused"] else (g["n"] or g["un"] or 0))),
+        "n": -1 if g["cut"] else (-2 if g["quic"] else (-3 if g["refused"] else (-4 if g["stub"] else (g["n"] or g["un"] or 0)))),
         "reason": (g["reason"] or g["why4"] or g["why5"] or "").split(" | ", 1)[0],
         "details": (g["reason"] or g["why5"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or g["why5"] or "") else "",
     }

@@ -29,6 +29,12 @@ def test_ip_ban_and_what_worked_are_shown():
     assert "адрес закрыт (по IP)" in text and "сработала s3" in text
 
 
+def test_provider_stub_is_its_own_kind():
+    events = [_ev("fail", host="porno365.plus", why="dpi_redirect", loc="blocked.mgts.ru", strategy=f"s{i}") for i in range(2)]
+    text = "\n".join(summary_lines(events, now=0))
+    assert "заглушка провайдера вместо сайта (http) ×2" in text and "https-ссылка" in text
+
+
 def test_events_before_since_are_left_out():
     assert summary_lines([_ev("fail", why="rst", t=1), _ev("fail", why="rst", t=2)], since=50, now=0) == []
 

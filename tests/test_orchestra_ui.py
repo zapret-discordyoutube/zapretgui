@@ -223,6 +223,19 @@ def test_log_says_the_browser_refused_the_answer():
     assert "браузер отверг ответ" in feed_line(parse_log_line(unlock), COLORS).text
 
 
+def test_log_names_the_provider_stub_page():
+    # porno365.plus over http 2026-12-19: the provider answered with a redirect to http://blocked.mgts.ru/
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import block_kind, format_event, short_reason
+
+    fail = {"t": 0, "ev": "fail", "pool": "http", "host": "porno365.plus", "strategy": "split", "ok": 0, "fail": 1,
+            "why": "dpi_redirect", "in": 69, "loc": "blocked.mgts.ru"}
+    line = format_event(fail)
+    assert "переадресацию на blocked.mgts.ru" in line and "заглушка" in block_kind(fail) and short_reason(fail) == "заглушка"
+    unlock = format_event({"t": 0, "ev": "unlock", "pool": "http", "host": "porno365.plus", "strategy": "split", "n": -4})
+    assert "заглушка провайдера" in unlock and parse_log_line(unlock)["n"] == -4
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))

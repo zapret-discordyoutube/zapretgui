@@ -94,6 +94,7 @@ WHY_TEXT = {
     "stalled_late": "соединение замерло позже, на {kb} КБ, после маленького ответа",
     "client_alert": "браузер отверг ответ сервера (ошибка TLS)",
     "client_alert_late": "браузер позже отверг ответ сервера (ошибка TLS)",
+    "dpi_redirect": "вместо сайта провайдер подсунул переадресацию на {loc}",
 }
 
 # what such a failure usually means on a Russian network (TSPU, see the orchestrator v2 research of 2026-12-17);
@@ -114,6 +115,7 @@ BLOCK_KIND = {
     "stalled_late": "первый ответ прошёл под обрывом, а следующие запросы по тому же соединению упёрлись в обрыв по объёму (около 16 КБ, как у ТСПУ) — страница висит",
     "client_alert": "поддельный пакет стратегии дошёл до сервера и испортил соединение — браузер показывает ERR_SSL_PROTOCOL_ERROR",
     "client_alert_late": "поддельный пакет стратегии дошёл до сервера и испортил соединение — браузер показывает ERR_SSL_PROTOCOL_ERROR",
+    "dpi_redirect": "страница-заглушка блокировки: фильтр узнал сайт по имени в http-запросе и ответил за сервер",
 }
 
 
@@ -126,7 +128,11 @@ def why_text(event: dict) -> str:
         kb = max(1, round(int(event.get("in") or 0) / 1024))
     except (TypeError, ValueError):
         kb = 0
-    text = template.format(kb=kb, kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?")
+    text = template.format(
+        kb=kb,
+        kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?",
+        loc=str(event.get("loc") or "другой сайт"),
+    )
     # a stuck QUIC handshake turns QUIC off only for a short while, then another strategy is tried (engine 2026-12-18)
     off = _count(event.get("off"))
     if off > 0:
@@ -160,11 +166,14 @@ def choose_reason(n: int, host: str = "") -> str:
 
 def unlock_reason(n: int) -> str:
     """Why a lock was dropped: n failures in a row; -1 one cut by volume; -2 the QUIC handshake got stuck;
-    -3 the browser refused the server's answer (the strategy broke the connection)."""
+    -3 the browser refused the server's answer (the strategy broke the connection); -4 the provider answered a plain
+    HTTP request with a redirect to its stub page."""
     if n == -2:
         return "застрял QUIC"
     if n == -3:
         return "браузер отверг ответ"
+    if n == -4:
+        return "заглушка провайдера вместо сайта"
     if n < 0:
         return "обрыв по объёму"
     return f"{n} неудач подряд" if n else ""
@@ -184,6 +193,7 @@ SHORT_TEXT = {
     "stalled_late": "замер {kb} КБ позже",
     "client_alert": "отказ браузера",
     "client_alert_late": "отказ браузера",
+    "dpi_redirect": "заглушка",
 }
 
 
