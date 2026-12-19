@@ -1251,11 +1251,34 @@ class OrchestraRunner:
                 # держал wix, avast, zerossl и ещё десятки сайтов, а проверка шла только раз в шесть часов).
                 # Проба hosts через такой посредник видит лишь «на приветствие нет ответа» и оставляла его:
                 # приговор оркестратора (десятки стратегий без ответа) делает её ответ «мёртв» (hosts.engine_verdicts)
-                if event.get("ev") == "addr_blocked" and host:
-                    from hosts.engine_verdicts import condemn
+                if event.get("ev") != "addr_blocked" or not host:
+                    self._note_unreachable({"ip": bad})
+                    return
 
-                    condemn(bad, host)
-                self._note_unreachable({"ip": bad})
+                # приговор только после пробы по уровням (владелец 2026-12-20: адрес из hosts, который на деле работает,
+                # нельзя убирать из hosts по ошибке). Открыт (ответил TLS на чужое имя) — остаётся, режут имя сайта;
+                # пропал интернет — ничего не решается; закрыт по IP или TLS режут целиком — осуждается и уходит из hosts
+                def _judge_relay() -> None:
+                    try:
+                        from hosts.engine_verdicts import condemn
+                        from orchestra.address_fallback import probe_address
+
+                        probe = probe_address(bad)
+                        result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host, "strategy": "",
+                                  "ok": 0, "fail": 0, "n": 0, "ip": "", "bad_ip": bad, "probe": probe.verdict,
+                                  "tcp_ms": probe.tcp_ms, "ping": probe.ping, "tls": probe.tls, "hosts": True,
+                                  "sni_block": probe.verdict == "sni_block"}
+                        self._remember_event(result)
+                        text = format_event(result)
+                        if text:
+                            self._emit(text)
+                        if probe.verdict in ("ip_banned", "tls_silent"):
+                            condemn(bad, host)
+                            self._note_unreachable({"ip": bad})
+                    except Exception as e:
+                        log(f"Оркестратор: проба адреса hosts {bad} не удалась: {e}", "WARNING")
+
+                threading.Thread(target=_judge_relay, name="hosts-address-probe", daemon=True).start()
                 return
             if bad.casefold() in {str(a).strip().casefold() for a in get_relay_addresses()}:
                 return

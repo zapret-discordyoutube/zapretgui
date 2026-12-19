@@ -345,6 +345,13 @@ def _probe_text(event: dict) -> str:
     if ping is not None:
         parts.append(f"пинг: {'есть' if ping else 'нет'}")
     facts = ", ".join(parts)
+    if event.get("hosts"):
+        if verdict in ("ip_banned", "tls_silent"):
+            what = "закрыт по IP" if verdict == "ip_banned" else "принимает подключение, но TLS к нему режут"
+            return f"адрес {bad} из файла hosts {what} ({facts}) — он уходит из hosts, программа перепроверяет адреса hosts"
+        if verdict == "net_down":
+            return f"адрес {bad} из файла hosts не проверить: не отвечают и контрольные адреса ({facts})"
+        return f"адрес {bad} из файла hosts работает ({facts}) — остаётся в hosts: провайдер режет имя сайта, нужна стратегия"
     if verdict == "ip_banned":
         return f"адрес {bad} закрыт по IP ({facts}; другие адреса отвечают) — программа ищет сайту другой адрес"
     if verdict == "net_down":
