@@ -310,10 +310,35 @@ def _handle_access_denied(exit_code: int, stderr: str) -> WinDivertDiagnosis:
     return _diagnosis_from_table(_ERROR_ACCESS_DENIED)
 
 
+def windows_on_arm() -> bool:
+    """The computer itself is ARM64 (the program may run as x64 under emulation: ask Windows for the native machine)."""
+    try:
+        import ctypes
+
+        process, native = ctypes.c_ushort(), ctypes.c_ushort()
+        if ctypes.windll.kernel32.IsWow64Process2(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(process), ctypes.byref(native)):
+            return native.value == 0xAA64  # IMAGE_FILE_MACHINE_ARM64
+    except Exception:
+        pass
+    import os
+
+    return "ARM64" in (os.environ.get("PROCESSOR_ARCHITECTURE", "") + os.environ.get("PROCESSOR_ARCHITEW6432", "")).upper()
+
+
 def _handle_driver_blocked(exit_code: int, stderr: str) -> WinDivertDiagnosis:
     """1275: служба драйвера от другой копии программы — убирается сама (повтор запуска); иначе Windows не пускает
     драйвер списком блокировки — кнопка «Исправить» (см. windivert_auto_fix)."""
     diagnosis = _diagnosis_from_table(_ERROR_DRIVER_BLOCKED)
+    if windows_on_arm():
+        # no signed ARM64 build of the WinDivert driver exists (owner 2026-12-19: say so honestly, no test mode offer)
+        diagnosis.cause = "Компьютер на процессоре ARM: для него нет подписанного драйвера обхода (WinDivert)"
+        diagnosis.solution = (
+            "Zapret работает только на компьютерах с процессором Intel или AMD (x86/x64). Драйвер WinDivert для ARM "
+            "пока никто не подписал, а неподписанный Windows не загружает. Обойти блокировки на этом компьютере "
+            "можно через VPN или прокси, например модуль Telegram Proxy этой программы для Telegram"
+        )
+        diagnosis.auto_fix = None
+        return diagnosis
     try:
         from winws_runtime.health.windivert_auto_fix import foreign_own_driver_service
 
