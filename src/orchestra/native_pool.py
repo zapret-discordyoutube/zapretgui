@@ -249,12 +249,14 @@ DNS_FORGED_DROP_STRATEGY = "dns_forged_drop"
 DNS_FORGED_DROP_LINES = ("--payload=dns_response", f"--lua-desync=drop:payload=all:strategy={DNS_FORGED_DROP_STRATEGY}:stier=k")
 
 
+ORCHESTRA_LUA_INIT = "--lua-init=orchestra=function()end"
+
+
 def build_native_config(
     template_text: str,
     catalogs: Mapping[str, Mapping[str, StrategyEntryLike]],
     load_fakes: Callable[[], FakesCatalogLike] | None,
     *,
-    lua_stub: str,
     events: str = "",
     db: str = "",
     extra_args: Mapping[str, str] | None = None,
@@ -262,7 +264,6 @@ def build_native_config(
 ) -> NativeConfig:
     """Текст @config нативного оркестратора.
 
-    ``lua_stub`` — готовое значение после ``--lua-init=@`` (путь к lua/orchestra.lua);
     ``events`` и ``db`` — файл или канал событий и база выученного; пусто — не задавать;
     ``extra_args`` — ещё аргументы каждой строки orchestra (lock_successes, unlock_fails, skip_pass).
     """
@@ -340,10 +341,11 @@ def build_native_config(
             # ru.euronews.com and download.torproject.org with NXDOMAIN, the router with addresses).
             lines.extend(DNS_FORGED_DROP_LINES)
 
-    # блок --lua-init: обязательный блок пресетов winws2 + заглушка оркестратора, на месте первого --lua-init
+    # блок --lua-init: обязательный блок пресетов winws2 + пустая функция orchestra строкой (оркестратор весь на C в движке,
+    # движку нужно лишь, чтобы функция существовала; файл lua/orchestra.lua больше не нужен, владелец 2026-12-19)
     first_init = next((i for i, line in enumerate(lines) if line.startswith("--lua-init=")), 0)
     lines = [line for line in lines if not line.startswith("--lua-init=")]
-    lines[first_init:first_init] = [*WINWS2_LUA_INIT_LINES, f"--lua-init=@{lua_stub}"]
+    lines[first_init:first_init] = [*WINWS2_LUA_INIT_LINES, ORCHESTRA_LUA_INIT]
     if extra_blobs:
         after = max((i for i, line in enumerate(lines) if line.startswith("--blob=")), default=first_init + len(WINWS2_LUA_INIT_LINES))
         lines[after + 1:after + 1] = list(extra_blobs.values())

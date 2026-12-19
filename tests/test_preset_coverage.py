@@ -305,7 +305,7 @@ class OrchestraTests(unittest.TestCase):
     SOURCE = (
         "--wf-tcp-out=443\n"
         "--lua-init=@lua/zapret-lib.lua\n"
-        "--lua-init=@lua/orchestra.lua\n"
+        "--lua-init=orchestra=function()end\n"
         "--filter-tcp=443\n"
         "--hostlist-exclude=user/lua/whitelist.txt\n"
         "--lua-desync=orchestra:key=tls:nld=3:db='C\\:/Zapret/user/orchestra/orchestra.sqlite'\n"

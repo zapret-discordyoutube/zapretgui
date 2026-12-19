@@ -168,8 +168,7 @@ TEMPLATE = """# header
 
 def _build(catalogs, fakes=None, **kw):
     return build_native_config(
-        TEMPLATE, catalogs, fakes or _fakes("tls_new", "quic_google"),
-        lua_stub="lua/orchestra.lua", events="\\\\.\\pipe\\orch", db="C:/Z/orchestra.sqlite", **kw,
+        TEMPLATE, catalogs, fakes or _fakes("tls_new", "quic_google"), events="\\\\.\\pipe\\orch", db="C:/Z/orchestra.sqlite", **kw,
     )
 
 
@@ -182,7 +181,7 @@ def test_native_config_profiles_lua_init_and_blobs():
     assert "--debug=1" not in lines and not any(line.startswith("#") for line in lines)
     # the standard preset block plus the stub, where the first --lua-init was; old orchestrator lua is gone
     inits = [line for line in lines if line.startswith("--lua-init=")]
-    assert inits == [*WINWS2_LUA_INIT_LINES, "--lua-init=@lua/orchestra.lua"]
+    assert inits == [*WINWS2_LUA_INIT_LINES, "--lua-init=orchestra=function()end"]
     assert lines.index(inits[0]) == 1
     # orchestra replaces circular_quality, with the args the engine understands
     assert "--lua-desync=orchestra:key=tls:nld=3:events=//./pipe/orch:db='C\\:/Z/orchestra.sqlite'" in lines
@@ -214,7 +213,7 @@ def test_profile_without_catalog_keeps_template_strategies_with_stable_ids():
         "--lua-desync=fake:blob=quic_google:payload=all:strategy=1\n--lua-desync=fake:blob=quic_google:payload=all:repeats=2:strategy=2",
         "--lua-desync=fake:blob=quic_google:payload=all:repeats=2:strategy=2\n--lua-desync=fake:blob=quic_google:payload=all:strategy=1",
     )
-    again = build_native_config(swapped, {}, _fakes("quic_google"), lua_stub="x")
+    again = build_native_config(swapped, {}, _fakes("quic_google"))
     assert {s.strategy_id for s in again.pools["unknown"]} == {s.strategy_id for s in unknown}
     assert any(line.endswith(":strategy=%s:stier=k" % unknown[2].strategy_id) and " --lua-desync=drop:" in line for line in cfg.text.splitlines())
 
@@ -312,8 +311,7 @@ def test_stun_pool_has_the_voice_strategies():
         def entries(self):
             return {name: Fake(name, f"@bin/{name}.bin") for name in names}
 
-    cfg = build_native_config(template.read_text(encoding="utf-8"), catalogs, lambda: AnyFakes(),
-                              lua_stub="lua/orchestra.lua", events="e", db="d")
+    cfg = build_native_config(template.read_text(encoding="utf-8"), catalogs, lambda: AnyFakes(), events="e", db="d")
     stun = [s.strategy_id for s in cfg.pools["stun"]]
     assert len(stun) > 10 and stun == [s.strategy_id for s in cfg.pools["discord"]]
 
@@ -325,7 +323,7 @@ def test_dns_profile_gets_the_drop_of_forged_answers():
     from orchestra.native_pool import DNS_FORGED_DROP_LINES, build_native_config
 
     template = TEMPLATE + "--new\n--filter-l7=dns\n--filter-udp=53\n--lua-desync=circular:key=dns\n--payload=dns_query\n"
-    cfg = build_native_config(template, {}, None, lua_stub="lua/orchestra.lua")
+    cfg = build_native_config(template, {}, None)
     lines = cfg.text.splitlines()
     start = next(i for i, line in enumerate(lines) if line.startswith("--lua-desync=orchestra:key=dns"))
     tail = lines[start:start + 4]
@@ -343,7 +341,7 @@ def test_fake_without_a_blob_stays_out_of_the_pool_and_is_reported():
         "--lua-desync=fake:blob=quic_google:payload=all:strategy=1\n--lua-desync=fake:repeats=6:payload=all:strategy=9",
     )
     assert template != TEMPLATE
-    cfg = build_native_config(template, {}, _fakes("quic_google"), lua_stub="x")
+    cfg = build_native_config(template, {}, _fakes("quic_google"))
     assert all("blob=" in s.desyncs[0] for s in cfg.pools["unknown"] if s.desyncs[0].startswith("fake"))
     assert any("без blob=" in p.reason for p in cfg.problems())
     catalog = _build({"tcp": {"a": Entry("a", "--lua-desync=fake:repeats=6"), "b": Entry("b", "--lua-desync=multisplit")}})

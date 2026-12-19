@@ -68,8 +68,6 @@ MAX_ORCHESTRA_LOGS = 10
 # Сколько байт с конца лога читать для просмотра
 LOG_VIEW_MAX_BYTES = 1024 * 1024
 
-# Файл-заглушка: функция orchestra в Lua только должна существовать, решает движок
-ORCHESTRA_LUA_STUB = "lua/orchestra.lua"
 # Имя рабочего конфига (по нему диагностика узнаёт процесс оркестратора)
 ORCHESTRA_RUNTIME_CONFIG_NAME = "orchestra.runtime.txt"
 
@@ -684,7 +682,6 @@ class OrchestraRunner:
             template,
             catalogs,
             self._load_fakes,
-            lua_stub=ORCHESTRA_LUA_STUB,
             events=self.events_path if write_files else "",
             db=self.db_path if write_files else "",
             extra_args=extra,
@@ -754,10 +751,6 @@ class OrchestraRunner:
         """Проверяет наличие всех необходимых файлов."""
         if not os.path.exists(self.winws_exe):
             log(f"{EXE_NAME_WINWS2} не найден: {self.winws_exe}", "ERROR")
-            return False
-        stub = os.path.join(self.zapret_path, *ORCHESTRA_LUA_STUB.split("/"))
-        if not os.path.exists(stub):
-            log(f"Не найден файл оркестратора: {stub}", "ERROR")
             return False
         if not os.path.exists(self.config_path):
             log(f"Конфиг не найден: {self.config_path}", "ERROR")

@@ -43,6 +43,10 @@ def desync_functions(lua_dir: Path) -> dict[str, tuple[set[str], set[str]]]:
     return found
 
 
+# functions the engine has itself (the orchestrator is C in winws2; its empty Lua function comes as a --lua-init string)
+ENGINE_BUILTINS = frozenset({"orchestra"})
+
+
 class Winws2LuaCatalogTests(unittest.TestCase):
     def test_every_argument_of_every_function_is_documented(self) -> None:
         from profile.winws2_language.lua_catalog import LUA_ARGS, LUA_FUNCTIONS, function_arg_names
@@ -50,7 +54,7 @@ class Winws2LuaCatalogTests(unittest.TestCase):
         for spec in LUA_FUNCTIONS:
             with self.subTest(function=spec.name):
                 self.assertTrue(spec.summary.strip())
-                self.assertTrue(spec.files)
+                self.assertTrue(spec.files or spec.name in ENGINE_BUILTINS)
                 for name in function_arg_names(spec):
                     self.assertIn(name, LUA_ARGS)
 
@@ -80,7 +84,7 @@ class Winws2LuaCatalogTests(unittest.TestCase):
         from profile.winws2_language.lua_catalog import LUA_FUNCTIONS
 
         functions = desync_functions(LUA_DIR)
-        extra = [spec.name for spec in LUA_FUNCTIONS if spec.name not in functions]
+        extra = [spec.name for spec in LUA_FUNCTIONS if spec.name not in functions and spec.name not in ENGINE_BUILTINS]
         self.assertEqual(extra, [])
 
 

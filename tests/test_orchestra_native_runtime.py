@@ -104,7 +104,7 @@ def test_old_numbers_map_to_catalog_ids_through_the_same_desyncs():
         "google": Entry("google", "--lua-desync=fake:blob=tls_google", "recommended"),
         "split2": Entry("split2", "--lua-desync=multisplit:pos=2"),
     }}
-    config = build_native_config(TEMPLATE, catalogs, lambda: None, lua_stub="lua/orchestra.lua")
+    config = build_native_config(TEMPLATE, catalogs, lambda: None)
     assert number_to_id_map(TEMPLATE, config.pools)["tls"] == {1: "google", 2: "split2"}
 
 
@@ -146,7 +146,7 @@ def test_runner_writes_a_config_with_its_own_data_folder(tmp_path, monkeypatch):
     for part in ("lock_successes=4", "unlock_fails=2", "events=", "db=", "skip_pass=", "home_ipset="):
         assert part in orchestra[0]
     assert "youtube.com" in Path(runner.skip_pass_path).read_text(encoding="utf-8")
-    assert "--lua-init=@lua/orchestra.lua" in text and "circular" not in text
+    assert "--lua-init=orchestra=function()end" in text and "circular" not in text
     assert runner.pool_strategies("tls") == [("google", "Google fake")]
     # the session logs of the orchestrator (start() rotates them first)
     Path(runner.logs_path).mkdir(parents=True, exist_ok=True)
