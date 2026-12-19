@@ -137,71 +137,46 @@ def test_programs_of_a_site_are_remembered_and_survive_a_restart(tmp_path):
     assert runner().apps_for("tls", "1.2.3.0/24") == ()
 
 
-def test_an_address_that_answers_another_name_is_open():
-    # pic.cdnx365.com 2026-12-19: «address closed» after six strategies, but example.com got a TLS answer in 0.26 s
+def test_layered_probe_tells_a_closed_address_from_a_cut_name_on_real_sockets():
+    # owner 2026-12-20: «адрес закрыт» only when the TCP connect gets no answer while other addresses answer; an address
+    # that answers TLS for another name, even with a refusal, is open (the name is cut); real sockets, no mocks
     import socket
     import threading
 
-    from orchestra.address_fallback import answers_other_name
+    from orchestra.address_fallback import probe_address
 
-    server = socket.socket()
-    server.bind(("127.0.0.1", 0))
-    server.listen(1)
-    port = server.getsockname()[1]
+    def server(host, reply):
+        s = socket.socket()
+        s.bind((host, 0))
+        s.listen(4)
 
-    def silent():
-        conn, _ = server.accept()
-        conn.recv(4096)  # takes the hello and never answers: the handshake does not finish
-        threading.Event().wait(2)
-        conn.close()
+        def run():
+            while True:
+                try:
+                    conn, _ = s.accept()
+                except OSError:
+                    return
+                conn.recv(4096)
+                if reply:
+                    conn.sendall(reply)
+                    conn.close()
 
-    threading.Thread(target=silent, daemon=True).start()
-    assert answers_other_name("127.0.0.1", port=port, timeout=0.5) is False
-    server.close()
-    assert answers_other_name("127.0.0.1", port=port, timeout=0.5) is False  # refused
+        threading.Thread(target=run, daemon=True).start()
+        return s
 
-    class _Raw:
-        def __enter__(self):
-            return self
-        def __exit__(self, *a):
-            return False
-        def settimeout(self, t):
-            pass
-
-    class _Wrapped:
-        def __enter__(self):
-            return self
-        def __exit__(self, *a):
-            return False
-
-    import ssl
-    from unittest.mock import patch
-
-    with patch.object(ssl.SSLContext, "wrap_socket", lambda self, raw, server_hostname=None: _Wrapped()):
-        assert answers_other_name("192.0.2.1", connect=lambda address: _Raw()) is True
+    control = server("127.0.0.2", b"")
+    port = control.getsockname()[1]
+    alert = server("127.0.0.4", bytes.fromhex("15030100020270"))  # TLS alert «unrecognized name»: the server answered
+    silent = server("127.0.0.5", b"")  # takes the hello and never answers
+    try:
+        kw = dict(timeout=0.5, ping=None, control=("127.0.0.2",), control_port=port)
+        assert probe_address("127.0.0.3", port=port, **kw).verdict == "ip_banned"  # nothing listens there
+        assert probe_address("127.0.0.3", port=port, timeout=0.5, ping=None, control=("127.0.0.6",), control_port=port).verdict == "net_down"
+        refused = probe_address("127.0.0.4", port=alert.getsockname()[1], **kw)
+        assert refused.verdict == "sni_block" and refused.tls == "refused" and refused.tcp_ms >= 0
+        assert probe_address("127.0.0.5", port=silent.getsockname()[1], **kw).verdict == "tls_silent"
+    finally:
+        for s in (control, alert, silent):
+            s.close()
 
 
-def test_a_tls_refusal_of_the_unknown_name_counts_as_an_answer():
-    import ssl
-    from unittest.mock import patch
-
-    from orchestra.address_fallback import answers_other_name
-
-    class _Raw:
-        def __enter__(self):
-            return self
-        def __exit__(self, *a):
-            return False
-        def settimeout(self, t):
-            pass
-
-    def refuse(self, raw, server_hostname=None):
-        raise ssl.SSLError(1, "[SSL: TLSV1_ALERT_UNRECOGNIZED_NAME] tlsv1 alert unrecognized name")
-
-    def eof(self, raw, server_hostname=None):
-        raise ssl.SSLEOFError(8, "EOF occurred in violation of protocol")
-
-    with patch.object(ssl.SSLContext, "wrap_socket", refuse):
-        assert answers_other_name("192.0.2.1", connect=lambda address: _Raw()) is True
-    with patch.object(ssl.SSLContext, "wrap_socket", eof):
-        assert answers_other_name("192.0.2.1", connect=lambda address: _Raw()) is False

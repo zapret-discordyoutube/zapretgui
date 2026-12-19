@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-__all__ = ["Fallback", "find_alternative", "apply_fallback", "names_on_closed_address"]
+__all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "names_on_closed_address", "probe_address"]
 
 # сколько соседей проверять соединением и сколько лучших проверять настоящей пробой
 NEIGHBOURS_LIMIT = 48
@@ -225,31 +225,90 @@ def apply_fallback(found: Fallback, *, write: Callable[[str, str], bool] | None 
 NEUTRAL_NAME = "example.com"
 
 
-def answers_other_name(ip: str, *, port: int = 443, timeout: float = 4.0, connect=None) -> bool:
-    """The address finishes a TLS handshake for an unrelated name: it is open, the provider cuts the site's name.
+# адреса, которые в России открыты всегда (Яндекс, ВКонтакте, Cloudflare): если и они не принимают соединение,
+# молчит не адрес сайта, а сеть человека
+CONTROL_ADDRESSES = ("77.88.55.242", "87.240.132.78", "1.1.1.1")
 
-    pic.cdnx365.com on the owner's PC 2026-12-19: six strategies got no answer and the engine said «address closed»,
-    while the same server answered example.com in 0.26 s and plain HTTP — a filter by name that those strategies did
-    not hide the name from, not a closed address (no other address is needed, a strategy is)."""
+
+@dataclass(frozen=True, slots=True)
+class AddressProbe:
+    """Где именно не проходит соединение с адресом (проба по уровням, владелец 2026-12-20).
+
+    verdict: «ip_banned» — на подключение TCP нет ответа, а контрольные адреса отвечают: адрес закрыт по IP;
+    «net_down» — молчат и контрольные адреса: лежит сеть, адрес ни при чём; «sni_block» — адрес принимает
+    подключение и отвечает TLS на чужое имя (отказ сервера тоже ответ): режут имя сайта, нужна стратегия;
+    «tls_silent» — подключение принято, а на TLS с чужим именем тишина: TLS к адресу режут целиком.
+    Пинг только для журнала: закрытый адрес бывает пингуется (animego.org), открытый бывает молчит."""
+
+    verdict: str
+    tcp_ms: int = -1  # время ответа на подключение, -1 — ответа нет
+    ping: bool | None = None
+    tls: str = ""  # «ok», «refused» (ответ-отказ сервера), «silent»
+
+
+def _tcp_ms(ip: str, port: int, timeout: float, connect) -> int:
+    import time
+
+    started = time.monotonic()
+    try:
+        with connect((ip, port), timeout):
+            return max(0, int((time.monotonic() - started) * 1000))
+    except (OSError, ValueError):
+        return -1
+
+
+def _neutral_tls(ip: str, port: int, timeout: float, connect) -> str:
     import socket
     import ssl
 
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
     try:
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-        if connect is None:
-            def connect(address):
-                return socket.create_connection(address, timeout=timeout)
-        with connect((ip, port)) as raw:
+        with connect((ip, port), timeout) as raw:
             raw.settimeout(timeout)
             with context.wrap_socket(raw, server_hostname=NEUTRAL_NAME):
-                return True
-    except ssl.SSLEOFError:
-        return False  # closed without a word: the server or the filter, nothing proven
+                return "ok"
+    except (ssl.SSLEOFError, socket.timeout, TimeoutError):
+        return "silent"
     except ssl.SSLError:
-        # the server refused the unknown name with a TLS alert: it answered, the address is open
-        # (s8.cdnv365.com 2026-12-19: «address closed», while the right strategy opened it a minute later)
-        return True
+        return "refused"
+    except ConnectionResetError:
+        # сброс посреди приветствия: так отказывают незнакомому имени серверы Facebook (31.13.72.53 2026-12-20)
+        return "refused"
     except (OSError, ValueError):
-        return False
+        return "silent"
+
+
+def _ping(ip: str) -> bool | None:
+    import subprocess
+    import sys
+
+    if sys.platform != "win32":
+        return None
+    try:
+        done = subprocess.run(["ping", "-n", "1", "-w", "1000", ip], capture_output=True, timeout=3,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return done.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def probe_address(ip: str, *, port: int = 443, timeout: float = 3.0, connect=None, ping=_ping,
+                  control: tuple[str, ...] = CONTROL_ADDRESSES, control_port: int = 443) -> AddressProbe:
+    """Проба закрытого на вид адреса по уровням: подключение TCP (две попытки), контрольные адреса,
+    TLS с чужим именем, пинг для журнала. Вывод «закрыт по IP» только когда TCP молчит, а сеть жива."""
+    import socket
+
+    if connect is None:
+        def connect(address, wait):
+            return socket.create_connection(address, timeout=wait)
+    pinged = ping(ip) if ping else None
+    tcp = _tcp_ms(ip, port, timeout, connect)
+    if tcp < 0:
+        tcp = _tcp_ms(ip, port, timeout, connect)
+    if tcp < 0:
+        alive = any(_tcp_ms(address, control_port, timeout, connect) >= 0 for address in control if address != ip)
+        return AddressProbe("ip_banned" if alive else "net_down", -1, pinged)
+    tls = _neutral_tls(ip, port, timeout + 1.0, connect)
+    return AddressProbe("tls_silent" if tls == "silent" else "sni_block", tcp, pinged, tls)

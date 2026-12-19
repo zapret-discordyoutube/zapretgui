@@ -26,7 +26,7 @@ def test_ip_ban_and_what_worked_are_shown():
     events = [_ev("unreach", host="www.pornhub.com"), _ev("fail", host="x.com", why="rst"),
               _ev("fail", host="x.com", why="rst", strategy="s2"), _ev("success", host="x.com", strategy="s3")]
     text = "\n".join(summary_lines(events, now=0))
-    assert "адрес закрыт (по IP)" in text and "сработала s3" in text
+    assert "адрес не принимает соединение" in text and "сработала s3" in text
 
 
 def test_provider_stub_is_its_own_kind():

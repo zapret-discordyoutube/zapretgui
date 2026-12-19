@@ -311,12 +311,14 @@ def details_text(event: dict) -> str:
 def addr_blocked_text(event: dict) -> str:
     """The engine saw many strategies fail alike on one address of a site (event «addr_blocked»)."""
     ip, n = str(event.get("ip") or ""), _count(event.get("n"))
-    return f"адрес {ip} закрыт провайдером: {n} разных стратегий не получили ответа. Программа ищет сайту другой адрес"
+    return f"адрес {ip} молчит: {n} разных стратегий не получили ответа. Программа проверяет, закрыт ли сам адрес"
 
 
 def addr_fallback_text(event: dict) -> str:
     """What the search for another address found (GUI event «addr_fallback»)."""
     bad, ip, tried = str(event.get("bad_ip") or ""), str(event.get("ip") or ""), _count(event.get("n"))
+    if event.get("probe"):
+        return _probe_text(event)
     if event.get("sni_block"):
         return (f"адрес {bad} открыт: с другим именем сервер отвечает — провайдер режет имя сайта, другой адрес не нужен, "
                 "нужна стратегия, которая прячет имя (оркестратор продолжает подбор)")
@@ -327,6 +329,30 @@ def addr_fallback_text(event: dict) -> str:
     if ip:
         return f"вместо закрытого {bad} взят {ip}: записан в hosts на сутки (блок «Запасные адреса»), кэш DNS очищен{search}"
     return f"другого рабочего адреса вместо {bad} не нашлось{search or f' (проверено {tried})'}"
+
+
+def _probe_text(event: dict) -> str:
+    """Проба адреса по уровням (orchestra.address_fallback.probe_address): что ответило и что из этого следует."""
+    bad, verdict, tls = str(event.get("bad_ip") or ""), str(event.get("probe") or ""), str(event.get("tls") or "")
+    try:
+        tcp = int(event.get("tcp_ms"))
+    except (TypeError, ValueError):
+        tcp = -1
+    ping = event.get("ping")
+    parts = [f"подключение: {'ответ за ' + str(tcp) + ' мс' if tcp >= 0 else 'нет ответа'}"]
+    if tls:
+        parts.append("TLS с чужим именем: " + {"ok": "ответил", "refused": "сервер отказал (это тоже ответ)", "silent": "тишина"}.get(tls, tls))
+    if ping is not None:
+        parts.append(f"пинг: {'есть' if ping else 'нет'}")
+    facts = ", ".join(parts)
+    if verdict == "ip_banned":
+        return f"адрес {bad} закрыт по IP ({facts}; другие адреса отвечают) — программа ищет сайту другой адрес"
+    if verdict == "net_down":
+        return f"адрес {bad} не проверить: не отвечают и контрольные адреса ({facts}) — похоже, пропал интернет"
+    if verdict == "tls_silent":
+        return f"адрес {bad} принимает подключение, но TLS к нему режут целиком ({facts}) — программа ищет сайту другой адрес"
+    return (f"адрес {bad} открыт ({facts}) — провайдер режет имя сайта, другой адрес не нужен, "
+            "нужна стратегия, которая прячет имя (оркестратор продолжает подбор)")
 
 
 def _search_text(event: dict) -> str:
@@ -431,7 +457,7 @@ def format_event(event: dict) -> str | None:
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
     if kind == "addr_blocked":
-        return f"[{stamp}] ⛔ ADDRESS BLOCKED: {host} [{pool}]{app_tag(event)} — {addr_blocked_text(event)}"
+        return f"[{stamp}] ⛔ ADDRESS SILENT: {host} [{pool}]{app_tag(event)} — {addr_blocked_text(event)}"
     if kind == "addr_fallback":
         return f"[{stamp}] 🔀 ADDRESS: {host} [{pool}] — {addr_fallback_text(event)}"
     if kind == "dns_forged":

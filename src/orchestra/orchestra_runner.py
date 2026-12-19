@@ -1274,20 +1274,25 @@ class OrchestraRunner:
 
         def _search() -> None:
             try:
-                from orchestra.address_fallback import answers_other_name, apply_fallback, find_alternative, names_on_closed_address
+                from orchestra.address_fallback import apply_fallback, find_alternative, names_on_closed_address, probe_address
                 from utils.probe_gate import user_run_active
 
                 if user_run_active():
                     return
-                # «закрыт» после нескольких стратегий без ответа: сначала проверить, что адрес молчит и на чужое имя.
-                # Отвечает — провайдер режет имя сайта, другой адрес не нужен, нужна стратегия (pic.cdnx365.com 2026-12-19)
-                if event.get("ev") == "addr_blocked" and host and answers_other_name(bad):
-                    result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host, "strategy": "",
-                              "ok": 0, "fail": 0, "n": 0, "ip": "", "bad_ip": bad, "sni_block": True}
-                    self._remember_event(result)
-                    text = format_event(result)
-                    if text:
-                        self._emit(text)
+                # «молчит на много стратегий» ещё не «закрыт»: проба по уровням (владелец 2026-12-20 «тут нужно сложную
+                # систему но правильную»). Подключение TCP молчит, а контрольные адреса отвечают — закрыт по IP, ищется
+                # другой адрес; молчат и они — лежит сеть; адрес отвечает TLS на чужое имя (отказ тоже ответ) — режут имя
+                # сайта, нужна стратегия, а не другой адрес (pic.cdnx365.com 2026-12-19). Пинг только для журнала
+                probe = probe_address(bad)
+                result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host or bad, "strategy": "",
+                          "ok": 0, "fail": 0, "n": 0, "ip": "", "bad_ip": bad, "probe": probe.verdict,
+                          "tcp_ms": probe.tcp_ms, "ping": probe.ping, "tls": probe.tls,
+                          "sni_block": probe.verdict == "sni_block"}
+                self._remember_event(result)
+                text = format_event(result)
+                if text:
+                    self._emit(text)
+                if probe.verdict in ("sni_block", "net_down"):
                     return
                 # имени нет, когда браузер спросил DNS сам (Chrome с DoH): его называют сертификаты соседей
                 names = [host] if host else names_on_closed_address(bad)

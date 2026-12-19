@@ -21,7 +21,7 @@ _KINDS = {
     "choose": ("→", "пробует", "muted"),
     "unreach": ("⛔", "не принимает соединение", "bad"),
     "dns_forged": ("🛡", "подменённый ответ DNS отброшен", "warn"),
-    "addr_blocked": ("⛔", "адрес закрыт провайдером", "bad"),
+    "addr_blocked": ("⛔", "адрес молчит, проверяется", "warn"),
     "addr_fallback": ("🔀", "другой адрес", "warn"),
     "faster": ("⚡", "быстрее", "good"),
     "late": ("↩", "неудача снята", "good"),
@@ -140,7 +140,7 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS|FASTER|LATE):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS SILENT|ADDRESS|FASTER|LATE):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+—\s+(?P<why5>.*)$"
@@ -148,7 +148,7 @@ _LOG_RE = re.compile(
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
     r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ)|(?P<stub>заглушка провайдера вместо сайта)))?\))?\s*$"
 )
-_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS": "addr_fallback", "FASTER": "faster", "LATE": "late"}
+_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS SILENT": "addr_blocked", "ADDRESS": "addr_fallback", "FASTER": "faster", "LATE": "late"}
 
 
 def parse_log_line(line: str) -> dict | None:

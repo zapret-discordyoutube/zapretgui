@@ -200,7 +200,7 @@ def test_closed_address_and_the_fallback_read_back():
         head = line.split(" — ", 1)[1].split(": ", 1)[0]
         assert head not in line.split(" — ", 1)[1].split(": ", 1)[1], line
     blocked = format_event({"t": 0, "ev": "addr_blocked", "pool": "tls", "host": "playtester.io", "ip": "216.150.1.1", "n": 6})
-    assert "ADDRESS BLOCKED: playtester.io [TLS]" in blocked and "адрес 216.150.1.1 закрыт провайдером: 6 разных стратегий" in blocked
+    assert "ADDRESS SILENT: playtester.io [TLS]" in blocked and "адрес 216.150.1.1 молчит: 6 разных стратегий" in blocked
     assert parse_log_line(blocked)["ev"] == "addr_blocked"
     found = format_event({"t": 0, "ev": "addr_fallback", "pool": "tls", "host": "playtester.io", "ip": "76.76.21.21", "bad_ip": "216.150.1.1", "n": 1})
     assert "ADDRESS: playtester.io [TLS]" in found and "взят 76.76.21.21" in found and "на сутки" in found
