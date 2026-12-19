@@ -1082,6 +1082,12 @@ class OrchestraRunner:
             title = "ИТОГ ЗАПУСКА" if final else "КАРТИНА за 5 минут"
             for line in summary_lines(events, since=since, title=title, limit=25 if final else 12):
                 self._write_session_log(line)
+            # how fast each strategy opened the sites (owner 2026-12-19: «открывать максимально быстро»)
+            from orchestra.block_picture import speed_lines
+
+            speed_title = "СКОРОСТЬ ЗА ЗАПУСК" if final else "СКОРОСТЬ за 5 минут"
+            for line in speed_lines(events, since=since, title=speed_title, limit=25 if final else 12):
+                self._write_session_log(line)
         except Exception as e:
             log(f"Оркестратор: сводка по сайтам не собрана: {e}", "DEBUG")
 

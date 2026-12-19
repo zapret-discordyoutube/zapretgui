@@ -35,6 +35,23 @@ def test_provider_stub_is_its_own_kind():
     assert "заглушка провайдера вместо сайта (http) ×2" in text and "https-ссылка" in text
 
 
+def test_speed_lines_rank_strategies_of_a_site_and_name_moves():
+    from orchestra.block_picture import speed_lines
+
+    events = [_ev("success", host="meduza.io", strategy="slow", ttfb=400, kbs=900) for _ in range(3)]
+    events += [_ev("success", host="meduza.io", strategy="fast", ttfb=100, kbs=6200) for _ in range(2)]
+    events += [_ev("success", host="one.com", strategy="only", ttfb=50), _ev("success", host="1.2.3.0/24", strategy="a", ttfb=9),
+               _ev("success", host="1.2.3.0/24", strategy="b", ttfb=90)]
+    events.append({"t": 100, "ev": "faster", "pool": "tls", "host": "meduza.io", "strategy": "fast", "from": "slow", "n": 75,
+                   "ms_old": 400, "ms_new": 100})
+    text = "\n".join(speed_lines(events, now=0))
+    assert "СКОРОСТЬ: сайты, где сработали разные стратегии — 1" in text
+    assert "meduza.io [TLS] — быстрее всех fast: ответ 100 мс ×2, загрузка 6,1 МБ/с; slow: ответ 400 мс ×3" in text
+    assert "закрепление перешло на более быструю: meduza.io [TLS] — fast вместо slow: быстрее на 75 %" in text
+    assert "one.com" not in text and "1.2.3.0/24" not in text
+    assert speed_lines([_ev("success", ttfb=10)], now=0) == []
+
+
 def test_events_before_since_are_left_out():
     assert summary_lines([_ev("fail", why="rst", t=1), _ev("fail", why="rst", t=2)], since=50, now=0) == []
 

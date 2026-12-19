@@ -459,6 +459,23 @@ class BestStrategyTests(unittest.TestCase):
         self.assertEqual(best_working_index(rows), 2)
         self.assertEqual(best_working_index([{"success": False}]), -1)
 
+    def test_unmeasured_time_goes_last_and_the_others_are_compared(self) -> None:
+        # owner 2026-12-19: not the first working strategy but the fastest; a 0 ms row is "not measured"
+        from blockcheck.strategy_scan_page_plans import best_working_index, speed_comparison
+
+        rows = [{"success": True, "time_ms": 0, "name": "zero"}, {"success": True, "time_ms": 410, "name": "slow"},
+                {"success": True, "time_ms": 120, "name": "fast"}, {"success": True, "time_ms": 240, "name": "mid"}]
+        best = best_working_index(rows)
+        self.assertEqual(best, 2)
+        self.assertEqual(speed_comparison(rows, best), "Остальные: «mid» 240 мс, «slow» 410 мс")
+        self.assertEqual(speed_comparison([rows[2]], 0), "")
+
+    def test_quick_search_finds_several_to_compare(self) -> None:
+        from blockcheck.strategy_search.ordering import stop_after_for_mode
+
+        self.assertGreaterEqual(stop_after_for_mode("quick"), 3)
+        self.assertGreaterEqual(stop_after_for_mode("standard"), 5)
+
 
 class HttpRuleTests(unittest.TestCase):
     def test_stub_and_400_are_blocks_honest_answer_is_ok(self) -> None:

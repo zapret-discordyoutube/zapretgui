@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, short_reason, site_label, unlock_reason, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text
+from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, faster_text, short_reason, site_label, unlock_reason, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -23,10 +23,11 @@ _KINDS = {
     "dns_forged": ("🛡", "подменённый ответ DNS отброшен", "warn"),
     "addr_blocked": ("⛔", "адрес закрыт провайдером", "bad"),
     "addr_fallback": ("🔀", "другой адрес", "warn"),
+    "faster": ("⚡", "быстрее", "good"),
 }
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
-FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback"})
+FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster"})
 IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach"})
 
 
@@ -85,7 +86,9 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
     elif kind == "unlock":
         reason = unlock_reason(n)
     elif kind == "choose":
-        reason = str(event.get("reason") or "") or choose_reason(n, host)
+        reason = str(event.get("reason") or "") or choose_reason(n, host, event)
+    elif kind == "faster":
+        reason = str(event.get("reason") or "") or f"вместо {event.get('from') or '?'}: {faster_text(event)}"
     elif kind == "addr_blocked":
         reason = str(event.get("reason") or "") or addr_blocked_text(event)
     elif kind == "addr_fallback":
@@ -133,14 +136,15 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS|FASTER):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+—\s+(?P<why5>.*)$"
+    r"|\s+=\s+strategy\s+(?P<s6>\S+)\s+вместо\s+(?P<from>\S+)\s+—\s+(?P<why6>.*)$"
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
     r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ)|(?P<stub>заглушка провайдера вместо сайта)))?\))?\s*$"
 )
-_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS": "addr_fallback"}
+_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS": "addr_fallback", "FASTER": "faster"}
 
 
 def parse_log_line(line: str) -> dict | None:
@@ -154,12 +158,13 @@ def parse_log_line(line: str) -> dict | None:
         "stamp": g["stamp"],
         "host": g["host"] + (V6_TAG if g["v6"] else ""),
         "pool": _POOL_BY_TITLE.get(g["pool"].upper(), g["pool"].lower()),
-        "strategy": g["s1"] or g["s2"] or g["s3"] or g["s4"] or "",
+        "strategy": g["s1"] or g["s2"] or g["s3"] or g["s4"] or g["s6"] or "",
+        "from": g["from"] or "",
         "app": g["app"] or "",
         "ok": g["ok"] or 0,
         "fail": g["fail"] or 0,
         "n": -1 if g["cut"] else (-2 if g["quic"] else (-3 if g["refused"] else (-4 if g["stub"] else (g["n"] or g["un"] or 0)))),
-        "reason": (g["reason"] or g["why4"] or g["why5"] or "").split(" | ", 1)[0],
+        "reason": (f"вместо {g['from']}: {g['why6']}" if g["why6"] else (g["reason"] or g["why4"] or g["why5"] or "").split(" | ", 1)[0]),
         "details": (g["reason"] or g["why5"] or "").split(" | ", 1)[1] if " | " in (g["reason"] or g["why5"] or "") else "",
     }
 

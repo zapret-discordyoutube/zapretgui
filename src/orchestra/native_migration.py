@@ -141,7 +141,7 @@ def migrate_old_settings(runner) -> int:
                 continue
             ok, fail = _int(entry.get("successes")), _int(entry.get("failures"))
             if ok or fail:
-                statements.append(("INSERT OR REPLACE INTO host_stat VALUES('tls', ?, ?, ?, ?, ?)", (host, sid, float(ok), float(fail), now)))
+                statements.append(("INSERT OR REPLACE INTO host_stat(pool, host, id, ok, fail, t) VALUES('tls', ?, ?, ?, ?, ?)", (host, sid, float(ok), float(fail), now)))
                 moved += 1
     if statements:
         store._write(*statements)

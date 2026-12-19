@@ -153,11 +153,43 @@ CHOOSE_REASON = {
     9: "ещё не пробовали здесь, но работает у соседних адресов этой же сети",
     10: "ещё не пробовали здесь, но работает у других сайтов на серверах этой же сети",
     11: "закреплённая не работает на серверах этой сети (работает на других): здесь подбирается своя",
+    12: "проба: может оказаться быстрее закреплённой",
+    13: "работала на этом сайте и самая быстрая из рабочих",
 }
 
 
-def choose_reason(n: int, host: str = "") -> str:
-    """Why a strategy was chosen (the n of a choose event); 8 names the other IP family of this site."""
+def ms_text(value) -> str:
+    """180 мс, 1,2 с."""
+    ms = float(value or 0)
+    if ms <= 0:
+        return "?"
+    return f"{round(ms)} мс" if ms < 1000 else f"{ms / 1000:.1f} с".replace(".", ",")
+
+
+def speed_text(value) -> str:
+    """850 КБ/с, 6,1 МБ/с."""
+    kbs = float(value or 0)
+    if kbs <= 0:
+        return "?"
+    return f"{round(kbs)} КБ/с" if kbs < 1024 else f"{kbs / 1024:.1f} МБ/с".replace(".", ",")
+
+
+def faster_text(event: dict) -> str:
+    """Why the lock moved (an event «faster»): how much faster, first answer and download before and after."""
+    parts = [f"быстрее на {_count(event.get('n'))} %"]
+    if float(event.get("ms_old") or 0) > 0 and float(event.get("ms_new") or 0) > 0:
+        parts.append(f"ответ {ms_text(event.get('ms_old'))} → {ms_text(event.get('ms_new'))}")
+    if float(event.get("kbs_old") or 0) > 0 and float(event.get("kbs_new") or 0) > 0:
+        parts.append(f"загрузка {speed_text(event.get('kbs_old'))} → {speed_text(event.get('kbs_new'))}")
+    return ", ".join(parts)
+
+
+def choose_reason(n: int, host: str = "", event: dict | None = None) -> str:
+    """Why a strategy was chosen (the n of a choose event); 8 names the other IP family of this site, 12 (a probe of a
+    locked site) the lock it may beat and how fast that one answers here."""
+    if n == 12 and event and event.get("from"):
+        known = f", ответ {ms_text(event.get('ms_new'))}" if float(event.get("ms_new") or 0) > 0 else ""
+        return f"проба: может оказаться быстрее закреплённой {event.get('from')} (у неё ответ {ms_text(event.get('ms_old'))}{known})"
     if n == 8:
         other = "IPv4" if str(host or "").endswith(V6_TAG) else "IPv6"
         return f"ещё не пробовали здесь, но работает у этого сайта по {other}"
@@ -385,7 +417,9 @@ def format_event(event: dict) -> str | None:
         where = details_text({"ip": event.get("ip"), "port": event.get("port")})
         who = host or where
         return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
+    if kind == "faster":
+        return f"[{stamp}] ⚡ FASTER: {host} [{pool}] = strategy {strategy} вместо {event.get('from') or '?'} — {faster_text(event)}"
     if kind == "choose":
-        reason = choose_reason(n, str(event.get("host") or ""))
+        reason = choose_reason(n, str(event.get("host") or ""), event)
         return f"[{stamp}] → TRY: {host} [{pool}]{app_tag(event)} strategy={strategy}" + (f" — {reason}" if reason else "")
     return None

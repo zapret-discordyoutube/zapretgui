@@ -526,10 +526,32 @@ _STOP_TITLES = {
 }
 
 
+def _time_key(row: dict) -> float:
+    """Медиана ответа в мс; неизмеренная (0 или пусто) — после всех измеренных."""
+    try:
+        value = float(row.get("time_ms") or 0)
+    except (TypeError, ValueError):
+        value = 0.0
+    return value if value > 0 else 1e12
+
+
 def best_working_index(result_rows: list[dict]) -> int:
     """Какую из надёжных стратегий применять: самую быструю по медиане попыток. -1 — надёжных нет."""
-    working = [(float(row.get("time_ms") or 1e9), index) for index, row in enumerate(result_rows) if row.get("success")]
+    working = [(_time_key(row), index) for index, row in enumerate(result_rows) if row.get("success")]
     return min(working)[1] if working else -1
+
+
+def speed_comparison(result_rows: list[dict], best_index: int, *, limit: int = 3) -> str:
+    """«Остальные: «X» 240 мс, «Y» 410 мс» — насколько лучшая быстрее других надёжных (пусто, если сравнивать не с чем)."""
+    others = sorted(
+        (row for index, row in enumerate(result_rows) if row.get("success") and index != best_index and _time_key(row) < 1e12),
+        key=_time_key,
+    )
+    if not others:
+        return ""
+    shown = ", ".join(f"«{row.get('name', '')}» {_time_key(row):.0f} мс" for row in others[:limit])
+    more = len(others) - limit
+    return "Остальные: " + shown + (f" и ещё {more}" if more > 0 else "")
 
 
 def build_panel_outcome(report, result_rows: list[dict]) -> StrategyScanPanelOutcome:
@@ -563,7 +585,10 @@ def build_panel_outcome(report, result_rows: list[dict]) -> StrategyScanPanelOut
         count = len(working)
         noun = _plural(count, "надёжная стратегия", "надёжные стратегии", "надёжных стратегий")
         best_time = float(best.get("time_ms") or 0)
-        best_text = f"Лучшая — «{best.get('name', '')}»" + (f", ответ за {best_time:.0f} мс" if best_time > 0 else "")
+        best_text = f"Лучшая — самая быстрая: «{best.get('name', '')}»" + (f", ответ за {best_time:.0f} мс" if best_time > 0 else "")
+        comparison = speed_comparison(result_rows, best_index)
+        if comparison:
+            best_text += f". {comparison}"
         detail = (
             "Каждая открыла сайт три раза на свежих соединениях и выдержала объём, а без обхода он закрыт. "
             "Нажмите «Применить лучшую» — стратегия запишется в выбранный пресет, и программа сама "

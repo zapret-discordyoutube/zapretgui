@@ -236,6 +236,26 @@ def test_log_names_the_provider_stub_page():
     assert "заглушка провайдера" in unlock and parse_log_line(unlock)["n"] == -4
 
 
+def test_log_shows_a_lock_moving_to_a_faster_strategy_and_probes():
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import format_event
+
+    faster = {"t": 0, "ev": "faster", "pool": "tls", "host": "rutracker.org#6", "strategy": "fast", "n": 75, "from": "slow",
+              "ms_old": 400, "ms_new": 100, "kbs_old": 900, "kbs_new": 6200}
+    line = format_event(faster)
+    assert "⚡ FASTER: rutracker.org (IPv6) [TLS] = strategy fast вместо slow" in line
+    assert "быстрее на 75 %" in line and "ответ 400 мс → 100 мс" in line and "загрузка 900 КБ/с → 6,1 МБ/с" in line
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "faster" and parsed["strategy"] == "fast" and parsed["from"] == "slow" and parsed["host"] == "rutracker.org#6"
+    row = feed_line(parsed, COLORS)
+    assert row.word == "быстрее" and "вместо slow" in row.reason
+    probe = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "x.org", "strategy": "fast", "n": 12, "from": "slow",
+                          "ms_old": 400, "ms_new": 0})
+    assert "проба: может оказаться быстрее закреплённой slow (у неё ответ 400 мс)" in probe
+    fastest = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "x.org", "strategy": "fast", "n": 13})
+    assert "самая быстрая из рабочих" in fastest
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))

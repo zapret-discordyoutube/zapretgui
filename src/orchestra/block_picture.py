@@ -140,3 +140,62 @@ def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", 
     lines = [f"[{stamp}] 📋 {title}: сайты с блокировкой — {len(sites)}" + (f", показаны {limit}" if len(sites) > limit else "")]
     lines += [f"[{stamp}] 📋   {_line(site)}" for site in sites[:limit]]
     return lines
+
+
+def _median(values: list[float]) -> float:
+    values = sorted(values)
+    n = len(values)
+    return 0.0 if not n else (values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2)
+
+
+def speed_lines(events, *, since: float = 0.0, title: str = "СКОРОСТЬ", limit: int = 12, now: float | None = None) -> list[str]:
+    """How fast each strategy opened a site (owner 2026-12-19: «открывать максимально быстро»): sites where two or
+    more strategies worked in the window, the fastest first; and every move of a lock to a faster strategy."""
+    from orchestra.native_events import ms_text, speed_text
+
+    per: dict[tuple[str, str], dict[str, tuple[list[float], list[float]]]] = {}
+    moves: list[str] = []
+    for event in events:
+        try:
+            if float(event.get("t") or 0) < since:
+                continue
+        except (TypeError, ValueError):
+            continue
+        kind, host, pool = str(event.get("ev") or ""), str(event.get("host") or ""), str(event.get("pool") or "")
+        if kind == "faster" and host:
+            title_pool = POOL_TITLES.get(pool, pool.upper())
+            from orchestra.native_events import faster_text
+
+            moves.append(f"{site_label(host)} [{title_pool}] — {event.get('strategy')} вместо {event.get('from')}: {faster_text(event)}")
+            continue
+        if kind != "success" or not host or "/" in host:
+            continue
+        ttfb, kbs = float(event.get("ttfb") or 0), float(event.get("kbs") or 0)
+        if ttfb <= 0:
+            continue
+        lat, rate = per.setdefault((host, pool), {}).setdefault(str(event.get("strategy") or ""), ([], []))
+        lat.append(ttfb)
+        if kbs > 0:
+            rate.append(kbs)
+    rows = []
+    for (host, pool), strategies in per.items():
+        if len(strategies) < 2:
+            continue
+        ranked = sorted(strategies.items(), key=lambda item: _median(item[1][0]))
+        best = _median(ranked[0][1][0])
+        worst = _median(ranked[-1][1][0])
+        parts = []
+        for strategy, (lat, rate) in ranked[:4]:
+            text = f"{strategy}: ответ {ms_text(_median(lat))} ×{len(lat)}"
+            if rate:
+                text += f", загрузка {speed_text(_median(rate))}"
+            parts.append(text)
+        rows.append((worst / best if best else 1.0, f"{site_label(host)} [{POOL_TITLES.get(pool, pool.upper())}] — быстрее всех " + "; ".join(parts)))
+    if not rows and not moves:
+        return []
+    rows.sort(key=lambda row: -row[0])
+    stamp = datetime.fromtimestamp(now).strftime("%H:%M:%S") if now else datetime.now().strftime("%H:%M:%S")
+    lines = [f"[{stamp}] ⚡ {title}: сайты, где сработали разные стратегии — {len(rows)}" + (f", показаны {limit}" if len(rows) > limit else "")]
+    lines += [f"[{stamp}] ⚡   {text}" for _ratio, text in rows[:limit]]
+    lines += [f"[{stamp}] ⚡   закрепление перешло на более быструю: {text}" for text in moves[:limit]]
+    return lines

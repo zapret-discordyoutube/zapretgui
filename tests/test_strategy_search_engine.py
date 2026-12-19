@@ -905,15 +905,16 @@ class StageEventTests(unittest.TestCase):
 
 
 class BatchTests(unittest.TestCase):
-    def test_quick_mode_stops_at_the_first_reliable_strategy(self) -> None:
-        # Человеку нужна рабочая стратегия, а не все рабочие: «Быстрый» заканчивает на первой надёжной.
+    def test_quick_mode_stops_after_three_reliable_strategies(self) -> None:
+        # Нужна не первая рабочая, а самая быстрая (владелец 2026-12-19): «Быстрый» находит три надёжные,
+        # чтобы было из чего выбрать, и на этом заканчивает.
         candidates = [cand(f"s{i}", f"f{i % 5}") for i in range(40)]
-        env = FakeEnv(network=blocked_unless("s3"), candidates=candidates)
+        env = FakeEnv(network=blocked_unless("s3", "s7", "s12", "s20"), candidates=candidates)
         report, events = run(env)
 
         self.assertEqual(report.total_available, 40)
-        self.assertEqual([result.strategy_id for result in report.working_strategies], ["s3"])
-        self.assertEqual(events.results[-1].strategy_id, "s3")
+        self.assertEqual([result.strategy_id for result in report.working_strategies], ["s3", "s7", "s12"])
+        self.assertEqual(events.results[-1].strategy_id, "s12")
         self.assertLess(report.total_tested, 30)
 
     def test_all_mode_tests_every_strategy(self) -> None:
