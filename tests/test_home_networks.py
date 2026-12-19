@@ -32,7 +32,16 @@ def test_the_page_texts_say_what_the_list_does():
 
     s = home_networks.HomeSummary(v4=30183, v6=58, updated="2026-12-19", sources=[("Яндекс (AS13238)", 47)], found=True)
     assert summary_text(s) == "Сетей IPv4: 30 183, IPv6: 58, обновлено 2026-12-19."
-    assert "• Яндекс (AS13238) — 47" in sources_text(s)
+    assert "Яндекс — 47" in sources_text(s)
+    from orchestra.ui.whitelist_page import service_text, source_groups
+
+    grouped = home_networks.HomeSummary(found=True, sources=[("Яндекс (AS13238)", 47), ("VK (CDN, Москва) (AS47542)", 4),
+                                                             ("VK (Mail.ru, OK) (AS47764)", 110),
+                                                             ("белый список мобильных операторов (hxehex/x)", 30228)])
+    rows = source_groups(grouped)
+    assert rows[0][:2] == ("Белые списки операторов", 30228) and ("VK", 114) == rows[1][:2] and "AS47542" in rows[1][2]
+    assert service_text(["127.0.0.1", "localhost", "kws1.web.telegram.org", "kws2.web.telegram.org"]) == \
+        "Служебные, не убираются: 127.0.0.1, localhost, серверы Telegram Proxy (2)."
     assert "появится с обновлением" in summary_text(home_networks.HomeSummary())
     assert "сначала пробуется без обхода" in check_text("rutube.ru", [("178.248.233.148", True)])
     assert "сразу подбирает стратегию" in check_text("7tv.app", [("37.27.171.121", False)])

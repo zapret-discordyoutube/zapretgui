@@ -664,9 +664,9 @@ class OrchestraRunner:
         }
         # сети российских сервисов (lists/ipset-ru-white.txt, обновляется при каждой сборке): новый сайт там сначала
         # пробуется без обхода (владелец 2026-12-19: rutube.ru, rambler.ru получали ненужные им стратегии и ломались)
-        home = self.paths.shipped_lists_dir / "ipset-ru-white.txt"
-        if home.is_file():
-            extra["home_ipset"] = str(home)
+        # путь передаётся всегда: обновление может положить файл на миг позже запуска движка, и движок
+        # перечитывает его сам, пока список пуст (владелец 2026-12-19: российские сайты шли через обход)
+        extra["home_ipset"] = str(self.paths.shipped_lists_dir / "ipset-ru-white.txt")
         if write_files:
             extra["skip_pass"] = self._write_skip_pass_file()
             if not getattr(self, "_legacy_pass_dropped", False):
