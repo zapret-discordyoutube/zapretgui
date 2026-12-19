@@ -9,6 +9,8 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QStackedWidget, QVBoxLayout, QWidget
+
+from ui.ui_activity import LiveTimer
 from qfluentwidgets import Action, BreadcrumbBar, CaptionLabel, CardWidget, ComboBox, FluentIcon, InfoBar, RoundMenu, TableView
 
 from orchestra.control import POOL_TITLES
@@ -39,7 +41,7 @@ class OrchestraSitesPage(BasePage):
         self._orchestra = orchestra_feature
         self._data_bg = Background()
         self._action_bg = Background()
-        self._data_timer = QTimer(self)
+        self._data_timer = LiveTimer(self, background_ms=30_000)
         self._data_timer.setInterval(DATA_REFRESH_MS)
         self._data_timer.timeout.connect(self._reload_data)
         self._build_ui()

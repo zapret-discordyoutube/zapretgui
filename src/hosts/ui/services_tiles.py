@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QSizePolicy, QWidget
+
+from ui.ui_activity import LiveTimer
 from qfluentwidgets import getFont, isDarkTheme, themeColor
 
 from profile.ui.profile_icon import profile_icon_pixmap
@@ -153,7 +155,7 @@ class HostsTilesGrid(QWidget):
         self._entrance_start: float | None = None
         self._entrance_order: dict[int, int] = {}
         self._now = time.monotonic
-        self._frames = QTimer(self)
+        self._frames = LiveTimer(self, catch_up=False)  # кадры — только пока окно активно
         self._frames.setInterval(self.FRAME_MS)
         self._frames.timeout.connect(self._on_frame)
         self._title_font = getFont(14)

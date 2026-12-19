@@ -15,6 +15,8 @@ import time
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+
+from ui.ui_activity import LiveTimer
 from qfluentwidgets import (
     BodyLabel,
     SubtitleLabel,
@@ -88,10 +90,11 @@ class OrchestraPage(BasePage):
         self._screen = self.SCREEN_MAIN
         self._open_log_id = ""
 
-        self._events_timer = QTimer(self)
+        # лента и статус — только пока на окно смотрят: позади других окон раз в 10 с, свёрнутое — стоит
+        self._events_timer = LiveTimer(self, background_ms=10_000)
         self._events_timer.setInterval(EVENTS_POLL_MS)
         self._events_timer.timeout.connect(self._poll_events)
-        self._data_timer = QTimer(self)
+        self._data_timer = LiveTimer(self, background_ms=30_000)
         self._data_timer.setInterval(DATA_REFRESH_MS)
         self._data_timer.timeout.connect(self._reload_data)
 

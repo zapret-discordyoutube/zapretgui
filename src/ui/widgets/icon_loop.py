@@ -17,6 +17,8 @@ from __future__ import annotations
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, QTimer
 
+from ui.ui_activity import LiveTimer
+
 from ui.animation_policy import are_live_animations_enabled
 from ui.frame_clock import frame_clock
 
@@ -32,7 +34,7 @@ class IconLoopConductor(QObject):
         self._host = host
         self._icons: list = []
         self._next = 0
-        self._timer = QTimer(self)
+        self._timer = LiveTimer(self, catch_up=False)
         self._timer.setInterval(LOOP_STEP_MS)
         self._timer.timeout.connect(self._step)
         host.installEventFilter(self)

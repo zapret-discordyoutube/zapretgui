@@ -15,6 +15,8 @@ from PyQt6.QtCore import QRectF, Qt, QTimer, QVariantAnimation
 from PyQt6.QtGui import QColor, QFontMetrics, QPainter
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
+from ui.ui_activity import LiveTimer
+
 from ui.accessibility import set_state_text
 from ui.animation_policy import are_live_animations_enabled
 from ui.theme_refresh import ThemeRefreshBinding
@@ -41,7 +43,7 @@ class FunTicker(QWidget):
         self._t = 1.0
         self._color = QColor("#9aa0a6")
 
-        self._timer = QTimer(self)
+        self._timer = LiveTimer(self, catch_up=False)
         self._timer.setInterval(TICKER_INTERVAL_MS)
         self._timer.timeout.connect(self.next_phrase)
         self._anim = QVariantAnimation(self)

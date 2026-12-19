@@ -20,6 +20,8 @@ import time
 from PyQt6.QtCore import QPointF, QSize, Qt, QTimer, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+
+from ui.ui_activity import LiveTimer
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
@@ -100,7 +102,7 @@ class DnsBadge(QWidget):
         self._flip_anim.setDuration(self.FLIP_MS)
         self._flip_anim.valueChanged.connect(self._on_flip_value)
         self._flip_anim.finished.connect(self._on_flip_finished)
-        self._ticker = QTimer(self)
+        self._ticker = LiveTimer(self, catch_up=False)
         self._ticker.setInterval(FRAME_MS)
         self._ticker.timeout.connect(self._tick)
 

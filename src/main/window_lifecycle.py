@@ -181,9 +181,20 @@ class WindowLifecycleMixin:
     def _note_window_presence(self) -> None:
         """Отмечает, видно ли окно: это читают фоновые потоки, не трогая Qt."""
         try:
+            shown = bool(self.isVisible()) and not bool(self.isMinimized())
+        except Exception:
+            return
+        try:
             from core.runtime.presence import note_window_shown
 
-            note_window_shown(bool(self.isVisible()) and not bool(self.isMinimized()))
+            note_window_shown(shown)
+        except Exception:
+            pass
+        try:
+            # таймеры экрана и анимации идут по тому, что человек видит (ui.ui_activity)
+            from ui.ui_activity import ui_activity
+
+            ui_activity().note_window(shown)
         except Exception:
             pass
 

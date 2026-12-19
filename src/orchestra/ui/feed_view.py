@@ -121,6 +121,15 @@ class FeedDelegate(QStyledItemDelegate):
     def setCheckedColor(self, light, dark) -> None:  # noqa: N802
         pass
 
+    def _hover_level(self, index) -> float:
+        from ui.widgets.row_hover_motion import row_hover_motion
+
+        motion = row_hover_motion(self.parent()) if self.parent() is not None else None
+        level = motion.hover_level(index) if motion is not None else None
+        if level is None:
+            return 1.0 if index.row() == self.hover_row else 0.0
+        return float(level)
+
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
         return QSize(400, QFontMetrics(option.font).height() + 10)
 
@@ -154,14 +163,17 @@ class FeedDelegate(QStyledItemDelegate):
         chip = QColor(colors.get("fg", "#ddd"))
         chip.setAlpha(34)
         r = option.rect
-        if option.state & QStyle.StateFlag.State_Selected or index.row() == self.hover_row:
-            highlight = QColor(colors.get("fg", "#ddd"))
-            highlight.setAlpha(26)
-            painter.fillRect(r, highlight)
-        elif index.row() % 2:
-            stripe = QColor(colors.get("fg", "#ddd"))
-            stripe.setAlpha(10)
-            painter.fillRect(r, stripe)
+        # one soft tint that follows the mouse (ui.widgets.row_hover_motion), the selected row in the same tint: the
+        # list's own selection flashed white and then grey when a row was opened (owner 2026-12-19)
+        level = self._hover_level(index)
+        if option.state & QStyle.StateFlag.State_Selected:
+            level = max(level, 0.6)
+        base_alpha = 10 if index.row() % 2 else 0
+        alpha = round(base_alpha + (26 - base_alpha) * level)
+        if alpha:
+            tint = QColor(colors.get("fg", "#ddd"))
+            tint.setAlpha(alpha)
+            painter.fillRect(r, tint)
         tone_hex = colors.get(line.tone, colors.get("fg", "#ddd"))
         tone, muted, fg = QColor(tone_hex), QColor(colors.get("muted", "#888")), QColor(colors.get("fg", "#ddd"))
         bar = QColor(tone)
@@ -233,6 +245,11 @@ class FeedView(ListView):
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # the hover follows the mouse smoothly; no focus frame on a clicked row
+        from ui.widgets.row_hover_motion import attach_row_hover_motion
+
+        attach_row_hover_motion(self)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def add_lines(self, lines: list[FeedLine]) -> None:
         bar = self.verticalScrollBar()

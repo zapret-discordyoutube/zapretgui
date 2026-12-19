@@ -41,6 +41,8 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QRadialGradient
 from PyQt6.QtWidgets import QSizePolicy, QWidget
+
+from ui.ui_activity import LiveTimer
 from qfluentwidgets import FluentIcon, getFont, isDarkTheme, themeColor
 
 from dns.dns_providers import STATUS_AT_RISK, STATUS_BLOCKED, STATUS_SILENT
@@ -329,7 +331,7 @@ class DnsProviderGrid(QWidget):
         self._charging: dict[str, float] = {}
         # DNS уже встал, но комета ещё не замкнула круг: оборот — после.
         self._landed: set[str] = set()
-        self._ticker = QTimer(self)
+        self._ticker = LiveTimer(self, catch_up=False)
         self._ticker.setInterval(FRAME_MS)
         self._ticker.timeout.connect(self._tick)
         # «DNS встал»: оборот значка, свечение, галочка.

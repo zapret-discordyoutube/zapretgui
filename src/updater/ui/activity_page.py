@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QSizePolicy, QTableWidgetItem, QWidget
+
+from ui.ui_activity import LiveTimer
 from qfluentwidgets import BodyLabel, BreadcrumbBar, CaptionLabel, FluentIcon, PushButton, TableWidget
 
 from app.ui_texts import tr as tr_catalog
@@ -40,7 +42,7 @@ class SharingActivityPage(BasePage):
         super().__init__("Кто подключается", "", parent, title_key="page.sharing_activity.title")
         self._feature = deps.updater_feature
         self._open_servers_page = deps.open_servers_page
-        self._timer = QTimer(self)
+        self._timer = LiveTimer(self, background_ms=30_000)
         self._timer.setInterval(REFRESH_MS)
         self._timer.timeout.connect(self.refresh)
         self._last_signature: object = None

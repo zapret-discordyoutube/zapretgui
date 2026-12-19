@@ -23,6 +23,8 @@ from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
 from PyQt6.QtGui import QCursor
 
+from ui.ui_activity import LiveTimer
+
 from ui.animation_policy import are_live_animations_enabled
 
 
@@ -45,7 +47,7 @@ class RowHoverMotion(QObject):
         self._last_tick = 0.0
         self._model = None
 
-        self._timer = QTimer(self)
+        self._timer = LiveTimer(self, catch_up=False)
         # Обычный таймер Qt на Windows срабатывает неровно, кадры идут рывками.
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.setInterval(_TICK_MS)
