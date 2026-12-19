@@ -169,9 +169,9 @@ def test_layered_probe_tells_a_closed_address_from_a_cut_name_on_real_sockets():
     alert = server("127.0.0.4", bytes.fromhex("15030100020270"))  # TLS alert «unrecognized name»: the server answered
     silent = server("127.0.0.5", b"")  # takes the hello and never answers
     try:
-        kw = dict(timeout=0.5, ping=None, control=("127.0.0.2",), control_port=port)
+        kw = dict(timeout=0.5, ping=None, control=("127.0.0.2",), control_port=port, recheck_after=0)
         assert probe_address("127.0.0.3", port=port, **kw).verdict == "ip_banned"  # nothing listens there
-        assert probe_address("127.0.0.3", port=port, timeout=0.5, ping=None, control=("127.0.0.6",), control_port=port).verdict == "net_down"
+        assert probe_address("127.0.0.3", port=port, timeout=0.5, ping=None, control=("127.0.0.6",), control_port=port, recheck_after=0).verdict == "net_down"
         refused = probe_address("127.0.0.4", port=alert.getsockname()[1], **kw)
         assert refused.verdict == "sni_block" and refused.tls == "refused" and refused.tcp_ms >= 0
         assert probe_address("127.0.0.5", port=silent.getsockname()[1], **kw).verdict == "tls_silent"
@@ -209,7 +209,7 @@ def test_a_fallback_line_goes_when_the_own_address_is_not_closed(tmp_path):
             conn.close()
 
     threading.Thread(target=answer, daemon=True).start()
-    probe = lambda ip: probe_address(ip, port=port, timeout=0.5, ping=None, control=("127.0.0.2",), control_port=port)
+    probe = lambda ip: probe_address(ip, port=port, timeout=0.5, ping=None, control=("127.0.0.2",), control_port=port, recheck_after=0)
     own = {"open.test": ["127.0.0.4"], "closed.test": ["127.0.0.3"], "home.test": ["127.0.0.7"], "unknown.test": []}
     hosts = {"text": "127.0.0.1 localhost\n"}
     read, write = (lambda: hosts["text"]), (lambda text: hosts.update(text=text) or True)
@@ -225,3 +225,44 @@ def test_a_fallback_line_goes_when_the_own_address_is_not_closed(tmp_path):
     finally:
         control.close()
         alert.close()
+
+
+def test_a_short_blip_is_not_a_closed_address():
+    # owner's PC 2026-12-20 01:22:57: three addresses silent for a few seconds at once were called closed; the probe now
+    # tries again after a pause, and an address that answers then is not closed. Real sockets: the server starts
+    # listening during the pause
+    import socket
+
+    from orchestra.address_fallback import probe_address
+
+    holder = {}
+
+    def come_up(_seconds):
+        s = socket.socket()
+        s.bind(("127.0.0.8", 0))
+        s.listen(4)
+        holder["s"] = s
+
+    probe = probe_address("127.0.0.8", port=1, timeout=0.5, ping=None, control=(), recheck_after=1, sleep=come_up)
+    holder["s"].close()
+    assert probe.verdict == "net_down"  # nothing on port 1 even after the pause, and no control: not «closed»
+
+    control = socket.socket()
+    control.bind(("127.0.0.2", 0))
+    control.listen(4)
+    port = control.getsockname()[1]
+    late = {}
+
+    def listen_now(_seconds):
+        s = socket.socket()
+        s.bind(("127.0.0.9", port))
+        s.listen(4)
+        late["s"] = s
+
+    try:
+        result = probe_address("127.0.0.9", port=port, timeout=0.5, ping=None, control=("127.0.0.2",), control_port=port,
+                               recheck_after=1, sleep=listen_now)
+        assert result.verdict != "ip_banned" and result.tcp_ms >= 0
+    finally:
+        control.close()
+        late["s"].close()

@@ -294,8 +294,15 @@ def _ping(ip: str) -> bool | None:
         return None
 
 
+# «закрыт по IP» — только если подключение молчит и через эту паузу: на ПК владельца 2026-12-20 01:22:57 три адреса
+# (8.8.4.4, 94.140.14.14 и 193.168.47.247, по которому sing-box в ту же секунду получал ответы) замолчали на несколько
+# секунд разом, проба через 5 с назвала все три закрытыми, а минуту спустя все три отвечали
+RECHECK_AFTER_S = 15.0
+
+
 def probe_address(ip: str, *, port: int = 443, timeout: float = 3.0, connect=None, ping=_ping,
-                  control: tuple[str, ...] = CONTROL_ADDRESSES, control_port: int = 443) -> AddressProbe:
+                  control: tuple[str, ...] = CONTROL_ADDRESSES, control_port: int = 443,
+                  recheck_after: float = RECHECK_AFTER_S, sleep=None) -> AddressProbe:
     """Проба закрытого на вид адреса по уровням: подключение TCP (две попытки), контрольные адреса,
     TLS с чужим именем, пинг для журнала. Вывод «закрыт по IP» только когда TCP молчит, а сеть жива."""
     import socket
@@ -306,6 +313,11 @@ def probe_address(ip: str, *, port: int = 443, timeout: float = 3.0, connect=Non
     pinged = ping(ip) if ping else None
     tcp = _tcp_ms(ip, port, timeout, connect)
     if tcp < 0:
+        tcp = _tcp_ms(ip, port, timeout, connect)
+    if tcp < 0 and recheck_after > 0:
+        import time
+
+        (sleep or time.sleep)(recheck_after)
         tcp = _tcp_ms(ip, port, timeout, connect)
     if tcp < 0:
         alive = any(_tcp_ms(address, control_port, timeout, connect) >= 0 for address in control if address != ip)
