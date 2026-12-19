@@ -245,5 +245,11 @@ def answers_other_name(ip: str, *, port: int = 443, timeout: float = 4.0, connec
             raw.settimeout(timeout)
             with context.wrap_socket(raw, server_hostname=NEUTRAL_NAME):
                 return True
-    except (OSError, ssl.SSLError, ValueError):
+    except ssl.SSLEOFError:
+        return False  # closed without a word: the server or the filter, nothing proven
+    except ssl.SSLError:
+        # the server refused the unknown name with a TLS alert: it answered, the address is open
+        # (s8.cdnv365.com 2026-12-19: «address closed», while the right strategy opened it a minute later)
+        return True
+    except (OSError, ValueError):
         return False

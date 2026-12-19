@@ -178,3 +178,29 @@ def test_an_address_that_answers_another_name_is_open():
 
     with patch.object(ssl.SSLContext, "wrap_socket", lambda self, raw, server_hostname=None: _Wrapped()):
         assert answers_other_name("192.0.2.1", connect=lambda address: _Raw()) is True
+
+
+def test_a_tls_refusal_of_the_unknown_name_counts_as_an_answer():
+    import ssl
+    from unittest.mock import patch
+
+    from orchestra.address_fallback import answers_other_name
+
+    class _Raw:
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def settimeout(self, t):
+            pass
+
+    def refuse(self, raw, server_hostname=None):
+        raise ssl.SSLError(1, "[SSL: TLSV1_ALERT_UNRECOGNIZED_NAME] tlsv1 alert unrecognized name")
+
+    def eof(self, raw, server_hostname=None):
+        raise ssl.SSLEOFError(8, "EOF occurred in violation of protocol")
+
+    with patch.object(ssl.SSLContext, "wrap_socket", refuse):
+        assert answers_other_name("192.0.2.1", connect=lambda address: _Raw()) is True
+    with patch.object(ssl.SSLContext, "wrap_socket", eof):
+        assert answers_other_name("192.0.2.1", connect=lambda address: _Raw()) is False
