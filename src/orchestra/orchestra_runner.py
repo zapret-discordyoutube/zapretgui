@@ -848,6 +848,8 @@ class OrchestraRunner:
         # fallback addresses of sites whose address the provider closed live a day (orchestra.address_fallback)
         threading.Thread(target=_drop_expired_fallbacks, args=(str(self.paths.shipped_lists_dir / "ipset-ru-white.txt"),),
                          name="address-fallback-expiry", daemon=True).start()
+        # адреса, закрытые в прошлом запуске, перепроверяются с первых минут
+        self._watch_closed()
 
         self.current_log_id = self._generate_log_id()
         self.debug_log_path = self._generate_log_path(self.current_log_id)
@@ -1089,12 +1091,37 @@ class OrchestraRunner:
     def _closed_ips_path(self) -> str:
         return os.path.join(getattr(self, "data_path", "") or ".", "closed-ips.txt")
 
+    def _watch_closed(self) -> None:
+        """Закрытые по IP адреса перепроверяются каждые RECHECK_S: снова отвечает — снова подбор стратегий."""
+        from orchestra.closed_addresses import RECHECK_S, remove, reopened
+
+        if getattr(self, "_closed_watch", None) is not None:
+            return
+
+        def _loop() -> None:
+            while True:
+                time.sleep(RECHECK_S)
+                if not self.is_running() or getattr(self, "_stopping", False):
+                    continue
+                try:
+                    back = reopened(self._closed_ips_path())
+                    if back and remove(self._closed_ips_path(), back):
+                        text = f"Адрес снова отвечает — на нём снова подбираются стратегии: {', '.join(back)}"
+                        log(f"Оркестратор: {text}", "INFO")
+                        self._emit(f"[INFO] {text}")
+                except Exception as e:
+                    log(f"Оркестратор: перепроверка закрытых адресов не удалась: {e}", "DEBUG")
+
+        self._closed_watch = threading.Thread(target=_loop, name="closed-address-recheck", daemon=True)
+        self._closed_watch.start()
+
     def _note_closed(self, ip: str) -> None:
         """Проба признала адрес закрытым по IP: движок перестаёт перебирать на нём стратегии (на час)."""
         from orchestra.closed_addresses import add
 
         if add(self._closed_ips_path(), ip):
-            log(f"Оркестратор: адрес {ip} закрыт по IP — на час без перебора стратегий", "INFO")
+            log(f"Оркестратор: адрес {ip} закрыт по IP — без перебора стратегий, пока снова не ответит (не дольше часа)", "INFO")
+        self._watch_closed()
 
     def _redirects_path(self) -> str:
         return os.path.join(getattr(self, "data_path", "") or ".", "redirects.json")

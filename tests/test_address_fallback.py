@@ -266,3 +266,24 @@ def test_a_short_blip_is_not_a_closed_address():
     finally:
         control.close()
         late["s"].close()
+
+
+def test_a_closed_address_that_answers_again_leaves_the_engine_list(tmp_path):
+    # owner's PC 2026-12-20 02:10: three GitHub addresses silent to connect and ping for over 15 s were listed closed,
+    # five minutes later they answered; the recheck takes such an address back. Real sockets
+    import socket
+
+    from orchestra.closed_addresses import active, add, remove, reopened
+
+    path = str(tmp_path / "closed-ips.txt")
+    server = socket.socket()
+    server.bind(("127.0.0.11", 0))
+    server.listen(4)
+    port = server.getsockname()[1]
+    try:
+        assert add(path, "127.0.0.11") and add(path, "127.0.0.12")
+        back = reopened(path, port=port, timeout=0.5)
+        assert back == ["127.0.0.11"]
+        assert remove(path, back) and sorted(active(path)) == ["127.0.0.12"]
+    finally:
+        server.close()
