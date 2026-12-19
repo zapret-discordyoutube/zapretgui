@@ -256,6 +256,16 @@ def test_log_shows_a_lock_moving_to_a_faster_strategy_and_probes():
     assert "самая быстрая из рабочих" in fastest
 
 
+def test_log_names_an_early_close_and_a_name_block_on_an_open_address():
+    from orchestra.native_events import block_kind, format_event, short_reason
+
+    fail = {"t": 0, "ev": "fail", "pool": "tls", "host": "phncdn.com", "strategy": "s", "ok": 0, "fail": 1, "why": "closed_early", "in": 5000}
+    line = format_event(fail)
+    assert "закрыл соединение сразу после запроса" in line and "портит запрос" in block_kind(fail) and short_reason(fail) == "закрыто сразу"
+    sni = format_event({"t": 0, "ev": "addr_fallback", "pool": "tls", "host": "cdnx365.com", "ip": "", "bad_ip": "46.105.170.203", "n": 0, "sni_block": True})
+    assert "адрес 46.105.170.203 открыт" in sni and "режет имя" in sni
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))

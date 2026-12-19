@@ -95,6 +95,7 @@ WHY_TEXT = {
     "client_alert": "браузер отверг ответ сервера (ошибка TLS)",
     "client_alert_late": "браузер позже отверг ответ сервера (ошибка TLS)",
     "dpi_redirect": "вместо сайта провайдер подсунул переадресацию на {loc}",
+    "closed_early": "сервер закрыл соединение сразу после запроса, ничего не отдав",
 }
 
 # what such a failure usually means on a Russian network (TSPU, see the orchestrator v2 research of 2026-12-17);
@@ -116,6 +117,7 @@ BLOCK_KIND = {
     "client_alert": "поддельный пакет стратегии дошёл до сервера и испортил соединение — браузер показывает ERR_SSL_PROTOCOL_ERROR",
     "client_alert_late": "поддельный пакет стратегии дошёл до сервера и испортил соединение — браузер показывает ERR_SSL_PROTOCOL_ERROR",
     "dpi_redirect": "страница-заглушка блокировки: фильтр узнал сайт по имени в http-запросе и ответил за сервер",
+    "closed_early": "стратегия, похоже, портит запрос (или соединение закрывает фильтр): картинки и стили с этого сервера не загрузятся",
 }
 
 
@@ -226,6 +228,7 @@ SHORT_TEXT = {
     "client_alert": "отказ браузера",
     "client_alert_late": "отказ браузера",
     "dpi_redirect": "заглушка",
+    "closed_early": "закрыто сразу",
 }
 
 
@@ -296,6 +299,9 @@ def addr_blocked_text(event: dict) -> str:
 def addr_fallback_text(event: dict) -> str:
     """What the search for another address found (GUI event «addr_fallback»)."""
     bad, ip, tried = str(event.get("bad_ip") or ""), str(event.get("ip") or ""), _count(event.get("n"))
+    if event.get("sni_block"):
+        return (f"адрес {bad} открыт: с другим именем сервер отвечает — провайдер режет имя сайта, другой адрес не нужен, "
+                "нужна стратегия, которая прячет имя (оркестратор продолжает подбор)")
     if event.get("noname"):
         return (f"имя сайта на адресе {bad} узнать не удалось: браузер спрашивает DNS сам (DoH), "
                 "а соседние адреса этой сети его не называют — другой адрес искать не для чего")

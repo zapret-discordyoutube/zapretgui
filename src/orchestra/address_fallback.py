@@ -220,3 +220,30 @@ def apply_fallback(found: Fallback, *, write: Callable[[str, str], bool] | None 
     except Exception:
         pass
     return True
+
+
+NEUTRAL_NAME = "example.com"
+
+
+def answers_other_name(ip: str, *, port: int = 443, timeout: float = 4.0, connect=None) -> bool:
+    """The address finishes a TLS handshake for an unrelated name: it is open, the provider cuts the site's name.
+
+    pic.cdnx365.com on the owner's PC 2026-12-19: six strategies got no answer and the engine said «address closed»,
+    while the same server answered example.com in 0.26 s and plain HTTP — a filter by name that those strategies did
+    not hide the name from, not a closed address (no other address is needed, a strategy is)."""
+    import socket
+    import ssl
+
+    try:
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        if connect is None:
+            def connect(address):
+                return socket.create_connection(address, timeout=timeout)
+        with connect((ip, port)) as raw:
+            raw.settimeout(timeout)
+            with context.wrap_socket(raw, server_hostname=NEUTRAL_NAME):
+                return True
+    except (OSError, ssl.SSLError, ValueError):
+        return False

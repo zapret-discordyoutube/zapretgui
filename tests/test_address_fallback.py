@@ -134,3 +134,47 @@ def test_programs_of_a_site_are_remembered_and_survive_a_restart(tmp_path):
     first._save_site_apps()
     assert runner().apps_for("tls", "kick.com") == ("game.exe", "chrome.exe")
     assert runner().apps_for("tls", "1.2.3.0/24") == ()
+
+
+def test_an_address_that_answers_another_name_is_open():
+    # pic.cdnx365.com 2026-12-19: «address closed» after six strategies, but example.com got a TLS answer in 0.26 s
+    import socket
+    import threading
+
+    from orchestra.address_fallback import answers_other_name
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+
+    def silent():
+        conn, _ = server.accept()
+        conn.recv(4096)  # takes the hello and never answers: the handshake does not finish
+        threading.Event().wait(2)
+        conn.close()
+
+    threading.Thread(target=silent, daemon=True).start()
+    assert answers_other_name("127.0.0.1", port=port, timeout=0.5) is False
+    server.close()
+    assert answers_other_name("127.0.0.1", port=port, timeout=0.5) is False  # refused
+
+    class _Raw:
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def settimeout(self, t):
+            pass
+
+    class _Wrapped:
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    import ssl
+    from unittest.mock import patch
+
+    with patch.object(ssl.SSLContext, "wrap_socket", lambda self, raw, server_hostname=None: _Wrapped()):
+        assert answers_other_name("192.0.2.1", connect=lambda address: _Raw()) is True
