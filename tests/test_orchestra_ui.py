@@ -288,6 +288,30 @@ def test_log_shows_a_failure_taken_back_by_a_late_answer():
     assert site.fail == 0 and site.kinds["медленный ответ (неудача снята)"] == 1
 
 
+def test_a_syndata_strategy_silence_is_not_a_closed_address(tmp_path, monkeypatch):
+    # toldot.com and ru.wikipedia.org on the owner's PC 2026-12-19: a SYN with the strategy's data got no answer,
+    # the watch said «address closed» and the program moved the sites to other addresses for a day
+    import orchestra.orchestra_runner as module
+    from orchestra.native_events import format_event
+
+    runner = module.OrchestraRunner(zapret_path=str(tmp_path))
+    called = []
+    monkeypatch.setattr(runner, "_note_unreachable", lambda event: called.append("note"))
+    monkeypatch.setattr(runner, "_find_fallback", lambda event: called.append("fallback"))
+    monkeypatch.setattr(runner, "_emit", lambda text: called.append(text))
+    broken = {"t": 0, "ev": "syn_broken", "pool": "tls", "host": "toldot.com", "strategy": "syn_s", "n": 3,
+              "ip": "95.217.114.245", "port": 443, "app": "chrome.exe"}
+    runner._handle_event(broken)
+    assert any("SYN BROKEN: toldot.com [TLS] ‹chrome.exe› strategy=syn_s" in str(c) for c in called)
+    called.clear()
+    runner._handle_event({"t": 0, "ev": "unreach", "pool": "tls", "host": "toldot.com", "ip": "95.217.114.245", "port": 443, "app": "chrome.exe"})
+    assert called == []
+    runner._handle_event({"t": 0, "ev": "unreach", "pool": "tls", "host": "other.com", "ip": "1.2.3.4", "port": 443, "app": "chrome.exe"})
+    assert "note" in called and "fallback" in called
+    fail = format_event({"t": 0, "ev": "fail", "pool": "tls", "host": "toldot.com", "strategy": "syn_s", "ok": 0, "fail": 1, "why": "syn_broken", "in": 0})
+    assert "syndata" in fail and "адрес открыт" in fail
+
+
 def test_log_names_a_tunnel_success_by_its_start():
     from orchestra.native_events import format_event
 

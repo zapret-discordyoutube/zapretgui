@@ -99,6 +99,10 @@ from winws_runtime.runners.constants import ENGINE_CREATION_FLAGS  # no console,
 STARTF_USESHOWWINDOW = 0x00000001
 
 
+# сколько после «syn_broken» молчание того же адреса считается делом стратегии, а не закрытым адресом
+SYN_BROKEN_HOLD_S = 120.0
+
+
 class OrchestraRunner:
     """Запуск и остановка winws2 со встроенным оркестратором, события, знания."""
 
@@ -144,6 +148,10 @@ class OrchestraRunner:
         self._events: deque = deque(maxlen=2000)
         self._event_seq = 0
         self._events_lock = threading.Lock()
+        # адреса, где соединение сломала стратегия с данными в SYN (событие движка «syn_broken»): «адрес не отвечает»
+        # от наблюдения за таблицей соединений для них ложный (владелец 2026-12-19: toldot.com, ru.wikipedia.org
+        # получили «запасной адрес», хотя их адреса открыты)
+        self._syn_broken_at: dict[str, float] = {}
         self.session_counts: Dict[str, int] = {}
         self.session_started_at: float = 0.0
         self.last_event_at: float = 0.0
@@ -1195,6 +1203,12 @@ class OrchestraRunner:
         return list(dict.fromkeys(host.removesuffix("#6") for host in reversed(hosts) if host and "/" not in host))
 
     def _handle_event(self, event: dict) -> None:
+        ip_key = str(event.get("ip") or "").strip().strip("[]").casefold()
+        if event.get("ev") == "syn_broken" and ip_key:
+            self._syn_broken_at[ip_key] = time.monotonic()
+        if event.get("ev") == "unreach" and time.monotonic() - self._syn_broken_at.get(ip_key, -1e9) < SYN_BROKEN_HOLD_S:
+            # this silence is the strategy's (data in the SYN), the engine already counted it: not a closed address
+            return
         if event.get("ev") == "unreach":
             self._note_unreachable(event)
             from winws_runtime.runtime.stale_connections import BROWSERS

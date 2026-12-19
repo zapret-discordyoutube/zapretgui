@@ -25,10 +25,11 @@ _KINDS = {
     "addr_fallback": ("🔀", "другой адрес", "warn"),
     "faster": ("⚡", "быстрее", "good"),
     "late": ("↩", "неудача снята", "good"),
+    "syn_broken": ("⚠", "стратегия сломала соединение", "warn"),
 }
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
-FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late"})
+FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late", "syn_broken"})
 IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach"})
 
 

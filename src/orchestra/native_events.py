@@ -96,6 +96,7 @@ WHY_TEXT = {
     "client_alert_late": "браузер позже отверг ответ сервера (ошибка TLS)",
     "dpi_redirect": "вместо сайта провайдер подсунул переадресацию на {loc}",
     "closed_early": "сервер закрыл соединение сразу после запроса, ничего не отдав",
+    "syn_broken": "стратегия кладёт данные в первый пакет соединения (syndata), а на такой пакет сервер не ответил",
     "addr_down": "адрес сайта сейчас не отвечает вовсе",
     "answered": "сервер ответил: путь открыт (протокол не браузерный — дальше соединение живёт само)",
 }
@@ -120,6 +121,7 @@ BLOCK_KIND = {
     "client_alert_late": "поддельный пакет стратегии дошёл до сервера и испортил соединение — браузер показывает ERR_SSL_PROTOCOL_ERROR",
     "dpi_redirect": "страница-заглушка блокировки: фильтр узнал сайт по имени в http-запросе и ответил за сервер",
     "closed_early": "стратегия, похоже, портит запрос (или соединение закрывает фильтр): картинки и стили с этого сервера не загрузятся",
+    "syn_broken": "сам адрес открыт: соединение сломала стратегия, она уходит в конец очереди для этого сайта",
     "addr_down": "молчит и стратегия, которая здесь работала: адрес закрыт или недоступен, стратегия не виновата — неудача не засчитана, знания ждут, когда адрес оживёт",
 }
 
@@ -240,6 +242,7 @@ SHORT_TEXT = {
     "client_alert_late": "отказ браузера",
     "dpi_redirect": "заглушка",
     "closed_early": "закрыто сразу",
+    "syn_broken": "syndata без ответа",
     "addr_down": "адрес молчит",
 }
 
@@ -435,6 +438,10 @@ def format_event(event: dict) -> str | None:
         where = details_text({"ip": event.get("ip"), "port": event.get("port")})
         who = host or where
         return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
+    if kind == "syn_broken":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return (f"[{stamp}] ⚠ SYN BROKEN: {host} [{pool}]{app_tag(event)} strategy={strategy} — на первый пакет с данными "
+                f"стратегии сервер не ответил: адрес не закрыт, неудача записана стратегии" + (f" | {where}" if where else ""))
     if kind == "late":
         where = details_text({key: event.get(key) for key in ("sni", "ip", "port")})
         return f"[{stamp}] ↩ LATE: {host} [{pool}]{app_tag(event)} strategy={strategy} — {late_text(event)}" + (f" | {where}" if where else "")
