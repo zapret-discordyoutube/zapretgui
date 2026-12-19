@@ -690,31 +690,6 @@ class OrchestraRunner:
                 f.write(domain + "\n")
         return self.skip_pass_path
 
-    def _write_prefer_file(self, catalogs) -> str:
-        """Strategies of the user's own presets: the engine tries them early where others fail (orchestra.preset_hints)."""
-        try:
-            from pathlib import Path
-
-            from core.paths import AppPaths
-            from orchestra.preset_hints import strategy_ids, user_preset_texts
-            from settings.store import get_selected_source_preset_file_name
-
-            local_root = Path(self.paths.strategy_catalogs_dir).parent.parent
-            engine_paths = AppPaths(user_root=Path(self.paths.user_data_root), local_root=local_root).engine_paths("winws2")
-            texts = user_preset_texts(engine_paths.user_presets_dir, engine_paths.builtin_presets_dir,
-                                      get_selected_source_preset_file_name("winws2"))
-            ids = strategy_ids(texts, catalogs)
-            if not ids:
-                return ""
-            path = os.path.join(self.data_path, "prefer.txt")
-            with open(path, "w", encoding="utf-8", newline="\n") as f:
-                f.write("\n".join(ids) + "\n")
-            log(f"Оркестратор: стратегий из ваших пресетов — {len(ids)}, они пробуются первыми там, где другие не помогли", "INFO")
-            return path
-        except Exception as e:
-            log(f"Оркестратор: стратегии пресетов не собраны: {e}", "DEBUG")
-            return ""
-
     def _drop_legacy_pass_bans(self) -> None:
         """Before 22.0.0.13 the engine saved the built-in "never pass" list as the user's own bans."""
         from orchestra.defaults import DEFAULT_BLOCKED_PASS_DOMAINS, PASS_STRATEGY
@@ -743,9 +718,6 @@ class OrchestraRunner:
         }
         if write_files:
             extra["skip_pass"] = self._write_skip_pass_file()
-            prefer = self._write_prefer_file(catalogs)
-            if prefer:
-                extra["prefer"] = prefer
             if not getattr(self, "_legacy_pass_dropped", False):
                 self._legacy_pass_dropped = True
                 self._drop_legacy_pass_bans()

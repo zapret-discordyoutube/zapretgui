@@ -266,6 +266,14 @@ def test_log_names_an_early_close_and_a_name_block_on_an_open_address():
     assert "адрес 46.105.170.203 открыт" in sni and "режет имя" in sni
 
 
+def test_log_says_a_failure_on_a_down_address_is_not_counted():
+    from orchestra.native_events import block_kind, format_event, short_reason
+
+    fail = {"t": 0, "ev": "fail", "pool": "tls", "host": "porno365x.fun", "strategy": "s", "ok": 31, "fail": 1, "why": "addr_down", "in": 0}
+    line = format_event(fail)
+    assert "адрес сайта сейчас не отвечает" in line and "не засчитана" in block_kind(fail) and short_reason(fail) == "адрес молчит"
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))
