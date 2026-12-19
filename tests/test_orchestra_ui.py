@@ -266,6 +266,28 @@ def test_log_names_an_early_close_and_a_name_block_on_an_open_address():
     assert "адрес 46.105.170.203 открыт" in sni and "режет имя" in sni
 
 
+def test_log_shows_a_failure_taken_back_by_a_late_answer():
+    # a torrent tracker on the owner's PC 2026-12-19 answered after the 4.5 s «no answer» verdict
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import format_event
+
+    late = {"t": 0, "ev": "late", "pool": "http", "host": "t-ru.org", "strategy": "mgts_http_v1", "ok": 90, "fail": 32,
+            "sni": "bt3.t-ru.org", "ip": "104.21.0.111", "port": 80, "dur": 6200, "app": "qbittorrent.exe"}
+    line = format_event(late)
+    assert "↩ LATE: t-ru.org [HTTP] ‹qbittorrent.exe› strategy=mgts_http_v1" in line
+    assert "сервер всё же ответил через 6,2 с после запроса: неудача снята" in line and "bt3.t-ru.org" in line
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "late" and parsed["strategy"] == "mgts_http_v1" and parsed["app"] == "qbittorrent.exe"
+    assert "bt3.t-ru.org" in parsed["details"]
+    row = feed_line(parsed, COLORS)
+    assert row.word == "неудача снята" and row.tone == "good" and "медленный сервер" in row.reason
+    from orchestra.block_picture import pictures
+
+    fail = {"t": 1, "ev": "fail", "pool": "http", "host": "t-ru.org", "strategy": "mgts_http_v1", "why": "silent"}
+    [site] = pictures([fail, dict(late, t=2)])
+    assert site.fail == 0 and site.kinds["медленный ответ (неудача снята)"] == 1
+
+
 def test_log_names_a_tunnel_success_by_its_start():
     from orchestra.native_events import format_event
 
@@ -558,8 +580,14 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     assert page.restore_navigation_screen(page.navigation_screen())
     settings = OrchestraSettingsPage(orchestra_feature=feature)
     assert settings.lock_successes.maximum() == 10
+    assert not hasattr(settings, "wl_list")  # the whitelist is its own page now (owner 2026-12-19)
+    from orchestra.ui.whitelist_page import OrchestraWhitelistPage
+
+    whitelist = OrchestraWhitelistPage(orchestra_feature=feature)
+    assert whitelist.wl_list is not None and whitelist.home_check_btn.text() == "Проверить"
     page.cleanup()
     settings.cleanup()
+    whitelist.cleanup()
     assert app is not None
 
 

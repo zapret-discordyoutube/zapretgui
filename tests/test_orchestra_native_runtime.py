@@ -135,13 +135,15 @@ def test_runner_writes_a_config_with_its_own_data_folder(tmp_path, monkeypatch):
     lists = Path(runner.paths.lists_dir)
     lists.mkdir(parents=True, exist_ok=True)
     (lists / "youtube.txt").write_text("# comment\nyoutube.com\nwww.youtube.com\n", encoding="utf-8")
+    # the networks of Russian services shipped with the program: a new site there tries «no bypass» first
+    (Path(runner.paths.shipped_lists_dir) / "ipset-ru-white.txt").write_text("77.88.0.0/18\n", encoding="utf-8")
     path = runner._write_runtime_config()
     text = Path(path).read_text(encoding="utf-8")
     orchestra = [line for line in text.splitlines() if line.startswith("--lua-desync=orchestra:")]
     assert len(orchestra) == 1
     data = Path(runner.data_path)
     assert data.name == "orchestra" and data.parent.name == "user"
-    for part in ("lock_successes=4", "unlock_fails=2", "events=", "db=", "skip_pass="):
+    for part in ("lock_successes=4", "unlock_fails=2", "events=", "db=", "skip_pass=", "home_ipset="):
         assert part in orchestra[0]
     assert "youtube.com" in Path(runner.skip_pass_path).read_text(encoding="utf-8")
     assert "--lua-init=@lua/orchestra.lua" in text and "circular" not in text

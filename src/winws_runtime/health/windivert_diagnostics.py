@@ -143,8 +143,13 @@ WINDIVERT_ERROR_TABLE: dict[int, WinDivertErrorRecord] = {
         ),
         WinDivertErrorRecord(
             code=_ERROR_DRIVER_BLOCKED,
-            cause="Политика безопасности Windows блокирует загрузку драйвера",
-            solution="Проверьте настройки Device Guard / WDAC или отключите Secure Boot",
+            cause="Windows не даёт загрузить драйвер обхода",
+            solution=(
+                "Нажмите «Исправить»: программа выключит «Список блокировки уязвимых драйверов Майкрософт», "
+                "после этого перезагрузите компьютер. То же вручную: Безопасность Windows → Безопасность "
+                "устройства → Изоляция ядра"
+            ),
+            auto_fix_action="driver_blocklist_off",
         ),
         WinDivertErrorRecord(
             code=_FWP_E_ALREADY_EXISTS,

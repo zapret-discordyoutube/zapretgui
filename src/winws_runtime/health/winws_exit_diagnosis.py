@@ -311,7 +311,20 @@ def _handle_access_denied(exit_code: int, stderr: str) -> WinDivertDiagnosis:
 
 
 def _handle_driver_blocked(exit_code: int, stderr: str) -> WinDivertDiagnosis:
-    return _diagnosis_from_table(_ERROR_DRIVER_BLOCKED)
+    """1275: служба драйвера от другой копии программы — убирается сама (повтор запуска); иначе Windows не пускает
+    драйвер списком блокировки — кнопка «Исправить» (см. windivert_auto_fix)."""
+    diagnosis = _diagnosis_from_table(_ERROR_DRIVER_BLOCKED)
+    try:
+        from winws_runtime.health.windivert_auto_fix import foreign_own_driver_service
+
+        foreign = foreign_own_driver_service()
+    except Exception:
+        foreign = ""
+    if foreign:
+        diagnosis.cause = f"Служба драйвера осталась от другой копии программы и указывает на чужой файл: {foreign}"
+        diagnosis.solution = "Программа уберёт эту службу и запустит обход снова"
+        diagnosis.auto_fix = "reset_driver_service"
+    return diagnosis
 
 
 def _handle_driver_prior_unload(exit_code: int, stderr: str) -> WinDivertDiagnosis:

@@ -58,6 +58,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Настройки оркестратора",
         "en": "Orchestrator Settings",
     },
+    "nav.page.orchestra_whitelist": {
+        "ru": "Белый список",
+        "en": "Whitelist",
+    },
     "nav.page.dpi_settings": {
         "ru": "Сменить режим DPI",
         "en": "DPI Mode",
@@ -523,8 +527,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Orchestrator settings",
     },
     "page.orchestra_settings.subtitle": {
-        "ru": "Как оркестратор закрепляет стратегии, какие сайты не трогает и какие стратегии запрещены.",
-        "en": "How the orchestrator locks strategies, which sites it leaves alone and which strategies are banned.",
+        "ru": "Как оркестратор закрепляет стратегии, какие программы обходит и какие стратегии запрещены.",
+        "en": "How the orchestrator locks strategies, which programs it handles and which strategies are banned.",
     },
     "page.orchestra_settings.section.rules": {
         "ru": "Закрепление",
@@ -538,10 +542,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Подробный лог движка",
         "en": "Detailed engine log",
     },
-    "page.orchestra_settings.section.whitelist": {
-        "ru": "Белый список",
-        "en": "Whitelist",
-    },
     "page.orchestra_settings.section.bans": {
         "ru": "Запрещённые стратегии",
         "en": "Banned strategies",
@@ -549,6 +549,22 @@ TEXTS: dict[str, dict[str, str]] = {
     "page.orchestra_settings.section.learning": {
         "ru": "Обучение",
         "en": "Learning",
+    },
+    "page.orchestra_whitelist.title": {
+        "ru": "Белый список",
+        "en": "Whitelist",
+    },
+    "page.orchestra_whitelist.subtitle": {
+        "ru": "Какие сайты оркестратор не трогает и на каких сетях он сначала пробует открыть сайт без обхода.",
+        "en": "Which sites the orchestrator leaves alone and on which networks it first tries a site without bypass.",
+    },
+    "page.orchestra_whitelist.section.sites": {
+        "ru": "Свои сайты",
+        "en": "Your sites",
+    },
+    "page.orchestra_whitelist.section.networks": {
+        "ru": "Сети российских сервисов",
+        "en": "Networks of Russian services",
     },
     "page.dpi_settings.title": {
         "ru": "Настройки DPI",
@@ -6784,6 +6800,7 @@ NAV_PAGE_TEXT_KEYS: dict[PageName, str] = {
     PageName.ORCHESTRA: "nav.page.orchestra",
     PageName.ORCHESTRA_SITES: "nav.page.orchestra_sites",
     PageName.ORCHESTRA_SETTINGS: "nav.page.orchestra_settings",
+    PageName.ORCHESTRA_WHITELIST: "nav.page.orchestra_whitelist",
     PageName.DPI_SETTINGS: "nav.page.dpi_settings",
     PageName.NETWORK: "nav.page.network",
     PageName.NETWORK_CUSTOM_DNS: "page.network.custom_server.title",

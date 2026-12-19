@@ -34,6 +34,7 @@ def _get_nav_labels():
         PageName.ORCHESTRA: "Оркестратор",
         PageName.ORCHESTRA_SITES: "Сайты оркестратора",
         PageName.ORCHESTRA_SETTINGS: "Настройки оркестратора",
+        PageName.ORCHESTRA_WHITELIST: "Белый список",
         PageName.ZAPRET2_MODE_CONTROL: "Управление Zapret 2",
         PageName.ZAPRET2_PRESET_SETUP: "Настройка preset-а",
         PageName.ZAPRET2_USER_PRESETS: "Мои пресеты",

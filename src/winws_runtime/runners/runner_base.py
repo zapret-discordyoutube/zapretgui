@@ -41,6 +41,8 @@ _SAFE_WINDIVERT_AUTOFIX_ACTIONS = {
     "cleanup_driver",
     "enable_bfe",
     "enable_adapters",
+    # a driver service left by another copy of the program (error 1275): removed, winws recreates it on its own file
+    "reset_driver_service",
 }
 
 

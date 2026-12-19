@@ -1,6 +1,6 @@
 # orchestra/ui/settings_page.py
-"""Страница «Настройки оркестратора»: правила закрепления, подробный лог движка, белый список,
-запреты стратегий и сброс обучения. Всё читается и пишется через orchestra.control в фоне."""
+"""Страница «Настройки оркестратора»: правила закрепления, программы, подробный лог движка,
+запреты стратегий и сброс обучения (белый список — своя страница, orchestra.ui.whitelist_page). Всё читается и пишется через orchestra.control в фоне."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from qfluentwidgets import (
     CaptionLabel,
     FluentIcon,
     InfoBar,
-    LineEdit,
     ListWidget,
     PrimaryPushButton,
     PlainTextEdit,
@@ -38,7 +37,7 @@ class OrchestraSettingsPage(BasePage):
     def __init__(self, parent=None, *, orchestra_feature):
         super().__init__(
             "Настройки оркестратора",
-            "Как оркестратор закрепляет стратегии, какие сайты не трогает и какие стратегии запрещены.",
+            "Как оркестратор закрепляет стратегии, какие программы обходит и какие стратегии запрещены.",
             parent,
             title_key="page.orchestra_settings.title",
             subtitle_key="page.orchestra_settings.subtitle",
@@ -111,28 +110,6 @@ class OrchestraSettingsPage(BasePage):
         set_control_accessibility(self.debug_switch, name="Подробный лог движка оркестратора")
         self.layout.addWidget(card)
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.whitelist", "Белый список"), "Сайты, которые оркестратор не трогает: трафик к ним идёт без обхода.", icon=FluentIcon.COMPLETED)
-        row = QHBoxLayout()
-        self.wl_input = LineEdit(card)
-        self.wl_input.setPlaceholderText("example.com")
-        self.wl_input.returnPressed.connect(self._wl_add)
-        row.addWidget(self.wl_input, 1)
-        self.wl_add_btn = PushButton(FluentIcon.ADD, "Добавить", card)
-        self.wl_add_btn.clicked.connect(self._wl_add)
-        row.addWidget(self.wl_add_btn)
-        self.wl_remove_btn = PushButton(FluentIcon.DELETE, "Убрать выбранный", card)
-        self.wl_remove_btn.clicked.connect(self._wl_remove)
-        row.addWidget(self.wl_remove_btn)
-        box.addLayout(row)
-        self.wl_list = ListWidget(card)
-        # a fixed height: an empty list must not stand as half a screen of blank space (22.0.0.5)
-        self.wl_list.setFixedHeight(150)
-        box.addWidget(self.wl_list)
-        self.wl_system = CaptionLabel("", card)
-        self.wl_system.setWordWrap(True)
-        box.addWidget(self.wl_system)
-        self.layout.addWidget(card)
-
         card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Встроенных запретов нет: на сайтах известных заблокированных сервисов (Discord, YouTube и другие из списков программы) «pass» — без обхода — просто пробуется последним.", icon=FluentIcon.CANCEL)
         self.bans_list = ListWidget(card)
         self.bans_list.setFixedHeight(200)
@@ -182,12 +159,6 @@ class OrchestraSettingsPage(BasePage):
             self.programs_edit.setPlainText("\n".join(settings.programs))
         finally:
             self._loading = False
-        self.wl_list.clear()
-        for domain in settings.whitelist_user:
-            self.wl_list.addItem(QListWidgetItem(FluentIcon.GLOBE.icon(), domain))
-        if not settings.whitelist_user:
-            self.wl_list.addItem(QListWidgetItem("Своих сайтов нет"))
-        self.wl_system.setText(f"Встроенные (не убираются): {len(settings.whitelist_system)} — " + ", ".join(settings.whitelist_system[:12]) + (" …" if len(settings.whitelist_system) > 12 else ""))
         self.bans_list.clear()
         for host, pool, strategy, system in bans:
             item = QListWidgetItem(f"{host}   {POOL_TITLES.get(pool, pool)}   {strategy}" + ("   (системный)" if system else ""))
@@ -225,29 +196,6 @@ class OrchestraSettingsPage(BasePage):
             return
         service = self._service()
         self._action_bg.run(lambda: service.set_debug_log(bool(checked)), self._done("Подробный лог " + ("включится со следующего запуска" if checked else "выключен")), self._failed)
-
-    def _wl_add(self) -> None:
-        domain = self.wl_input.text().strip().lower()
-        if not domain:
-            return
-        service = self._service()
-        self.wl_input.clear()
-
-        def done(added) -> None:
-            if added:
-                self._done(f"{domain} в белом списке")(False)
-            else:
-                InfoBar.warning("Уже есть", f"{domain} уже в белом списке", parent=self.window(), duration=2500)
-
-        self._action_bg.run(lambda: service.whitelist_add(domain), done, self._failed)
-
-    def _wl_remove(self) -> None:
-        item = self.wl_list.currentItem()
-        domain = item.text() if item is not None else ""
-        if not domain or " " in domain:
-            return
-        service = self._service()
-        self._action_bg.run(lambda: service.whitelist_remove(domain), self._done(f"{domain} убран из белого списка"), self._failed)
 
     def _unban(self) -> None:
         item = self.bans_list.currentItem()

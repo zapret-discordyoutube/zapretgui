@@ -73,67 +73,13 @@ ORCHESTRA_LUA_STUB = "lua/orchestra.lua"
 # Имя рабочего конфига (по нему диагностика узнаёт процесс оркестратора)
 ORCHESTRA_RUNTIME_CONFIG_NAME = "orchestra.runtime.txt"
 
-# Белый список по умолчанию - сайты которые НЕ нужно обрабатывать
-# Эти сайты работают без DPI bypass или требуют особой обработки
-# Встраиваются автоматически при load_whitelist() как системные (нельзя удалить)
+# Служебный белый список: то, что оркестратор не трогает никогда. Российские сайты здесь больше не перечисляются
+# (владелец 2026-12-19: «хостлисты удалим старые, будут asn правильные российские»): их сети лежат в
+# lists/ipset-ru-white.txt, и новый сайт там сначала пробуется без обхода (orchestra.home_networks).
 DEFAULT_WHITELIST_DOMAINS = {
-    # Российские сервисы (работают без bypass)
-    "vk.com",
-    "vk.ru",
-    "vkvideo.ru",
-    "vk-portal.net",
-    "mycdn.me",
-    "userapi.com",
-    "mail.ru",
-    "max.ru",
-    "ok.ru",
-    "okcdn.ru",
-    "yandex.ru",
-    "ya.ru",
-    "yandex.net",
-    "yandex.by",
-    "yandex.kz",
-    "sberbank.ru",
-    "nalog.ru",
-    # Банки
-    "tinkoff.ru",
-    "alfabank.ru",
-    "vtb.ru",
-    # Государственные
-    "mos.ru",
-    "gosuslugi.ru",
-    "government.ru",
-    # Антивирусы и безопасность
-    "kaspersky.ru",
-    "kaspersky.com",
-    "drweb.ru",
-    "drweb.com",
-    # Microsoft (обычно работает)
-    "microsoft.com",
-    "live.com",
-    "office.com",
-    # Локальные адреса
+    # локальные адреса
     "localhost",
     "127.0.0.1",
-    # Образование
-    "netschool.edu22.info",
-    "edu22.info",
-    # Конструкторы сайтов
-    "tilda.ws",
-    "tilda.cc",
-    "tildacdn.com",
-    # AI сервисы (обычно работают)
-    "claude.ai",
-    "anthropic.com",
-    "claude.com",
-    # ozon
-    "ozon.ru",
-    "ozone.ru",
-    "ozonusercontent.com",
-    # wb
-    "wildberries.ru",
-    "wb.ru",
-    "wbbasket.ru",
     # Telegram Proxy работает как отдельный модуль, оркестратор не должен его обучать.
     *get_orchestra_ignored_exact_domains(),
 }
@@ -716,6 +662,11 @@ class OrchestraRunner:
             # мёртвых посредников, и стратегии amd.com, brave.com… «не работали» из-за посредника
             "quiet_apps": "zapret.exe",
         }
+        # сети российских сервисов (lists/ipset-ru-white.txt, обновляется при каждой сборке): новый сайт там сначала
+        # пробуется без обхода (владелец 2026-12-19: rutube.ru, rambler.ru получали ненужные им стратегии и ломались)
+        home = self.paths.shipped_lists_dir / "ipset-ru-white.txt"
+        if home.is_file():
+            extra["home_ipset"] = str(home)
         if write_files:
             extra["skip_pass"] = self._write_skip_pass_file()
             if not getattr(self, "_legacy_pass_dropped", False):

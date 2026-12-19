@@ -84,7 +84,7 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
         except (TypeError, ValueError):
             continue
         kind, host, pool = str(event.get("ev") or ""), str(event.get("host") or ""), str(event.get("pool") or "")
-        if kind not in ("success", "fail", "addr_blocked", "unreach", "dns_forged", "lock") or not host:
+        if kind not in ("success", "fail", "addr_blocked", "unreach", "dns_forged", "lock", "late") or not host:
             continue
         site = found.setdefault((host, pool), SitePicture(host, pool))
         strategy = str(event.get("strategy") or "")
@@ -100,6 +100,10 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
             site.fail += 1
             site.tried.add(strategy)
             site.kinds[KINDS.get(str(event.get("why") or ""), "другое")] += 1
+        elif kind == "late":
+            # the server answered after the «no answer» verdict: that failure is taken back (a slow server, not a block)
+            site.fail = max(0, site.fail - 1)
+            site.kinds["медленный ответ (неудача снята)"] += 1
         elif kind in ("addr_blocked", "unreach"):
             site.kinds["адрес закрыт (по IP)"] += 1
         elif kind == "dns_forged":

@@ -150,6 +150,26 @@ class OrchestraService:
             programs=list(values.get("programs") or []),
         )
 
+    # ---- сети российских сервисов (страница «Белый список») -----------------------------------
+    def _home_path(self):
+        from orchestra.home_networks import FILE_NAME
+
+        return self.runner.paths.shipped_lists_dir / FILE_NAME
+
+    def home_summary(self):
+        from orchestra.home_networks import summary
+
+        return summary(self._home_path())
+
+    def home_check(self, query: str) -> list[tuple[str, bool]]:
+        """(адрес, в сетях ли российских сервисов) для адреса или имени сайта; список читается один раз."""
+        from orchestra.home_networks import check, load
+
+        home = getattr(self, "_home_set", None)
+        if home is None:
+            home = self._home_set = load(self._home_path())
+        return check(home, query)
+
     def bans(self) -> list[tuple[str, str, str, bool]]:
         """(сайт, протокол, стратегия, системный) — запреты пользователя; встроенных запретов больше нет."""
         rows = [(host, pool, sid, False) for pool, hosts in self.runner.store.user_blocks().items() for host, ids in hosts.items() for sid in ids]

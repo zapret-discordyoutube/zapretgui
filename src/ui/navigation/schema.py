@@ -195,6 +195,18 @@ PAGE_ROUTE_SPECS: dict[PageName, PageRouteSpec] = {
         breadcrumb_parent=None,
         sidebar_group="settings",
     ),
+    # the whitelist of the orchestrator is its own page right under its settings (owner 2026-12-19)
+    PageName.ORCHESTRA_WHITELIST: PageRouteSpec(
+        page_name=PageName.ORCHESTRA_WHITELIST,
+        module_name="orchestra.ui.whitelist_page",
+        class_name="OrchestraWhitelistPage",
+        route_key="OrchestraWhitelistPage",
+        is_top_level=True,
+        is_hidden=False,
+        launch_modes=_ORCHESTRA,
+        breadcrumb_parent=None,
+        sidebar_group="settings",
+    ),
     PageName.DPI_SETTINGS: PageRouteSpec(
         page_name=PageName.DPI_SETTINGS,
         module_name="settings.dpi.page",
@@ -424,6 +436,7 @@ PAGE_CLEANUP_ORDER: tuple[PageName, ...] = (
     PageName.ORCHESTRA,
     PageName.ORCHESTRA_SITES,
     PageName.ORCHESTRA_SETTINGS,
+    PageName.ORCHESTRA_WHITELIST,
     PageName.APPEARANCE,
     PageName.PREMIUM,
     PageName.TELEGRAM_PROXY_ADVANCED,

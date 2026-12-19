@@ -8,6 +8,7 @@ from importlib import import_module
 _PAGE_EXPORTS: dict[str, tuple[str, str]] = {
     "OrchestraPage": ("orchestra.ui.page", "OrchestraPage"),
     "OrchestraSettingsPage": ("orchestra.ui.settings_page", "OrchestraSettingsPage"),
+    "OrchestraWhitelistPage": ("orchestra.ui.whitelist_page", "OrchestraWhitelistPage"),
 }
 
 __all__ = list(_PAGE_EXPORTS)

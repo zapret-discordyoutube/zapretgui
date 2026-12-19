@@ -160,6 +160,7 @@ CHOOSE_REASON = {
     11: "закреплённая не работает на серверах этой сети (работает на других): здесь подбирается своя",
     12: "проба: может оказаться быстрее закреплённой",
     13: "работала на этом сайте и самая быстрая из рабочих",
+    14: "российская сеть: сначала без обхода (pass), если не откроется — обычный подбор",
 }
 
 
@@ -187,6 +188,13 @@ def faster_text(event: dict) -> str:
     if float(event.get("kbs_old") or 0) > 0 and float(event.get("kbs_new") or 0) > 0:
         parts.append(f"загрузка {speed_text(event.get('kbs_old'))} → {speed_text(event.get('kbs_new'))}")
     return ", ".join(parts)
+
+
+def late_text(event: dict) -> str:
+    """A failure taken back (an event «late»): the server answered after the «no answer» verdict."""
+    dur = float(event.get("dur") or 0)
+    when = f" через {dur / 1000:.1f} с после запроса".replace(".", ",") if dur > 0 else ""
+    return f"сервер всё же ответил{when}: неудача снята, это медленный сервер, а не блокировка"
 
 
 def choose_reason(n: int, host: str = "", event: dict | None = None) -> str:
@@ -427,6 +435,9 @@ def format_event(event: dict) -> str | None:
         where = details_text({"ip": event.get("ip"), "port": event.get("port")})
         who = host or where
         return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
+    if kind == "late":
+        where = details_text({key: event.get(key) for key in ("sni", "ip", "port")})
+        return f"[{stamp}] ↩ LATE: {host} [{pool}]{app_tag(event)} strategy={strategy} — {late_text(event)}" + (f" | {where}" if where else "")
     if kind == "faster":
         return f"[{stamp}] ⚡ FASTER: {host} [{pool}] = strategy {strategy} вместо {event.get('from') or '?'} — {faster_text(event)}"
     if kind == "choose":
