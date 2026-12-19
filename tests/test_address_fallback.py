@@ -111,6 +111,7 @@ def test_nameless_closed_address_in_a_browser_is_searched_and_telegram_is_not(mo
     runner._remember_event = lambda event: None
     runner._emit = lambda text: None
     runner.lock_callback = runner.unlock_callback = None
+    runner._syn_broken_at = {}
     base = {"t": 0, "ev": "unreach", "pool": "tls", "host": "", "port": 443, "n": 2}
     runner._handle_event({**base, "ip": "66.254.114.41", "app": "chrome.exe"})
     runner._handle_event({**base, "ip": "149.154.170.100", "app": "Telegram.exe"})
