@@ -38,13 +38,45 @@ from orchestra.ignored_targets import get_orchestra_ignored_exact_domains
 from orchestra.native_events import EventTail, format_event
 
 
-def _drop_expired_fallbacks() -> None:
+def _drop_expired_fallbacks(home_path: str = "") -> None:
     try:
         from hosts.address_fallback_block import drop_expired
 
         drop_expired()
     except Exception as e:
         log(f"Оркестратор: устаревшие запасные адреса hosts не убраны: {e}", "DEBUG")
+    _drop_needless_fallbacks(home_path)
+
+
+def _drop_needless_fallbacks(home_path: str) -> None:
+    """Запасной адрес в hosts только когда родной закрыт по IP (владелец 2026-12-20, «принцип минимальных
+    изменений»): при запуске родные адреса каждой строки проверяются по уровням, ненужные строки уходят."""
+    try:
+        from pathlib import Path
+
+        from hosts.address_fallback_block import drop_names, entries
+        from hosts.hosts import safe_read_hosts_file
+        from orchestra.address_fallback import needless_entries
+        from orchestra.home_networks import load as load_home
+        from utils.probe_gate import user_run_active
+
+        if user_run_active():
+            return
+        rows = entries(safe_read_hosts_file() or "")
+        if not rows:
+            return
+        home = load_home(Path(home_path)) if home_path else None
+        needless = needless_entries(rows, is_home=home.contains if home else None)
+        if needless and drop_names(needless):
+            log(f"Оркестратор: запасные адреса hosts убраны — родной адрес не закрыт: {', '.join(sorted(needless))}", "INFO")
+            try:
+                from dns.commands import flush_dns_cache
+
+                flush_dns_cache()
+            except Exception:
+                pass
+    except Exception as e:
+        log(f"Оркестратор: проверка запасных адресов hosts не удалась: {e}", "DEBUG")
 from orchestra.native_store import OrchestraStore
 from winws_runtime.engine.process_control import stop_process, wait_process_exit
 from winws_runtime.engine.startup import (
@@ -812,7 +844,8 @@ class OrchestraRunner:
 
         self._apply_pending_changes()
         # fallback addresses of sites whose address the provider closed live a day (orchestra.address_fallback)
-        threading.Thread(target=_drop_expired_fallbacks, name="address-fallback-expiry", daemon=True).start()
+        threading.Thread(target=_drop_expired_fallbacks, args=(str(self.paths.shipped_lists_dir / "ipset-ru-white.txt"),),
+                         name="address-fallback-expiry", daemon=True).start()
 
         self.current_log_id = self._generate_log_id()
         self.debug_log_path = self._generate_log_path(self.current_log_id)
@@ -1272,7 +1305,7 @@ class OrchestraRunner:
                         text = format_event(result)
                         if text:
                             self._emit(text)
-                        if probe.verdict in ("ip_banned", "tls_silent"):
+                        if probe.verdict == "ip_banned":
                             condemn(bad, host)
                             self._note_unreachable({"ip": bad})
                     except Exception as e:
@@ -1287,6 +1320,18 @@ class OrchestraRunner:
                 return
         except Exception:
             return
+        # сеть российского сервиса провайдер не закрывает: молчание там — не повод для запасного адреса (iv.okcdn.ru
+        # получил его на ПК владельца 2026-12-19)
+        try:
+            from orchestra.home_networks import load as load_home
+
+            home = getattr(self, "_home_set", None)
+            if home is None:
+                home = self._home_set = load_home(self.paths.shipped_lists_dir / "ipset-ru-white.txt")
+            if home.contains(bad):
+                return
+        except Exception:
+            pass
         now = time.monotonic()
         seen = getattr(self, "_fallback_tried", None)
         if seen is None:
@@ -1315,7 +1360,8 @@ class OrchestraRunner:
                 text = format_event(result)
                 if text:
                     self._emit(text)
-                if probe.verdict in ("sni_block", "net_down"):
+                # другой адрес — только когда закрыт сам адрес: всё остальное в hosts не пишется (владелец 2026-12-20)
+                if probe.verdict != "ip_banned":
                     return
                 # имени нет, когда браузер спросил DNS сам (Chrome с DoH): его называют сертификаты соседей
                 names = [host] if host else names_on_closed_address(bad)

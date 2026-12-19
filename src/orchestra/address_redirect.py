@@ -42,7 +42,10 @@ def add(path: str, bad: str, good: str, *, now: float | None = None) -> bool:
     moment = time.time() if now is None else now
     data = {k: v for k, v in load(path).items() if float(v.get("until", 0)) > moment}
     fresh = data.get(bad, {}).get("good") != good
-    data[bad] = {"good": good, "until": moment + TTL_S}
+    # «verified»: пара записана после пробы по уровням (адрес закрыт по IP). Пары без неё писались по «молчит на много
+    # стратегий» и бывали ошибкой — active() их не отдаёт, при следующей записи они уходят из файла (владелец 2026-12-20)
+    data = {k: v for k, v in data.items() if v.get("verified")}
+    data[bad] = {"good": good, "until": moment + TTL_S, "verified": True}
     try:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         tmp = path + ".tmp"
@@ -57,7 +60,7 @@ def add(path: str, bad: str, good: str, *, now: float | None = None) -> bool:
 def active(path: str, *, now: float | None = None) -> list[tuple[str, str]]:
     moment = time.time() if now is None else now
     return sorted((bad, str(v.get("good"))) for bad, v in load(path).items()
-                  if float(v.get("until", 0)) > moment and _v4(bad) and _v4(str(v.get("good"))))
+                  if float(v.get("until", 0)) > moment and v.get("verified") and _v4(bad) and _v4(str(v.get("good"))))
 
 
 def env_value(pairs: list[tuple[str, str]]) -> str:

@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-__all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "names_on_closed_address", "probe_address"]
+__all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "names_on_closed_address", "needless_entries", "probe_address"]
 
 # сколько соседей проверять соединением и сколько лучших проверять настоящей пробой
 NEIGHBOURS_LIMIT = 48
@@ -312,3 +312,30 @@ def probe_address(ip: str, *, port: int = 443, timeout: float = 3.0, connect=Non
         return AddressProbe("ip_banned" if alive else "net_down", -1, pinged)
     tls = _neutral_tls(ip, port, timeout + 1.0, connect)
     return AddressProbe("tls_silent" if tls == "silent" else "sni_block", tcp, pinged, tls)
+
+
+def needless_entries(rows: dict, *, resolve=None, probe=None, is_home=None, limit: int = 3) -> list[str]:
+    """Имена блока запасных адресов hosts, которым запасной адрес не нужен: родной адрес имени не закрыт.
+
+    Владелец 2026-12-20: «зачем добавлять ip-адреса в файл, если на самом деле их можно не добавлять — это принцип
+    минимальных изменений». Строка остаётся, только если все проверенные родные адреса закрыты по IP (или нет
+    сети — тогда ничего не решить); родной адрес на сети российского сервиса не закрывают вовсе (iv.okcdn.ru
+    получил «запасной адрес» на ПК владельца 2026-12-19)."""
+    if resolve is None:
+        resolve = _dns_answers
+    if probe is None:
+        probe = probe_address
+    needless: list[str] = []
+    for name, value in rows.items():
+        fallback = str(value[0] if isinstance(value, (tuple, list)) else value)
+        v4 = ":" not in fallback
+        originals = [ip for ip in resolve(name) if ip != fallback and (":" not in ip) == v4][:limit]
+        if not originals:
+            continue  # родных адресов не узнать: строка доживёт свои сутки
+        if is_home is not None and any(is_home(ip) for ip in originals):
+            needless.append(name)
+            continue
+        verdicts = [probe(ip).verdict for ip in originals]
+        if any(verdict not in ("ip_banned", "net_down") for verdict in verdicts):
+            needless.append(name)
+    return needless

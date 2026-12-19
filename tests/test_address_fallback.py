@@ -180,3 +180,48 @@ def test_layered_probe_tells_a_closed_address_from_a_cut_name_on_real_sockets():
             s.close()
 
 
+def test_a_fallback_line_goes_when_the_own_address_is_not_closed(tmp_path):
+    # owner 2026-12-20 «принцип минимальных изменений»: hosts keeps a fallback address only while every own address of
+    # the name is closed by IP; a Russian service's address is never closed. Real sockets for the probe
+    import socket
+    import threading
+    from datetime import datetime, timedelta
+
+    from hosts.address_fallback_block import drop_names, entries, set_entry
+    from orchestra.address_fallback import needless_entries, probe_address
+
+    control = socket.socket()
+    control.bind(("127.0.0.2", 0))
+    control.listen(4)
+    port = control.getsockname()[1]
+    alert = socket.socket()
+    alert.bind(("127.0.0.4", port))
+    alert.listen(4)
+
+    def answer():
+        while True:
+            try:
+                conn, _ = alert.accept()
+            except OSError:
+                return
+            conn.recv(4096)
+            conn.sendall(bytes.fromhex("15030100020270"))
+            conn.close()
+
+    threading.Thread(target=answer, daemon=True).start()
+    probe = lambda ip: probe_address(ip, port=port, timeout=0.5, ping=None, control=("127.0.0.2",), control_port=port)
+    own = {"open.test": ["127.0.0.4"], "closed.test": ["127.0.0.3"], "home.test": ["127.0.0.7"], "unknown.test": []}
+    hosts = {"text": "127.0.0.1 localhost\n"}
+    read, write = (lambda: hosts["text"]), (lambda text: hosts.update(text=text) or True)
+    try:
+        for name in own:
+            assert set_entry(name, "127.0.0.9", read_hosts_file=read, write_hosts_file=write)
+        rows = entries(hosts["text"])
+        needless = needless_entries(rows, resolve=lambda name: own[name], probe=probe, is_home=lambda ip: ip == "127.0.0.7")
+        assert sorted(needless) == ["home.test", "open.test"]
+        assert drop_names(needless, read_hosts_file=read, write_hosts_file=write)
+        assert sorted(entries(hosts["text"])) == ["closed.test", "unknown.test"]
+        assert "127.0.0.1 localhost" in hosts["text"]
+    finally:
+        control.close()
+        alert.close()

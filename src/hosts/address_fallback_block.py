@@ -18,7 +18,7 @@ from ipaddress import ip_address
 
 from log.log import log
 
-__all__ = ["BLOCK_BEGIN", "BLOCK_END", "TTL", "build_hosts_content", "drop_expired", "entries", "set_entry"]
+__all__ = ["BLOCK_BEGIN", "BLOCK_END", "TTL", "build_hosts_content", "drop_expired", "drop_names", "entries", "set_entry"]
 
 BLOCK_BEGIN = "# >>> zapretgui:address-fallback begin >>>"
 BLOCK_END = "# <<< zapretgui:address-fallback end <<<"
@@ -151,3 +151,19 @@ def drop_expired(
 ) -> bool:
     """Убрать строки, чей срок вышел."""
     return _change(lambda current: current, read_hosts_file, write_hosts_file, now or datetime.now())
+
+
+def drop_names(
+    names,
+    *,
+    now: datetime | None = None,
+    read_hosts_file: Callable[[], str | None] | None = None,
+    write_hosts_file: Callable[[str], bool] | None = None,
+) -> bool:
+    """Убрать строки этих имён: их родной адрес работает, запасной не нужен (владелец 2026-12-20: «принцип
+    минимальных изменений» — в hosts только то, без чего сайт не открыть)."""
+    drop = {str(name or "").strip().lower() for name in names}
+    if not drop:
+        return True
+    return _change(lambda current: {k: v for k, v in current.items() if k not in drop}, read_hosts_file,
+                   write_hosts_file, now or datetime.now())
