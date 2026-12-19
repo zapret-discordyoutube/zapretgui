@@ -97,7 +97,13 @@ class Reveal(QObject):
         self._widget.update()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802
-        if watched is self._widget:
+        # Qt can deliver an event to the filter while the Python side of this object is being taken apart
+        # (the widget is destroyed at the end of a BlockCheck run: «'Reveal' object has no attribute '_widget'»,
+        # Stable 2026-12-19); such an event has nothing to reveal
+        widget = getattr(self, "_widget", None)
+        if widget is None:
+            return False
+        if watched is widget:
             if event.type() == QEvent.Type.Show and not self._played:
                 self.play()
             elif event.type() == QEvent.Type.Hide:
