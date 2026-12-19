@@ -266,6 +266,13 @@ def test_log_names_an_early_close_and_a_name_block_on_an_open_address():
     assert "адрес 46.105.170.203 открыт" in sni and "режет имя" in sni
 
 
+def test_log_names_a_tunnel_success_by_its_start():
+    from orchestra.native_events import format_event
+
+    ok = {"t": 0, "ev": "success", "pool": "tcp_other", "host": "xmfhlpy.com", "strategy": "s", "ok": 5, "fail": 0, "why": "answered", "in": 3000}
+    assert "сервер ответил: путь открыт" in format_event(ok)
+
+
 def test_log_says_a_failure_on_a_down_address_is_not_counted():
     from orchestra.native_events import block_kind, format_event, short_reason
 

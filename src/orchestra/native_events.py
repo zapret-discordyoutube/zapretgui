@@ -97,6 +97,7 @@ WHY_TEXT = {
     "dpi_redirect": "вместо сайта провайдер подсунул переадресацию на {loc}",
     "closed_early": "сервер закрыл соединение сразу после запроса, ничего не отдав",
     "addr_down": "адрес сайта сейчас не отвечает вовсе",
+    "answered": "сервер ответил: путь открыт (протокол не браузерный — дальше соединение живёт само)",
 }
 
 # what such a failure usually means on a Russian network (TSPU, see the orchestrator v2 research of 2026-12-17);
