@@ -175,6 +175,10 @@ def speed_lines(events, *, since: float = 0.0, title: str = "СКОРОСТЬ", 
         ttfb, kbs = float(event.get("ttfb") or 0), float(event.get("kbs") or 0)
         if ttfb <= 0:
             continue
+        # a download speed only over a big answer (as the engine learns it, 48 KB+): a small one says nothing
+        # about the path (gstatic.com «4 КБ/с» on 1 KB answers in the owner's log 2026-12-19)
+        if float(event.get("in") or 0) < 48 * 1024:
+            kbs = 0.0
         lat, rate = per.setdefault((host, pool), {}).setdefault(str(event.get("strategy") or ""), ([], []))
         lat.append(ttfb)
         if kbs > 0:
