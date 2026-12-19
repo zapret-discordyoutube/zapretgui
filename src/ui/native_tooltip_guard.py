@@ -103,6 +103,9 @@ class NativeToolTipGuard(QObject):
 
     def _native_text(self, widget: QWidget, pos: QPoint) -> str:
         """Текст, который Qt показал бы родной подсказкой; пусто — не наш случай."""
+        # у виджета своя подсказка (ui.widgets.follow_tip): она покажет текст сама
+        if widget.property("zapret_own_tooltip"):
+            return ""
         view = widget.parent()
         if isinstance(view, QAbstractItemView) and view.viewport() is widget:
             if _has_fluent_tooltip(view):

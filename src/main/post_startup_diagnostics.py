@@ -14,6 +14,13 @@ from main.post_startup_threading import enqueue_subsystem_task
 def install_cpu_diagnostic() -> None:
     if is_cpu_diagnostic_enabled():
         enqueue_subsystem_task("diagnostics", "CPUDiagnostic", run_cpu_diagnostic)
+    # always on: when the GUI thread eats more than 15 % of a core, the log names where (log.gui_cpu_sampler)
+    try:
+        from log.gui_cpu_sampler import start_gui_cpu_sampler
+
+        start_gui_cpu_sampler()
+    except Exception as exc:
+        log(f"GUI CPU sampler not started: {exc}", "DEBUG")
 
 
 def _auto_qt_event_diag_enabled() -> bool:

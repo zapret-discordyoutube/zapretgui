@@ -250,6 +250,14 @@ class FeedView(ListView):
 
         attach_row_hover_motion(self)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # своя подсказка за мышью вместо системной: та показывалась белой, потом серой (владелец 2026-12-19)
+        from qfluentwidgets import isDarkTheme
+
+        from ui.widgets.follow_tip import install_follow_tip
+
+        self._follow_tip = install_follow_tip(
+            self, lambda index: index.data(Qt.ItemDataRole.ToolTipRole), colors_provider, dark=isDarkTheme
+        )
 
     def add_lines(self, lines: list[FeedLine]) -> None:
         bar = self.verticalScrollBar()
