@@ -4,7 +4,7 @@ Can be used as a standalone page or embedded as a tab inside BlockCheck.
 Tests strategies one by one through winws2 + HTTPS probe.
 """
 
-from blockcheck.strategy_scan_page_plans import best_working_index
+from blockcheck.strategy_scan_page_plans import best_per_protocol
 from blockcheck.strategy_scan_state import (
     STRATEGY_ZAPRET_FAILED,
     STRATEGY_ZAPRET_RESTARTING,
@@ -916,10 +916,10 @@ class StrategyScanPage(BasePage):
         self._scan_panel.set_phrases(strategy_phrases(args, self._ui_language))
 
     def _on_apply_best(self) -> None:
-        """«Применить лучшую» — та же, что названа в итоге подбора."""
-        index = best_working_index(self._result_rows)
-        if 0 <= index < len(self._result_objects):
-            self._on_apply_strategy(self._result_objects[index])
+        """«Применить лучшую» — те, что названы в итоге подбора: для сайта и, если подбор нашёл, для его QUIC."""
+        for index in best_per_protocol(self._result_rows):
+            if 0 <= index < len(self._result_objects):
+                self._on_apply_strategy(self._result_objects[index])
 
     def _on_continue_question(self, reason: str) -> None:
         """Цель открывается без обхода: спросить, проверять ли всё равно."""

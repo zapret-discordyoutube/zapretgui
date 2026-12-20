@@ -42,7 +42,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from blockcheck.scan_models import StrategyProbeResult, StrategyScanReport
+from blockcheck.scan_models import QUIC_CUT, QUIC_FREE, StrategyProbeResult, StrategyScanReport
 from blockcheck.strategy_search import verdict as rules
 from blockcheck.strategy_search.ordering import (
     Candidate,
@@ -374,76 +374,13 @@ class StrategySearch:
                 if not self._pass_control(report):
                     return self._finish(report, working, failed, started, cancelled=self.cancelled)
 
-            queue: deque[tuple[Candidate, bool]] = deque((candidate, False) for candidate in batch)
             # Сколько стратегий из общего списка уже в пачке: варианты с именами не в счёт.
             from_catalog += len(batch)
-            seen = {candidate.strategy_id for candidate in batch}
-            index = 0
-            self._strategies_started = self._env.monotonic()
-            while not self.cancelled:
-                if not queue:
-                    # Пачка кончилась, а надёжной нет — берём следующую, пока есть куда.
-                    raw = (
-                        []
-                        if working or self._target.forced
-                        else continuation(ordered, self._request.mode, from_catalog)
-                    )
-                    from_catalog += len(raw)
-                    # Соседи удачных стратегий могли уже прийти из следующей пачки.
-                    more = [candidate for candidate in raw if candidate.strategy_id not in seen]
-                    seen.update(candidate.strategy_id for candidate in more)
-                    if not more:
-                        if raw:
-                            continue  # вся пачка уже проверена как соседи — следующая
-                        break
-                    self._events.log(
-                        f"Из {len(batch)} проверенных ни одна не подошла — проверяем следующие {len(more)}"
-                    )
-                    batch = [*batch, *more]
-                    queue.extend((candidate, False) for candidate in more)
-                candidate, rechecked = queue.popleft()
-                self._events.strategy_started(candidate.name, index, len(batch), candidate.args)
-                self._events.phase(f"[{index + 1}/{len(batch)}] {candidate.name}")
-                self._stage(
-                    STEP_STRATEGIES,
-                    "running",
-                    f"Проверяем {index + 1} из {len(batch)}: {candidate.name}{self._time_left(index, len(batch))}",
-                )
-                run = self._test_strategy(candidate)
-                if self.cancelled and run.verdict == rules.VERDICT_CANCELLED:
-                    break
-                if run.network_lost:
-                    self._events.log("  Похоже, пропал интернет — жду и перепроверю эту стратегию")
-                    if not self._wait_for_network():
-                        raise ScanFatal("Во время подбора пропал интернет. Подбор остановлен.", STOP_NETWORK_LOST)
-                    if not rechecked:
-                        queue.appendleft((candidate, True))
-                        continue
-                result = self._make_result(candidate, run)
-                self._events.strategy_result(result)
-                self._log_result(index, len(batch), candidate, run)
-                if result.success:
-                    working.append(result)
-                    confirmed_ids.append(candidate.strategy_id)
-                    if stop_after and len(working) >= stop_after and not self._target.forced:
-                        # Нашлась надёжная — человеку нужна рабочая стратегия, а не все рабочие.
-                        index += 1
-                        self._events.log(f"Найдено надёжных: {len(working)} — подбор закончен, остальные не нужны")
-                        break
-                else:
-                    failed.append(result)
-                    # Провал при пропавшей сети ничего не говорит о стратегии:
-                    # в историю на 14 дней он не идёт.
-                    if (run.verdict == rules.VERDICT_FAILED and not run.network_lost) or run.repeatable_crash:
-                        failed_ids.append(candidate.strategy_id)
-                if run.verdict in (rules.VERDICT_WORKING, rules.VERDICT_UNSTABLE) and not self._target.forced:
-                    batch = self._bring_siblings(candidate, ordered, batch, queue, seen)
-                if len(confirmed_ids) + len(failed_ids) >= HISTORY_FLUSH_EVERY:
-                    self._save_history(key, confirmed_ids, failed_ids)
-                index += 1
-                pause = self._env.strategy_pause_seconds()
-                if pause > 0 and queue:
-                    self._env.sleep(pause)
+            index = self._run_strategies(
+                batch, ordered, key, stop_after, from_catalog, working, failed, confirmed_ids, failed_ids
+            )
+            if not self.cancelled and working and self._protocol == PROTOCOL_TCP_HTTPS and not self._target.forced:
+                self._quic_followup(report, working, failed)
             if not self.cancelled:
                 self._stage(STEP_STRATEGIES, "done", f"Проверено стратегий: {index}")
             return self._finish(report, working, failed, started, cancelled=self.cancelled)
@@ -464,6 +401,126 @@ class StrategySearch:
             except Exception:
                 logger.exception("strategy search post-cleanup failed")
             self._save_history(key, confirmed_ids, failed_ids)
+
+    def _run_strategies(
+        self, batch, ordered, key, stop_after, from_catalog, working, failed, confirmed_ids, failed_ids
+    ) -> int:
+        """Перебор стратегий по очереди; сколько проверено. Найденные дописываются в working, провалы — в failed."""
+        found: list[StrategyProbeResult] = []
+        queue: deque[tuple[Candidate, bool]] = deque((candidate, False) for candidate in batch)
+        seen = {candidate.strategy_id for candidate in batch}
+        index = 0
+        self._strategies_started = self._env.monotonic()
+        while not self.cancelled:
+            if not queue:
+                # Пачка кончилась, а надёжной нет — берём следующую, пока есть куда.
+                raw = (
+                    []
+                    if found or self._target.forced
+                    else continuation(ordered, self._request.mode, from_catalog)
+                )
+                from_catalog += len(raw)
+                # Соседи удачных стратегий могли уже прийти из следующей пачки.
+                more = [candidate for candidate in raw if candidate.strategy_id not in seen]
+                seen.update(candidate.strategy_id for candidate in more)
+                if not more:
+                    if raw:
+                        continue  # вся пачка уже проверена как соседи — следующая
+                    break
+                self._events.log(
+                    f"Из {len(batch)} проверенных ни одна не подошла — проверяем следующие {len(more)}"
+                )
+                batch = [*batch, *more]
+                queue.extend((candidate, False) for candidate in more)
+            candidate, rechecked = queue.popleft()
+            self._events.strategy_started(candidate.name, index, len(batch), candidate.args)
+            self._events.phase(f"[{index + 1}/{len(batch)}] {candidate.name}")
+            self._stage(
+                STEP_STRATEGIES,
+                "running",
+                f"Проверяем {index + 1} из {len(batch)}: {candidate.name}{self._time_left(index, len(batch))}",
+            )
+            run = self._test_strategy(candidate)
+            if self.cancelled and run.verdict == rules.VERDICT_CANCELLED:
+                break
+            if run.network_lost:
+                self._events.log("  Похоже, пропал интернет — жду и перепроверю эту стратегию")
+                if not self._wait_for_network():
+                    raise ScanFatal("Во время подбора пропал интернет. Подбор остановлен.", STOP_NETWORK_LOST)
+                if not rechecked:
+                    queue.appendleft((candidate, True))
+                    continue
+            result = self._make_result(candidate, run)
+            self._events.strategy_result(result)
+            self._log_result(index, len(batch), candidate, run)
+            if result.success:
+                found.append(result)
+                working.append(result)
+                confirmed_ids.append(candidate.strategy_id)
+                if stop_after and len(found) >= stop_after and not self._target.forced:
+                    # Нашлась надёжная — человеку нужна рабочая стратегия, а не все рабочие.
+                    index += 1
+                    self._events.log(f"Найдено надёжных: {len(found)} — подбор закончен, остальные не нужны")
+                    break
+            else:
+                failed.append(result)
+                # Провал при пропавшей сети ничего не говорит о стратегии:
+                # в историю на 14 дней он не идёт.
+                if (run.verdict == rules.VERDICT_FAILED and not run.network_lost) or run.repeatable_crash:
+                    failed_ids.append(candidate.strategy_id)
+            if run.verdict in (rules.VERDICT_WORKING, rules.VERDICT_UNSTABLE) and not self._target.forced:
+                batch = self._bring_siblings(candidate, ordered, batch, queue, seen)
+            if len(confirmed_ids) + len(failed_ids) >= HISTORY_FLUSH_EVERY:
+                self._save_history(key, confirmed_ids, failed_ids)
+            index += 1
+            pause = self._env.strategy_pause_seconds()
+            if pause > 0 and queue:
+                self._env.sleep(pause)
+        return index
+
+    def _quic_followup(self, report: StrategyScanReport, working: list, failed: list) -> None:
+        """Стратегия для TCP есть — а QUIC? Режут по имени — подбор продолжается и для него.
+
+        Владелец 2026-12-20 (вариант А): браузер открывает сайт быстрым QUIC (UDP 443) и, если тот молчит,
+        переходит на обычное соединение с задержкой. Подбор, нашедший стратегию для TCP, сам проверяет QUIC
+        того же сайта, и «Применить лучшую» записывает обе. Подбирать есть смысл, только если фильтр режет
+        имя: с посторонним именем тот же сервер отвечает.
+        """
+        host = self._target.host
+        address = next((item for item in self._target.addresses if ":" not in item), "")
+        if not address or self.cancelled:
+            return
+        self._events.phase("Проверка QUIC")
+        self._events.log(f"Стратегия для TCP есть — проверяем быстрый протокол QUIC (UDP 443) на {address}")
+        if not self._env.quic_blocked_by_name(host, address):
+            report.quic_state = QUIC_FREE
+            self._events.log("  QUIC не режут по имени — для него стратегия не нужна")
+            return
+        report.quic_state = QUIC_CUT
+        tcp_target = self._target
+        self._protocol = PROTOCOL_QUIC
+        self._target = _Target(host=host, addresses=(address,))
+        key = self._history_key()
+        confirmed_ids: list[str] = []
+        failed_ids: list[str] = []
+        try:
+            batch, total, ordered = self._select_batch(key)
+            self._events.log(
+                f"  QUIC режут по имени: с именем {host} пакет пропадает, с другим именем сервер отвечает — "
+                f"подбираем стратегию и для QUIC: {len(batch)} из {total}"
+            )
+            found: list[StrategyProbeResult] = []
+            self._run_strategies(
+                batch, ordered, key, stop_after_for_mode(self._request.mode), len(batch),
+                found, failed, confirmed_ids, failed_ids,
+            )
+            working.extend(found)
+            if not found and not self.cancelled:
+                self._events.log("  Для QUIC стратегия не нашлась: браузер откроет сайт по TCP, с небольшой задержкой")
+        finally:
+            self._save_history(key, confirmed_ids, failed_ids)
+            self._protocol = PROTOCOL_TCP_HTTPS
+            self._target = tcp_target
 
     def _time_left(self, index: int, total: int) -> str:
         """« · осталось ≈ N мин» по среднему времени уже проверенных стратегий."""

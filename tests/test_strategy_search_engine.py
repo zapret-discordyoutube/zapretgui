@@ -1433,6 +1433,32 @@ class QuicSearchTests(unittest.TestCase):
         self.assertIn("--payload=quic_initial", result.apply_lines)
         self.assertIn("--hostlist-domains=youtube.com", result.apply_lines)
 
+    def test_after_tcp_strategy_quic_cut_by_name_gets_its_own(self) -> None:
+        # Владелец 2026-12-20, вариант А: сайт закрыт по TCP, стратегия для TCP нашлась, а QUIC режут
+        # по имени — подбор продолжается для QUIC, и в итоге обе.
+        env = FakeEnv(
+            network=blocked_unless("tls"),
+            quic_cut_by_name=True,
+            quic=lambda running, n: OK if running == "qfake" else TIMEOUT,
+        )
+        env.load_candidates = lambda protocol: [cand("qfake"), cand("qdead")] if protocol == "udp_quic" else [cand("tls")]
+        report, events = run(env, target="www.youtube.com")
+
+        self.assertEqual(report.scan_protocol, "tcp_https")
+        self.assertEqual(report.quic_state, "cut")
+        found = {(r.strategy_id, r.scan_protocol) for r in report.working_strategies}
+        self.assertEqual(found, {("tls", "tcp_https"), ("qfake", "udp_quic")})
+        quic = next(r for r in report.working_strategies if r.scan_protocol == "udp_quic")
+        self.assertIn("--payload=quic_initial", quic.apply_lines)
+        self.assertTrue(any(key.startswith("udp_quic") for key, _ok, _bad in env.history_saves))
+
+    def test_after_tcp_strategy_free_quic_is_left_alone(self) -> None:
+        env = FakeEnv(network=blocked_unless("tls"), candidates=[cand("tls")], quic_cut_by_name=False)
+        report, _events = run(env, target="www.youtube.com")
+
+        self.assertEqual(report.quic_state, "free")
+        self.assertEqual([r.scan_protocol for r in report.working_strategies], ["tcp_https"])
+
     def test_quic_that_works_leaves_the_usual_question(self) -> None:
         env = FakeEnv(network=lambda running, n: OK, candidates=[cand("tls")], quic_cut_by_name=False)
         report, events = run(env, FakeEvents(answer=False))

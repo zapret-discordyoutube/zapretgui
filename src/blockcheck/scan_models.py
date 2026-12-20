@@ -31,6 +31,10 @@ class StrategyProbeResult:
     raw_data: dict[str, Any] = field(default_factory=dict)
 
 
+QUIC_FREE = "free"
+QUIC_CUT = "cut"
+
+
 @dataclass
 class StrategyScanReport:
     """Итог подбора целиком."""
@@ -53,3 +57,6 @@ class StrategyScanReport:
     # Вид остановки (``strategy_search.engine.STOP_*``): у панели итога свой
     # вид для «нет интернета», «блокировка по адресу» и т.д.
     stop_kind: str = ""
+    # QUIC сайта после найденной стратегии для TCP: "" — не проверялся, QUIC_FREE — не режут по имени,
+    # QUIC_CUT — режут, подбор продолжился для QUIC (его стратегии — в тех же списках, scan_protocol QUIC).
+    quic_state: str = ""
