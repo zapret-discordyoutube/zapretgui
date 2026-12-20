@@ -78,7 +78,7 @@ def build_hosts_content(content: str, rows: dict[str, tuple[str, datetime]]) -> 
         if lines:
             lines.append("")
         lines.append(BLOCK_BEGIN)
-        lines.append("# Запасные адреса сайтов, чей адрес провайдер закрыл. Пишет оркестратор, каждая строка живёт сутки.")
+        lines.append("# Запасные адреса сайтов, чей адрес провайдер закрыл. Пишет программа; строка продлевается, пока адрес сайта закрыт, и уходит, когда он открылся.")
         for name in sorted(clean):
             ip, until = clean[name]
             lines.append(f"{ip} {name} # until {until.isoformat(timespec='minutes')}")
