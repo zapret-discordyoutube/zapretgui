@@ -60,3 +60,5 @@ class StrategyScanReport:
     # QUIC сайта после найденной стратегии для TCP: "" — не проверялся, QUIC_FREE — не режут по имени,
     # QUIC_CUT — режут, подбор продолжился для QUIC (его стратегии — в тех же списках, scan_protocol QUIC).
     quic_state: str = ""
+    # (адрес, имя): закрыт сам адрес сайта, а этот его адрес отвечает — подбор предлагает записать его в hosts
+    hosts_suggestion: tuple = ()

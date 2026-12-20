@@ -346,6 +346,7 @@ class ScanProgressPanel(_HeightKeeper, SimpleCardWidget):
     """Талисман, заголовок, шаги, прогресс, весёлая строка и итог."""
 
     apply_best_clicked = pyqtSignal()
+    write_hosts_clicked = pyqtSignal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -411,6 +412,17 @@ class ScanProgressPanel(_HeightKeeper, SimpleCardWidget):
         )
         self.apply_best_btn.clicked.connect(self.apply_best_clicked.emit)
         actions.addWidget(self.apply_best_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        # закрыт сам адрес сайта, а другой его адрес отвечает: подбор предлагает записать рабочий адрес в hosts
+        self.hosts_entry: tuple = ()
+        self.write_hosts_btn = PrimaryPushButton("Записать в hosts", self)
+        set_control_accessibility(
+            self.write_hosts_btn,
+            name="Записать рабочий адрес сайта в hosts",
+            description="Записывает рабочий адрес сайта в файл hosts на сутки, в блок «Запасные адреса».",
+        )
+        self.write_hosts_btn.clicked.connect(self.write_hosts_clicked.emit)
+        self.write_hosts_btn.setVisible(False)
+        actions.addWidget(self.write_hosts_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._actions_host = QWidget(self)
         self._actions_host.setLayout(actions)
         body.addWidget(self._actions_host)
@@ -500,7 +512,9 @@ class ScanProgressPanel(_HeightKeeper, SimpleCardWidget):
         if self._running:
             self.mascot.set_mood(MOOD_BUSY)
 
-    def show_outcome(self, *, kind: str, title: str, detail: str, best_text: str = "", celebrate: bool = False) -> None:
+    def show_outcome(
+        self, *, kind: str, title: str, detail: str, best_text: str = "", celebrate: bool = False, hosts_entry: tuple = ()
+    ) -> None:
         self._state = kind
         self._running = False
         self._happy_timer.stop()
@@ -515,7 +529,13 @@ class ScanProgressPanel(_HeightKeeper, SimpleCardWidget):
         self._set_title(title)
         if detail:
             self.status_label.setText(detail)
+        self.hosts_entry = tuple(hosts_entry or ())
+        if self.hosts_entry:
+            best_text = best_text or f"Рабочий адрес сайта: «{self.hosts_entry[0]} {self.hosts_entry[1]}»"
         self.best_label.setText(best_text)
+        self.apply_best_btn.setVisible(not self.hosts_entry)
+        self.write_hosts_btn.setVisible(bool(self.hosts_entry))
+        self.write_hosts_btn.setEnabled(True)
         self._actions_host.setVisible(bool(best_text))
         mood = {
             "found": MOOD_HAPPY,

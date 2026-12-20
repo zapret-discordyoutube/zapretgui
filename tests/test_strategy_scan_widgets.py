@@ -241,3 +241,24 @@ class FunTextsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_closed_address_outcome_offers_write_to_hosts_instead_of_apply_best(monkeypatch):
+    """Владелец 2026-12-20: «в таком случае нужно, чтобы программа сама предлагала написать этот адрес»."""
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from blockcheck.ui.strategy_scan_page_build import build_strategy_scan_results_section
+
+    clicked = []
+    widgets = build_strategy_scan_results_section(on_apply_best=lambda: None, on_write_hosts=lambda: clicked.append(1))
+    panel = widgets.panel
+    panel.show_outcome(kind="address_block", title="Тут стратегии бессильны", detail="адрес закрыт",
+                       hosts_entry=("95.217.175.63", "7tv.io"))
+    assert not panel.write_hosts_btn.isHidden() and panel.apply_best_btn.isHidden()
+    assert "95.217.175.63 7tv.io" in panel.best_label.text()
+    panel.write_hosts_btn.click()
+    assert clicked == [1]
+    panel.show_outcome(kind="found", title="Ура", detail="", best_text="Лучшая — «a»")
+    assert panel.write_hosts_btn.isHidden() and not panel.apply_best_btn.isHidden()
+    assert app is not None

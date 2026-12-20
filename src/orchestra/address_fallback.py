@@ -337,6 +337,7 @@ def needless_entries(rows: dict, *, resolve=None, probe=None, is_home=None, limi
             needless.append(name)
             continue
         verdicts = [probe(ip).verdict for ip in originals]
-        if any(verdict not in ("ip_banned", "net_down") for verdict in verdicts):
+        # «tls_silent» — TLS к родному адресу режут целиком (7tv.io 65.109.41.220, 2026-12-20): строка тоже нужна
+        if any(verdict not in ("ip_banned", "net_down", "tls_silent") for verdict in verdicts):
             needless.append(name)
     return needless

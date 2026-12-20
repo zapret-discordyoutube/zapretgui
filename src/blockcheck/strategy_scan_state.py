@@ -47,6 +47,8 @@ class StrategyScanPanelOutcome:
     # Номер лучшей стратегии в строках результатов (-1 — нет).
     best_index: int = -1
     celebrate: bool = False
+    # (адрес, имя) для кнопки «Записать в hosts»; пусто — кнопки нет
+    hosts_entry: tuple = ()
 
 
 @dataclass(slots=True)

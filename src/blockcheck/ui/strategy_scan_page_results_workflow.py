@@ -85,6 +85,7 @@ def apply_finished_scan(
             detail=outcome.detail,
             best_text=outcome.best_text,
             celebrate=outcome.celebrate,
+            hosts_entry=getattr(outcome, "hosts_entry", ()),
         )
 
     if finish_plan.support_status_code == "ready_after_error":

@@ -333,3 +333,15 @@ def test_address_silent_at_tls_for_any_name_is_redirected_by_the_engine_not_host
     assert len(done) == 1 and done[0]["ip"] == "95.217.175.63"
     assert "движок ведёт все соединения на 95.217.175.63" in format_event(done[0])
     assert "TLS к адресу режут целиком" in format_event(events[0])
+
+
+def test_a_hosts_line_for_an_address_silent_at_tls_is_kept():
+    """«Записать в hosts» из подбора (2026-12-20): родной адрес молчит на TLS с любым именем — строка нужна,
+    проверка ненужных строк при запуске оркестратора её не убирает."""
+    from orchestra.address_fallback import AddressProbe, needless_entries
+
+    rows = {"7tv.io": "95.217.175.63", "open.example": "1.2.3.4"}
+    dns = {"7tv.io": ["65.109.41.220"], "open.example": ["5.6.7.8"]}
+    verdicts = {"65.109.41.220": "tls_silent", "5.6.7.8": "sni_block"}
+    gone = needless_entries(rows, resolve=lambda name: dns[name], probe=lambda ip: AddressProbe(verdicts[ip]))
+    assert gone == ["open.example"]

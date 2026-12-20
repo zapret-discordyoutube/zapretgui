@@ -221,9 +221,11 @@ def build_strategy_scan_control_section(
     )
 
 
-def build_strategy_scan_results_section(*, on_apply_best) -> StrategyScanResultsWidgets:
+def build_strategy_scan_results_section(*, on_apply_best, on_write_hosts=None) -> StrategyScanResultsWidgets:
     panel = ScanProgressPanel()
     panel.apply_best_clicked.connect(on_apply_best)
+    if on_write_hosts is not None:
+        panel.write_hosts_clicked.connect(on_write_hosts)
     progress_bar = panel.progress_bar
     set_control_accessibility(
         progress_bar,

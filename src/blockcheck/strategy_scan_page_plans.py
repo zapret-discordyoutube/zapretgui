@@ -663,6 +663,7 @@ def build_panel_outcome(report, result_rows: list[dict]) -> StrategyScanPanelOut
             kind=stop_kind or "error",
             title=_STOP_TITLES.get(stop_kind, "Подбор остановлен"),
             detail=fatal_error,
+            hosts_entry=tuple(getattr(report, "hosts_suggestion", ()) or ()),
         )
     if getattr(report, "baseline_accessible", False):
         return StrategyScanPanelOutcome(

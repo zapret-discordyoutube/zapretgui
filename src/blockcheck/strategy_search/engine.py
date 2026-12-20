@@ -137,9 +137,11 @@ def _remembered_variants(candidates: list[Candidate], confirmed: Sequence[str]) 
 class ScanFatal(Exception):
     """Подбор дальше не имеет смысла; текст — объяснение для пользователя."""
 
-    def __init__(self, message: str, kind: str = STOP_OTHER) -> None:
+    def __init__(self, message: str, kind: str = STOP_OTHER, *, hosts: tuple[str, str] = ()) -> None:
         super().__init__(message)
         self.kind = kind
+        # (адрес, имя): что подбор предлагает записать в hosts вместо закрытого адреса
+        self.hosts = tuple(hosts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -395,6 +397,7 @@ class StrategySearch:
                 return self._finish(report, working, failed, started, cancelled=True)
             report.fatal_error = str(fatal)
             report.stop_kind = fatal.kind
+            report.hosts_suggestion = fatal.hosts
             if self._running_step:
                 self._stage(self._running_step, "failed", "")
             self._events.log(f"СТОП: {fatal}")
@@ -955,9 +958,10 @@ class StrategySearch:
                 raise ScanFatal(
                     f"Адрес {address} закрыт: подключение он принимает, но молчит при рукопожатии с любым именем, "
                     f"а другой адрес этого сайта, {other}, с именем {host} отвечает. Стратегии тут не помогут — "
-                    "нужен другой адрес. Оркестратор сам ведёт соединения к такому адресу на рабочий; в других режимах "
-                    f"можно записать «{other} {host}» в файл hosts.",
+                    "нужен другой адрес. Оркестратор сам ведёт соединения к такому адресу на рабочий; в остальных "
+                    f"режимах кнопка «Записать в hosts» запишет «{other} {host}» в файл hosts на сутки.",
                     STOP_ADDRESS_BLOCK,
+                    hosts=(other, host),
                 )
         if others:
             self._events.log(f"  Другие адреса сайта ({len(others)}) с его именем тоже молчат — пробуем стратегии")

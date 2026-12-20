@@ -250,7 +250,9 @@ class StrategyScanPage(BasePage):
         self._mode_combo.currentIndexChanged.connect(self._refresh_mode_hint)
 
         # ── Ход и итог, результаты ──
-        results_widgets = build_strategy_scan_results_section(on_apply_best=self._on_apply_best)
+        results_widgets = build_strategy_scan_results_section(
+            on_apply_best=self._on_apply_best, on_write_hosts=self._on_write_hosts
+        )
         self._scan_panel = results_widgets.panel
         self._progress_bar = results_widgets.progress_bar
         self._status_label = results_widgets.status_label
@@ -920,6 +922,43 @@ class StrategyScanPage(BasePage):
         for index in best_per_protocol(self._result_rows):
             if 0 <= index < len(self._result_objects):
                 self._on_apply_strategy(self._result_objects[index])
+
+    def _on_write_hosts(self) -> None:
+        """«Записать в hosts»: рабочий адрес сайта, когда закрыт сам адрес, — в блок «Запасные адреса» на сутки
+        (владелец 2026-12-20: «программа сама должна предлагать написать этот адрес»)."""
+        panel = self._scan_panel
+        entry = tuple(getattr(panel, "hosts_entry", ()) or ())
+        if len(entry) != 2:
+            return
+        ip, host = entry
+        panel.write_hosts_btn.setEnabled(False)
+
+        def write() -> bool:
+            from blockcheck.hosts_suggestion import write_working_address
+
+            return write_working_address(host, ip)
+
+        def done(ok) -> None:
+            if ok:
+                InfoBarHelper.success(
+                    self.window(),
+                    "Записано в hosts",
+                    f"{ip} {host} — на сутки, в блок «Запасные адреса». Кэш DNS очищен: откройте сайт заново.",
+                )
+            else:
+                panel.write_hosts_btn.setEnabled(True)
+                InfoBarHelper.warning(self.window(), "Не записалось", "Файл hosts не удалось изменить: нужны права администратора.")
+
+        def failed(error: str) -> None:
+            panel.write_hosts_btn.setEnabled(True)
+            InfoBarHelper.warning(self.window(), "Не записалось", f"Файл hosts не удалось изменить: {error}")
+
+        background = self.__dict__.get("_hosts_background")
+        if background is None:
+            from orchestra.ui.background import Background
+
+            background = self.__dict__["_hosts_background"] = Background()
+        background.run(write, done, failed)
 
     def _on_continue_question(self, reason: str) -> None:
         """Цель открывается без обхода: спросить, проверять ли всё равно."""
