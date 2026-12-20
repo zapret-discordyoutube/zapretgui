@@ -102,10 +102,20 @@ def install_hosts_applied_selection_refresh(
         enqueue_subsystem_task("dns", "HostsFallbackWatch", _run_fallback_watch)
         schedule_after(FALLBACK_WATCH_TICK_MS, _on_fallback_watch_tick)
 
+    def _start_address_guard() -> None:
+        # закрытые адреса сайтов в режимах Zapret 1/2 (orchestra.address_guard); в режиме оркестратора — его свой путь
+        try:
+            from orchestra.address_guard import start
+
+            start(alive=lambda: is_startup_host_alive(startup_host))
+        except Exception as exc:
+            log(f"Наблюдение за закрытыми адресами не запущено: {exc}", "DEBUG")
+
     def _start_and_schedule() -> None:
         _start_hosts_applied_selection_refresh(at_start=True)
         schedule_after(HOSTS_ADDRESS_CHECK_TICK_MS, _on_periodic_tick)
         _on_fallback_watch_tick()
+        _start_address_guard()
 
     bind_startup_gate(
         startup_host.startup_interactive_ready,
