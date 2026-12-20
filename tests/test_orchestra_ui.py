@@ -665,3 +665,67 @@ def test_the_reason_of_a_network_exception_to_a_lock_is_named():
     from orchestra.native_events import choose_reason
 
     assert "серверах этой сети" in choose_reason(11, "twitch.tv")
+
+
+def test_orchestrator_mode_has_the_program_settings_and_the_discord_restart_switch(tmp_path, monkeypatch):
+    """Владелец 2026-12-20: «вернули бы функцию, чтобы Discord не перезагружался каждый раз при отключении — мы случайно
+    удалили эти и другие настройки». У оркестратора нет страницы управления, где они стоят в режимах Zapret 1 и 2."""
+    from types import SimpleNamespace
+
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    _KEEP.append(app)
+    from app.page_names import PageName
+    from discord import discord_restart
+    from orchestra.ui.settings_page import OrchestraSettingsPage
+    from ui.page_deps.system import build_orchestra_settings_page_kwargs
+
+    stored = {"discord": True}
+    monkeypatch.setattr(discord_restart, "get_discord_restart_setting", lambda default=True: stored["discord"])
+    monkeypatch.setattr(discord_restart, "set_discord_restart_setting", lambda on: stored.update(discord=bool(on)) or True)
+
+    class _Program:
+        def __init__(self):
+            self.saved = []
+
+        def load_program_settings_snapshot(self):
+            return SimpleNamespace(auto_dpi_enabled=True, gui_autostart_enabled=False, tray_close_mode="minimize_only",
+                                   defender_disabled=False, max_blocked=True, russian_state_media_blocked=False)
+
+        def save_program_setting(self, action, value):
+            self.saved.append((action, value))
+            return SimpleNamespace(revert_checked=None, final_status="", title="", message="ok", duration_ms=None,
+                                   level="success", info_title="", info_content="")
+
+        def remember_tray_close_mode(self, mode):
+            return True
+
+    program = _Program()
+    feature = SimpleNamespace(service=lambda: None)
+    kwargs = build_orchestra_settings_page_kwargs(page_name=PageName.ORCHESTRA_SETTINGS, orchestra_feature=feature,
+                                                  program_settings_feature=program)
+    assert kwargs["program_settings_feature"] is program
+    assert "program_settings_feature" not in build_orchestra_settings_page_kwargs(
+        page_name=PageName.ORCHESTRA_WHITELIST, orchestra_feature=feature, program_settings_feature=program)
+
+    page = OrchestraSettingsPage(**kwargs)
+
+    def settle(check):
+        for _ in range(300):
+            app.processEvents()
+            if check():
+                return True
+            time.sleep(0.01)
+        return False
+
+    page._sync_program_settings()
+    assert settle(lambda: page.auto_dpi_toggle.isChecked())
+    assert page.discord_restart_toggle.isChecked() and page.tray_close_mode_combo.currentData() == "minimize_only"
+    assert page.max_block_toggle is None or page.max_block_toggle.isChecked()
+
+    page.discord_restart_toggle._switch_button.setChecked(False)  # as a click does: setChecked() of the row is silent
+    assert settle(lambda: stored["discord"] is False)
+    page.gui_autostart_toggle._switch_button.setChecked(True)
+    assert settle(lambda: ("gui_autostart", True) in program.saved)
+    page.cleanup()

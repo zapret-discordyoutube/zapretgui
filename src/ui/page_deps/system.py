@@ -454,12 +454,12 @@ def build_orchestra_sites_page_kwargs(*, page_name: PageName, orchestra_feature)
     }
 
 
-def build_orchestra_settings_page_kwargs(*, page_name: PageName, orchestra_feature) -> dict:
-    _ = page_name
-
-    return {
-        "orchestra_feature": orchestra_feature,
-    }
+def build_orchestra_settings_page_kwargs(*, page_name: PageName, orchestra_feature, program_settings_feature=None) -> dict:
+    kwargs = {"orchestra_feature": orchestra_feature}
+    if page_name == PageName.ORCHESTRA_SETTINGS:
+        # запуск, трей, Discord и Windows — настройки программы, а не режима: в режиме оркестратора они здесь
+        kwargs["program_settings_feature"] = program_settings_feature
+    return kwargs
 
 
 __all__ = [

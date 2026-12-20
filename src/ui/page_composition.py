@@ -221,7 +221,7 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.ORCHESTRA_SETTINGS: PageDepsSpec(
         build_orchestra_settings_page_kwargs,
-        features=("orchestra",),
+        features=("orchestra", "program_settings"),
     ),
     PageName.ORCHESTRA_WHITELIST: PageDepsSpec(
         build_orchestra_settings_page_kwargs,

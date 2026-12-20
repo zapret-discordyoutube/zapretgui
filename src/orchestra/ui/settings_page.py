@@ -1,6 +1,11 @@
 # orchestra/ui/settings_page.py
 """Страница «Настройки оркестратора»: правила закрепления, программы, подробный лог движка,
-запреты стратегий и сброс обучения (белый список — своя страница, orchestra.ui.whitelist_page). Всё читается и пишется через orchestra.control в фоне."""
+запреты стратегий и сброс обучения (белый список — своя страница, orchestra.ui.whitelist_page). Всё читается и пишется через orchestra.control в фоне.
+
+Ниже — настройки самой программы, которые в режимах Zapret 1 и 2 стоят на странице управления: «Запуск и поведение»
+(автозапуск, трей, перезапуск Discord) и «Windows и блокировки». Страницы управления у оркестратора нет, и при
+переписывании его страниц они пропали из этого режима (владелец 2026-12-20: «вернуть, чтобы Discord не перезапускался»).
+Те же группы, те же сохранения: app.feature_facades.program_settings и discord.discord_restart."""
 
 from __future__ import annotations
 
@@ -27,14 +32,16 @@ from ui.fluent_dialog import MessageBox
 from ui.pages.base_page import BasePage
 from ui.widgets.aligned_switch import AlignedSwitchButton
 from app.ui_texts import tr as tr_catalog
+from presets.ui.control.control_page_runtime_shared import apply_program_settings_toggles, set_toggle_checked
+from presets.ui.control.windows_features.runtime import ControlPageWindowsFeatureMixin
 
 
 def _card(parent, title: str, hint: str = "", icon=None):
     return section_card(parent, title, icon, hint)
 
 
-class OrchestraSettingsPage(BasePage):
-    def __init__(self, parent=None, *, orchestra_feature):
+class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
+    def __init__(self, parent=None, *, orchestra_feature, program_settings_feature=None):
         super().__init__(
             "Настройки оркестратора",
             "Как оркестратор закрепляет стратегии, какие программы обходит и какие стратегии запрещены.",
@@ -43,9 +50,15 @@ class OrchestraSettingsPage(BasePage):
             subtitle_key="page.orchestra_settings.subtitle",
         )
         self._orchestra = orchestra_feature
+        self._program_settings = program_settings_feature
         self._load_bg = Background()
         self._action_bg = Background()
+        self._program_load_bg = Background()
+        self._program_save_bg = Background()
         self._loading = False
+        self.gui_autostart_toggle = self.auto_dpi_toggle = self.tray_close_mode_combo = None
+        self.discord_restart_toggle = None
+        self.defender_toggle = self.max_block_toggle = self.state_media_block_toggle = None
         self._build_ui()
 
     def _service(self):
@@ -133,16 +146,145 @@ class OrchestraSettingsPage(BasePage):
         row.addStretch(1)
         box.addLayout(row)
         self.layout.addWidget(card)
+        if self._program_settings is not None:
+            self._build_program_settings()
         self.layout.addStretch(1)
+
+    def _build_program_settings(self) -> None:
+        from qfluentwidgets import SettingCardGroup
+
+        from platforms import Cap, current as current_platform
+        from presets.ui.control.zapret2.sections_build import build_program_settings_group
+        from ui.widgets.win11_controls import Win11ComboRow, Win11ToggleRow
+
+        group = build_program_settings_group(
+            tr_fn=self._t,
+            content_parent=self.content,
+            setting_card_group_cls=SettingCardGroup,
+            win11_toggle_row_cls=Win11ToggleRow,
+            win11_combo_row_cls=Win11ComboRow,
+            on_gui_autostart_toggled=lambda on: self._request_program_settings_save("gui_autostart", bool(on)),
+            on_auto_dpi_toggled=lambda on: self._request_program_settings_save("auto_dpi", bool(on)),
+            on_tray_close_mode_changed=lambda mode: self._request_program_settings_save("tray_close_mode", str(mode or "normal")),
+            on_discord_restart_changed=self._save_discord_restart,
+        )
+        self.gui_autostart_toggle = group.gui_autostart_toggle
+        self.auto_dpi_toggle = group.auto_dpi_toggle
+        self.tray_close_mode_combo = group.tray_close_mode_combo
+        self.discord_restart_toggle = group.discord_restart_toggle
+        # у оркестратора стратегию сам выбирает движок: Discord перезапускается при запуске и остановке обхода
+        self.discord_restart_toggle.set_texts(
+            self._t("page.dpi_settings.discord_restart.title", "Перезапуск Discord"),
+            "Перезапускать Discord, когда обход включается или выключается",
+        )
+        self.layout.addWidget(group.card)
+
+        if not current_platform().has(Cap.DEFENDER):
+            return  # Defender, MAX и блокировки через hosts есть только в Windows
+        from presets.ui.control.windows_features.build import build_windows_settings_group
+
+        windows = build_windows_settings_group(
+            tr_fn=self._t,
+            content_parent=self.content,
+            setting_card_group_cls=SettingCardGroup,
+            win11_toggle_row_cls=Win11ToggleRow,
+            on_defender_toggled=self._on_defender_toggled,
+            on_max_blocker_toggled=self._on_max_blocker_toggled,
+            on_state_media_block_toggled=self._on_state_media_block_toggled,
+        )
+        self.defender_toggle = windows.defender_toggle
+        self.max_block_toggle = windows.max_block_toggle
+        self.state_media_block_toggle = windows.state_media_block_toggle
+        self.layout.addWidget(windows.card)
 
     # ---------------------------------------------------------------- data
     def on_page_activated(self) -> None:
         self._reload()
+        self._sync_program_settings()
 
     def cleanup(self) -> None:
         self._load_bg.close()
         self._action_bg.close()
+        self._program_load_bg.close()
+        self._program_save_bg.close()
         super().cleanup()
+
+    # ------------------------------------------------- program settings (the same ones as on the control pages)
+    def _sync_program_settings(self) -> None:
+        feature = self._program_settings
+        if feature is None:
+            return
+
+        def load():
+            from discord.discord_restart import get_discord_restart_setting
+
+            return feature.load_program_settings_snapshot(), bool(get_discord_restart_setting(default=True))
+
+        self._program_load_bg.run(load, self._apply_program_settings, self._failed)
+
+    def _apply_program_settings(self, result) -> None:
+        snapshot, discord_restart = result
+        apply_program_settings_toggles(
+            snapshot,
+            auto_dpi_toggle=self.auto_dpi_toggle,
+            gui_autostart_toggle=self.gui_autostart_toggle,
+            tray_close_mode_combo=self.tray_close_mode_combo,
+            defender_toggle=self.defender_toggle,
+            max_block_toggle=self.max_block_toggle,
+            state_media_block_toggle=self.state_media_block_toggle,
+        )
+        if self.discord_restart_toggle is not None:
+            set_toggle_checked(self.discord_restart_toggle, discord_restart)
+
+    def _save_discord_restart(self, enabled: bool) -> None:
+        from discord.discord_restart import set_discord_restart_setting
+
+        text = "Discord будет перезапускаться при включении и выключении обхода" if enabled else "Discord больше не перезапускается"
+        self._program_save_bg.run(lambda: set_discord_restart_setting(bool(enabled)), self._done_program(text), self._failed_program)
+
+    def _request_program_settings_save(self, action: str, value: object) -> None:
+        feature = self._program_settings
+        if feature is None:
+            return
+        self._program_save_bg.run(
+            lambda: feature.save_program_setting(action, value),
+            lambda result: self._on_program_setting_saved(action, result),
+            self._failed_program,
+        )
+
+    def _on_program_setting_saved(self, action: str, result) -> None:
+        try:
+            if action == "auto_dpi":
+                InfoBar.success(str(getattr(result, "title", "") or "Автозапуск DPI"), str(getattr(result, "message", "") or ""), parent=self.window(), duration=2500)
+            elif action == "tray_close_mode":
+                self._program_settings.remember_tray_close_mode(str(result or "normal"))
+            else:
+                toggle = {"gui_autostart": self.gui_autostart_toggle, "defender_disabled": self.defender_toggle,
+                          "max_block": self.max_block_toggle, "state_media_block": self.state_media_block_toggle}.get(action)
+                self._show_windows_feature_action_result(result, toggle)
+        finally:
+            self._sync_program_settings()
+
+    def _done_program(self, text: str):
+        def done(_result) -> None:
+            InfoBar.success("Готово", text, parent=self.window(), duration=2500)
+            self._sync_program_settings()
+        return done
+
+    def _failed_program(self, error: str) -> None:
+        InfoBar.warning("Ошибка", f"Не удалось сохранить настройку: {error}", parent=self.window(), duration=5000)
+        self._sync_program_settings()
+
+    # what ControlPageWindowsFeatureMixin asks of a page
+    def _create_program_settings_admin_check_worker(self, request_id: int, *, parent=None):
+        return self._program_settings.create_program_settings_admin_check_worker(request_id, parent=parent)
+
+    def _set_status(self, msg: str) -> None:
+        pass  # у страницы нет строки состояния: итог показывает всплывающее сообщение
+
+    def _set_toggle_checked(self, toggle, checked: bool) -> None:
+        if toggle is not None:
+            set_toggle_checked(toggle, checked)
 
     def _reload(self) -> None:
         service = self._service()

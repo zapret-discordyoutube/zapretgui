@@ -108,6 +108,10 @@ class ProgramSettingsFeature:
 
         return unknown_action
 
+    def save_program_setting(self, action: str, value: object):
+        """Сохранить одну настройку программы (в фоне страницы): тот же путь, что у воркера сохранения."""
+        return self._program_settings_save_action(action)(value)
+
     def create_program_settings_save_worker(self, request_id: int, *, action: str, value: object, parent=None):
         from program_settings.workers import ProgramSettingsSaveWorker
 
