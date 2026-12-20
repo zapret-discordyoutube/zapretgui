@@ -853,3 +853,34 @@ class StartZapretButtonTests(unittest.TestCase):
             BlockcheckPage._on_problem_action(page, "start_zapret", "")
         self.assertEqual(started, [True])
         bar.success.assert_called_once()
+
+
+class BlockcheckTallWindowLayoutTests(unittest.TestCase):
+    """Владелец 2026-12-20 (снимок 2560×1400): «некрасивый, кнопки летают в воздухе и много пустого места» — лишняя
+    высота окна раздавалась шапке итога и карточке «Прошлые проверки». Она должна оставаться внизу страницы."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_spare_height_of_a_tall_window_stays_below_the_cards(self) -> None:
+        from blockcheck.ui.onboarding_demo import demo_history
+
+        page = _make_page()
+        self.addCleanup(page.deleteLater)
+        page._show_history(demo_history())
+        page.resize(2000, 1300)
+        page.show()
+        for _ in range(5):
+            self.app.processEvents()
+
+        panel, card = page._summary_panel, page._history_card
+        self.assertTrue(card.isVisible())
+        # the title, the hint line and the buttons stand together, not spread over the card
+        gap = panel.env_label.geometry().top() - panel.title_label.geometry().bottom()
+        self.assertLess(gap, 24)
+        self.assertLessEqual(panel.height(), panel.minimumSizeHint().height() + 4)
+        # «Прошлые проверки» is as tall as its table, the title at the top of the card
+        self.assertLessEqual(card.height(), card.sizeHint().height() + 4)
+        title_y = page._history_list.title_label.mapTo(card, page._history_list.title_label.rect().topLeft()).y()
+        self.assertLess(title_y, 40)

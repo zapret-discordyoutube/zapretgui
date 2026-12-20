@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 
-from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter
 from PyQt6.QtWidgets import QAbstractScrollArea, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets.common.font import getFont
@@ -960,6 +960,13 @@ class BlockcheckSummaryPanel(_HeightKeeper, QWidget):
     SMALL_GROUP = 2
     GROUP_COLUMN_WIDTH = 400
 
+    def sizeHint(self):  # noqa: N802
+        # Высота — ровно та, что нужна тексту при нынешней ширине (её держит _HeightKeeper). Обычная подсказка
+        # считает перенос строк по случайной ширине и выходит выше: при политике Maximum это лишние полосы в шапке.
+        hint = super().sizeHint()
+        need = self.minimumHeight()
+        return QSize(hint.width(), need) if need > 0 else hint
+
     def __init__(
         self,
         on_action: ActionHandler | None = None,
@@ -977,7 +984,11 @@ class BlockcheckSummaryPanel(_HeightKeeper, QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(12)
+        # Не растёт по высоте: в высоком окне (2560×1400) лишняя высота страницы раздавалась шапке, и заголовок,
+        # пояснение и кнопки разъезжались с пустыми полосами между ними (владелец 2026-12-20: «кнопки летают в воздухе»)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.hero = SimpleCardWidget(self)
+        self.hero.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         outer.addWidget(self.hero)
         root = QVBoxLayout(self.hero)
         # Размеры шапки — те же, что у панелей остальных вкладок раздела (образец — «DNS-серверы»).
@@ -1474,6 +1485,8 @@ class BlockcheckHistoryList(QWidget):
         self.table = _HistoryTable(self)
         self.table.opened.connect(self._on_row_opened)
         self._layout.addWidget(self.table)
+        # высота — по таблице: лишняя высота страницы ставила заголовок посреди пустой карточки (2026-12-20)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self._lines: list[tuple[str, str]] = []
         self._runs: list[dict] = []
         self._all = False

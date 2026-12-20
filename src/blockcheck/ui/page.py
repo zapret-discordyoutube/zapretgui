@@ -22,7 +22,7 @@ from dataclasses import replace
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import QHBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 import blockcheck.page_runtime as blockcheck_page_runtime
 from blockcheck import paired_run
@@ -612,6 +612,7 @@ class BlockcheckPage(BasePage):
 
         # ── Прошлые проверки ──
         self._history_card = SettingsCard()
+        self._history_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self._history_list = BlockcheckHistoryList()
         self._history_list.run_opened.connect(self._open_past_check)
         self._history_card.add_widget(self._history_list)
