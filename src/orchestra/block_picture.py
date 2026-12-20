@@ -31,6 +31,7 @@ KINDS = {
     "rst": "сброс соединения",
     "alert": "подмена ответа TLS",
     "udp_no_answer": "UDP/QUIC режут",
+    "udp_cut": "UDP режут после первых пакетов",
     "quic_stuck": "UDP/QUIC режут",
     "client_alert": "стратегия ломает соединение",
     "client_alert_late": "стратегия ломает соединение",
