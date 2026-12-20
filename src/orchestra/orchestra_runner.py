@@ -1085,12 +1085,14 @@ class OrchestraRunner:
         self._closed_watch = threading.Thread(target=_loop, name="closed-address-recheck", daemon=True)
         self._closed_watch.start()
 
-    def _note_closed(self, ip: str) -> None:
-        """Проба признала адрес закрытым по IP: движок перестаёт перебирать на нём стратегии (на час)."""
+    def _note_closed(self, ip: str, *, tls: bool = False) -> None:
+        """Проба признала адрес закрытым (по IP или TLS к нему целиком): движок перестаёт перебирать на нём
+        стратегии (на час, перепроверка каждые 2 минуты)."""
         from orchestra.closed_addresses import add
 
-        if add(self._closed_ips_path(), ip):
-            log(f"Оркестратор: адрес {ip} закрыт по IP — без перебора стратегий, пока снова не ответит (не дольше часа)", "INFO")
+        if add(self._closed_ips_path(), ip, tls=tls):
+            what = "TLS к нему режут целиком, а другого рабочего адреса нет" if tls else "закрыт по IP"
+            log(f"Оркестратор: адрес {ip}: {what} — без перебора стратегий, пока снова не ответит (не дольше часа)", "INFO")
         self._watch_closed()
 
     def _redirects_path(self) -> str:
@@ -1406,8 +1408,10 @@ class OrchestraRunner:
                     if text:
                         self._emit(text)
                     return
+                any_found = False
                 for name in names:
                     found = find_alternative(name, bad)
+                    any_found = any_found or bool(found.ip)
                     redirected = False
                     if banned:
                         applied = apply_fallback(found)
@@ -1430,6 +1434,10 @@ class OrchestraRunner:
                         self._emit(text)
                     if redirected:
                         break  # подмена адреса уже ведёт туда все имена
+                if not banned and not any_found:
+                    # TLS к адресу режут с любым именем, и другого рабочего адреса нет: стратегии тут бессильны
+                    # (журнал пользователя 2026-12-20: Google по IPv6 2001:4860:4828:7716:: — 90 неудач на 47 стратегиях)
+                    self._note_closed(bad, tls=True)
             except Exception as e:
                 log(f"Оркестратор: поиск другого адреса для {host} не удался: {e}", "WARNING")
 

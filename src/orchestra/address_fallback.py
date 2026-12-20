@@ -64,7 +64,7 @@ def _same_subnet(address: str, span: int = SAME_SUBNET_SPAN) -> list[str]:
 def _dns_answers(host: str) -> list[str]:
     from utils.dns_reference import reference_addresses
 
-    return reference_addresses(host)
+    return reference_addresses(host, ipv6=True)
 
 
 def find_alternative(

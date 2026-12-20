@@ -410,3 +410,61 @@ def test_the_watch_finds_the_closed_original_even_when_dns_gives_only_the_fallba
                    alive=lambda ip, name: True, search=lambda name, bad: "", originals=stored_originals(path),
                    apply=lambda keep, drop, now: apply_watch(keep, drop, now=now, read_hosts_file=read, write_hosts_file=write))
     assert report.dropped == ["ru.wikipedia.org"] and entries(hosts["text"]) == {}
+
+
+def test_an_address_with_tls_cut_for_any_name_and_no_working_sibling_gets_no_strategies(tmp_path):
+    """User log 2026-12-20: Google over IPv6 (2001:4860:4828:7716::) accepted TCP, TLS silent for any name, no other
+    address found — 90 failures on 47 strategies. Such an address goes into the engine's closed list (no strategies)
+    and comes back when it answers a handshake again, not merely a TCP connect (it always accepts that)."""
+    import time
+
+    from orchestra.closed_addresses import active, add, reopened
+
+    path = str(tmp_path / "closed-ips.txt")
+    assert add(path, "2001:4860:4828:7716::", tls=True) and add(path, "66.254.114.41")
+    assert set(active(path)) == {"2001:4860:4828:7716::", "66.254.114.41"}
+    line = open(path, encoding="ascii").read()
+    assert "2001:4860:4828:7716:: " in line and line.count(" tls") == 1  # the engine reads «ip until» and ignores the rest
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    connect = lambda address, wait: Conn()  # every address accepts TCP
+    assert reopened(path, connect=connect, tls_answers=lambda ip: False) == ["66.254.114.41"]
+    assert sorted(reopened(path, connect=connect, tls_answers=lambda ip: True)) == ["2001:4860:4828:7716::", "66.254.114.41"]
+    assert all(until > time.time() for until in active(path).values())
+
+
+def test_runner_puts_a_tls_cut_address_without_a_sibling_into_the_closed_list(monkeypatch, tmp_path):
+    import threading
+
+    from hosts import commands, hosts as hosts_file, proxy_domains
+    from orchestra import address_fallback
+    from orchestra.orchestra_runner import OrchestraRunner
+    from utils import probe_gate
+
+    class Now(threading.Thread):
+        def start(self):
+            self.run()
+
+    monkeypatch.setattr(threading, "Thread", Now)
+    monkeypatch.setattr(commands, "names_on_address", lambda ip: [])
+    monkeypatch.setattr(proxy_domains, "get_relay_addresses", lambda: [])
+    monkeypatch.setattr(hosts_file, "safe_read_hosts_file", lambda: "")
+    monkeypatch.setattr(probe_gate, "user_run_active", lambda: False)
+    monkeypatch.setattr(address_fallback, "probe_address",
+                        lambda ip, port=443: address_fallback.AddressProbe("tls_silent", 400, True, "silent"))
+    monkeypatch.setattr(address_fallback, "find_alternative", lambda name, bad: Fallback(name, bad, "", 3, 2, 10, 4))
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner.data_path = str(tmp_path)
+    runner._home_set = type("Home", (), {"contains": lambda self, ip: False})()
+    closed = []
+    runner._note_closed = lambda ip, tls=False: closed.append((ip, tls))
+    runner._remember_event = lambda e: None
+    runner._emit = lambda t: None
+    runner._find_fallback({"ev": "addr_blocked", "host": "www.google.com", "ip": "2001:4860:4828:7716::", "pool": "tls", "port": 443})
+    assert closed == [("2001:4860:4828:7716::", True)]

@@ -52,18 +52,21 @@ def reference_ask(cancel: SocketCancel, *, timeout_s: float = 4.0) -> Callable[[
     return ask
 
 
-def reference_addresses(host: str, *, timeout_s: float = 3.0) -> list[str]:
-    """Адреса IPv4 имени по ответам всех эталонов вместе: у CDN ответ зависит от сервера и места, и адресов
-    набирается несколько (другой адрес сайта, когда его адрес закрыт)."""
-    from utils.dns_wire import TYPE_A
+def reference_addresses(host: str, *, timeout_s: float = 3.0, ipv6: bool = False) -> list[str]:
+    """Адреса имени по ответам всех эталонов вместе: у CDN ответ зависит от сервера и места, и адресов
+    набирается несколько (другой адрес сайта, когда его адрес закрыт). ipv6 — и записи AAAA (закрытый адрес IPv6:
+    Google 2001:4860:… в журнале пользователя 2026-12-20, искать ему замену среди IPv4 бессмысленно)."""
+    from utils.dns_wire import TYPE_A, TYPE_AAAA
 
     found: list[str] = []
     for resolver in REFERENCE_RESOLVERS:
-        try:
-            answer = query_doh(resolver.address, host, TYPE_A, timeout_s=timeout_s)
-            values = answer.values(TYPE_A) if answer is not None else []
-        except Exception:
-            values = []
+        values = []
+        for rtype in (TYPE_A, TYPE_AAAA) if ipv6 else (TYPE_A,):
+            try:
+                answer = query_doh(resolver.address, host, rtype, timeout_s=timeout_s)
+                values += answer.values(rtype) if answer is not None else []
+            except Exception:
+                pass
         for value in values:
             if str(value) not in found:
                 found.append(str(value))
