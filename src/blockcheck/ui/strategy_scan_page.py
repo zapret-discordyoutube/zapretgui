@@ -928,15 +928,16 @@ class StrategyScanPage(BasePage):
         (владелец 2026-12-20: «программа сама должна предлагать написать этот адрес»)."""
         panel = self._scan_panel
         entry = tuple(getattr(panel, "hosts_entry", ()) or ())
-        if len(entry) != 2:
+        if len(entry) < 2:
             return
-        ip, host = entry
+        ip, host = entry[0], entry[1]
+        bad = entry[2] if len(entry) > 2 else ""
         panel.write_hosts_btn.setEnabled(False)
 
         def write() -> bool:
             from blockcheck.hosts_suggestion import write_working_address
 
-            return write_working_address(host, ip)
+            return write_working_address(host, ip, bad)
 
         def done(ok) -> None:
             if ok:

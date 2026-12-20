@@ -10,7 +10,8 @@ from __future__ import annotations
 __all__ = ["write_working_address"]
 
 
-def write_working_address(host: str, ip: str) -> bool:
+def write_working_address(host: str, ip: str, bad: str = "") -> bool:
+    """bad — закрытый адрес: фоновая проверка узнаёт по нему, открылся ли сайт снова (fallback_watch.remember_original)."""
     from orchestra.address_fallback import Fallback, apply_fallback
 
-    return apply_fallback(Fallback(str(host), "", str(ip)))
+    return apply_fallback(Fallback(str(host), str(bad or ""), str(ip)))

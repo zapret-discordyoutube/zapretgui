@@ -204,6 +204,13 @@ def apply_fallback(found: Fallback, *, write: Callable[[str, str], bool] | None 
         flush = flush_dns_cache
     if not write(found.host, found.ip):
         return False
+    if found.bad_ip:
+        try:
+            from orchestra.fallback_watch import remember_original
+
+            remember_original(found.host, found.bad_ip)
+        except Exception:
+            pass
     try:
         flush()
     except Exception:

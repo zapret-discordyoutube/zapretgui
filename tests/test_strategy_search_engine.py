@@ -709,10 +709,10 @@ class AllowedNamesTests(unittest.TestCase):
         self.assertEqual((env.sessions, events.results), ([], []))
         self.assertIn(("1.1.1.20", "discord.com"), env.hellos)
         # the panel offers to write the working address into hosts (owner 2026-12-20)
-        self.assertEqual(report.hosts_suggestion, ("1.1.1.20", "discord.com"))
+        self.assertEqual(report.hosts_suggestion, ("1.1.1.20", "discord.com", "1.1.1.10"))
         from blockcheck.strategy_scan_page_plans import build_panel_outcome
 
-        self.assertEqual(build_panel_outcome(report, []).hosts_entry, ("1.1.1.20", "discord.com"))
+        self.assertEqual(build_panel_outcome(report, []).hosts_entry, ("1.1.1.20", "discord.com", "1.1.1.10"))
 
     def test_address_silent_for_any_name_with_silent_siblings_still_tries_strategies(self) -> None:
         env = FakeEnv(

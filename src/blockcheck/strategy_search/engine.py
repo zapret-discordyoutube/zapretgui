@@ -961,7 +961,7 @@ class StrategySearch:
                     "нужен другой адрес. Оркестратор сам ведёт соединения к такому адресу на рабочий; в остальных "
                     f"режимах кнопка «Записать в hosts» запишет «{other} {host}» в файл hosts на сутки.",
                     STOP_ADDRESS_BLOCK,
-                    hosts=(other, host),
+                    hosts=(other, host, address),
                 )
         if others:
             self._events.log(f"  Другие адреса сайта ({len(others)}) с его именем тоже молчат — пробуем стратегии")

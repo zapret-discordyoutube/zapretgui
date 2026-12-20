@@ -388,3 +388,25 @@ def test_the_fallback_watch_keeps_needed_lines_alive_and_drops_the_rest():
     assert report.offline and len(writes) == count
     # an address silent at TLS for any name keeps its line (BlockCheck «Записать в hosts», 7tv.io 2026-12-20)
     assert "7tv.io" in entries(hosts["text"])
+
+
+def test_the_watch_finds_the_closed_original_even_when_dns_gives_only_the_fallback(tmp_path):
+    """e2e win10 2026-12-20: reference DNS from the US answered ru.wikipedia.org with the fallback address itself, the
+    watch could not tell the original reopened and kept the line. The closed address is remembered when it is written."""
+    from datetime import datetime
+
+    from hosts.address_fallback_block import apply_watch, entries, set_entry
+    from orchestra.address_fallback import AddressProbe
+    from orchestra.fallback_watch import check, remember_original, stored_originals
+
+    path = str(tmp_path / "originals.json")
+    assert remember_original("ru.wikipedia.org", "185.15.59.224", path=path)
+    assert stored_originals(path) == {"ru.wikipedia.org": ["185.15.59.224"]}
+    now = datetime(2026, 12, 20, 21, 0)
+    hosts = {"text": "127.0.0.1 localhost\n"}
+    read, write = (lambda: hosts["text"]), (lambda text: hosts.update(text=text) or True)
+    assert set_entry("ru.wikipedia.org", "208.80.153.224", now=now, read_hosts_file=read, write_hosts_file=write)
+    report = check(now=now, read=read, resolve=lambda name: ["208.80.153.224"], probe=lambda ip: AddressProbe("sni_block"),
+                   alive=lambda ip, name: True, search=lambda name, bad: "", originals=stored_originals(path),
+                   apply=lambda keep, drop, now: apply_watch(keep, drop, now=now, read_hosts_file=read, write_hosts_file=write))
+    assert report.dropped == ["ru.wikipedia.org"] and entries(hosts["text"]) == {}

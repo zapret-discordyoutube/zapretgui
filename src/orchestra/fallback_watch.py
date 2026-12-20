@@ -7,7 +7,8 @@
 
 Раз в полчаса, при запуске программы и при запуске оркестратора, для каждой строки:
 
-1. родные адреса имени — по ответам эталонных DNS-серверов (без запасного), до трёх;
+1. родные адреса имени — по ответам эталонных DNS-серверов (без запасного) и закрытые адреса, вместо которых строку
+   записали (remember_original): эталоны бывают отдают только сам запасной адрес; до шести;
 2. проба по уровням (address_fallback.probe_address). Все родные адреса отвечают — строка не нужна и уходит: в hosts
    только то, без чего сайт не открыть (владелец 2026-12-20, «принцип минимальных изменений»). Адрес российского
    сервиса не закрывают — строка тоже уходит;
@@ -29,7 +30,7 @@ from datetime import datetime, timedelta
 
 from log.log import log
 
-__all__ = ["CHECK_EVERY_S", "RENEW_BEFORE", "WatchReport", "check", "decide", "run"]
+__all__ = ["CHECK_EVERY_S", "RENEW_BEFORE", "WatchReport", "check", "decide", "remember_original", "run", "stored_originals"]
 
 CHECK_EVERY_S = 30 * 60
 RENEW_BEFORE = timedelta(hours=12)
@@ -37,6 +38,50 @@ RENEW_BEFORE = timedelta(hours=12)
 _CLOSED = ("ip_banned", "tls_silent", "redirected")
 
 DROP, CLOSED, UNKNOWN, OFFLINE = "drop", "closed", "unknown", "offline"
+
+
+def _originals_path() -> str:
+    import os
+
+    from config.runtime_layout import APPLICATION_PATHS
+
+    return os.path.join(str(APPLICATION_PATHS.user_dir), "orchestra", "fallback-originals.json")
+
+
+def stored_originals(path: str | None = None) -> dict[str, list[str]]:
+    """Имя → закрытые адреса, вместо которых записан запасной: эталонные DNS бывают отдают только сам запасной адрес
+    (ru.wikipedia.org из США — один адрес на регион, e2e win10 2026-12-20), и родной иначе не узнать."""
+    import json
+
+    try:
+        with open(path or _originals_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return {str(k): [str(ip) for ip in v][:6] for k, v in data.items() if isinstance(v, list)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def remember_original(name: str, bad: str, *, path: str | None = None) -> bool:
+    """Запомнить закрытый адрес имени (его пишут apply_fallback и кнопка «Записать в hosts»)."""
+    import json
+    import os
+
+    name, bad = str(name or "").strip().lower(), str(bad or "").strip()
+    if not name or not bad:
+        return False
+    target = path or _originals_path()
+    data = stored_originals(target)
+    known = [ip for ip in data.get(name, []) if ip != bad]
+    data[name] = [bad, *known][:6]
+    try:
+        os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+        tmp = target + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, target)
+    except OSError:
+        return False
+    return True
 
 
 @dataclass(slots=True)
@@ -49,11 +94,12 @@ class WatchReport:
     offline: bool = False
 
 
-def decide(name: str, fallback: str, *, resolve, probe, is_home=None, redirected=frozenset(), limit: int = 6) -> tuple[str, list[str]]:
+def decide(name: str, fallback: str, *, resolve, probe, is_home=None, redirected=frozenset(), limit: int = 6,
+           known: list[str] | None = None) -> tuple[str, list[str]]:
     """Нужна ли строка: CLOSED — хоть один родной адрес закрыт (браузер может попасть на него: у 7tv.io закрыт один
     адрес из пяти, 2026-12-20); DROP — все родные адреса открыты; UNKNOWN — не узнать; OFFLINE — нет сети."""
     v4 = ":" not in str(fallback)
-    originals = [ip for ip in resolve(name) if ip != fallback and (":" not in ip) == v4][:limit]
+    originals = list(dict.fromkeys(ip for ip in [*resolve(name), *(known or [])] if ip != fallback and (":" not in ip) == v4))[:limit]
     if not originals:
         return UNKNOWN, []
     if is_home is not None and any(is_home(ip) for ip in originals):
@@ -81,6 +127,7 @@ def check(
     is_home=None,
     redirected=frozenset(),
     apply: Callable[..., bool] | None = None,
+    originals: dict[str, list[str]] | None = None,
 ) -> WatchReport:
     from hosts.address_fallback_block import entries
 
@@ -108,11 +155,14 @@ def check(
             def search(name: str, bad: str) -> str:
                 return address_fallback.find_alternative(name, bad).ip
 
+    if originals is None:
+        originals = stored_originals()
     keep: dict[str, str] = {}
     drop: set[str] = set()
     for name, (fallback, until) in sorted(rows.items()):
         report.checked += 1
-        state, originals = decide(name, fallback, resolve=resolve, probe=probe, is_home=is_home, redirected=redirected)
+        state, closed = decide(name, fallback, resolve=resolve, probe=probe, is_home=is_home, redirected=redirected,
+                               known=originals.get(name))
         if state == OFFLINE:
             report.offline = True
             break  # нет сети: ничего не решается, ни для этой строки, ни для следующих
@@ -130,7 +180,7 @@ def check(
             else:
                 report.kept.append(name)
             continue
-        other = search(name, originals[0]) if originals else ""
+        other = search(name, closed[0]) if closed else ""
         if other and other != fallback:
             keep[name] = other
             report.replaced[name] = other
