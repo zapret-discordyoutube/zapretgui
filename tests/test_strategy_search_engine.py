@@ -95,6 +95,8 @@ class FakeEnv:
     sibling_windows: tuple = ()
     # Окно приёма сервера (байт) по адресу; по умолчанию не известно.
     window_of: object = None
+    # Адреса имени по ответам эталонных DNS: хост -> адреса; по умолчанию других адресов нет.
+    others: object = None
 
     def __post_init__(self):
         self.running = None
@@ -211,6 +213,9 @@ class FakeEnv:
 
     def video_siblings(self, host):
         return list((self.siblings or {}).get(host, ()))
+
+    def site_addresses(self, host):
+        return list((self.others or {}).get(host, ()))
 
     def reply_window_among(self, addresses):
         self.hellos.append((tuple(addresses), "siblings"))
@@ -686,6 +691,35 @@ class AllowedNamesTests(unittest.TestCase):
         self.assertIn("b@sni=ya.ru", env.history_saved[1])
         # До запуска winws2: цель, постороннее имя и «без имени», потом перебор.
         self.assertEqual([name for _address, name in env.hellos[:3]], ["discord.com", "example.com", None])
+
+    def test_address_silent_for_any_name_while_another_address_answers_stops_before_strategies(self) -> None:
+        # owner 2026-12-20: 7tv.io on 65.109.41.220 accepted TCP and was silent at TLS for every name, 107 strategies
+        # were spent there, while other addresses of 7tv.io served the site without a bypass
+        env = FakeEnv(
+            network=blocked_unless("a"),
+            candidates=[cand("a")],
+            hello=lambda address, _name: address == "1.1.1.20",
+            others={"discord.com": ["1.1.1.10", "1.1.1.20"]},
+        )
+        report, events = run(env)
+
+        self.assertEqual(report.stop_kind, "address_block")
+        self.assertIn("1.1.1.10 закрыт", report.fatal_error)
+        self.assertIn("1.1.1.20", report.fatal_error)
+        self.assertEqual((env.sessions, events.results), ([], []))
+        self.assertIn(("1.1.1.20", "discord.com"), env.hellos)
+
+    def test_address_silent_for_any_name_with_silent_siblings_still_tries_strategies(self) -> None:
+        env = FakeEnv(
+            network=blocked_unless("a"),
+            candidates=[cand("a")],
+            hello=lambda _address, _name: False,
+            others={"discord.com": ["1.1.1.20"]},
+        )
+        report, events = run(env)
+
+        self.assertEqual([item.strategy_id for item in report.working_strategies], ["a"])
+        self.assertTrue(any("тоже молчат" in line for line in events.logs))
 
     def test_ordinary_filter_needs_no_search(self) -> None:
         env = FakeEnv(network=blocked_unless("good"), candidates=[cand("good")])

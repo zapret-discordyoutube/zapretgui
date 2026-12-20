@@ -287,3 +287,49 @@ def test_a_closed_address_that_answers_again_leaves_the_engine_list(tmp_path):
         assert remove(path, back) and sorted(active(path)) == ["127.0.0.12"]
     finally:
         server.close()
+
+
+def test_address_silent_at_tls_for_any_name_is_redirected_by_the_engine_not_hosts(monkeypatch, tmp_path):
+    """owner 2026-12-20: 7tv.io 65.109.41.220 accepts TCP but its TLS is silent for any name, other addresses of 7tv.io
+    work: the engine sends the closed address to a working one (WN_REDIRECT), the hosts file stays as it is."""
+    import threading
+
+    from hosts import commands, hosts as hosts_file, proxy_domains
+    from orchestra import address_fallback
+    from orchestra.address_redirect import active
+    from orchestra.native_events import format_event
+    from orchestra.orchestra_runner import OrchestraRunner
+    from utils import probe_gate
+
+    class Now(threading.Thread):
+        def start(self):
+            self.run()
+
+    monkeypatch.setattr(threading, "Thread", Now)
+    monkeypatch.setattr(commands, "names_on_address", lambda ip: [])
+    monkeypatch.setattr(proxy_domains, "get_relay_addresses", lambda: [])
+    monkeypatch.setattr(hosts_file, "safe_read_hosts_file", lambda: "")
+    monkeypatch.setattr(probe_gate, "user_run_active", lambda: False)
+    monkeypatch.setattr(address_fallback, "probe_address",
+                        lambda ip, port=443: address_fallback.AddressProbe("tls_silent", 120, None, "silent"))
+    monkeypatch.setattr(address_fallback, "find_alternative",
+                        lambda name, bad: Fallback(name, bad, "95.217.175.63", 1, 4, 4, 4))
+    written = []
+    monkeypatch.setattr(address_fallback, "apply_fallback", lambda found, **k: written.append(found) or True)
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner.data_path = str(tmp_path)
+    runner._home_set = type("Home", (), {"contains": lambda self, ip: False})()
+    runner.is_running = lambda: False
+    events, lines = [], []
+    runner._remember_event = events.append
+    runner._emit = lines.append
+    runner._note_closed = lambda ip: events.append({"closed": ip})
+    runner._find_fallback({"ev": "addr_blocked", "host": "7tv.io", "ip": "65.109.41.220", "pool": "tls", "port": 443})
+
+    assert active(runner._redirects_path()) == [("65.109.41.220", "95.217.175.63")]
+    assert written == [] and {"closed": "65.109.41.220"} not in events
+    done = [event for event in events if event.get("redirect")]
+    assert len(done) == 1 and done[0]["ip"] == "95.217.175.63"
+    assert "движок ведёт все соединения на 95.217.175.63" in format_event(done[0])
+    assert "TLS к адресу режут целиком" in format_event(events[0])

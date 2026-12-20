@@ -1155,12 +1155,13 @@ class OrchestraRunner:
             return ""
         return f"--wf-raw-part=@{path.replace(chr(92), '/')}"
 
-    def _add_redirect(self, bad: str, good: str, host: str) -> None:
-        """Рабочий соседний адрес найден: движок подменяет закрытый для всех сайтов на нём (перезапуск движка)."""
-        from orchestra.address_redirect import add
+    def _add_redirect(self, bad: str, good: str, host: str) -> bool:
+        """Рабочий соседний адрес найден: движок подменяет закрытый для всех сайтов на нём (перезапуск движка).
+        True — подмена действует (новая или та же, что уже была)."""
+        from orchestra.address_redirect import active, add
 
         if not add(self._redirects_path(), bad, good):
-            return
+            return (bad, good) in active(self._redirects_path())
         text = f"Адрес {bad} закрыт: движок отправляет всё, что шло на него, на {good} (как у {host}) — на сутки"
         log(text, "INFO")
         self._emit(f"[INFO] {text}")
@@ -1171,6 +1172,7 @@ class OrchestraRunner:
                 self.restart()
 
         threading.Thread(target=_restart, name="orchestra-redirect-restart", daemon=True).start()
+        return True
 
     # ==================== WHICH PROGRAM ASKED FOR A SITE ====================
 
@@ -1415,10 +1417,15 @@ class OrchestraRunner:
                 text = format_event(result)
                 if text:
                     self._emit(text)
-                # другой адрес — только когда закрыт сам адрес: всё остальное в hosts не пишется (владелец 2026-12-20)
-                if probe.verdict != "ip_banned":
+                # другой адрес — только когда закрыт сам адрес: всё остальное в hosts не пишется (владелец 2026-12-20).
+                # «tls_silent» — подключение принято, а TLS молчит с любым именем (и с чужим, и с именем сайта на десятках
+                # стратегий): если соседний адрес того же сайта отвечает с его именем, закрыт сам адрес, и движок
+                # подменяет его рабочим без записи в hosts (владелец 2026-12-20, 7tv.io 65.109.41.220)
+                if probe.verdict not in ("ip_banned", "tls_silent"):
                     return
-                self._note_closed(bad)
+                banned = probe.verdict == "ip_banned"
+                if banned:
+                    self._note_closed(bad)
                 # имени нет, когда браузер спросил DNS сам (Chrome с DoH): его называют сертификаты соседей
                 names = [host] if host else names_on_closed_address(bad)
                 if not names:
@@ -1431,18 +1438,28 @@ class OrchestraRunner:
                     return
                 for name in names:
                     found = find_alternative(name, bad)
-                    applied = apply_fallback(found)
-                    if applied and found.ip and event.get("ev") == "unreach":
-                        # адрес не отвечает вовсе (а не молчит на одно имя): все имена закрытого адреса идут на рабочий
-                        # соседний того же сайта (rt.pornhub.org без имени)
-                        self._add_redirect(bad, found.ip, name)
+                    redirected = False
+                    if banned:
+                        applied = apply_fallback(found)
+                        if applied and found.ip and event.get("ev") == "unreach":
+                            # адрес не отвечает вовсе (а не молчит на одно имя): все имена закрытого адреса идут на
+                            # рабочий соседний того же сайта (rt.pornhub.org без имени)
+                            self._add_redirect(bad, found.ip, name)
+                    elif found.ip and ":" not in bad and ":" not in found.ip:
+                        # подмена в движке ведёт на рабочий адрес все имена закрытого, и hosts не меняется
+                        applied = redirected = self._add_redirect(bad, found.ip, name)
+                    else:
+                        applied = apply_fallback(found)  # IPv6 движок не подменяет: остаётся строка hosts
                     result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": name, "strategy": "",
                               "ok": 0, "fail": 0, "n": found.tried, "ip": found.ip if applied else "", "bad_ip": bad,
-                              "answers": found.answers, "candidates": found.candidates, "accepted": found.accepted}
+                              "answers": found.answers, "candidates": found.candidates, "accepted": found.accepted,
+                              "redirect": redirected, "probe_was": probe.verdict}
                     self._remember_event(result)
                     text = format_event(result)
                     if text:
                         self._emit(text)
+                    if redirected:
+                        break  # подмена адреса уже ведёт туда все имена
             except Exception as e:
                 log(f"Оркестратор: поиск другого адреса для {host} не удался: {e}", "WARNING")
 

@@ -400,6 +400,14 @@ class RealEnvironment:
             found.extend(address for address in addresses if not error and address not in found)
         return found
 
+    def site_addresses(self, host: str) -> list[str]:
+        """Адреса имени по ответам эталонных DNS-серверов (шифрованным запросом): у CDN их обычно несколько."""
+        from utils.dns_reference import reference_addresses
+
+        if self._cancel.cancelled:
+            return []
+        return reference_addresses(host)
+
     def reply_window_among(self, addresses) -> list[str]:
         """Из ``addresses`` — те, где TLS режут по ответу сервера: постороннее имя оборвано, малое окно доказано.
 

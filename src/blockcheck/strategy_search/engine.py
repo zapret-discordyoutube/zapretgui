@@ -108,6 +108,9 @@ STOP_WINWS = "winws"
 STOP_NETWORK_LOST = "network_lost"
 STOP_OTHER = "other"
 
+# сколько других адресов сайта (по ответам эталонных DNS) пробовать, когда его адрес молчит с любым именем
+SITE_SIBLINGS_TRIED = 4
+
 # Шаги для панели хода подбора.
 STEP_NETWORK = "network"
 STEP_BASELINE = "baseline"
@@ -202,6 +205,7 @@ class SearchEnvironment(Protocol):
     def probe_window(self, address: str) -> bool | None: ...
     def server_window(self, address: str) -> int | None: ...
     def video_siblings(self, host: str) -> list[str]: ...
+    def site_addresses(self, host: str) -> list[str]: ...
     def reply_window_among(self, addresses: Sequence[str]) -> list[str]: ...
     def probe_udp(self, specs: Sequence[UdpProbeSpec]) -> list[tuple[UdpProbeSpec, ProbeOutcome]]: ...
     def tcp_port_open(self, address: str, port: int) -> bool: ...
@@ -922,6 +926,8 @@ class StrategySearch:
         if not search.names:
             self._events.log(f"  Белый список имён: ни одно из {search.tried} проверенных не прошло ({seconds:.0f} с)")
             self._stage(STEP_NAMES, "done", "Белый список: разрешённых имён не нашли")
+            if not search.frozen and not search.unstable:
+                self._stop_if_address_closed(address)
             return []
         names = ", ".join(search.names)
         self._events.log(
@@ -934,6 +940,27 @@ class StrategySearch:
         if extra:
             self._events.log(f"  Сначала проверим {len(extra)} стратегий с этими именами в подставном пакете")
         return extra
+
+    def _stop_if_address_closed(self, address: str) -> None:
+        """Адрес принимает подключение, но рукопожатие молчит с любым именем: если другой адрес того же сайта отвечает
+        с его именем, закрыт сам адрес, а не имя, и перебор стратегий бессмыслен (владелец 2026-12-20: 7tv.io на
+        65.109.41.220 — 107 стратегий впустую, а соседние адреса сайта отдавали его без обхода)."""
+        host = self._target.host
+        others = [ip for ip in self._env.site_addresses(host) if ip not in self._target.addresses]
+        for other in others[:SITE_SIBLINGS_TRIED]:
+            if self.cancelled:
+                return
+            if self._env.probe_hello(other, host):
+                self._events.log(f"  Другой адрес сайта {other} отвечает с именем {host} без обхода")
+                raise ScanFatal(
+                    f"Адрес {address} закрыт: подключение он принимает, но молчит при рукопожатии с любым именем, "
+                    f"а другой адрес этого сайта, {other}, с именем {host} отвечает. Стратегии тут не помогут — "
+                    "нужен другой адрес. Оркестратор сам ведёт соединения к такому адресу на рабочий; в других режимах "
+                    f"можно записать «{other} {host}» в файл hosts.",
+                    STOP_ADDRESS_BLOCK,
+                )
+        if others:
+            self._events.log(f"  Другие адреса сайта ({len(others)}) с его именем тоже молчат — пробуем стратегии")
 
     def _check_server_window(self, address: str) -> None:
         """Окно сервера меньше приветствия браузера — профиль по адресам, а не по имени.

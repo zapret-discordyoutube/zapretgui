@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from utils.dns_wire import FAILURE_CANCELLED, DnsQueryResult, query_doh
 from utils.socket_cancel import SocketCancel
 
-__all__ = ["REFERENCE_RESOLVERS", "ReferenceResolver", "reference_ask"]
+__all__ = ["REFERENCE_RESOLVERS", "ReferenceResolver", "reference_addresses", "reference_ask"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,3 +50,21 @@ def reference_ask(cancel: SocketCancel, *, timeout_s: float = 4.0) -> Callable[[
         return last
 
     return ask
+
+
+def reference_addresses(host: str, *, timeout_s: float = 3.0) -> list[str]:
+    """Адреса IPv4 имени по ответам всех эталонов вместе: у CDN ответ зависит от сервера и места, и адресов
+    набирается несколько (другой адрес сайта, когда его адрес закрыт)."""
+    from utils.dns_wire import TYPE_A
+
+    found: list[str] = []
+    for resolver in REFERENCE_RESOLVERS:
+        try:
+            answer = query_doh(resolver.address, host, TYPE_A, timeout_s=timeout_s)
+            values = answer.values(TYPE_A) if answer is not None else []
+        except Exception:
+            values = []
+        for value in values:
+            if str(value) not in found:
+                found.append(str(value))
+    return found

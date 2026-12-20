@@ -62,20 +62,9 @@ def _same_subnet(address: str, span: int = SAME_SUBNET_SPAN) -> list[str]:
 
 
 def _dns_answers(host: str) -> list[str]:
-    from utils.dns_reference import REFERENCE_RESOLVERS
-    from utils.dns_wire import TYPE_A, query_doh
+    from utils.dns_reference import reference_addresses
 
-    found: list[str] = []
-    for resolver in REFERENCE_RESOLVERS:
-        try:
-            answer = query_doh(resolver.address, host, TYPE_A, timeout_s=3.0)
-            values = answer.values(TYPE_A) if answer is not None else []
-        except Exception:
-            values = []
-        for value in values:
-            if value not in found:
-                found.append(str(value))
-    return found
+    return reference_addresses(host)
 
 
 def find_alternative(
