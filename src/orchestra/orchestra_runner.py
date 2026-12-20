@@ -39,44 +39,14 @@ from orchestra.native_events import EventTail, format_event
 
 
 def _drop_expired_fallbacks(home_path: str = "") -> None:
-    try:
-        from hosts.address_fallback_block import drop_expired
+    """Запуск оркестратора: строки блока «Запасные адреса» проверяются сразу (orchestra.fallback_watch) — нужные
+    продлеваются, ненужные уходят. Дальше то же раз в полчаса делает фоновая проверка программы."""
+    _ = home_path
+    from orchestra.fallback_watch import run
 
-        drop_expired()
-    except Exception as e:
-        log(f"Оркестратор: устаревшие запасные адреса hosts не убраны: {e}", "DEBUG")
-    _drop_needless_fallbacks(home_path)
+    run("запуск оркестратора")
 
 
-def _drop_needless_fallbacks(home_path: str) -> None:
-    """Запасной адрес в hosts только когда родной закрыт по IP (владелец 2026-12-20, «принцип минимальных
-    изменений»): при запуске родные адреса каждой строки проверяются по уровням, ненужные строки уходят."""
-    try:
-        from pathlib import Path
-
-        from hosts.address_fallback_block import drop_names, entries
-        from hosts.hosts import safe_read_hosts_file
-        from orchestra.address_fallback import needless_entries
-        from orchestra.home_networks import load as load_home
-        from utils.probe_gate import user_run_active
-
-        if user_run_active():
-            return
-        rows = entries(safe_read_hosts_file() or "")
-        if not rows:
-            return
-        home = load_home(Path(home_path)) if home_path else None
-        needless = needless_entries(rows, is_home=home.contains if home else None)
-        if needless and drop_names(needless):
-            log(f"Оркестратор: запасные адреса hosts убраны — родной адрес не закрыт: {', '.join(sorted(needless))}", "INFO")
-            try:
-                from dns.commands import flush_dns_cache
-
-                flush_dns_cache()
-            except Exception:
-                pass
-    except Exception as e:
-        log(f"Оркестратор: проверка запасных адресов hosts не удалась: {e}", "DEBUG")
 from orchestra.native_store import OrchestraStore
 from winws_runtime.engine.process_control import stop_process, wait_process_exit
 from winws_runtime.engine.startup import (

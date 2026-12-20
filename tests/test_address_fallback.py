@@ -188,7 +188,9 @@ def test_a_fallback_line_goes_when_the_own_address_is_not_closed(tmp_path):
     from datetime import datetime, timedelta
 
     from hosts.address_fallback_block import drop_names, entries, set_entry
-    from orchestra.address_fallback import needless_entries, probe_address
+    from hosts.address_fallback_block import apply_watch
+    from orchestra.address_fallback import probe_address
+    from orchestra.fallback_watch import check
 
     control = socket.socket()
     control.bind(("127.0.0.2", 0))
@@ -217,9 +219,11 @@ def test_a_fallback_line_goes_when_the_own_address_is_not_closed(tmp_path):
         for name in own:
             assert set_entry(name, "127.0.0.9", read_hosts_file=read, write_hosts_file=write)
         rows = entries(hosts["text"])
-        needless = needless_entries(rows, resolve=lambda name: own[name], probe=probe, is_home=lambda ip: ip == "127.0.0.7")
-        assert sorted(needless) == ["home.test", "open.test"]
-        assert drop_names(needless, read_hosts_file=read, write_hosts_file=write)
+        assert len(rows) == 4
+        report = check(read=read, resolve=lambda name: own[name], probe=probe, alive=lambda ip, name: True,
+                       search=lambda name, bad: "", is_home=lambda ip: ip == "127.0.0.7",
+                       apply=lambda keep, drop, now: apply_watch(keep, drop, now=now, read_hosts_file=read, write_hosts_file=write))
+        assert sorted(report.dropped) == ["home.test", "open.test"]
         assert sorted(entries(hosts["text"])) == ["closed.test", "unknown.test"]
         assert "127.0.0.1 localhost" in hosts["text"]
     finally:
@@ -335,13 +339,49 @@ def test_address_silent_at_tls_for_any_name_is_redirected_by_the_engine_not_host
     assert "TLS к адресу режут целиком" in format_event(events[0])
 
 
-def test_a_hosts_line_for_an_address_silent_at_tls_is_kept():
-    """«Записать в hosts» из подбора (2026-12-20): родной адрес молчит на TLS с любым именем — строка нужна,
-    проверка ненужных строк при запуске оркестратора её не убирает."""
-    from orchestra.address_fallback import AddressProbe, needless_entries
+def test_the_fallback_watch_keeps_needed_lines_alive_and_drops_the_rest():
+    """Владелец 2026-12-20: строка на сутки, но сайт должен открываться всегда — фоновый модуль продлевает строку,
+    пока родной адрес закрыт, меняет запасной, когда тот умер, и убирает строку, когда родной открылся."""
+    from datetime import datetime, timedelta
 
-    rows = {"7tv.io": "95.217.175.63", "open.example": "1.2.3.4"}
-    dns = {"7tv.io": ["65.109.41.220"], "open.example": ["5.6.7.8"]}
-    verdicts = {"65.109.41.220": "tls_silent", "5.6.7.8": "sni_block"}
-    gone = needless_entries(rows, resolve=lambda name: dns[name], probe=lambda ip: AddressProbe(verdicts[ip]))
-    assert gone == ["open.example"]
+    from hosts.address_fallback_block import apply_watch, entries, set_entry
+    from orchestra.address_fallback import AddressProbe
+    from orchestra.fallback_watch import check
+
+    start = datetime(2026, 12, 20, 18, 0)
+    hosts = {"text": "127.0.0.1 localhost\n"}
+    read, write = (lambda: hosts["text"]), (lambda text: hosts.update(text=text) or True)
+    for name, ip in (("7tv.io", "95.217.175.63"), ("dead.example", "10.9.9.9"), ("open.example", "10.1.1.1"),
+                     ("redir.example", "10.2.2.2")):
+        assert set_entry(name, ip, now=start, read_hosts_file=read, write_hosts_file=write)
+    dns = {"7tv.io": ["65.109.41.220"], "dead.example": ["10.8.8.8"], "open.example": ["10.5.5.5"], "redir.example": ["10.6.6.6"]}
+    verdicts = {"65.109.41.220": "tls_silent", "10.8.8.8": "ip_banned", "10.5.5.5": "sni_block", "10.6.6.6": "sni_block"}
+    writes = []
+
+    def run(now, **over):
+        kw = dict(read=read, resolve=lambda name: dns[name], probe=lambda ip: AddressProbe(verdicts[ip]),
+                  alive=lambda ip, name: ip != "10.9.9.9", search=lambda name, bad: "10.7.7.7",
+                  redirected=frozenset({"10.6.6.6"}),
+                  apply=lambda keep, drop, now: writes.append((dict(keep), set(drop))) or apply_watch(
+                      keep, drop, now=now, read_hosts_file=read, write_hosts_file=write))
+        kw.update(over)
+        return check(now=now, **kw)
+
+    # half an hour later: the reopened site goes, the dead fallback is replaced, the rest is left alone (no renewal yet)
+    report = run(start + timedelta(minutes=30))
+    assert report.dropped == ["open.example"] and report.replaced == {"dead.example": "10.7.7.7"}
+    assert sorted(report.kept) == ["7tv.io", "redir.example"] and report.renewed == []
+    rows = entries(hosts["text"])
+    assert sorted(rows) == ["7tv.io", "dead.example", "redir.example"] and rows["dead.example"][0] == "10.7.7.7"
+    # the PC was off for 30 hours: the expired lines are still needed and come back for a day
+    later = start + timedelta(hours=30)
+    report = run(later)
+    assert sorted(report.renewed) == ["7tv.io", "dead.example", "redir.example"]
+    rows = entries(hosts["text"])
+    assert rows["7tv.io"] == ("95.217.175.63", later + timedelta(hours=24))
+    # no network: nothing is decided and nothing is written
+    count = len(writes)
+    report = run(later + timedelta(hours=20), probe=lambda ip: AddressProbe("net_down"))
+    assert report.offline and len(writes) == count
+    # an address silent at TLS for any name keeps its line (BlockCheck «Записать в hosts», 7tv.io 2026-12-20)
+    assert "7tv.io" in entries(hosts["text"])

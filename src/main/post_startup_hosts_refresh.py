@@ -8,6 +8,9 @@ from main.post_startup_threading import enqueue_subsystem_task, schedule_after
 # всегда (владелец 2026-12-18); дальше интервал (раз в шесть часов, оборванную — через полчаса) решает шлюз:
 # utils.probe_gate.HOSTS_ADDRESSES.
 HOSTS_ADDRESS_CHECK_TICK_MS = 3600 * 1000
+# Блок «Запасные адреса» проверяется при запуске и раз в полчаса (orchestra.fallback_watch): без строк в блоке
+# проверка сети не трогает
+FALLBACK_WATCH_TICK_MS = 30 * 60 * 1000
 
 
 def install_hosts_applied_selection_refresh(
@@ -86,9 +89,23 @@ def install_hosts_applied_selection_refresh(
         _start_hosts_applied_selection_refresh()
         schedule_after(HOSTS_ADDRESS_CHECK_TICK_MS, _on_periodic_tick)
 
+    def _run_fallback_watch() -> None:
+        if not is_startup_host_alive(startup_host):
+            return
+        from orchestra.fallback_watch import run
+
+        run()
+
+    def _on_fallback_watch_tick() -> None:
+        if not is_startup_host_alive(startup_host):
+            return
+        enqueue_subsystem_task("dns", "HostsFallbackWatch", _run_fallback_watch)
+        schedule_after(FALLBACK_WATCH_TICK_MS, _on_fallback_watch_tick)
+
     def _start_and_schedule() -> None:
         _start_hosts_applied_selection_refresh(at_start=True)
         schedule_after(HOSTS_ADDRESS_CHECK_TICK_MS, _on_periodic_tick)
+        _on_fallback_watch_tick()
 
     bind_startup_gate(
         startup_host.startup_interactive_ready,

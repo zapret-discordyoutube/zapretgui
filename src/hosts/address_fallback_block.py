@@ -18,7 +18,7 @@ from ipaddress import ip_address
 
 from log.log import log
 
-__all__ = ["BLOCK_BEGIN", "BLOCK_END", "TTL", "build_hosts_content", "drop_expired", "drop_names", "entries", "set_entry"]
+__all__ = ["BLOCK_BEGIN", "BLOCK_END", "TTL", "apply_watch", "build_hosts_content", "drop_expired", "drop_names", "entries", "set_entry"]
 
 BLOCK_BEGIN = "# >>> zapretgui:address-fallback begin >>>"
 BLOCK_END = "# <<< zapretgui:address-fallback end <<<"
@@ -167,3 +167,27 @@ def drop_names(
         return True
     return _change(lambda current: {k: v for k, v in current.items() if k not in drop}, read_hosts_file,
                    write_hosts_file, now or datetime.now())
+
+
+def apply_watch(
+    keep: dict[str, str],
+    drop,
+    *,
+    now: datetime | None = None,
+    read_hosts_file: Callable[[], str | None] | None = None,
+    write_hosts_file: Callable[[str], bool] | None = None,
+) -> bool:
+    """Итог фоновой проверки (orchestra.fallback_watch) одной записью: имена из keep — на сутки с этим адресом (и
+    строки с вышедшим сроком, которые ещё нужны, возвращаются), имена из drop уходят."""
+    moment = now or datetime.now()
+    gone = {str(name or "").strip().lower() for name in drop}
+
+    def change(current):
+        current = {name: value for name, value in current.items() if name not in gone}
+        for name, ip in keep.items():
+            key = str(name or "").strip().lower()
+            if _valid(ip, key):
+                current[key] = (ip, moment + TTL)
+        return current
+
+    return _change(change, read_hosts_file, write_hosts_file, moment)
