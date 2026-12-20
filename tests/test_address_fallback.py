@@ -354,8 +354,11 @@ def test_the_fallback_watch_keeps_needed_lines_alive_and_drops_the_rest():
     for name, ip in (("7tv.io", "95.217.175.63"), ("dead.example", "10.9.9.9"), ("open.example", "10.1.1.1"),
                      ("redir.example", "10.2.2.2")):
         assert set_entry(name, ip, now=start, read_hosts_file=read, write_hosts_file=write)
-    dns = {"7tv.io": ["65.109.41.220"], "dead.example": ["10.8.8.8"], "open.example": ["10.5.5.5"], "redir.example": ["10.6.6.6"]}
-    verdicts = {"65.109.41.220": "tls_silent", "10.8.8.8": "ip_banned", "10.5.5.5": "sni_block", "10.6.6.6": "sni_block"}
+    # 7tv.io: one address of five is closed — the browser may get exactly that one, the line stays
+    dns = {"7tv.io": ["46.62.197.208", "65.109.41.220", "95.217.169.88"], "dead.example": ["10.8.8.8"],
+           "open.example": ["10.5.5.5", "10.5.5.6"], "redir.example": ["10.6.6.6"]}
+    verdicts = {"65.109.41.220": "tls_silent", "46.62.197.208": "sni_block", "95.217.169.88": "sni_block",
+                "10.8.8.8": "ip_banned", "10.5.5.5": "sni_block", "10.5.5.6": "sni_block", "10.6.6.6": "sni_block"}
     writes = []
 
     def run(now, **over):

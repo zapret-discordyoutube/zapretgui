@@ -8,10 +8,11 @@
 Раз в полчаса, при запуске программы и при запуске оркестратора, для каждой строки:
 
 1. родные адреса имени — по ответам эталонных DNS-серверов (без запасного), до трёх;
-2. проба по уровням (address_fallback.probe_address). Родной адрес отвечает — строка не нужна и уходит: в hosts
+2. проба по уровням (address_fallback.probe_address). Все родные адреса отвечают — строка не нужна и уходит: в hosts
    только то, без чего сайт не открыть (владелец 2026-12-20, «принцип минимальных изменений»). Адрес российского
    сервиса не закрывают — строка тоже уходит;
-3. родные адреса закрыты (по IP или TLS к ним режут целиком) — проверяется запасной адрес с именем сайта. Отвечает —
+3. хоть один родной адрес закрыт (по IP или TLS к нему режут целиком): DNS может отдать браузеру как раз его
+   (у 7tv.io закрыт один адрес из пяти) — проверяется запасной адрес с именем сайта. Отвечает —
    строка продлевается на сутки, когда до конца срока меньше RENEW_BEFORE (так hosts пишется не чаще двух раз в
    сутки). Не отвечает — ищется другой рабочий адрес (address_fallback.find_alternative), и строка меняется на него;
 4. нет сети или ответа DNS — ничего не решается, строка остаётся как есть.
@@ -48,8 +49,9 @@ class WatchReport:
     offline: bool = False
 
 
-def decide(name: str, fallback: str, *, resolve, probe, is_home=None, redirected=frozenset(), limit: int = 3) -> tuple[str, list[str]]:
-    """Нужна ли строка: DROP — родной адрес открыт; CLOSED — закрыт; UNKNOWN — не узнать; OFFLINE — нет сети."""
+def decide(name: str, fallback: str, *, resolve, probe, is_home=None, redirected=frozenset(), limit: int = 6) -> tuple[str, list[str]]:
+    """Нужна ли строка: CLOSED — хоть один родной адрес закрыт (браузер может попасть на него: у 7tv.io закрыт один
+    адрес из пяти, 2026-12-20); DROP — все родные адреса открыты; UNKNOWN — не узнать; OFFLINE — нет сети."""
     v4 = ":" not in str(fallback)
     originals = [ip for ip in resolve(name) if ip != fallback and (":" not in ip) == v4][:limit]
     if not originals:
@@ -60,9 +62,12 @@ def decide(name: str, fallback: str, *, resolve, probe, is_home=None, redirected
     verdicts = ["redirected" if ip in redirected else probe(ip).verdict for ip in originals]
     if all(verdict == "net_down" for verdict in verdicts):
         return OFFLINE, originals
-    if any(verdict not in (*_CLOSED, "net_down") for verdict in verdicts):
-        return DROP, originals
-    return CLOSED, originals
+    closed = [ip for ip, verdict in zip(originals, verdicts) if verdict in _CLOSED]
+    if closed:
+        return CLOSED, closed
+    if any(verdict == "net_down" for verdict in verdicts):
+        return UNKNOWN, originals
+    return DROP, originals
 
 
 def check(
