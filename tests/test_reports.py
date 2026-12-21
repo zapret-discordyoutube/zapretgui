@@ -252,3 +252,9 @@ def test_stuck_summary_names_the_sites():
         for _ in range(3 + i):
             col.add_engine_event(_event(ev="fail", host=f"s{i}.com"))
     assert col.stuck() and col.stuck_hosts()[0] == "s4.com" and len(col.stuck_hosts()) == 5
+
+
+def test_log_request_summary_is_sanitized(tmp_path):
+    service = _service(tmp_path, FakeSender())
+    service.request_log("engine", {"output": [r"C:\Users\Ivan\Zapret token=abc"]})
+    assert service._log_requests[0][1]["output"] == [r"C:\Users\<user>\Zapret token=<hidden>"]

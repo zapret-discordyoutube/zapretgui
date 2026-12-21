@@ -735,13 +735,14 @@ def open_whats_new_window(parent, *, updater_feature, version: str, language: st
 
     def run() -> None:
         try:
-            history = tuple(updater_feature.load_release_history(version) or ())
+            ok, payload = True, tuple(updater_feature.load_release_history(version) or ())
         except Exception as exc:
-            signal, payload = bridge.failed, str(exc) or type(exc).__name__
-        else:
-            signal, payload = bridge.loaded, history
+            ok, payload = False, str(exc) or type(exc).__name__
         try:
-            signal.emit(payload)
+            # и сам сигнал берётся здесь: окно могли закрыть, пока шла загрузка, и тогда уже обращение к
+            # bridge.loaded бросает RuntimeError (автоотчёты 2026-12-21: падение потока whats-new-load,
+            # «wrapped C/C++ object of type _HistoryBridge has been deleted»)
+            (bridge.loaded if ok else bridge.failed).emit(payload)
         except RuntimeError:
             # Окно уже закрыли — показывать некому.
             pass

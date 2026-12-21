@@ -917,6 +917,12 @@ class OrchestraRunner:
                 log(self.last_start_error, "ERROR")
                 self._emit(f"[❌ ERROR] {self.last_start_error}")
                 self._emit_startup_diagnostics(diagnostics)
+                # падение движка при запуске — в автоотчёт с выводом движка (2026-12-21: 0xC0000005 через 2,4 с
+                # пришёл только строкой ошибки, без журнала)
+                from reports.public import request_log_upload
+
+                request_log_upload("engine", {"exit_code": int(exit_code), "uptime_s": round(uptime_sec, 1), "early": True,
+                                              "output": list(self.last_exit_info.get("recent_output") or [])[-8:]})
                 self.stop_event.set()
                 self.running_process = None
                 return False

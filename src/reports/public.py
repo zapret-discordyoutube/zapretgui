@@ -83,6 +83,9 @@ class Service:
         self._wake.set()
 
     def request_log(self, trigger: str, summary: dict | None = None) -> None:
+        from reports.sanitize import clean_value
+
+        summary = clean_value(dict(summary or {}))
         with self._lock:
             if all(t != trigger for t, _s in self._log_requests):
                 self._log_requests.append((trigger, summary or {}))
