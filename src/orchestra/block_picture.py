@@ -155,14 +155,35 @@ def _line(site: SitePicture) -> str:
     return f"{site_label(site.host)} [{title}] — " + " · ".join(parts)
 
 
+def _nameless(found: list[SitePicture], limit: int = 4) -> list[str]:
+    """Адреса без имени по программам: «qbittorrent.exe: адресов без имени 120, отвечали 31, молчали 89»."""
+    per: dict[str, list[int]] = {}
+    for site in found:
+        if "/" in site.host:
+            app = site.apps.most_common(1)[0][0] if site.apps else "программа не узнана"
+            row = per.setdefault(app, [0, 0])
+            row[0 if site.ok else 1] += 1
+    rows = sorted(per.items(), key=lambda item: -sum(item[1]))[:limit]
+    return [f"{app}: адресов без имени {good + bad}, отвечали {good}, молчали {bad}" for app, (good, bad) in rows]
+
+
 def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", limit: int = 15, now: float | None = None) -> list[str]:
     """Строки сводки для журнала: сайты с бедой (неудачи без удач — первыми), не больше limit."""
-    sites = [site for site in pictures(events, since=since) if site.fail >= 2 or (site.kinds and not site.ok)]
-    if not sites:
-        return []
-    sites.sort(key=lambda s: (s.ok > 0, -(s.fail - s.ok), s.host))
+    found = pictures(events, since=since)
+    # адреса без имени (участники раздач, игроки, узлы VPN) — одной строкой на программу: у торрента их сотни, и они
+    # вытесняли из сводки настоящие сайты (автоотчёты 2026-12-22)
+    sites = [site for site in found if "/" not in site.host and (site.fail >= 2 or (site.kinds and not site.ok))]
     stamp = datetime.fromtimestamp(now).strftime("%H:%M:%S") if now else datetime.now().strftime("%H:%M:%S")
-    lines = [f"[{stamp}] 📋 {title}: сайты с блокировкой — {len(sites)}" + (f", показаны {limit}" if len(sites) > limit else "")]
+    ok, fail = sum(site.ok for site in found), sum(site.fail for site in found)
+    if ok + fail == 0 and not sites:
+        return []
+    lines = [f"[{stamp}] 📊 {title}: соединений с итогом {ok + fail}, удач {ok} ({round(100 * ok / max(1, ok + fail))} %), "
+             f"сайтов {sum('/' not in site.host for site in found)}"]
+    lines += [f"[{stamp}] 📊   {text}" for text in _nameless(found)]
+    if not sites:
+        return lines
+    sites.sort(key=lambda s: (s.ok > 0, -(s.fail - s.ok), s.host))
+    lines += [f"[{stamp}] 📋 {title}: сайты с блокировкой — {len(sites)}" + (f", показаны {limit}" if len(sites) > limit else "")]
     lines += [f"[{stamp}] 📋   {_line(site)}" for site in sites[:limit]]
     return lines
 

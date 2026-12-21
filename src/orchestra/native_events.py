@@ -155,6 +155,32 @@ def _fake_bytes(event: dict) -> str:
     return f" (браузер послал {sent} байт, сервер подтвердил {acked}{reset})"
 
 
+# код отказа TLS (RFC 8446, раздел 6.2): чем именно ответил сервер или фильтр
+TLS_ALERT = {
+    0: "закрыл соединение", 10: "неожиданное сообщение", 20: "испорченная запись", 22: "слишком длинная запись",
+    40: "не договорились о шифровании", 42: "плохой сертификат", 47: "неверный параметр", 48: "неизвестный центр сертификатов",
+    49: "доступ запрещён", 50: "не смог разобрать запрос", 51: "ошибка расшифровки", 70: "не та версия TLS",
+    71: "слабое шифрование", 80: "внутренняя ошибка сервера", 86: "недопустимый откат версии", 90: "отменено",
+    109: "не хватает расширения", 110: "лишнее расширение", 112: "не знает такого имени", 116: "нужен сертификат",
+    120: "не поддерживает протокол",
+}
+
+
+def alert_text(event: dict) -> str:
+    code = _count(event.get("alert"))
+    return f"{TLS_ALERT.get(code, 'неизвестный код')}, код {code}" if code > 0 else ""
+
+
+def srv_refuses_text(event: dict) -> str:
+    """Сервер сам отказывает и проверенной стратегии (движок, orch_alert_counts): doh.sb в журнале пользователя 2026-12-22
+    отказал и без обхода, и на чужое имя, а оркестратор забраковал стратегию с 3776 удачами и перебрал ещё полсотни."""
+    n = _count(event.get("n"))
+    more = f", отказов с прошлой такой строки: {n}" if n > 1 else ""
+    code = alert_text(event)
+    return (f"сервер {event.get('ip') or '?'} сам отказывает{f' ({code})' if code else ''}, хотя стратегия {event.get('strategy') or '?'} здесь "
+            f"уже много раз работала: она остаётся, перебор не начинается, пока отказы не продлятся несколько минут{more}")
+
+
 def why_text(event: dict) -> str:
     why = str(event.get("why") or "")
     template = WHY_TEXT.get(why, "")
@@ -170,6 +196,8 @@ def why_text(event: dict) -> str:
         loc=str(event.get("loc") or "другой сайт"),
         bytes=_fake_bytes(event),
     )
+    if why == "alert" and alert_text(event):
+        text += f" ({alert_text(event)})"
     # a stuck QUIC handshake turns QUIC off only for a short while, then another strategy is tried (engine 2026-12-18)
     off = _count(event.get("off"))
     if off > 0:
@@ -309,6 +337,9 @@ def block_kind(event: dict) -> str:
         if 12 <= kb <= 26:
             return "обрыв по объёму, как у ТСПУ (около 16 КБ)"
         return "ответ оборван на середине"
+    if "/" in str(event.get("host") or "") and why in ("silent", "udp_no_answer", "no_answer", "retrans"):
+        # адрес без имени: участник раздачи, игрок, узел VPN — чаще всего он просто выключен (2026-12-22: 2/3 таких неудач)
+        return "собеседник выключен или недоступен, либо его адрес закрыт"
     return BLOCK_KIND.get(why, "")
 
 
@@ -370,7 +401,7 @@ def details_text(event: dict) -> str:
 def addr_blocked_text(event: dict) -> str:
     """The engine saw many strategies fail alike on one address of a site (event «addr_blocked»)."""
     ip, n = str(event.get("ip") or ""), _count(event.get("n"))
-    return f"адрес {ip} молчит: {n} разных стратегий не получили ответа. Программа проверяет, закрыт ли сам адрес"
+    return f"адрес {ip} не открывается: {n} разных стратегий подряд без удачи (тишина или отказ). Программа проверяет, закрыт ли сам адрес"
 
 
 def addr_fallback_text(event: dict) -> str:
@@ -574,6 +605,9 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
     if kind == "server":
         return f"[{stamp}] 🧭 SERVER: {host} [{pool}] — {server_text(event)}"
+    if kind == "srv_refuses":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 🙅 SERVER REFUSES: {host} [{pool}]{app_tag(event)} — {srv_refuses_text(event)}" + (f" | {where}" if where else "")
     if kind == "refused":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🚪 REFUSED: {host} [{pool}]{app_tag(event)} — {refused_text(event)}" + (f" | {where}" if where else "")

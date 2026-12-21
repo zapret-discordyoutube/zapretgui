@@ -1052,6 +1052,7 @@ class OrchestraRunner:
             log(f"Оркестратор запущен (PID: {self.running_process.pid})", "INFO")
             self._emit(f"[INFO] Оркестратор запущен (PID: {self.running_process.pid})")
             self._emit(f"[INFO] Лог сессии: {self.current_log_id}")
+            self._emit(f"[INFO] {self._session_facts()}")
             if total_locked:
                 self._emit(f"[INFO] Закреплено сайтов: {total_locked}")
             threading.Thread(target=self._report_hosts_sinks, name="hosts-foreign-blocks", daemon=True).start()
@@ -1061,6 +1062,35 @@ class OrchestraRunner:
             self.last_start_error = f"Ошибка запуска оркестратора: {e}"
             log(self.last_start_error, "ERROR")
             return False
+
+    def _session_facts(self) -> str:
+        """Первая строка запуска: чем и с чем он работает. Раньше версию программы и число закрытых адресов в чужом
+        журнале приходилось угадывать, и старые запуски путались с новыми (автоотчёты 2026-12-22)."""
+        import platform
+
+        facts = []
+        try:
+            from config.build_info import APP_VERSION
+
+            facts.append(f"Zapret {APP_VERSION}")
+        except Exception:
+            pass
+        facts.append(f"{platform.system()} {platform.release()} ({platform.version()[:24]})")
+        try:
+            from reports.hints import engine_hints_path
+
+            with open(engine_hints_path(self.data_path), encoding="utf-8", errors="replace") as f:
+                facts.append(f"подсказок других людей: {sum(1 for line in f if line.strip())}")
+        except Exception:
+            facts.append("подсказок других людей: нет")
+        try:
+            from orchestra.address_redirect import active as redirects
+            from orchestra.closed_addresses import active as closed
+
+            facts.append(f"закрытых адресов: {len(closed(self._closed_ips_path()))}, подмен адресов: {len(redirects(self._redirects_path()))}")
+        except Exception:
+            pass
+        return "Запуск: " + " · ".join(facts)
 
     def _report_hosts_sinks(self) -> None:
         """Чужие строки hosts «0.0.0.0 сайт» закрывают сайт раньше движка: в журнале запуска о таком сайте иначе ни

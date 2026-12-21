@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, faster_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, unlock_reason, server_text, storm_text, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text
+from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, faster_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, srv_refuses_text, unlock_reason, server_text, storm_text, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -29,11 +29,12 @@ _KINDS = {
     "storm": ("🌊", "поток соединений без ответа", "warn"),
     "server": ("🧭", "свой подбор для сервера", "warn"),
     "refused": ("🚪", "сервер закрыт, взят запасной", "warn"),
+    "srv_refuses": ("🙅", "сервер сам отказывает", "warn"),
 }
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
-FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late", "syn_broken", "storm", "server", "refused"})
-IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach", "storm", "server", "refused"})
+FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late", "syn_broken", "storm", "server", "refused", "srv_refuses"})
+IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach", "storm", "server", "refused", "srv_refuses"})
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,8 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
         reason = str(event.get("reason") or "") or storm_text(event)
     elif kind == "server":
         reason = str(event.get("reason") or "") or server_text(event)
+    elif kind == "srv_refuses":
+        reason = str(event.get("reason") or "") or srv_refuses_text(event)
     elif kind == "refused":
         reason = str(event.get("reason") or "") or refused_text(event)
     elif kind == "dns_forged":
@@ -151,7 +154,7 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS SILENT|ADDRESS|FASTER|LATE|STORM|SERVER|REFUSED):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS SILENT|ADDRESS|FASTER|LATE|STORM|SERVER REFUSES|SERVER|REFUSED):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+—\s+(?P<why5>.*)$"
@@ -159,7 +162,7 @@ _LOG_RE = re.compile(
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)"
     r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ|стратегия сломала соединение)|(?P<stub>заглушка провайдера вместо сайта)))?\))?\s*$"
 )
-_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS SILENT": "addr_blocked", "ADDRESS": "addr_fallback", "FASTER": "faster", "LATE": "late", "STORM": "storm", "SERVER": "server", "REFUSED": "refused"}
+_LOG_KIND = {"SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS SILENT": "addr_blocked", "ADDRESS": "addr_fallback", "FASTER": "faster", "LATE": "late", "STORM": "storm", "SERVER": "server", "REFUSED": "refused", "SERVER REFUSES": "srv_refuses"}
 
 
 def parse_log_line(line: str) -> dict | None:

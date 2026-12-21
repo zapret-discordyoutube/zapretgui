@@ -200,7 +200,7 @@ def test_closed_address_and_the_fallback_read_back():
         head = line.split(" — ", 1)[1].split(": ", 1)[0]
         assert head not in line.split(" — ", 1)[1].split(": ", 1)[1], line
     blocked = format_event({"t": 0, "ev": "addr_blocked", "pool": "tls", "host": "playtester.io", "ip": "216.150.1.1", "n": 6})
-    assert "ADDRESS SILENT: playtester.io [TLS]" in blocked and "адрес 216.150.1.1 молчит: 6 разных стратегий" in blocked
+    assert "ADDRESS SILENT: playtester.io [TLS]" in blocked and "адрес 216.150.1.1 не открывается: 6 разных стратегий" in blocked
     assert parse_log_line(blocked)["ev"] == "addr_blocked"
     found = format_event({"t": 0, "ev": "addr_fallback", "pool": "tls", "host": "playtester.io", "ip": "76.76.21.21", "bad_ip": "216.150.1.1", "n": 1})
     assert "ADDRESS: playtester.io [TLS]" in found and "взят 76.76.21.21" in found and "на сутки" in found
@@ -808,3 +808,32 @@ def test_a_server_of_its_own_and_a_refused_server_read_back_from_the_log():
     assert OWN_SERVER_NOTE in format_event({**fail, "n": 1}) and OWN_SERVER_NOTE not in format_event({**fail, "n": 0})
     assert "сразу отказано" in format_event(fail)
     assert "одного этого сервера" in choose_reason(18)
+
+
+def test_a_server_that_refuses_by_itself_is_named_with_the_code_of_its_refusal():
+    """ZAP-7602 2026-12-22: doh.sb answered every try with a TLS alert, and the log could not tell which."""
+    from orchestra.event_view import FEED_KINDS, parse_log_line
+    from orchestra.native_events import format_event
+
+    base = {"t": 0, "pool": "tls", "host": "doh.sb", "strategy": "dronatar_4_2", "ip": "45.11.45.11", "port": 443, "app": "svchost.exe"}
+    fail = format_event({**base, "ev": "fail", "why": "alert", "alert": 80})
+    assert "отказ TLS (внутренняя ошибка сервера, код 80)" in fail
+    line = format_event({**base, "ev": "srv_refuses", "alert": 40, "n": 12})
+    assert "SERVER REFUSES: doh.sb [TLS] ‹svchost.exe›" in line and "код 40" in line and "dronatar_4_2" in line and "12" in line
+    assert parse_log_line(line)["ev"] == "srv_refuses" and "srv_refuses" in FEED_KINDS
+    assert parse_log_line(format_event({**base, "ev": "server", "from": "1.2.3.0/24", "n": 2}))["ev"] == "server"
+    peer = format_event({**base, "ev": "fail", "host": "94.53.82.0/24", "pool": "unknown", "why": "silent"})
+    assert "собеседник выключен" in peer and "блокировка по имени" not in peer
+
+
+def test_torrent_peers_are_one_line_of_the_summary_and_do_not_push_out_the_sites():
+    from orchestra.block_picture import summary_lines
+
+    events = [{"t": 1, "ev": "fail", "pool": "unknown", "host": f"94.53.{i}.0/24", "strategy": "s", "why": "silent", "app": "utorrent.exe"}
+              for i in range(40) for _ in range(3)]
+    events += [{"t": 1, "ev": "fail", "pool": "tls", "host": "doh.sb", "strategy": "s", "why": "alert"}] * 2
+    events += [{"t": 1, "ev": "success", "pool": "tls", "host": "ok.example", "strategy": "s"}] * 8
+    lines = summary_lines(events, limit=12)
+    assert "соединений с итогом 130, удач 8 (6 %), сайтов 2" in lines[0]
+    assert "utorrent.exe: адресов без имени 40, отвечали 0, молчали 40" in lines[1]
+    assert len(lines) == 4 and "doh.sb" in lines[3]
