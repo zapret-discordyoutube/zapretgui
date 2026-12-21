@@ -21,7 +21,7 @@ def test_notification_names_the_other_build_and_offers_the_button():
 def test_close_kills_what_is_foreign_now_not_the_pids_of_an_old_notification():
     # win10 2026-12-21: an old notification (its copy already gone) must still close the copy that runs now
     killed = []
-    scan = lambda: SimpleNamespace(foreign_paths={22032: r"c:	empzapret-discord-youtube-testinwinws.exe"})
+    scan = lambda: SimpleNamespace(foreign_paths={22032: r"c:\temp\zapret-discord-youtube-test\bin\winws.exe"})
     kill = lambda pid, wait_timeout_ms: killed.append(pid) or True
     ok, text, _ = foreign_winws.close(["1360"], scan=scan, kill=kill)
     assert ok and killed == [22032] and "zapret-discord-youtube-test" in text
@@ -66,3 +66,59 @@ def test_button_routes_to_the_runtime_action():
     callback = handler.build_action_callback({"kind": foreign_winws.ACTION_CLOSE, "value": "4520"}, None)
     callback()
     assert calls == ["4520"]
+
+
+def test_one_place_for_the_warning_and_it_goes_away_when_no_copy_is_left():
+    # win10 22.0.1.53: warnings piled up (one per new set of processes) and stayed after the copy was closed
+    from app.feature_facades.runtime_parts import RuntimeObjects
+
+    shown = []
+    objects = RuntimeObjects(runtime_service=SimpleNamespace(snapshot=lambda: SimpleNamespace(running=True)))
+    objects.notify = shown.append
+    objects.observe_foreign_processes({})
+    assert shown == []  # nothing was shown, nothing to take away
+    objects.observe_foreign_processes(FOREIGN)
+    objects.observe_foreign_processes({4600: r"c:\temp\zapret-discord-youtube-new\bin\winws.exe"})
+    objects.observe_foreign_processes({})
+    assert [p["slot"] for p in shown] == [foreign_winws.SLOT] * 3
+    assert [p["dismiss"] for p in shown] == [False, False, True]
+
+
+def test_logger_echo_of_the_foreign_warning_is_not_a_second_red_toast():
+    from ui.window_notification_center import WindowNotificationCenter
+
+    text = (
+        "[ERROR] Обнаружен посторонний winws рядом с работающим Zapret — два обхода DPI конфликтуют за WinDivert. "
+        r"Закройте другую копию (PID 19864: c:\temp\zapret-discord-youtube-new\bin\winws.exe)"
+    )
+    assert WindowNotificationCenter._is_handled_global_error_notification(text)
+
+
+def test_center_keeps_one_bar_per_slot_and_dismiss_closes_it():
+    from unittest.mock import Mock
+
+    from PyQt6.QtWidgets import QApplication, QWidget
+
+    from ui.window_notification_center import WindowNotificationCenter
+
+    app = QApplication.instance() or QApplication([])
+    parent = QWidget()
+    parent.resize(1000, 700)
+    center = WindowNotificationCenter(
+        parent,
+        startup_state=SimpleNamespace(post_init_ready=True, background_init_started=True),
+        runtime_actions=Mock(), create_open_url_worker=Mock(), create_notification_action_worker=Mock(),
+        show_tray_notification=Mock(), show_page=Mock(), is_window_visible=lambda: True,
+        is_window_minimized=lambda: False,
+    )
+    closed = []
+    center._close_bar = lambda bar: closed.append(bar) if bar is not None else None
+    center.notify(foreign_winws.notification_for(FOREIGN))
+    first = center._slot_bars[foreign_winws.SLOT]
+    center.notify(foreign_winws.notification_for({4600: r"c:\temp\zapret-discord-youtube-new\bin\winws.exe"}))
+    second = center._slot_bars[foreign_winws.SLOT]
+    assert second is not first and closed == [first]
+    center.notify(foreign_winws.dismissal())
+    assert closed == [first, second] and foreign_winws.SLOT not in center._slot_bars
+    parent.deleteLater()
+    app.processEvents()

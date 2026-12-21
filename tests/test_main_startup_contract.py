@@ -2224,6 +2224,7 @@ class StartupRuntimeSetupTests(unittest.TestCase):
                 install_windows_server_wlanapi=Mock(return_value=(True, "")),
                 prepare_launch_conflict_resolution=Mock(),
                 continue_start_after_conflict_resolution=Mock(),
+                close_foreign_winws=Mock(),
             ),
             tray=SimpleNamespace(
                 show_notification_if_available=Mock(),

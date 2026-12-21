@@ -43,7 +43,11 @@ def notification_payload(
     dedupe_window_ms: int = 1500,
     tray_title: str = "",
     tray_content: str = "",
+    slot: str = "",
+    dismiss: bool = False,
 ) -> dict[str, Any]:
+    """slot — место одного уведомления о долгой ситуации: новое уведомление в том же месте заменяет прежнее, а
+    dismiss=True убирает его, когда ситуации больше нет (чужой winws, 2026-12-21: на win10 их копилось по три)."""
     normalized_level = _normalize_text(level, "info").lower()
     if normalized_level not in _LEVELS:
         normalized_level = "info"
@@ -80,6 +84,8 @@ def notification_payload(
         "dedupe_window_ms": max(0, int(dedupe_window_ms)),
         "tray_title": _normalize_text(tray_title),
         "tray_content": _normalize_text(tray_content),
+        "slot": _normalize_text(slot),
+        "dismiss": bool(dismiss),
     }
 
 
@@ -97,6 +103,7 @@ def advisory_notification(
     dedupe_window_ms: int = 1500,
     tray_title: str = "",
     tray_content: str = "",
+    slot: str = "",
 ) -> dict[str, Any]:
     return notification_payload(
         level=level,
@@ -111,7 +118,13 @@ def advisory_notification(
         dedupe_window_ms=dedupe_window_ms,
         tray_title=tray_title,
         tray_content=tray_content,
+        slot=slot,
     )
+
+
+def dismiss_notification(slot: str) -> dict[str, Any]:
+    """Убрать уведомление из этого места (ситуации больше нет)."""
+    return notification_payload(source=_normalize_text(slot, "system"), slot=slot, dismiss=True)
 
 
 def normalize_notification_payload(payload: Any) -> dict[str, Any] | None:
@@ -131,4 +144,6 @@ def normalize_notification_payload(payload: Any) -> dict[str, Any] | None:
         dedupe_window_ms=int(payload.get("dedupe_window_ms", 1500) or 0),
         tray_title=str(payload.get("tray_title") or ""),
         tray_content=str(payload.get("tray_content") or ""),
+        slot=str(payload.get("slot") or ""),
+        dismiss=bool(payload.get("dismiss")),
     )

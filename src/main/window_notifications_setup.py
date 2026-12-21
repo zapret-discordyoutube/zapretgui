@@ -30,7 +30,7 @@ def attach_window_notifications(window, features) -> None:
             install_windows_server_wlanapi=features.runtime.install_windows_server_wlanapi,
             prepare_launch_conflict_resolution=features.runtime.prepare_launch_conflict_resolution,
             continue_start_after_conflict_resolution=features.runtime.continue_start_after_conflict_resolution,
-            close_foreign_winws=getattr(features.runtime, "close_foreign_winws", None),
+            close_foreign_winws=features.runtime.close_foreign_winws,
         ),
         create_open_url_worker=external_actions.create_open_url_worker,
         create_notification_action_worker=external_actions.create_notification_action_worker,

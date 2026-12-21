@@ -60,6 +60,8 @@ class WindowNotificationCenter(QObject):
         self._startup_notification_timer.timeout.connect(self.flush_startup_notification_queue)
         self._recent_signatures: dict[str, float] = {}
         self._recent_content_signatures: dict[str, float] = {}
+        # slot → показанная плашка: в одном месте одно уведомление (app_notifications.notification_payload)
+        self._slot_bars: dict[str, object] = {}
         self._action_handler = WindowNotificationActionHandler(
             notify=self.notify,
             runtime_actions=runtime_actions,
@@ -132,6 +134,9 @@ class WindowNotificationCenter(QObject):
         if text.startswith("- --") and "(ожидается:" in text:
             return True
         if text.startswith("... и еще ") and "файл" in text:
+            return True
+        if text.startswith("обнаружен посторонний winws"):
+            # у чужого winws своё уведомление с кнопкой «Закрыть другую копию» (runtime.foreign_winws)
             return True
         if text.startswith("ошибка preset mode switch"):
             return True
@@ -763,6 +768,24 @@ class WindowNotificationCenter(QObject):
             return ok, message
         return bool(result), ""
 
+    def _dismiss_slot(self, slot: str) -> None:
+        """Ситуации больше нет: убрать её плашку и то, что ещё ждёт показа в очереди запуска."""
+        if not slot:
+            return
+        self._startup_notification_queue = [
+            item for item in self._startup_notification_queue if str(item.get("slot") or "") != slot
+        ]
+        self._close_bar(self._slot_bars.pop(slot, None))
+
+    def _take_slot(self, slot: str, bar) -> None:
+        """Новая плашка в этом месте заменяет прежнюю."""
+        if not slot or bar is None:
+            return
+        previous = self._slot_bars.get(slot)
+        if previous is not None and previous is not bar:
+            self._close_bar(previous)
+        self._slot_bars[slot] = bar
+
     @staticmethod
     def _close_bar(bar) -> None:
         try:
@@ -789,6 +812,9 @@ class WindowNotificationCenter(QObject):
     def _notify_in_window_thread(self, payload: dict | None) -> None:
         normalized = normalize_notification_payload(payload)
         if normalized is None:
+            return
+        if normalized.get("dismiss"):
+            self._dismiss_slot(str(normalized.get("slot") or ""))
             return
 
         try:
@@ -969,6 +995,7 @@ class WindowNotificationCenter(QObject):
 
                 btn.clicked.connect(_wrap)
                 bar.addWidget(btn)
+            self._take_slot(str(payload.get("slot") or ""), bar)
         except Exception as e:
             log(f"Не удалось показать InfoBar уведомление: {e}", "DEBUG")
 

@@ -138,6 +138,14 @@ class RuntimeObjects:
         normalized = {int(pid): str(path or "") for pid, path in dict(foreign or {}).items()}
         pid_set = frozenset(normalized)
         if not pid_set:
+            if self.warned_foreign_pid_set and self.notify is not None:
+                # чужих не осталось (закрыли кнопкой или сами) — убрать предупреждение
+                from winws_runtime.runtime.foreign_winws import dismissal
+
+                try:
+                    self.notify(dismissal())
+                except Exception:
+                    pass
             self.warned_foreign_pid_set = frozenset()
             return
         if pid_set == self.warned_foreign_pid_set:

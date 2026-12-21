@@ -10,9 +10,12 @@
 
 from __future__ import annotations
 
-from app_notifications import advisory_notification, notification_action
+from app_notifications import advisory_notification, dismiss_notification, notification_action
 
 ACTION_CLOSE = "close_foreign_winws"
+# одно место для уведомления: новое (другая копия) заменяет прежнее, а когда чужих не осталось — оно убирается.
+# Проверка 22.0.1.53 на win10: без этого плашки копились (по одной на каждый новый набор процессов)
+SLOT = "runtime.foreign_winws"
 
 
 def _folder(path: str) -> str:
@@ -45,7 +48,13 @@ def notification_for(foreign: dict[int, str]) -> dict | None:
             notification_action("dismiss", "Оставить"),
         ],
         dedupe_key="runtime.foreign_winws." + ",".join(str(pid) for pid in pids),
+        slot=SLOT,
     )
+
+
+def dismissal() -> dict:
+    """Уведомление больше не нужно: чужих winws рядом не осталось."""
+    return dismiss_notification(SLOT)
 
 
 def close(pids, *, scan=None, kill=None) -> tuple[bool, str, list]:
@@ -82,4 +91,4 @@ def close(pids, *, scan=None, kill=None) -> tuple[bool, str, list]:
     return True, f"Закрыто: {', '.join(_folder(foreign[pid]) for pid in closed)}. Обход Zapret работает один.", []
 
 
-__all__ = ["ACTION_CLOSE", "close", "notification_for"]
+__all__ = ["ACTION_CLOSE", "SLOT", "close", "dismissal", "notification_for"]
