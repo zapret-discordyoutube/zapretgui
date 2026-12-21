@@ -14,6 +14,7 @@ import json
 import re
 import secrets
 import time
+from collections import Counter
 from pathlib import Path
 
 from reports.sanitize import clean
@@ -42,6 +43,63 @@ def compact(text: str) -> str:
         last_key, repeats = key, 0
     if repeats:
         out[-1] += f" ×{repeats + 1}"
+    return "\n".join(out)
+
+
+# Трассировка пакетов движка (winws2 --debug): строка на каждый пакет и шаг. В журналах с ней она занимала три
+# четверти объёма (2026-12-21: 70,8 МБ из 96 МБ в 54 журналах из 300) и вытесняла из снимка события оркестратора.
+TRACE_TAIL = 400
+_TRACE = (
+    ("packet", re.compile(r"^packet: id=")),
+    ("ip", re.compile(r"^IP[46]: ")),
+    ("tcp/udp", re.compile(r"^(?:TCP|UDP): len=")),
+    ("desync", re.compile(r"^(?:dpi desync |desync profile search|client mode desync profile|using cached desync profile|"
+                          r"no lua functions in this profile|fixing (?:tcp|udp) checksum)")),
+    ("lua", re.compile(r"^(?:LUA: |\* lua '|profile \d+ \([^)]*\) lua )")),
+)
+
+
+def _trace_kind(line: str) -> str:
+    """Вид строки отладочного вывода движка; "" — строка самой программы или оркестратора.
+
+    Свои строки программы и оркестратора начинаются с «[» (время или метка), стек ошибки — с «Traceback» или отступа;
+    всё остальное в журнале — вывод движка. Шаблоны только подписывают его в сводке."""
+    if not line or line[0] in "[ \t#=" or line.startswith("Traceback"):
+        return ""
+    for kind, pattern in _TRACE:
+        if pattern.match(line):
+            return kind
+    return "other"
+
+
+def condense_engine_trace(text: str, keep: int = TRACE_TAIL) -> str:
+    """Трассировка пакетов: последние keep строк — как есть, более ранние — сводкой на месте каждого отрезка.
+
+    Остальные строки журнала не трогаются: события оркестратора, ошибки и время сохраняются, а в тот же объём
+    снимка входит намного больший отрезок работы.
+    """
+    lines = text.split("\n")
+    kinds = [_trace_kind(line) for line in lines]
+    total = sum(1 for kind in kinds if kind)
+    if total <= keep:
+        return text
+    cut = total - keep  # столько первых строк трассировки уходит в сводки
+    out: list[str] = []
+    run: Counter = Counter()
+    seen = 0
+    for line, kind in zip(lines, kinds):
+        if kind and seen < cut:
+            seen += 1
+            run[kind] += 1
+            continue
+        if run:
+            parts = ", ".join(f"{name} {count}" for name, count in run.most_common())
+            out.append(f"[трассировка пакетов движка: {sum(run.values())} строк пропущено — {parts}]")
+            run = Counter()
+        out.append(line)
+    if run:
+        parts = ", ".join(f"{name} {count}" for name, count in run.most_common())
+        out.append(f"[трассировка пакетов движка: {sum(run.values())} строк пропущено — {parts}]")
     return "\n".join(out)
 
 
@@ -141,7 +199,12 @@ class LogUploads:
                 sources.insert(0, previous)
         share = MAX_TEXT // max(1, len(sources))
         for path in sources:
-            text = compact(clean(_tail(path, share * 3)))[-share:]
+            if path.name.lower().startswith(("orchestra", "winws")):
+                # журнал движка: с запасом — сгущённая трассировка занимает доли прежнего, и в снимок входит больше
+                # времени работы
+                text = compact(clean(condense_engine_trace(_tail(path, share * 6))))[-share:]
+            else:
+                text = compact(clean(_tail(path, share * 3)))[-share:]
             if text:
                 parts.append(f"===== {path.name} =====\n{text}")
         if not parts:

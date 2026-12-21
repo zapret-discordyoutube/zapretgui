@@ -245,6 +245,43 @@ def test_log_snapshot_sends_in_parts_and_limits(tmp_path):
     assert not path.exists()
 
 
+def test_engine_packet_trace_is_condensed_and_program_lines_stay():
+    # 2026-12-21: packet trace was 74% of the log bytes and pushed the orchestrator events out of the snapshot
+    from reports.logs import condense_engine_trace
+
+    lines = ["[18:00:00] → TRY: youtube.com [TLS] strategy=s1"]
+    for i in range(1000):
+        lines += [f"packet: id={i} len=1500 inbound", f"dpi desync src=1.2.3.4:{i} dst=5.6.7.8:443", "fixing tcp checksum"]
+        if i == 500:
+            lines += ["[18:00:05] ✓ SUCCESS: youtube.com strategy=s1", "Traceback (most recent call last):", "  File x"]
+    lines += ["[18:00:09] ✗ FAIL: rutracker.org"]
+    out = condense_engine_trace("\n".join(lines), keep=50).split("\n")
+    assert len(out) < 80
+    for kept in ("[18:00:00] → TRY", "[18:00:05] ✓ SUCCESS", "Traceback", "  File x", "[18:00:09] ✗ FAIL"):
+        assert any(line.startswith(kept) for line in out), kept
+    assert out[-2].startswith("fixing tcp checksum")  # the newest trace lines stay as they are
+    summaries = [line for line in out if line.startswith("[трассировка пакетов движка")]
+    assert len(summaries) == 2 and "packet" in summaries[0]
+
+
+def test_snapshot_condenses_the_engine_log_only(tmp_path):
+    engine = tmp_path / "orchestra_20261221_180000.log"
+    engine.write_text("[18:00:00] → TRY: x\n" + "packet: id=1 len=1\n" * 3000, encoding="utf-8")
+    program = tmp_path / "zapret_log_2026.txt"
+    program.write_text("plain line\n" * 3000, encoding="utf-8")
+    uploads = LogUploads(tmp_path / "uploads", clock=Clock(), sources=lambda: [program, engine], previous=lambda: None)
+    record = json.loads(gzip.decompress(uploads.snapshot("engine").read_bytes()))
+    assert "трассировка пакетов движка" in record["text"] and "→ TRY: x" in record["text"]
+    assert "plain line ×3000" in record["text"]  # the program's own log: only the usual folding of repeats
+
+
+def test_a_log_without_trace_is_not_touched():
+    from reports.logs import condense_engine_trace
+
+    text = "[18:00:00] [INFO] a\n[18:00:01] → TRY: x\nTraceback (most recent call last):\n  File y"
+    assert condense_engine_trace(text, keep=0) == text
+
+
 def test_log_send_resumes_after_network_loss(tmp_path):
     log = tmp_path / "zapret_log.txt"
     log.write_text("x\n" * 200000, encoding="utf-8")
