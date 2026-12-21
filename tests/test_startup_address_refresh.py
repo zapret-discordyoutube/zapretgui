@@ -275,11 +275,18 @@ class StartupAddressRefreshInstallTests(unittest.TestCase):
             "install_hosts_applied_selection_refresh",
             {"hosts_feature": FakeHostsFeature()},
         )
-        # Проверка ждёт сеть — в своей очереди; запись файла — на общей дорожке, после проверки.
-        self.assertEqual(queued, [("dns", "HostsAddressCheck"), ("hosts", "HostsAppliedSelectionRefresh")])
+        # Проверка ждёт сеть — в своей очереди; запись файла — на общей дорожке, после проверки. Наблюдение за запасными
+        # адресами (orchestra.fallback_watch, 86ec65e8) тоже ждёт сеть и стоит в той же очереди.
+        self.assertEqual(
+            queued,
+            [("dns", "HostsAddressCheck"), ("dns", "HostsFallbackWatch"), ("hosts", "HostsAppliedSelectionRefresh")],
+        )
         self.assertEqual(calls, [f"check:{Why.SCHEDULE}", "refresh"])
-        # Дальше раз в час спрашиваем шлюз проб; сам интервал (6 ч) решает он.
-        self.assertEqual(self.scheduled, [3600 * 1000])
+        # Дальше раз в час спрашиваем шлюз проб; сам интервал (6 ч) решает он. Наблюдение за запасными адресами — раз
+        # в полчаса (FALLBACK_WATCH_TICK_MS).
+        from main.post_startup_hosts_refresh import FALLBACK_WATCH_TICK_MS
+
+        self.assertEqual(self.scheduled, [3600 * 1000, FALLBACK_WATCH_TICK_MS])
         # При запуске программы проверка идёт всегда (владелец 2026-12-18), без оглядки на интервал.
         self.assertEqual(self.gate_calls, [{"at_start": True}])
 

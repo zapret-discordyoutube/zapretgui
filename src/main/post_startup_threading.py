@@ -59,6 +59,8 @@ LOCAL_QUEUES: frozenset[str] = frozenset(
         "pages",
         "premium",
         "telegram_proxy",
+        # автоотчёты: при запуске только читают свои файлы и заводят свой поток (сеть — уже в нём)
+        "reports",
     }
 )
 
