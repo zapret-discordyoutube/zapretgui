@@ -363,7 +363,10 @@ class Winws1StrategyRunner(StrategyRunnerBase):
         if completed.returncode == 0:
             return True
 
-        summary = relevant_error_line(output, fallback="first")
+        # без строки с ошибкой показывается последняя: winws1 печатает ход загрузки списков, и место, где он
+        # остановился, — в конце. Автоотчёты 2026-12-21: у ~40 человек «причиной» стояла первая строка
+        # «Loading hostlist …\russia-blacklist.txt», а сам вывод в журнал попадал только первыми 500 знаками
+        summary = relevant_error_line(output, fallback="last")
         if not summary and is_silent_exit(completed.returncode, output):
             message = self._build_silent_exit_message(completed.returncode)
         else:
@@ -371,10 +374,22 @@ class Winws1StrategyRunner(StrategyRunnerBase):
             message = f"Проверка preset для winws не прошла (код {completed.returncode}){detail}"
         self._set_last_error(message, notify=False)
         if output:
-            log(f"Winws1 dry-run error: {output[:500]}", "WARNING")
+            log(f"Winws1 dry-run error (код {completed.returncode}), конец вывода: {output[-1500:]}", "WARNING")
         else:
             log(message, "WARNING")
+        self._report_dry_run_failure(int(completed.returncode), output)
         return False
+
+    @staticmethod
+    def _report_dry_run_failure(code: int, output: str) -> None:
+        """Отказ движка в проверке пресета — в автоотчёт со снимком журнала (конец вывода winws в сводке)."""
+        try:
+            from reports.public import request_log_upload
+
+            tail = [line.strip() for line in str(output or "").splitlines() if line.strip()][-8:]
+            request_log_upload("engine", {"preset_check": "winws1", "exit_code": code, "tail": tail})
+        except Exception:
+            pass
 
     @staticmethod
     def _decode_dry_run_output(stdout_data, stderr_data) -> str:

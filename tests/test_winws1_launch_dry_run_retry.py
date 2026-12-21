@@ -64,6 +64,37 @@ class Winws1LaunchDryRunRetryTests(unittest.TestCase):
             runner._run_preset_dry_run_locked.assert_called_once()
             runner._spawn_process_locked.assert_not_called()
 
+    def test_dry_run_failure_names_where_winws_stopped_and_reports_the_tail(self) -> None:
+        # auto reports 2026-12-21: ~40 installs saw «Loading hostlist …» (the first line) as the reason
+        import subprocess
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            config_path = root / "selected.txt"
+            config_path.write_text("--wf-tcp=443\n", encoding="utf-8")
+            runner = self._runner(root)
+            runner._get_missing_windows_system_dependencies = Mock(return_value=[])
+            runner._winws1_at_config_dir = Mock(return_value=str(root / "at"))
+            runner._create_startup_info = Mock(return_value=None)
+            out = b"Loading hostlist C:\\Zapret\\Dev\\lists\\russia-blacklist.txt\nloading plain text list\nhostlist stopped here\n"
+            done = subprocess.CompletedProcess(args=[], returncode=1, stdout=out, stderr=b"")
+            with patch("subprocess.run", return_value=done), patch("reports.public.request_log_upload") as upload:
+                ok = runner._run_preset_dry_run_locked(SimpleNamespace(launch_args=(f"@{config_path}",)))
+            self.assertFalse(ok)
+            message = runner._set_last_error.call_args[0][0]
+            self.assertIn("hostlist stopped here", message)
+            trigger, summary = upload.call_args[0]
+            self.assertEqual(trigger, "engine")
+            self.assertEqual(summary["exit_code"], 1)
+            self.assertEqual(summary["tail"][-1], "hostlist stopped here")
+
+    def test_not_enough_memory_line_is_the_reason(self) -> None:
+        from winws_runtime.health.winws_output import relevant_error_line
+
+        out = "Loading hostlist C:\\l\\big.txt\nloading plain text list\nNot enough memory to store host list : C:\\l\\big.txt\n"
+        self.assertTrue(relevant_error_line(out).startswith("Not enough memory"))
+
     def test_start_retries_code_one_without_stderr_after_successful_dry_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

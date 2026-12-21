@@ -37,7 +37,7 @@ _BANNER_PATTERNS = (
 # даже если формально похожа на баннер.
 _WINDIVERT_MARKERS = ("windivert:", "error opening filter")
 _ERROR_MARKERS = ("error", "ошибка", "cannot ", "could not", "can't", "no such file", "failed", "invalid", "unknown option",
-                  "not found")
+                  "not found", "not enough memory", "denied")
 
 FallbackLine = Literal["first", "last", "none"]
 
