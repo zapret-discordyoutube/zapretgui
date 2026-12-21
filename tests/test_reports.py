@@ -154,6 +154,20 @@ def test_log_asked_by_the_server_goes_out_with_the_error_group(tmp_path):
     assert "Accept failed on a socket" in part["log"]
 
 
+def test_crash_and_error_logs_carry_the_previous_run_too(tmp_path):
+    # 2026-12-21: an error queued by the previous run came with only the new run's log
+    old = tmp_path / "zapret_log_old.txt"
+    old.write_text("[18:57:00] [ERROR] Наблюдатель обновления не подал признаков жизни\n", encoding="utf-8")
+    new = tmp_path / "zapret_log_new.txt"
+    new.write_text("[18:58:41] new run\n", encoding="utf-8")
+    uploads = LogUploads(tmp_path / "uploads", clock=Clock(), sources=lambda: [new], previous=lambda: old)
+    for trigger in ("error", "crash", "freeze"):
+        record = json.loads(gzip.decompress(uploads.snapshot(trigger).read_bytes()))
+        has_old = "не подал признаков жизни" in record["text"]
+        assert has_old == (trigger != "freeze"), trigger  # a freeze is in this run
+        assert "new run" in record["text"]
+
+
 def test_a_malformed_log_request_is_ignored(tmp_path):
     sender = FakeSender([Answer(202, {"want_log": {"trigger": "error", "sig": "../../etc"}})])
     service = _service(tmp_path, sender, sources=lambda: [])

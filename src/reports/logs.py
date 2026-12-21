@@ -77,11 +77,30 @@ def default_sources() -> list[Path]:
     return paths
 
 
+# поводы, у которых причина могла остаться в прошлом запуске: падение уходит при следующем запуске, а ошибка,
+# о которой просит сервер, могла лежать в очереди с прошлого запуска (2026-12-21: «наблюдатель обновления не подал
+# признаков жизни» пришёл от новой версии, а в снимке был только её журнал)
+PREVIOUS_RUN_TRIGGERS = ("crash", "error")
+
+
+def previous_program_log() -> Path | None:
+    """Журнал программы прошлого запуска: самый свежий zapret_log_*, кроме журнала этого запуска."""
+    try:
+        from log.log import global_logger
+
+        current = Path(global_logger.log_file)
+        logs = sorted((p for p in current.parent.glob("zapret_log_*.txt") if p != current), key=lambda p: p.stat().st_mtime)
+        return logs[-1] if logs else None
+    except Exception:
+        return None
+
+
 class LogUploads:
-    def __init__(self, folder: Path, *, clock=time.time, sources=default_sources) -> None:
+    def __init__(self, folder: Path, *, clock=time.time, sources=default_sources, previous=previous_program_log) -> None:
         self.folder = folder
         self._clock = clock
         self._sources = sources
+        self._previous = previous
 
     # пределы ---------------------------------------------------------------------------------------------------
     def _limits_path(self) -> Path:
@@ -115,8 +134,13 @@ class LogUploads:
         if trigger not in TRIGGERS or not self.allowed(trigger):
             return None
         parts = []
-        share = MAX_TEXT // max(1, len(self._sources()))
-        for path in self._sources():
+        sources = list(self._sources())
+        if trigger in PREVIOUS_RUN_TRIGGERS:
+            previous = self._previous()
+            if previous is not None and previous not in sources:
+                sources.insert(0, previous)
+        share = MAX_TEXT // max(1, len(sources))
+        for path in sources:
             text = compact(clean(_tail(path, share * 3)))[-share:]
             if text:
                 parts.append(f"===== {path.name} =====\n{text}")
