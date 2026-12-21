@@ -677,6 +677,11 @@ class OrchestraRunner:
         extra["home_ipset"] = str(self.paths.shipped_lists_dir / "ipset-ru-white.txt")
         # адреса, которые проба признала закрытыми по IP: движок не перебирает на них стратегии (orchestra.closed_addresses)
         extra["closed_ips"] = self._closed_ips_path()
+        # общие подсказки сервера отчётов (reports.hints): для нового сайта сначала то, что работает у людей того же
+        # провайдера — для сайта, подсети его сервера и вида соединения; движок перечитывает файл сам
+        from reports.hints import engine_hints_path
+
+        extra["hints"] = engine_hints_path(getattr(self, "data_path", "") or ".")
         if write_files:
             extra["skip_pass"] = self._write_skip_pass_file()
             if not getattr(self, "_legacy_pass_dropped", False):
