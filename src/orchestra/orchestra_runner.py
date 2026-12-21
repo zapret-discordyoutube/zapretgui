@@ -1204,7 +1204,7 @@ class OrchestraRunner:
         from orchestra.closed_addresses import add
 
         if add(self._closed_ips_path(), ip, tls=tls):
-            what = "TLS к нему режут целиком, а другого рабочего адреса нет" if tls else "закрыт по IP"
+            what = "TLS к нему режут целиком, заменить его нечем" if tls else "закрыт по IP"
             log(f"Оркестратор: адрес {ip}: {what} — без перебора стратегий, пока снова не ответит (не дольше часа)", "INFO")
         self._watch_closed()
 
@@ -1527,13 +1527,19 @@ class OrchestraRunner:
         seen = getattr(self, "_fallback_tried", None)
         if seen is None:
             seen = self._fallback_tried = {}
-        if now - seen.get(host or bad, -1e9) < 1800:
+        # у googlevideo.com сайт один, а серверов тысячи: проба нужна каждому, а не одна на сайт в полчаса
+        from orchestra.address_fallback import has_spare_servers
+
+        key = bad if has_spare_servers(host) else host or bad
+        if now - seen.get(key, -1e9) < 1800:
             return
-        seen[host or bad] = now
+        seen[key] = now
 
         def _search() -> None:
             try:
-                from orchestra.address_fallback import apply_fallback, find_alternative, names_on_closed_address, probe_address
+                from orchestra.address_fallback import (
+                    apply_fallback, find_alternative, names_on_closed_address, probe_address,
+                )
                 from utils.probe_gate import user_run_active
 
                 if user_run_active():
@@ -1546,7 +1552,7 @@ class OrchestraRunner:
                 result = {"t": time.time(), "ev": "addr_fallback", "pool": pool, "host": host or bad, "strategy": "",
                           "ok": 0, "fail": 0, "n": 0, "ip": "", "bad_ip": bad, "probe": probe.verdict,
                           "tcp_ms": probe.tcp_ms, "ping": probe.ping, "tls": probe.tls,
-                          "sni_block": probe.verdict == "sni_block"}
+                          "sni_block": probe.verdict == "sni_block", "spare": has_spare_servers(host)}
                 self._remember_event(result)
                 text = format_event(result)
                 if text:
@@ -1558,6 +1564,12 @@ class OrchestraRunner:
                 if probe.verdict not in ("ip_banned", "tls_silent"):
                     return
                 banned = probe.verdict == "ip_banned"
+                if has_spare_servers(host):
+                    # у серверов видео YouTube соседний адрес того же имени фильм не отдаёт (400/421), зато у плеера в
+                    # каждом фильме есть второй сервер: закрытый запоминается, движок сразу отказывает плееру, и он
+                    # берёт запасной (владелец 2026-12-22: «каждый googlevideo.com по-своему должен решаться»)
+                    self._note_closed(bad, tls=not banned)
+                    return
                 if banned:
                     self._note_closed(bad)
                 # имени нет, когда браузер спросил DNS сам (Chrome с DoH): его называют сертификаты соседей

@@ -788,3 +788,23 @@ def test_storm_of_connections_is_one_clear_line_and_reads_back_from_the_log():
     assert "STORM: v60.example.com [TLS] ‹sing-box.exe›" in line and "5400 попыток" in line and line.endswith("| 129.101.118.133:443")
     parsed = parse_log_line(line)
     assert parsed["ev"] == "storm" and parsed["host"] == "v60.example.com" and "storm" in FEED_KINDS
+
+
+def test_a_server_of_its_own_and_a_refused_server_read_back_from_the_log():
+    """2026-12-22: googlevideo.com is one site on thousands of servers, the provider closes them one by one."""
+    from orchestra.event_view import FEED_KINDS, parse_log_line
+    from orchestra.native_events import OWN_SERVER_NOTE, choose_reason, format_event
+
+    base = {"t": 0, "pool": "tls", "host": "googlevideo.com"}
+    line = format_event({**base, "ev": "server", "from": "173.194.165.0/24", "n": 2, "strategy": "a"})
+    assert "SERVER: googlevideo.com [TLS]" in line and "173.194.165.0/24" in line and "2 раза" in line
+    assert parse_log_line(line)["ev"] == "server"
+
+    line = format_event({**base, "ev": "refused", "n": 3, "ip": "173.194.165.8", "port": 443, "app": "chrome.exe"})
+    assert "REFUSED: googlevideo.com [TLS] ‹chrome.exe›" in line and "запасной сервер" in line
+    assert parse_log_line(line)["ev"] == "refused" and {"server", "refused"} <= FEED_KINDS
+
+    fail = {**base, "ev": "fail", "strategy": "a", "why": "no_answer", "ip": "173.194.165.8", "port": 443, "refused": 1}
+    assert OWN_SERVER_NOTE in format_event({**fail, "n": 1}) and OWN_SERVER_NOTE not in format_event({**fail, "n": 0})
+    assert "сразу отказано" in format_event(fail)
+    assert "одного этого сервера" in choose_reason(18)

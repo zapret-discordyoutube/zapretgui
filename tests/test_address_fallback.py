@@ -340,6 +340,54 @@ def test_address_silent_at_tls_for_any_name_is_redirected_by_the_engine_not_host
     assert "TLS к адресу режут целиком" in format_event(events[0])
 
 
+def test_a_closed_video_server_is_only_remembered_and_each_server_gets_its_own_probe(monkeypatch, tmp_path):
+    """2026-12-22: another address under a googlevideo.com name answers the film with 400/421, while the player has a spare
+    server in every film. So no search and no redirect: the address goes to the closed list and the engine refuses it."""
+    import threading
+
+    from hosts import commands, hosts as hosts_file, proxy_domains
+    from orchestra import address_fallback
+    from orchestra.address_redirect import active
+    from orchestra.closed_addresses import active as closed
+    from orchestra.native_events import format_event
+    from orchestra.orchestra_runner import OrchestraRunner
+    from utils import probe_gate
+
+    class Now(threading.Thread):
+        def start(self):
+            self.run()
+
+    monkeypatch.setattr(commands, "names_on_address", lambda ip: [])
+    monkeypatch.setattr(proxy_domains, "get_relay_addresses", lambda: [])
+    monkeypatch.setattr(hosts_file, "safe_read_hosts_file", lambda: "")
+    monkeypatch.setattr(probe_gate, "user_run_active", lambda: False)
+    verdicts = {"173.194.165.8": "tls_silent", "74.125.156.7": "ip_banned", "188.254.91.172": "sni_block"}
+    monkeypatch.setattr(address_fallback, "probe_address",
+                        lambda ip, port=443: address_fallback.AddressProbe(verdicts[ip], 40, None, "silent"))
+    searched = []
+    monkeypatch.setattr(address_fallback, "find_alternative",
+                        lambda name, bad: searched.append(bad) or Fallback(name, bad, "173.194.1.1", 1, 1, 1, 1))
+    monkeypatch.setattr(address_fallback, "apply_fallback", lambda found, **k: searched.append(found) or True)
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner.data_path = str(tmp_path)
+    runner._home_set = type("Home", (), {"contains": lambda self, ip: False})()
+    runner._watch_closed = lambda: None
+    runner.restart_soon = lambda: False
+    events = []
+    runner._remember_event = events.append
+    runner._emit = lambda text: None
+    monkeypatch.setattr(threading, "Thread", Now)
+    for ip in verdicts:  # the same site three times in a row: every server is judged by itself
+        runner._find_fallback({"ev": "addr_blocked", "host": "googlevideo.com", "ip": ip, "pool": "tls", "port": 443})
+
+    assert [event["bad_ip"] for event in events] == list(verdicts)
+    assert searched == [] and active(runner._redirects_path()) == []
+    assert sorted(closed(runner._closed_ips_path())) == ["173.194.165.8", "74.125.156.7"]
+    assert "у плеера есть запасной" in format_event(events[0]) and "у плеера есть запасной" in format_event(events[1])
+    assert address_fallback.has_spare_servers("rr1---sn-a.googlevideo.com#6") and not address_fallback.has_spare_servers("notgooglevideo.com")
+
+
 def test_the_fallback_watch_keeps_needed_lines_alive_and_drops_the_rest():
     """Владелец 2026-12-20: строка на сутки, но сайт должен открываться всегда — фоновый модуль продлевает строку,
     пока родной адрес закрыт, меняет запасной, когда тот умер, и убирает строку, когда родной открылся."""

@@ -20,7 +20,18 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-__all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "names_on_closed_address", "probe_address"]
+__all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "has_spare_servers", "names_on_closed_address",
+           "probe_address"]
+
+# сайты, где у каждого имени свой сервер, а программа сама знает запасной: чужой адрес там не поможет. Тот же список —
+# has_spare_servers в движке (orch_engine.c)
+_SPARE_SERVER_SITES = ("googlevideo.com",)
+
+
+def has_spare_servers(host: str) -> bool:
+    name = str(host or "").strip().rstrip(".").casefold().removesuffix("#6")
+    return any(name == site or name.endswith("." + site) for site in _SPARE_SERVER_SITES)
+
 
 # сколько соседей проверять соединением и сколько лучших проверять настоящей пробой
 NEIGHBOURS_LIMIT = 48

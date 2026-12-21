@@ -196,6 +196,7 @@ CHOOSE_REASON = {
     15: "ещё не пробовали здесь, но работает у других людей с тем же провайдером (подсказка сервера отчётов)",
     16: "так же надёжна и быстра, как другая, но проще: меньше лишних пакетов",
     17: "поддельные пакеты здесь доходят до сервера и сбивают его: сначала стратегии без подделок",
+    18: "подбор для одного этого сервера: другие серверы сайта открываются",
 }
 
 
@@ -361,6 +362,8 @@ def details_text(event: dict) -> str:
             if waiting:
                 text += f", без ответа {wait / 1000:.1f} с".replace(".", ",")
             parts.append(text)
+    if event.get("refused"):
+        parts.append("программе сразу отказано, чтобы взяла запасной сервер")
     return " · ".join(parts)
 
 
@@ -393,6 +396,11 @@ def addr_fallback_text(event: dict) -> str:
     return f"другого рабочего адреса вместо {bad} не нашлось{search or f' (проверено {tried})'}"
 
 
+# у серверов видео YouTube чужой адрес фильм не отдаёт, зато плеер сам знает запасной сервер
+_SPARE_TEXT = ("это один из серверов видео, заменить его нечем, но у плеера есть запасной: движок будет сразу отказывать, "
+               "и плеер перейдёт на него без ожидания; раз в 2 минуты программа проверяет, не ответит ли этот снова")
+
+
 def _probe_text(event: dict) -> str:
     """Проба адреса по уровням (orchestra.address_fallback.probe_address): что ответило и что из этого следует."""
     bad, verdict, tls = str(event.get("bad_ip") or ""), str(event.get("probe") or ""), str(event.get("tls") or "")
@@ -414,12 +422,12 @@ def _probe_text(event: dict) -> str:
             return f"адрес {bad} из файла hosts не проверить: не отвечают и контрольные адреса ({facts})"
         return f"адрес {bad} из файла hosts не закрыт ({facts}) — остаётся в hosts: дело в имени сайта, нужна стратегия"
     if verdict == "ip_banned":
-        return f"адрес {bad} закрыт по IP ({facts}; другие адреса отвечают) — программа ищет сайту другой адрес"
+        return f"адрес {bad} закрыт по IP ({facts}; другие адреса отвечают) — " + (_SPARE_TEXT if event.get("spare") else "программа ищет сайту другой адрес")
     if verdict == "net_down":
         return f"адрес {bad} не проверить: не отвечают и контрольные адреса ({facts}) — похоже, пропал интернет"
     if verdict == "tls_silent":
         return (f"адрес {bad} принимает подключение, а на TLS молчит и с чужим именем ({facts}) — TLS к адресу режут "
-                "целиком: программа ищет другой адрес сайта, который отвечает с его именем")
+                "целиком: " + (_SPARE_TEXT if event.get("spare") else "программа ищет другой адрес сайта, который отвечает с его именем"))
     return (f"адрес {bad} открыт ({facts}) — провайдер режет имя сайта, другой адрес не нужен, "
             "нужна стратегия, которая прячет имя (оркестратор продолжает подбор)")
 
@@ -465,6 +473,25 @@ def storm_text(event: dict) -> str:
     return (f"программа открывает соединение за соединением ({_attempts(_count(event.get('n')))} с прошлой такой строки), а сервер не "
             "прислал ни байта: похоже, он выключен, перегружен или закрыт. Стратегии пробуются раз в 2 секунды, остальные "
             "соединения идут без обхода; первый же ответ сервера вернёт обычный подбор")
+
+
+def server_text(event: dict) -> str:
+    """У сайта много серверов, и один не открывается, пока другие работают (движок, orch_server): googlevideo.com на 2026-12-22
+    был одним «сайтом» на тысячи серверов, и закрытый сервер портил стратегию для всех остальных."""
+    return (f"сервер {event.get('from') or '?'} не открылся {_count(event.get('n'))} раза подряд, а другие серверы сайта работают: "
+            "для него свой подбор, закреплённая стратегия остаётся остальным серверам")
+
+
+def refused_text(event: dict) -> str:
+    """Закрытый сервер видео: молчание плеер ждёт около 7 секунд, а после отказа берёт запасной сразу (замер 2026-12-22)."""
+    n = _count(event.get("n"))
+    more = f", {_attempts(n)} с прошлой такой строки" if n > 1 else ""
+    return (f"сервер {event.get('ip') or '?'} закрыт провайдером, обход тут не поможет: движок сразу отказал программе, "
+            f"и она берёт запасной сервер без ожидания{more}")
+
+
+# n события «fail»: неудача записана только серверу, а не сайту
+OWN_SERVER_NOTE = "записано только этому серверу, не сайту"
 
 
 def _attempts(n: int) -> str:
@@ -521,6 +548,7 @@ def format_event(event: dict) -> str | None:
     if kind == "success":
         return f"[{stamp}] ✓ SUCCESS: {host} [{pool}]{app_tag(event)} strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "fail":
+        why = f" — {OWN_SERVER_NOTE}{why.replace(' — ', ': ', 1) if why.startswith(' — ') else why}" if n == 1 else why
         return f"[{stamp}] ✗ FAIL: {host} [{pool}]{app_tag(event)} strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "lock":
         return f"[{stamp}] 🔒 LOCKED: {host} [{pool}] = strategy {strategy} ({n} проверок)"
@@ -544,6 +572,11 @@ def format_event(event: dict) -> str | None:
         where = details_text({"ip": event.get("ip"), "port": event.get("port")})
         who = host or where
         return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
+    if kind == "server":
+        return f"[{stamp}] 🧭 SERVER: {host} [{pool}] — {server_text(event)}"
+    if kind == "refused":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 🚪 REFUSED: {host} [{pool}]{app_tag(event)} — {refused_text(event)}" + (f" | {where}" if where else "")
     if kind == "storm":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🌊 STORM: {host} [{pool}]{app_tag(event)} — {storm_text(event)}" + (f" | {where}" if where else "")
