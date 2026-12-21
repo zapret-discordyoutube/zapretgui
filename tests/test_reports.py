@@ -137,6 +137,31 @@ def test_flush_sends_and_halves_a_refused_batch(tmp_path):
     assert all(p[1]["install_id"] == service.install_id for p in sender.posts)
 
 
+def test_log_asked_by_the_server_goes_out_with_the_error_group(tmp_path):
+    # 2026-12-21: most error groups had no log; the server now asks for one in its answer to the batch
+    log = tmp_path / "zapret_log.txt"
+    log.write_text("[18:00:00] [ERROR] Accept failed on a socket\n", encoding="utf-8")
+    sig = "0123456789abcdef"
+    sender = FakeSender([Answer(202, {"accepted": 1, "want_log": {"trigger": "error", "sig": sig}})])
+    service = _service(tmp_path, sender, sources=lambda: [log])
+    service.queue.append([{"kind": "error", "type": "log.error", "message": "Accept failed", "frames": ["x"]}])
+    service.step()
+
+    routes = [route for route, _body in sender.posts]
+    assert routes[0] == "events" and "logs" in routes
+    part = next(body for route, body in sender.posts if route == "logs")
+    assert part["trigger"] == "error" and part["summary"] == {"sig": sig, "by": "server"}
+    assert "Accept failed on a socket" in part["log"]
+
+
+def test_a_malformed_log_request_is_ignored(tmp_path):
+    sender = FakeSender([Answer(202, {"want_log": {"trigger": "error", "sig": "../../etc"}})])
+    service = _service(tmp_path, sender, sources=lambda: [])
+    service.queue.append([{"kind": "session"}])
+    service.step()
+    assert [route for route, _body in sender.posts] == ["events"]
+
+
 def test_flush_stops_when_nobody_answers(tmp_path):
     service = _service(tmp_path, FakeSender([Answer(None, {})]))
     service.queue.append([{"kind": "session"}])

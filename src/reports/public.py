@@ -119,15 +119,13 @@ class Service:
         if self.collector.stuck():
             self.request_log("stuck", {"hosts": self.collector.stuck_hosts()})
         self.queue.append(self.collector.take())
-        with self._lock:
-            requests, self._log_requests = self._log_requests, []
-        for trigger, summary in requests:
-            self.uploads.snapshot(trigger, summary)
+        self._snapshot_requested_logs()
         if now < self._next_send:
             return
         if not self.flush():
             self._next_send = now + RETRY_S
             return
+        self._snapshot_requested_logs()  # the server may have asked for a log in its answer to this batch
         for path in self.uploads.pending():
             if self.uploads.send(path, install_id=self.install_id, app=self.app, sender=self.sender) == "later":
                 self._next_send = now + RETRY_S
@@ -137,6 +135,12 @@ class Service:
 
             result = refresh(self.sender)
             self._next_hints = now + (HINTS_EVERY_S if result != "failed" else RETRY_S * 6)
+
+    def _snapshot_requested_logs(self) -> None:
+        with self._lock:
+            requests, self._log_requests = self._log_requests, []
+        for trigger, summary in requests:
+            self.uploads.snapshot(trigger, summary)
 
     def flush(self) -> bool:
         """Отправить очередь. False — сеть или сервер не принимают сейчас (повтор через 5 минут)."""
@@ -155,6 +159,7 @@ class Service:
             if answer.status == 202:
                 self.queue.drop(len(events))
                 self._batch = BATCH_EVENTS
+                self._answer_log_request(answer.body)
                 continue
             if answer.status in (400, 413):
                 # сервер не принял пачку: делится пополам, пока плохая строка не останется одна (её — выбросить)
@@ -166,6 +171,16 @@ class Service:
             if answer.status == 429 and answer.retry_after:
                 self._next_send = self.clock() + min(answer.retry_after, 3600)
             return False
+
+    def _answer_log_request(self, body: dict) -> None:
+        """Сервер просит журнал: у группы ошибок из этой пачки журналов ещё нет. Снимок берётся сразу, пока ошибка
+        в нём есть; предел тот же, что у других поводов (раз в 6 часов)."""
+        want = body.get("want_log") if isinstance(body, dict) else None
+        if not isinstance(want, dict) or want.get("trigger") != "error":
+            return
+        sig = str(want.get("sig") or "")
+        if len(sig) == 16 and all(ch in "0123456789abcdef" for ch in sig):
+            self.request_log("error", {"sig": sig, "by": "server"})
 
     def _payload(self, events: list[dict]) -> dict:
         return {"schema": 1, "install_id": self.install_id, "app": self.app, "sent_at": int(self.clock()), "events": events}
