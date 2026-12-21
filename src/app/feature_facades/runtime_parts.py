@@ -77,6 +77,7 @@ class RuntimeObjects:
     launch_runtime: Any = None
     warned_foreign_pid_set: frozenset = frozenset()
     warned_foreign_blocked: bool = False
+    foreign_now: Any = None
     notify: Any = None
 
     def snapshot(self):
@@ -137,6 +138,7 @@ class RuntimeObjects:
         while DPI is stopped by the user or an external scan (BlockCheck) is active.
         """
         normalized = {int(pid): str(path or "") for pid, path in dict(foreign or {}).items()}
+        self.foreign_now = normalized
         pid_set = frozenset(normalized)
         if not pid_set:
             if self.warned_foreign_pid_set and self.notify is not None:
@@ -197,6 +199,12 @@ class RuntimeObjects:
                     self.notify(payload)
                 except Exception as e:
                     log(f"Уведомление о чужом winws не показано: {e}", "DEBUG")
+
+    def recheck_foreign_processes(self) -> None:
+        """Фаза запуска сменилась: известный набор чужих winws оценивается заново (монитор сообщает только смену
+        набора, а копия, из-за которой не удался запуск, могла работать ещё до него)."""
+        if self.foreign_now:
+            self.observe_foreign_processes(dict(self.foreign_now))
 
     def ensure_process_monitor_manager(self):
         if self.process_monitor_manager is None:

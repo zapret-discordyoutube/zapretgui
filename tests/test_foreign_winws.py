@@ -42,6 +42,27 @@ def test_failed_start_beside_another_copy_offers_close_and_start():
     assert len(shown) == 2
 
 
+def test_copy_that_ran_before_the_failed_start_is_judged_again_when_the_phase_changes():
+    # win10 22.0.1.58: the monitor reported the copy while the start was still running, then never again — no button
+    from app.feature_facades.runtime import RuntimeFeature
+    from app.state_store import MainWindowStateStore
+
+    store = MainWindowStateStore()
+    feature = RuntimeFeature(runtime_service=SimpleNamespace(snapshot=lambda: store_snapshot()), ui_state=store)
+
+    def store_snapshot():
+        state = store.snapshot()
+        return SimpleNamespace(running=state.launch_running, phase=state.launch_phase)
+
+    shown = []
+    feature.objects.notify = shown.append
+    store.update(launch_phase="starting", launch_running=False)
+    feature.objects.observe_foreign_processes(FOREIGN)
+    assert shown == []  # still starting
+    store.update(launch_phase="failed")
+    assert shown and shown[-1]["buttons"][0]["kind"] == foreign_winws.ACTION_CLOSE_AND_START
+
+
 def test_close_and_start_starts_zapret_again_after_the_copy_is_closed():
     from unittest.mock import Mock
 

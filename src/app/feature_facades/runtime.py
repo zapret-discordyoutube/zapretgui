@@ -63,6 +63,13 @@ class RuntimeFeature:
         self.commands = RuntimeCommandPort(self)
         # Авто-рестарт после неожиданной смерти процесса идёт через command port.
         self.events.command_port = self.commands
+        if ui_state is not None and hasattr(ui_state, "subscribe"):
+            # монитор сообщает о чужих winws только при смене их набора: запуск, упавший из-за копии, которая уже
+            # работала, иначе так и не показал бы кнопку (win10 2026-12-21) — набор оценивается заново при смене фазы
+            ui_state.subscribe(
+                lambda _state, _changed: self.objects.recheck_foreign_processes(),
+                fields={"launch_phase", "launch_running"},
+            )
 
     def is_available(self) -> bool:
         return self.objects.is_available()
