@@ -244,6 +244,12 @@ def ensure_windivert_ready_before_spawn(
     драйвер — нормальные состояния.
     """
     try:
+        from winws_runtime.runtime.system_ops import ensure_tcp_timestamps_runtime
+
+        ensure_tcp_timestamps_runtime()  # стратегии с tcp_ts без меток времени ломают соединения
+    except Exception:
+        pass
+    try:
         from winws_runtime.runtime.system_ops import ensure_windivert_driver_startable_runtime
 
         preflight = ensure_windivert_driver_startable_runtime(wait_seconds=max_wait_seconds)

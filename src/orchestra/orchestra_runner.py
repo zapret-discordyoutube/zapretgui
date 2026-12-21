@@ -865,6 +865,9 @@ class OrchestraRunner:
             self.last_launch_command = list(cmd)
             self.last_start_attempt_ts = time.monotonic()
 
+            from winws_runtime.runtime.system_ops import ensure_tcp_timestamps_runtime
+
+            ensure_tcp_timestamps_runtime()  # стратегии с tcp_ts без меток времени ломают соединения
             self.running_process = subprocess.Popen(
                 cmd,
                 cwd=self.zapret_path,

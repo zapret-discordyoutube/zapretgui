@@ -65,6 +65,21 @@ def own_engine_exe_paths() -> list[str]:
     return paths
 
 
+def ensure_tcp_timestamps_runtime() -> bool:
+    """Перед запуском движка: метки времени TCP включены (platforms.windows.tcp_timestamps). Только Windows."""
+    import sys
+
+    if sys.platform != "win32":
+        return True
+    try:
+        from platforms.windows.tcp_timestamps import ensure_enabled
+
+        return bool(ensure_enabled(log))
+    except Exception as e:
+        log(f"Метки времени TCP не проверены: {e}", "WARNING")
+        return False
+
+
 def stop_moved_engines_runtime(*, timeout: float = 5.0) -> bool:
     """Остановить движки, отодвинутые обновлением, когда свой уже работает. True — их нет или все вышли."""
     try:
