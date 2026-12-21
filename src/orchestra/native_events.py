@@ -459,6 +459,14 @@ def unreach_text(event: dict) -> str:
     return text
 
 
+def storm_text(event: dict) -> str:
+    """Программа без остановки открывает соединения к молчащему серверу (движок, orch_storm_open): за час sing-box дал
+    53 тысячи строк «пробует» и журнал на 12 МБ (ПК владельца 2026-12-22)."""
+    return (f"программа открывает соединение за соединением ({_attempts(_count(event.get('n')))} с прошлой такой строки), а сервер не "
+            "прислал ни байта: похоже, он выключен, перегружен или закрыт. Стратегии пробуются раз в 2 секунды, остальные "
+            "соединения идут без обхода; первый же ответ сервера вернёт обычный подбор")
+
+
 def _attempts(n: int) -> str:
     """«1 попытка», «3 попытки», «5 попыток»."""
     if n % 10 == 1 and n % 100 != 11:
@@ -536,6 +544,9 @@ def format_event(event: dict) -> str | None:
         where = details_text({"ip": event.get("ip"), "port": event.get("port")})
         who = host or where
         return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
+    if kind == "storm":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 🌊 STORM: {host} [{pool}]{app_tag(event)} — {storm_text(event)}" + (f" | {where}" if where else "")
     if kind == "syn_broken":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return (f"[{stamp}] ⚠ SYN BROKEN: {host} [{pool}]{app_tag(event)} strategy={strategy} — на первый пакет с данными "

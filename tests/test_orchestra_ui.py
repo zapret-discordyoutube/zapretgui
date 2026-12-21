@@ -777,3 +777,14 @@ def test_orchestrator_mode_has_the_program_settings_and_the_discord_restart_swit
     page.gui_autostart_toggle._switch_button.setChecked(True)
     assert settle(lambda: ("gui_autostart", True) in program.saved)
     page.cleanup()
+
+
+def test_storm_of_connections_is_one_clear_line_and_reads_back_from_the_log():
+    from orchestra.event_view import FEED_KINDS, parse_log_line
+    from orchestra.native_events import format_event
+
+    line = format_event({"t": 0, "ev": "storm", "pool": "tls", "host": "v60.example.com", "n": 5400, "ip": "129.101.118.133",
+                         "port": 443, "app": "sing-box.exe"})
+    assert "STORM: v60.example.com [TLS] ‹sing-box.exe›" in line and "5400 попыток" in line and line.endswith("| 129.101.118.133:443")
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "storm" and parsed["host"] == "v60.example.com" and "storm" in FEED_KINDS
