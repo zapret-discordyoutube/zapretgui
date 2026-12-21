@@ -80,14 +80,21 @@ def launch(method: str, selected_mode, *, success: bool, error: str = "", second
 _ZAPRET_DNS_OK = {"сервер переехал": "moved", "сменился посредник": "relay", "адрес не изменился": "same"}
 
 
+_DOH_SILENT = re.compile(r"не ответил:\s*([^.;]+)")
+
+
 def zapret_dns(detail: str, *, changed: bool = False, relay_changed: bool = False) -> None:
     """Свой сервер Zapret DNS у этого провайдера: найден ли и отвечает ли (dns.zapret_dns_server.refresh)."""
     text = str(detail or "").strip()
     result = _ZAPRET_DNS_OK.get(text)
     if result is not None:
         _submit("dns", "zapret_dns", result)
-    else:
-        _submit("dns", "zapret_dns", "fail", reason=reason_of(text) or "unknown")
+        return
+    # «Сервер … найден (адреса), но на запрос DoH не ответил: сервер молчит. Проверьте …» — главное в конце фразы, а
+    # 80 знаков начала уходили на адреса (первые отчёты 2026-12-21: «…не ответил: се»)
+    silent = _DOH_SILENT.search(text)
+    reason = f"DoH не ответил: {silent.group(1).strip()}" if silent else reason_of(text)
+    _submit("dns", "zapret_dns", "fail", reason=reason_of(reason) or "unknown")
 
 
 def provider_dns(changes) -> None:

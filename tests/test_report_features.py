@@ -45,7 +45,9 @@ def test_zapret_dns_result_per_provider(sent):
     features.zapret_dns("адрес не изменился")
     features.zapret_dns("Сервер dns.zapret.moe найден (104.21.15.208, 172.67.164.60), но на запрос DoH не ответил: сервер молчит")
     assert sent[0][:3] == ("dns", "zapret_dns", "same")
-    assert sent[1][2] == "fail" and "<ip>" in sent[1][3]["reason"] and "104.21" not in sent[1][3]["reason"]
+    assert sent[1][2:4] == ("fail", {"reason": "DoH не ответил: сервер молчит"})
+    features.zapret_dns("Не удалось узнать IP-адреса сервера dns.zapret.moe: имя не находится 1.2.3.4")
+    assert sent[2][3]["reason"].startswith("Не удалось узнать IP-адреса") and "1.2.3.4" not in sent[2][3]["reason"]
 
 
 def test_hosts_check_names_the_services_that_lost_addresses(sent):
