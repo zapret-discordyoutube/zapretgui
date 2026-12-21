@@ -44,6 +44,43 @@ class TelegramProxySocks5Tests(unittest.TestCase):
             )
         )
 
+    def test_proxy_listens_again_after_asyncio_closes_its_socket_on_a_failed_accept(self) -> None:
+        # auto reports 2026-12-21: «Accept failed on a socket → OSError: [WinError 64]»; after it the Windows
+        # event loop closes the listening socket, and the proxy stopped taking connections while it looked running
+        import telegram_proxy
+        from telegram_proxy.wss_proxy import TelegramWSProxy
+
+        logs: list[str] = []
+
+        async def run_check() -> None:
+            probe = socket.socket()
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+            probe.close()
+            proxy = TelegramWSProxy(port=port, host="127.0.0.1", on_log=logs.append, pool_size=0)
+            await proxy.start()
+            loop = asyncio.get_running_loop()
+            telegram_proxy._install_loop_exception_handler(
+                loop, on_log=logs.append, on_failed_accept=lambda: loop.create_task(proxy.reopen_listener())
+            )
+            try:
+                listening = proxy._servers[0]._sockets[0]
+                loop.call_exception_handler(
+                    {"message": "Accept failed on a socket", "exception": OSError(64, "gone"), "socket": listening}
+                )
+                loop.remove_reader(listening.fileno())  # what ProactorEventLoop does right after the handler
+                listening.close()
+                await asyncio.sleep(0.2)
+
+                reader, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), 2.0)
+                writer.close()
+            finally:
+                await proxy.stop()
+
+        asyncio.run(run_check())
+        self.assertTrue(any("порт открывается заново" in line for line in logs))
+        self.assertTrue(any("listener reopened" in line for line in logs))
+
     def test_handshake_timeout_is_quiet_protocol_failure(self) -> None:
         from telegram_proxy.proxy import socks5
 

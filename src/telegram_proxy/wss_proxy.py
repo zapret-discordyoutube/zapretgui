@@ -75,6 +75,14 @@ _KNOWN_DCS = frozenset({1, 2, 3, 4, 5, 203})
 _ADDRESS_IN_USE_WINERRORS = frozenset({10048, 10013})
 
 
+def _server_listens(server) -> bool:
+    """Слушает ли ещё сервер хотя бы на одном сокете (закрытый сокет отдаёт fileno() == -1)."""
+    try:
+        return any(sock.fileno() != -1 for sock in (server.sockets or ()))
+    except Exception:
+        return False
+
+
 def _is_address_in_use_error(exc: OSError) -> bool:
     if isinstance(exc, OSError) and exc.errno == errno.EADDRINUSE:
         return True
@@ -359,6 +367,14 @@ class TelegramWSProxy:
         self.ws_pool = WsSparePool(self.stats, enabled=self._pool_size > 0, buffer_size=self.buffer_size)
         self._upstream_runtime = self._new_upstream_runtime()
 
+        await self._listen()
+
+        self._running = True
+        self.log(f"{self.mode_label} proxy started on {self._host}:{self._port}")
+        self._upstream_runtime.emit_snapshot(force=True)
+
+    async def _listen(self) -> None:
+        """Открыть порт прокси и начать принимать соединения."""
         handler = self._handle_mtproxy_client if self._mode == "mtproxy" else self._handle_socks5_client
         # После рестарта предыдущий сокет может освобождаться с задержкой —
         # повторяем bind вместо мгновенного падения.
@@ -373,12 +389,33 @@ class TelegramWSProxy:
                 self.log(f"Port {self._host}:{self._port} busy ({exc}), retrying bind...")
                 await asyncio.sleep(0.25)
         self._servers.append(server)
-        for srv in self._servers:
-            await srv.start_serving()
+        await server.start_serving()
 
-        self._running = True
-        self.log(f"{self.mode_label} proxy started on {self._host}:{self._port}")
-        self._upstream_runtime.emit_snapshot(force=True)
+    async def reopen_listener(self) -> bool:
+        """Открыть порт заново, если asyncio закрыл слушающий сокет.
+
+        На Windows (ProactorEventLoop) сбой приёма соединения — клиент ушёл, пока его принимали
+        ([WinError 64]) — asyncio считает поломкой сокета и закрывает его: прокси переставал принимать
+        новые соединения, хотя считался работающим (автоотчёты 2026-12-21). True — порт снова открыт.
+        """
+        if not self._running:
+            return False
+        dead = [srv for srv in self._servers if not _server_listens(srv)]
+        if not dead:
+            return False
+        for srv in dead:
+            self._servers.remove(srv)
+            try:
+                srv.close()  # its socket is already closed: the loop may refuse to unregister it (fd -1)
+            except Exception:
+                pass
+        try:
+            await self._listen()
+        except OSError as exc:
+            self.log(f"Proxy listener could not be reopened on {self._host}:{self._port}: {exc}")
+            return False
+        self.log(f"Proxy listener reopened on {self._host}:{self._port} after a failed accept")
+        return True
 
     async def stop(self) -> None:
         if not self._running:
