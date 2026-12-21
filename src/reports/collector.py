@@ -75,7 +75,9 @@ class Collector:
                 slot[1].append(ms)
             if result == "ok":
                 self._oks[host] = now
-            else:
+            elif "/" not in host:
+                # адреса без имени («83.94.71.0/24») — собеседники торрентов и VPN: их молчание не значит, что сайты не
+                # открываются (автоотчёты 2026-12-22: 18 из 29 журналов «ничего не находит» были о них)
                 self._fails.setdefault(host, []).append(now)
 
     def add_error(self, kind: str, message: str, frames: list[str]) -> None:

@@ -88,6 +88,14 @@ def test_stuck_needs_five_failing_sites():
     assert not col.stuck()
 
 
+def test_torrent_peers_without_a_name_do_not_mean_that_sites_do_not_open():
+    col = Collector(clock=Clock(), offset=0)
+    for i in range(8):
+        for _ in range(4):
+            col.add_engine_event(_event(ev="fail", host=f"83.94.{i}.0/24"))
+    assert not col.stuck() and col.stuck_hosts() == []
+
+
 def test_queue_round_trips_every_field_and_caps(tmp_path):
     clock = Clock()
     queue = DiskQueue(tmp_path / "q.jsonl", clock=clock)

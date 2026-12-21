@@ -137,7 +137,9 @@ class WsSparePool:
                     break
                 spares = self._spares.setdefault(key, [])
                 for spare in list(spares):
-                    if not self._usable(spare):
+                    # пока закрывается один, take() мог забрать другой: его уже нет в списке (автоотчёт 2026-12-21:
+                    # «list.remove(x): x not in list», запасные соединения больше не готовились)
+                    if spare in spares and not self._usable(spare):
                         spares.remove(spare)
                         await spare.close()
                 want = 2 if now < self._burst_until.get(key, 0.0) else 1

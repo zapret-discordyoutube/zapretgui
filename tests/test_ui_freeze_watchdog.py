@@ -73,6 +73,41 @@ class UiFreezeWatchdogTests(unittest.TestCase):
         self.assertEqual(len(records), 2)
         self.assertIn("всё ещё не отвечает", records[1][0])
 
+    def _ticks(self, slept_by_moment, moments):
+        """Шаги фонового потока в заданные моменты; окно отвечает только в первый."""
+        uploads = []
+        watchdog, records = self._build(
+            freeze_threshold_seconds=2.0, slept_fn=lambda: slept_by_moment[len(seen) - 1], busy_threads_fn=lambda: "")
+        watchdog._request_upload = lambda stall, where: uploads.append((round(stall, 1), where))
+        seen: list[float] = []
+        watchdog._last_beat = moments[0]
+        for moment in moments:
+            seen.append(moment)
+            watchdog.tick(now=moment)
+        return records, uploads
+
+    def test_sleep_of_the_computer_is_not_a_frozen_window(self) -> None:
+        # автоотчёты 2026-12-22: 101 журнал «зависание» из 130 — ноутбук просто спал
+        records, uploads = self._ticks([0.0, 0.0, 4200.0, 4200.0], [100.0, 100.5, 4305.0, 4305.5])
+        self.assertEqual([text for text, _level in records], ["Компьютер спал 1 ч 10 мин, программа продолжает работу"])
+        self.assertEqual(uploads, [])
+
+    def test_a_pause_of_the_whole_program_is_named_and_sent_apart(self) -> None:
+        records, uploads = self._ticks([0.0, 0.0, 0.0], [100.0, 100.5, 112.5])
+        self.assertEqual(len(records), 1)
+        self.assertIn("Вся программа стояла 12.0с", records[0][0])
+        self.assertEqual(uploads, [(12.0, ["вся программа стояла"])])
+        records, uploads = self._ticks([None, None, None], [100.0, 100.5, 700.0])
+        self.assertIn("Windows приостановила программу на 9 мин", records[0][0])
+        self.assertEqual(uploads, [])
+
+    def test_a_window_that_stands_alone_is_still_reported(self) -> None:
+        # окно стоит 10 секунд: журнал уходит один раз, на восьмой (раньше — только с двенадцатой)
+        moments = [100.0 + i * 0.5 for i in range(21)]
+        records, uploads = self._ticks([0.0] * 21, moments)
+        self.assertIn("Интерфейс не отвечает", records[0][0])
+        self.assertEqual([stall for stall, _where in uploads], [8.0])
+
     def test_background_loop_detects_blocked_gui_thread(self) -> None:
         watchdog, records = self._build(heartbeat_interval_ms=50, freeze_threshold_seconds=0.2)
         watchdog.start()

@@ -42,6 +42,16 @@ THREAD_DUMP_MIN_SECONDS = 5.0
 HARD_FREEZE_DUMP_SECONDS = 8.0
 # Зависание дольше этого уходит журналом в автоотчёт (reports, не чаще раза в 6 часов)
 FREEZE_REPORT_S = 8.0
+# Наблюдатель просыпается каждые полсекунды. Если он сам молчал дольше этого, стояло не окно, а вся программа.
+SELF_GAP_SECONDS = 4.0
+# Сон без отметки в часах Windows (современный режим ожидания приостанавливает программы, а не компьютер)
+SUSPENDED_GAP_SECONDS = 120.0
+
+
+def _slept_seconds() -> float | None:
+    from platforms.windows.sleep_time import slept_seconds
+
+    return slept_seconds()
 
 
 def _format_gui_stack() -> str:
@@ -157,6 +167,7 @@ class UiFreezeWatchdog(QObject):
         stack_fn=None,
         busy_threads_fn=None,
         sample_fn=None,
+        slept_fn=None,
         dump_dir=None,
         native_timer=None,
         parent: QObject | None = None,
@@ -174,6 +185,10 @@ class UiFreezeWatchdog(QObject):
         self._stack_fn = stack_fn or _format_gui_stack
         self._busy_threads_fn = busy_threads_fn or _format_busy_threads
         self._sample_fn = sample_fn or _sample_gui_stack
+        self._slept_fn = slept_fn or _slept_seconds
+        self._upload_asked = False
+        self._last_tick: float | None = None
+        self._last_slept: float | None = None
         # Замеры «где стоит поток окна» за текущую заморозку: место → сколько раз.
         self._samples: dict[str, int] = {}
         self._dump_dir = dump_dir
@@ -259,10 +274,14 @@ class UiFreezeWatchdog(QObject):
             if self._freeze_started_at is None:
                 self._freeze_started_at = moment - stall
                 self._last_report_at = moment
+                self._upload_asked = False
                 self._report_freeze_started(stall)
             elif moment - self._last_report_at >= self._repeat_seconds:
                 self._last_report_at = moment
                 self._report_freeze_continues(stall)
+            if stall >= FREEZE_REPORT_S and not self._upload_asked:
+                self._upload_asked = True
+                self._send_freeze_report(stall)
             return stall
 
         if self._freeze_started_at is not None:
@@ -272,6 +291,49 @@ class UiFreezeWatchdog(QObject):
             self._report_freeze_ended(duration)
             self._samples = {}
         return stall
+
+    def tick(self, now: float | None = None) -> None:
+        """Шаг фонового потока: сначала проверка самого себя, потом окна."""
+        moment = time.monotonic() if now is None else now
+        try:
+            slept = self._slept_fn()
+        except Exception:
+            slept = None
+        last_tick, last_slept = self._last_tick, self._last_slept
+        self._last_tick, self._last_slept = moment, slept
+        gap = 0.0 if last_tick is None else moment - last_tick
+        if gap < SELF_GAP_SECONDS or self._is_jitter_mode():
+            self.check_once(moment)
+            return
+        self._report_pause(gap, slept - last_slept if slept is not None and last_slept is not None else 0.0)
+        # окну — новый отсчёт: сколько оно стоит само, видно только с этого мига
+        self._freeze_started_at = None
+        self._samples = {}
+        with self._lock:
+            self._last_beat = max(self._last_beat, moment)
+
+    def _report_pause(self, gap: float, slept: float) -> None:
+        """Стояла вся программа, а не окно: сон компьютера, приостановка или нехватка процессора и диска."""
+        if slept >= gap * 0.5:
+            self._log(f"Компьютер спал {self._format_pause(gap)}, программа продолжает работу", "INFO")
+            return
+        if gap >= SUSPENDED_GAP_SECONDS:
+            self._log(f"Windows приостановила программу на {self._format_pause(gap)} (режим ожидания)", "INFO")
+            return
+        self._log(
+            f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: компьютеру не хватало процессора, памяти или "
+            f"диска, либо один поток не отдавал управление.{self._busy_threads_tail()}",
+            "⚠ WARNING",
+        )
+        if gap >= FREEZE_REPORT_S:
+            self._request_upload(gap, ["вся программа стояла"])
+
+    @staticmethod
+    def _format_pause(seconds: float) -> str:
+        minutes = int(seconds // 60)
+        if minutes < 1:
+            return f"{seconds:.0f} с"
+        return f"{minutes // 60} ч {minutes % 60} мин" if minutes >= 60 else f"{minutes} мин"
 
     def _take_sample(self) -> None:
         try:
@@ -294,7 +356,7 @@ class UiFreezeWatchdog(QObject):
         interval = self._heartbeat_interval_ms / 1000.0
         while not self._stop_event.wait(interval):
             try:
-                self.check_once()
+                self.tick()
             except Exception:
                 # Наблюдатель не имеет права уронить приложение.
                 pass
@@ -335,19 +397,23 @@ class UiFreezeWatchdog(QObject):
             f"{self._save_full_dump(stall)}",
             "⚠ WARNING",
         )
-        self._send_freeze_report(stall)
 
     def _send_freeze_report(self, stall: float) -> None:
-        if self._is_jitter_mode() or stall < FREEZE_REPORT_S:
+        if self._is_jitter_mode():
             return
         try:
             from reports.collector import frames_of_text
+
+            where = frames_of_text(self._stack_fn())
+        except Exception:
+            where = []
+        self._request_upload(stall, where)
+
+    @staticmethod
+    def _request_upload(stall: float, where: list[str]) -> None:
+        try:
             from reports.public import request_log_upload
 
-            try:
-                where = frames_of_text(self._stack_fn())
-            except Exception:
-                where = []
             request_log_upload("freeze", {"stall_s": round(stall, 1), "where": where})
         except Exception:
             pass
@@ -363,7 +429,6 @@ class UiFreezeWatchdog(QObject):
         return f"\nЗанятые фоновые потоки:\n{busy}" if busy else ""
 
     def _report_freeze_continues(self, stall: float) -> None:
-        self._send_freeze_report(stall)
         headline = (
             f"Интерфейс всё ещё стоит ({self._format_stall(stall)})"
             if self._is_jitter_mode()
