@@ -17,6 +17,8 @@ class WindowNotificationRuntimeActions:
     install_windows_server_wlanapi: Callable[[], tuple[bool, str]]
     prepare_launch_conflict_resolution: Callable[..., tuple[bool, str]]
     continue_start_after_conflict_resolution: Callable[[int], object]
+    # кнопка «Закрыть другую копию» (winws_runtime.runtime.foreign_winws): (удалось, текст, [])
+    close_foreign_winws: Callable[[str], tuple] | None = None
 
 
 class WindowNotificationActionHandler:
@@ -38,6 +40,7 @@ class WindowNotificationActionHandler:
         request_browser_fix: Callable[[str, object | None], None] | None = None,
         request_install_package_update: Callable[[str, object | None], None] | None = None,
         request_hosts_foreign: Callable[[str, str, object | None], None] | None = None,
+        request_close_foreign_winws: Callable[[str, object | None], None] | None = None,
     ) -> None:
         self._notify = notify
         self._runtime_actions = runtime_actions
@@ -52,6 +55,7 @@ class WindowNotificationActionHandler:
         self._request_browser_fix = request_browser_fix
         self._request_install_package_update = request_install_package_update
         self._request_hosts_foreign = request_hosts_foreign
+        self._request_close_foreign_winws = request_close_foreign_winws or (lambda value, bar: None)
 
     def build_action_callback(self, action: dict, bar):
         kind = str(action.get("kind") or "").strip().lower()
@@ -112,6 +116,11 @@ class WindowNotificationActionHandler:
         if kind == "install_package_update" and self._request_install_package_update is not None:
             # Системы без самообновления (Linux): скачать пакет выпуска, проверить и отдать менеджеру пакетов.
             return lambda: self._request_install_package_update(str(action.get("value") or ""), bar)
+
+        if kind == "close_foreign_winws" and self._runtime_actions.close_foreign_winws is not None:
+            # чужой winws рядом с работающим Zapret: закрыть его копию (winws_runtime.runtime.foreign_winws)
+            value = str(action.get("value") or "")
+            return lambda: self._request_close_foreign_winws(value, bar)
 
         if kind in ("hosts_unblock", "hosts_unblock_keep") and self._request_hosts_foreign is not None:
             # чужие строки hosts, закрывающие заблокированные сайты (``hosts.foreign_blocks``)

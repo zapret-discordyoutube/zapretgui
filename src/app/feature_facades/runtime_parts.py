@@ -76,6 +76,7 @@ class RuntimeObjects:
     launch_runtime_api: Any = None
     launch_runtime: Any = None
     warned_foreign_pid_set: frozenset = frozenset()
+    notify: Any = None
 
     def snapshot(self):
         if self.runtime_service is None:
@@ -168,6 +169,16 @@ class RuntimeObjects:
             f"конфликтуют за WinDivert. Закройте другую копию ({listed})",
             "ERROR",
         )
+        if self.notify is not None:
+            # уведомление с кнопкой «Закрыть другую копию» (автоотчёты 2026-12-21: ~90 человек за час)
+            from winws_runtime.runtime.foreign_winws import notification_for
+
+            payload = notification_for(normalized)
+            if payload:
+                try:
+                    self.notify(payload)
+                except Exception as e:
+                    log(f"Уведомление о чужом winws не показано: {e}", "DEBUG")
 
     def ensure_process_monitor_manager(self):
         if self.process_monitor_manager is None:

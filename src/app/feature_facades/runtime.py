@@ -87,6 +87,7 @@ class RuntimeFeature:
 
     def configure_notifications(self, *, notify) -> None:
         self.ui_port.configure_notifications(notify=notify)
+        self.objects.notify = notify  # предупреждение о чужом winws с кнопкой (observe_foreign_processes)
 
     def configure_installation_repair(self, *, updater_feature) -> None:
         from app.feature_facades.installation_repair import build_installation_repair_port
@@ -222,6 +223,12 @@ class RuntimeFeature:
 
     def cancel_start_after_conflict_prompt(self, request_id: int) -> bool:
         return self.commands.cancel_start_after_conflict_prompt(request_id)
+
+    def close_foreign_winws(self, pids: str) -> tuple:
+        """Кнопка уведомления «Закрыть другую копию» (winws_runtime.runtime.foreign_winws)."""
+        from winws_runtime.runtime.foreign_winws import close
+
+        return close(str(pids or "").split(","))
 
     def execute_windivert_autofix(self, action: str) -> tuple[bool, str]:
         return self.commands.execute_windivert_autofix(action)

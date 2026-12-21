@@ -68,6 +68,7 @@ class WindowNotificationCenter(QObject):
             request_disable_proxy=self._request_disable_proxy,
             request_browser_fix=self._request_browser_fix,
             request_hosts_foreign=self._request_hosts_foreign,
+            request_close_foreign_winws=self._request_close_foreign_winws,
             request_install_package_update=self._request_install_package_update,
             request_disable_kaspersky_warning=self._request_disable_kaspersky_warning,
             request_disable_telega_warning=self._request_disable_telega_warning,
@@ -298,6 +299,18 @@ class WindowNotificationCenter(QObject):
         names = [name for name in text.split(",") if name.strip()]
         if names:
             self._request_notification_action("browser_fix", lambda: foreign_blocks.unblock(names), bar=bar, context={"value": text})
+
+    def _request_close_foreign_winws(self, value: str, bar=None) -> None:
+        """«Закрыть другую копию»: чужой winws рядом с работающим Zapret (итог — как у других исправлений)."""
+        pids = [part for part in str(value or "").split(",") if part.strip()]
+        if not pids or self._runtime_actions.close_foreign_winws is None:
+            return
+        self._request_notification_action(
+            "browser_fix",
+            lambda: self._runtime_actions.close_foreign_winws(",".join(pids)),
+            bar=bar,
+            context={"value": value},
+        )
 
     def _request_install_package_update(self, value: str, bar=None) -> None:
         from updater import package_update
