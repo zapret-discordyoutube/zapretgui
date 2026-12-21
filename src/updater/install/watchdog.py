@@ -54,8 +54,10 @@ def build_watchdog_command(
     state_path: str | Path,
     recovery: bool = False,
 ) -> tuple[str, ...]:
+    from platforms.windows.powershell import powershell_exe
+
     command = (
-        "powershell",
+        powershell_exe(),
         "-NoProfile",
         "-NonInteractive",
         "-ExecutionPolicy",
@@ -177,7 +179,8 @@ def spawn_background(command: Sequence[str]) -> bool:
         )
         return True
     except Exception as exc:
-        log(f"❌ Не удалось запустить наблюдателя обновления: {exc}", "🔁❌ ERROR")
+        program = str(command[0]) if command else ""
+        log(f"❌ Не удалось запустить наблюдателя обновления ({program}): {exc}", "🔁❌ ERROR")
         return False
 
 

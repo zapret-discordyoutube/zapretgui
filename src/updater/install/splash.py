@@ -183,8 +183,10 @@ def estimate_installer_files(*, setup_log: Path, install_root: Path | None) -> i
 
 
 def build_splash_command(*, script_path: Path, spec_path: Path, state_path: Path) -> tuple[str, ...]:
+    from platforms.windows.powershell import powershell_exe
+
     return (
-        "powershell",
+        powershell_exe(),
         "-NoProfile",
         "-NonInteractive",
         "-STA",

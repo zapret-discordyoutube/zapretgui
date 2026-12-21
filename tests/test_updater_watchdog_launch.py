@@ -8,6 +8,7 @@ from __future__ import annotations
 ``test_updater_watchdog_windows``), здесь его правила проверяются по тексту.
 """
 
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -104,11 +105,28 @@ class WatchdogCommandTests(unittest.TestCase):
             state_path=r"C:\ProgramData\Zapret\update\stable\handoff.json",
         )
 
-        self.assertEqual(command[0], "powershell")
+        self.assertTrue(os.path.basename(command[0]).lower().startswith("powershell"))
         self.assertIn("Bypass", command)
         self.assertIn("-File", command)
         self.assertIn("-StatePath", command)
         self.assertNotIn("-Recovery", command)
+
+    def test_command_names_powershell_by_its_full_path(self) -> None:
+        # auto reports 2026-12-21: a bare «powershell» was not found on a broken PATH ([WinError 2])
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            exe = Path(temp_dir) / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"")
+            with patch("utils.subproc.get_system32_path", return_value=temp_dir):
+                command = watchdog.build_watchdog_command(script_path="script.ps1", state_path="handoff.json")
+                from updater.install.splash import build_splash_command
+
+                splash = build_splash_command(script_path=Path("s.ps1"), spec_path=Path("x"), state_path=Path("y"))
+
+        self.assertEqual(command[0], str(exe))
+        self.assertEqual(splash[0], str(exe))
 
     def test_recovery_command_is_marked(self) -> None:
         command = watchdog.build_watchdog_command(
