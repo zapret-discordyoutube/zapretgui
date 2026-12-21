@@ -112,7 +112,12 @@ def bind_subscription_title_badge(window, ui_state_store) -> SubscriptionTitleBa
         return existing
 
     badge = SubscriptionTitleBadge(title_bar, language_provider=lambda: _window_language(window))
-    layout.insertWidget(_subscription_badge_insert_index(window, layout), badge)
+    index = _subscription_badge_insert_index(window, layout)
+    if title_bar.findChild(VersionTitleBadge) is not None:
+        # промежуток между «v22.0.1.66» и «FREE», чтобы значки не слипались (владелец 2026-12-21)
+        layout.insertSpacing(index, TITLE_BADGE_GAP)
+        index += 1
+    layout.insertWidget(index, badge)
     badge.clicked.connect(lambda: show_page(window, PageName.PREMIUM))
 
     def _sync_search_width() -> None:
@@ -185,7 +190,7 @@ LAUNCH_BADGE_FIELDS = frozenset(
 
 
 # Промежуток между значками подписки и состояния Zapret в заголовке окна.
-TITLE_BADGE_GAP = 8
+TITLE_BADGE_GAP = 10
 
 
 def _launch_badge_insert_index(window, layout) -> int:

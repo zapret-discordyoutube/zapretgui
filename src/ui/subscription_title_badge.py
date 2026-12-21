@@ -30,7 +30,7 @@ from ui.widgets.star_glyph import paint_star
 SUBSCRIPTION_TITLE_BADGE_OBJECT_NAME = "subscriptionTitleBadge"
 # Звезда у PREMIUM рисуется кодом (не эмодзи), см. ui/widgets/star_glyph.py.
 PREMIUM_STAR_SIZE = 12
-PREMIUM_STAR_LEFT = 7
+PREMIUM_STAR_LEFT = 9
 # Раз в несколько секунд метка PREMIUM мягко разгорается золотом и гаснет:
 # звезда вспыхивает со свечением и искрой, по метке пробегает блик.
 # Между вспышками кадры не рисуются — ждёт только одиночный таймер.
@@ -89,7 +89,7 @@ def _badge_colors(*, is_premium: bool, theme_name: str) -> tuple[str, str, str]:
 
 def _badge_qss(*, is_premium: bool, theme_name: str) -> str:
     fg, _bg, _hover = _badge_colors(is_premium=is_premium, theme_name=theme_name)
-    left = PREMIUM_STAR_LEFT + PREMIUM_STAR_SIZE + 4 if is_premium else 8
+    left = PREMIUM_STAR_LEFT + PREMIUM_STAR_SIZE + 4 if is_premium else 10
     return badge_qss(f"#{SUBSCRIPTION_TITLE_BADGE_OBJECT_NAME}", fg=fg, left_padding=left)
 
 

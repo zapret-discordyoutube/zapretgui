@@ -15,7 +15,8 @@ from qfluentwidgets import isDarkTheme
 from ui.theme import to_qcolor
 
 
-BADGE_RADIUS = 6.0
+# полностью скруглённые края (половина высоты значка 22 px): владелец 2026-12-21 «более округлое»
+BADGE_RADIUS = 11.0
 
 
 def current_theme_name() -> str:
@@ -42,7 +43,7 @@ def badge_qss(selector: str, *, fg: str, left_padding: int, disabled: bool = Fal
     """Стиль текста значка. Фон прозрачный — его рисует paint_badge_body."""
     qss = (
         f"{selector} {{ color: {fg}; background: transparent; border: none; "
-        f"padding: 0px 8px 0px {left_padding}px; font-size: 10px; font-weight: 600; }}"
+        f"padding: 0px 10px 0px {left_padding}px; font-size: 10px; font-weight: 600; }}"
         f"{selector}:hover {{ background: transparent; }}"
         f"{selector}:pressed {{ background: transparent; }}"
     )

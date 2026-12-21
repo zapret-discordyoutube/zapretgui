@@ -31,7 +31,7 @@ def title_without_version(title: str) -> str:
 
 def _qss(theme_name: str) -> str:
     palette = get_semantic_palette(theme_name)
-    return badge_qss(f"#{VERSION_TITLE_BADGE_OBJECT_NAME}", fg=palette.neutral_badge_fg, left_padding=8)
+    return badge_qss(f"#{VERSION_TITLE_BADGE_OBJECT_NAME}", fg=palette.neutral_badge_fg, left_padding=10)
 
 
 class VersionTitleBadge(TransparentPushButton):
