@@ -5554,6 +5554,10 @@ TEXTS_PAGES_FINAL: dict[str, dict[str, str]] = {
         "ru": "PREMIUM · {days} дн.",
         "en": "PREMIUM · {days} d",
     },
+    "titlebar.version.tooltip": {
+        "ru": "Открыть «Обновления» и проверить обновление",
+        "en": "Open «Updates» and check for an update",
+    },
     "titlebar.subscription.free.tooltip": {
         "ru": "Бесплатная версия. Нажмите, чтобы узнать о Premium",
         "en": "Free version. Click to learn about Premium",

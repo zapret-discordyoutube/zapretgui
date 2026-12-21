@@ -15,6 +15,7 @@ from ui.launch_control import launch_phase_from_state
 from ui.launch_title_badge import LaunchTitleBadge
 from ui.navigation.text_sync import resolve_ui_language
 from ui.subscription_title_badge import SubscriptionTitleBadge
+from ui.version_title_badge import VersionTitleBadge, title_without_version
 from ui.window_adapter import show_page, sync_titlebar_search_width
 from ui.window_ui_session import get_window_ui_session
 
@@ -36,6 +37,11 @@ def _window_language(window) -> str:
 
 
 def _subscription_badge_insert_index(window, layout) -> int:
+    version_badge = window.titleBar.findChild(VersionTitleBadge)
+    if version_badge is not None:
+        version_index = layout.indexOf(version_badge)
+        if version_index >= 0:
+            return version_index + 1
     title_label = getattr(window.titleBar, "titleLabel", None)
     if title_label is not None:
         title_index = layout.indexOf(title_label)
@@ -50,6 +56,48 @@ def _subscription_badge_insert_index(window, layout) -> int:
             return search_index
 
     return max(0, layout.count() - 1)
+
+
+def open_updates_and_check(window) -> None:
+    """Клик по плашке версии: страница «Обновления» и проверка обновления, как кнопка «Проверить» на ней."""
+    from ui.window_adapter import get_loaded_page
+
+    show_page(window, PageName.SERVERS)
+    page = get_loaded_page(window, PageName.SERVERS)
+    check_now = getattr(page, "check_now", None)
+    if callable(check_now):
+        check_now()
+
+
+def bind_version_title_badge(window, version: str) -> VersionTitleBadge | None:
+    """Плашка версии сразу после названия окна; название в панели — без версии."""
+    title_bar = getattr(window, "titleBar", None)
+    layout = getattr(title_bar, "hBoxLayout", None)
+    title_label = getattr(title_bar, "titleLabel", None)
+    if title_bar is None or layout is None or title_label is None:
+        return None
+    existing = title_bar.findChild(VersionTitleBadge)
+    if existing is not None:
+        return existing
+
+    def _strip_version(*_args) -> None:
+        if sip.isdeleted(title_label):
+            return
+        text = title_without_version(title_label.text())
+        if text != title_label.text():
+            title_label.setText(text)
+            title_label.adjustSize()
+
+    _strip_version()
+    # панель заново ставит заголовок окна при каждом его изменении: этот обработчик подключён позже и идёт следом
+    window.windowTitleChanged.connect(_strip_version)
+
+    badge = VersionTitleBadge(version, title_bar, language_provider=lambda: _window_language(window))
+    index = layout.indexOf(title_label)
+    layout.insertSpacing(index + 1, TITLE_BADGE_GAP)
+    layout.insertWidget(index + 2, badge)
+    badge.clicked.connect(lambda _checked=False: open_updates_and_check(window))
+    return badge
 
 
 def bind_subscription_title_badge(window, ui_state_store) -> SubscriptionTitleBadge | None:
@@ -94,6 +142,13 @@ def bind_subscription_title_badge(window, ui_state_store) -> SubscriptionTitleBa
 
     badge.destroyed.connect(_unsubscribe_on_destroy)
     return badge
+
+
+def retranslate_version_title_badge(window) -> None:
+    title_bar = getattr(window, "titleBar", None)
+    badge = None if title_bar is None else title_bar.findChild(VersionTitleBadge)
+    if badge is not None:
+        badge.retranslate()
 
 
 def retranslate_subscription_title_badge(window) -> None:
@@ -202,7 +257,10 @@ def retranslate_launch_title_badge(window) -> None:
 
 
 def bind_window_ui_state(window, ui_state_store, *, launch_control=None) -> None:
-    """Все подписки окна на store: метки подписки и состояния Zapret в titleBar."""
+    """Все подписки окна на store: метки подписки и состояния Zapret в titleBar (и плашка версии перед ними)."""
+    from config.build_info import APP_VERSION
+
+    bind_version_title_badge(window, APP_VERSION)
     bind_subscription_title_badge(window, ui_state_store)
     bind_launch_title_badge(window, ui_state_store, launch_control)
 
@@ -214,7 +272,10 @@ __all__ = [
     "bind_launch_title_badge",
     "bind_premium_appearance",
     "bind_subscription_title_badge",
+    "bind_version_title_badge",
+    "open_updates_and_check",
     "bind_window_ui_state",
     "retranslate_launch_title_badge",
     "retranslate_subscription_title_badge",
+    "retranslate_version_title_badge",
 ]

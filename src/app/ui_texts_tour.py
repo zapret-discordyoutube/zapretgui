@@ -965,14 +965,18 @@ TEXTS_TOUR: dict[str, dict[str, str]] = {
             "она есть. В таблице видно, какие серверы ответили и какие версии на них лежат.\n\n"
             "Пока включён выключатель «Обновлять программу автоматически» ниже, нажимать ничего не "
             "нужно: программа сама узнаёт о новой версии, скачивает её и перезапускается. Сразу после "
-            "выхода версии обновления раздаются по очереди, поэтому до вас оно может дойти не в ту же минуту."
+            "выхода версии обновления раздаются по очереди, поэтому до вас оно может дойти не в ту же минуту.\n\n"
+            "Сюда же ведёт плашка с номером версии в верхней панели окна: нажатие на неё открывает эту "
+            "страницу и сразу проверяет обновление."
         ),
         "en": (
             "Press Check for updates and the app polls the servers and offers a new version if there is "
             "one. The table shows which servers answered and which versions they hold.\n\n"
             "While the Update the app automatically switch below is on, you do not need to press "
             "anything: the app learns about a new version, downloads it and restarts by itself. Right "
-            "after a release, updates are handed out in a queue, so yours may arrive a little later."
+            "after a release, updates are handed out in a queue, so yours may arrive a little later.\n\n"
+            "The version badge in the window's top bar leads here too: clicking it opens this page and "
+            "checks for an update right away."
         ),
     },
     "onboarding.step.updates_share_internet.title": {

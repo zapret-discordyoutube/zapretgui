@@ -299,6 +299,10 @@ class ServersPage(BasePage):
             return self.__dict__.get("_share_internet_card")
         return None
 
+    def check_now(self) -> None:
+        """Проверить обновление сейчас (плашка версии в верхней панели окна)."""
+        self._request_check_updates()
+
     def on_page_activated(self) -> None:
         if self._idle_view_applied:
             return
