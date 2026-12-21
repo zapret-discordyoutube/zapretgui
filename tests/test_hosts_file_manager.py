@@ -610,3 +610,30 @@ class HostsFileManagerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_hosts_without_read_access_is_one_warning_not_a_critical_error():
+    # auto reports 2026-12-21: five encodings were tried, then «Критическая ошибка» (a red toast) on every read
+    from unittest.mock import patch
+
+    import hosts.hosts as hosts_module
+
+    class Locked:
+        reads = 0
+
+        def exists(self):
+            return True
+
+        def stat(self):
+            raise OSError("no stat")
+
+        def read_text(self, *args, **kwargs):
+            Locked.reads += 1
+            raise PermissionError(13, "Permission denied")
+
+    with patch.object(hosts_module, "HOSTS_PATH", Locked()), patch.object(hosts_module, "log") as log:
+        assert hosts_module.safe_read_hosts_file() is None
+
+    assert Locked.reads == 1
+    levels = [c.args[1] if len(c.args) > 1 else c.kwargs.get("level", "INFO") for c in log.call_args_list]
+    assert levels == ["WARNING"]

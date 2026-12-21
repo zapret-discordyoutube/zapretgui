@@ -297,8 +297,6 @@ def safe_read_hosts_file():
     # Если файл существует, пробуем прочитать с разными кодировками
     encodings = ['utf-8', 'utf-8-sig', 'cp1251', 'cp866', 'latin1']
 
-    permission_error_occurred = False
-
     sig_before = _get_hosts_sig(hosts_path)
     for encoding in encodings:
         try:
@@ -311,15 +309,17 @@ def safe_read_hosts_file():
         except UnicodeDecodeError:
             continue
         except PermissionError as e:
-            log(f"Ошибка при чтении файла hosts с кодировкой {encoding}: {e}")
-            permission_error_occurred = True
-            continue
+            # другая кодировка не поможет: файл не открывается вовсе (автоотчёты 2026-12-21: пять попыток, потом
+            # «Критическая ошибка» красным — до 25 раз за запуск у человека, чей hosts держит антивирус)
+            log(
+                f"Нет доступа к файлу hosts ({e}). Часто его блокирует антивирус. "
+                "Восстановить права можно в меню страницы Hosts.",
+                "WARNING",
+            )
+            return None
         except Exception as e:
             log(f"Ошибка при чтении файла hosts с кодировкой {encoding}: {e}")
             continue
-
-    if permission_error_occurred:
-        log("Нет доступа к файлу hosts. Используйте кнопку «Восстановить права доступа».", "WARNING")
 
     # Если ни одна кодировка не подошла, пробуем с игнорированием ошибок
     try:
