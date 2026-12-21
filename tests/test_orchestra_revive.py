@@ -23,6 +23,7 @@ class _Proc:
 def _runner():
     runner = OrchestraRunner.__new__(OrchestraRunner)
     runner.stop_event = threading.Event()
+    runner._lifecycle = threading.RLock()
     runner.events_thread = None
     runner.emitted = []
     runner._emit = runner.emitted.append

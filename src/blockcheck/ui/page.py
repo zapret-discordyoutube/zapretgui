@@ -950,6 +950,9 @@ class BlockcheckPage(BasePage):
         self._result_cards.clear()
         self._results_card.setVisible(False)
         scope = scope or self._current_scope()
+        # без этих строк по журналу не видно, на каком шаге закрылась программа (ZAP-0488 2026-12-22: журнал кончался
+        # на открытии страницы, а нажата была «С обходом и без»)
+        self._log_run(f"проверка начата ({scope})")
         self._outside_box.setEnabled(False)
         self._service_cards.setEnabled(False)
         self._progress_steps.start(progress_steps(scope))
@@ -980,6 +983,14 @@ class BlockcheckPage(BasePage):
             on_partial=self._on_partial,
         )
         self._set_status_text(self._status_label.text())
+
+    def _log_run(self, text: str) -> None:
+        try:
+            running = "обход включён" if self._zapret_is_running is not None and self._zapret_is_running() else "обход выключен"
+        except Exception as error:
+            running = f"состояние обхода не узнать: {error}"
+        paired = f", парный запуск: {self._paired.phase}" if self._paired is not None and self._paired.active else ""
+        log(f"BlockCheck: {text}; {running}{paired}", "INFO")
 
     def _on_progress(self, step: str, done: int, total: int) -> None:
         if self._cleanup_in_progress:
@@ -1017,6 +1028,14 @@ class BlockcheckPage(BasePage):
         self._report_lines.append(str(message or ""))
 
     def _on_finished(self, report):
+        if not self._cleanup_in_progress:
+            if not isinstance(report, dict):
+                outcome = "проверка остановлена"
+            elif report.get("failed"):
+                outcome = "проверка завершилась с ошибкой"
+            else:
+                outcome = f"проверка закончена за {float(report.get('elapsed') or 0.0):.0f} с"
+            self._log_run(outcome)
         self._on_finished_core(report)
         self._paired_after(report)
 
@@ -1046,6 +1065,7 @@ class BlockcheckPage(BasePage):
         if paired.phase == paired_run.PHASE_FIRST and ok:
             self._set_paired_buttons(busy=True)
             self._set_status_text(f"Проверка {paired.first_label} готова. Переключаю Zapret, чтобы проверить {paired.second_label}…")
+            self._log_run("переключаю обход для второй проверки")
             reason = paired.switch()
             if reason:
                 self._paired_end(f"Парная проверка прервана: {reason}")
@@ -1081,6 +1101,7 @@ class BlockcheckPage(BasePage):
 
     def _paired_end(self, text: str) -> None:
         """Вернуть Zapret, как был, снять блокировку кнопок и сказать, чем кончилось."""
+        self._log_run(text)
         self._paired_timer.stop()
         problem = self._paired.finish() if self._paired is not None else ""
         self._reset_ui()

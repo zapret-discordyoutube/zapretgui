@@ -104,8 +104,22 @@ class Service:
         except Exception:
             pass
 
+    def _previous_crash(self) -> None:
+        from config.runtime_layout import APPLICATION_PATHS
+        from reports.previous_crash import find, frames
+
+        summary = find(Path(APPLICATION_PATHS.crash_logs_dir) / "faulthandler.log")
+        if summary:
+            what = f"{summary['code']} {summary['module']}".strip() or str(summary["trace"][0])
+            self.collector.add_error("NativeCrash", what, frames(summary))
+            self.request_log("crash", summary)
+
     def _run(self) -> None:
         self.collector.add(_session_event())
+        try:
+            self._previous_crash()
+        except Exception as e:
+            log(f"Автоотчёты: проверка прошлого запуска не удалась: {e}", "DEBUG")
         while not self._stop.is_set():
             try:
                 self.step()

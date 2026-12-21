@@ -38,6 +38,22 @@ from orchestra.ignored_targets import get_orchestra_ignored_exact_domains
 from orchestra.native_events import EventTail, format_event
 
 
+class _RestartBatch:
+    """Перезапуск, которого ждут сразу несколько изменений (restart_soon)."""
+
+    def __init__(self) -> None:
+        self.started = time.monotonic()
+        self.due = self.started
+        self.changes = 0
+        self.ok = False
+        self.done = threading.Event()
+
+
+# изменения одно за другим ждут столько после последнего щелчка и уходят в движок одним перезапуском
+_RESTART_JOIN_S = 1.5
+_RESTART_JOIN_MAX_S = 6.0
+
+
 def _drop_expired_fallbacks(home_path: str = "") -> None:
     """Запуск оркестратора: строки блока «Запасные адреса» проверяются сразу (orchestra.fallback_watch) — нужные
     продлеваются, ненужные уходят. Дальше то же раз в полчаса делает фоновая проверка программы."""
@@ -145,6 +161,11 @@ class OrchestraRunner:
         self._log_lock = threading.Lock()
         self._pending_changes: list[Callable[[], None]] = []
         self._pending_lock = threading.Lock()
+        # запуск, остановка и перезапуск идут по одному (см. restart_soon)
+        self._lifecycle = threading.RLock()
+        self._stops_waiting = 0
+        self._join_lock = threading.Lock()
+        self._restart_batch: Optional[_RestartBatch] = None
         # Живая история событий для страниц: (номер, событие). Страница забирает новые по номеру,
         # поэтому видит и то, что было до её открытия, и ничего не теряет между опросами.
         self._events: deque = deque(maxlen=2000)
@@ -778,18 +799,58 @@ class OrchestraRunner:
 
     # ==================== USER CHANGES ====================
 
-    def apply_user_change(self, change: Callable[[], None]) -> None:
+    def apply_user_change(self, change: Callable[[], None]) -> bool:
         """Решение пользователя пишется в базу, пока движок остановлен.
 
         Запущенный движок держит знания в памяти и при остановке сохраняет их поверх.
         Поэтому при работающем движке изменение ждёт ближайшей остановки
-        (restart() после изменения списков), а без движка пишется сразу.
+        (restart_soon()), а без движка пишется сразу. True — движок работает, нужен перезапуск.
         """
-        if self.is_running():
-            with self._pending_lock:
-                self._pending_changes.append(change)
-            return
-        change()
+        # под общим замком: между остановкой и запуском внутри перезапуска движка нет, а база уже занята
+        with self._lifecycle:
+            if self.is_running():
+                with self._pending_lock:
+                    self._pending_changes.append(change)
+                return True
+            change()
+            return False
+
+    def restart_soon(self) -> bool:
+        """Перезапуск после изменения в интерфейсе; изменения одно за другим ждут друг друга и идут одним перезапуском.
+
+        Человек запрещает стратегии строка за строкой, и раньше каждый щелчок перезапускал движок сам: 40 запусков за
+        6 минут посреди звонка, а два перезапуска разом дали три красных ошибки, из них «ошибка WinDivert», которой не
+        было (ZAP-0488 2026-12-22). Возвращается, когда движок уже работает с изменением; False — он остановлен.
+        """
+        with self._join_lock:
+            batch = self._restart_batch
+            leader = batch is None
+            if batch is None:
+                batch = self._restart_batch = _RestartBatch()
+            batch.changes += 1
+            batch.due = min(time.monotonic() + _RESTART_JOIN_S, batch.started + _RESTART_JOIN_MAX_S)
+        if not leader:
+            batch.done.wait(60)
+            return batch.ok
+        try:
+            while True:
+                with self._join_lock:
+                    left = batch.due - time.monotonic()
+                    if left <= 0:
+                        self._restart_batch = None
+                        break
+                time.sleep(left)
+            with self._lifecycle:
+                if self.is_running() and not getattr(self, "_stopping", False):
+                    if batch.changes > 1:
+                        log(f"Изменений подряд: {batch.changes} — один перезапуск на все", "INFO")
+                    batch.ok = self.restart()
+        finally:
+            with self._join_lock:
+                if self._restart_batch is batch:
+                    self._restart_batch = None
+            batch.done.set()
+        return batch.ok
 
     def _apply_pending_changes(self) -> None:
         with self._pending_lock:
@@ -804,6 +865,10 @@ class OrchestraRunner:
 
     def start(self) -> bool:
         """Запускает оркестратор. True если запуск успешен."""
+        with self._lifecycle:
+            return self._start()
+
+    def _start(self) -> bool:
         if self.is_running():
             log("Оркестратор уже запущен", "WARNING")
             return False
@@ -904,6 +969,12 @@ class OrchestraRunner:
                 if exit_code is None:
                     exit_code = -1
                 uptime_sec = max(0.0, time.monotonic() - self.last_start_attempt_ts)
+                if self._stopping:
+                    # «Стоп» нажали, пока движок поднимался: это не ошибка запуска, причину искать не в чем
+                    log(f"Оркестратор остановлен во время запуска (аптайм: {uptime_sec:.1f}с)", "INFO")
+                    self.stop_event.set()
+                    self.running_process = None
+                    return False
                 reason = self._guess_start_failure_reason(exit_code)
                 diagnostics = self._build_startup_diagnostics(exit_code, uptime_sec)
                 self.last_start_error = (
@@ -1046,8 +1117,12 @@ class OrchestraRunner:
             events = self.events_thread
             if events is not None and events is not threading.current_thread():
                 events.join(timeout=_READER_JOIN_TIMEOUT_SEC)
-            self.running_process = None
-            if not self.start():
+            with self._lifecycle:
+                if getattr(self, "_stopping", False) or self.running_process is not process:
+                    return  # пока ждали, движок уже остановили или запустили
+                self.running_process = None
+                started = self.start()
+            if not started:
                 log(f"Движок обхода не запустился снова: {self.last_start_error}", "ERROR")
 
         threading.Thread(target=_revive, name="orchestra-revive", daemon=True).start()
@@ -1190,12 +1265,7 @@ class OrchestraRunner:
         log(text, "INFO")
         self._emit(f"[INFO] {text}")
 
-        def _restart() -> None:
-            time.sleep(1.0)
-            if self.is_running() and not getattr(self, "_stopping", False):
-                self.restart()
-
-        threading.Thread(target=_restart, name="orchestra-redirect-restart", daemon=True).start()
+        threading.Thread(target=self.restart_soon, name="orchestra-redirect-restart", daemon=True).start()
         return True
 
     # ==================== WHICH PROGRAM ASKED FOR A SITE ====================
@@ -1582,6 +1652,25 @@ class OrchestraRunner:
     def stop(self) -> bool:
         """Останавливает оркестратор. True если выход процесса подтверждён."""
         self._stopping = True  # конец вывода движка после этого — остановка, а не падение (_engine_died)
+        if not self._lifecycle.acquire(blocking=False):
+            # движок сейчас запускается в другом потоке: закрыть его сразу, не дожидаясь конца запуска
+            with self._join_lock:
+                self._stops_waiting += 1
+            try:
+                process = self.running_process
+                if process is not None and process.poll() is None:
+                    stop_process(process, timeout=_PROCESS_STOP_TIMEOUT_SEC)
+                self._lifecycle.acquire()
+            finally:
+                with self._join_lock:
+                    self._stops_waiting -= 1
+        try:
+            self._stopping = True
+            return self._stop()
+        finally:
+            self._lifecycle.release()
+
+    def _stop(self) -> bool:
         if getattr(self, "_site_apps_cache", None):
             self._save_site_apps()
         if not self.is_running():
@@ -1627,7 +1716,11 @@ class OrchestraRunner:
             return False
 
     def restart(self) -> bool:
-        """Перезапуск (stop + start): после изменения списков в интерфейсе."""
+        """Перезапуск (stop + start). Изменения из интерфейса зовут restart_soon()."""
+        with self._lifecycle:
+            return self._restart()
+
+    def _restart(self) -> bool:
         was_running = self.is_running()
         if was_running:
             log("Перезапуск оркестратора...", "INFO")
@@ -1635,7 +1728,12 @@ class OrchestraRunner:
             if not self.stop():
                 log("Не удалось остановить оркестратор для перезапуска", "ERROR")
                 return False
+        if self._stops_waiting:
+            log("Перезапуск отменён: оркестратор останавливают", "INFO")
+            return False
         if not self.start():
+            if self._stopping:
+                return False
             log("Не удалось запустить оркестратор после остановки", "ERROR")
             return False
         log("Оркестратор перезапущен", "INFO")

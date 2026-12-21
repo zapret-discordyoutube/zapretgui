@@ -260,7 +260,7 @@ def _mark_session_ended() -> None:
     if handle is None:
         return
     try:
-        handle.write(f"\nSession ended: {datetime.datetime.now()}\n")
+        handle.write(f"\nSession ended: {datetime.datetime.now()} (PID {os.getpid()})\n")
         handle.flush()
     except Exception:
         pass
@@ -292,7 +292,8 @@ def install_crash_handler():
         
         # Записываем заголовок сессии
         _faulthandler_file.write(f"\n{'=' * 60}\n")
-        _faulthandler_file.write(f"Session started: {datetime.datetime.now()}\n")
+        # по номеру процесса следующий запуск узнаёт, какой сеанс закрылся не сам (reports.previous_crash)
+        _faulthandler_file.write(f"Session started: {datetime.datetime.now()} (PID {os.getpid()})\n")
         _faulthandler_file.write(f"Python: {sys.version}\n")
         _faulthandler_file.write(f"Platform: {_session_platform_line()}\n")
         _faulthandler_file.write(f"{'=' * 60}\n\n")

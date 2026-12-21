@@ -219,8 +219,27 @@ def test_log_says_the_browser_refused_the_answer():
     line = format_event(fail)
     assert "браузер отверг ответ сервера" in line and "ERR_SSL_PROTOCOL_ERROR" in block_kind(fail) and short_reason(fail) == "отказ браузера"
     unlock = format_event({"t": 0, "ev": "unlock", "pool": "tls", "host": "google.com#6", "strategy": "s", "n": -3})
-    assert "браузер отверг ответ" in unlock and parse_log_line(unlock)["n"] == -3
-    assert "браузер отверг ответ" in feed_line(parse_log_line(unlock), COLORS).text
+    assert "стратегия сломала соединение" in unlock and parse_log_line(unlock)["n"] == -3
+    assert "стратегия сломала соединение" in feed_line(parse_log_line(unlock), COLORS).text
+    old = unlock.replace("стратегия сломала соединение", "браузер отверг ответ")  # logs written before 22.0.1.69
+    assert parse_log_line(old)["n"] == -3
+
+
+def test_log_says_the_fake_reached_the_server():
+    # iana.org on win10 2026-12-21: 185 bytes sent, 681 acknowledged, and no line about it in the log
+    from orchestra.block_picture import KINDS
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import block_kind, format_event, short_reason
+
+    fail = {"t": 0, "ev": "fail", "pool": "tls", "host": "iana.org", "strategy": "s", "ok": 0, "fail": 1,
+            "why": "fake_reached", "in": 1460, "sent": 185, "acked": 681, "reset": 1}
+    line = format_event(fail)
+    assert "браузер послал 185 байт, сервер подтвердил 681" in line and "соединение сброшено" in line
+    assert parse_log_line(line)["ev"] == "fail" and parse_log_line(line)["strategy"] == "s"
+    assert short_reason(fail) and block_kind(fail) and KINDS["fake_reached"] == KINDS["client_alert"]
+    # the same reason without the numbers does not break the line
+    assert "байт" not in format_event({**fail, "sent": 0, "acked": 0})
+    assert "запрос заново" in format_event({**fail, "why": "unheard"})
 
 
 def test_log_names_the_provider_stub_page():
@@ -326,6 +345,24 @@ def test_log_names_a_tunnel_success_by_its_start():
     assert "сервер ответил: путь открыт" in format_event(ok)
 
 
+def test_a_call_that_fell_silent_reads_as_discord_shows_it():
+    from orchestra.block_picture import pictures
+    from orchestra.native_events import choose_reason, format_event, short_reason
+
+    cut = {"t": 0, "ev": "fail", "pool": "discord", "host": "104.29.139.0/24", "strategy": "s", "why": "voice_cut", "in": 900, "out": 400,
+           "ip": "104.29.139.249", "port": 19314, "ping": 71, "pings": 3, "pongs": 1, "silent": 9800}
+    line = format_event(cut)
+    assert "пинги без ответа" in line and "5000 мс" in line and "пинг 71 мс (ответов 1 из 3), сервер молчит 10 с" in line
+    assert short_reason(cut) == "звонок замолчал"
+    ok = dict(cut, ev="success", why="voice_ok", ping=74, pings=2, pongs=2)
+    assert "звонок идёт" in format_event(ok) and "пинг 74 мс (ответов 2 из 2)" in format_event(ok)
+    assert "без подделок" in choose_reason(17)
+    # «браузер уйдёт на TCP» — только про QUIC
+    mute = {"t": 1, "ev": "fail", "pool": "unknown", "host": "h", "strategy": "s", "why": "udp_no_answer"}
+    assert pictures([mute])[0].main_kind == "UDP не отвечает"
+    assert pictures([dict(mute, pool="quic")])[0].main_kind == "UDP/QUIC режут"
+
+
 def test_log_says_a_failure_on_a_down_address_is_not_counted():
     from orchestra.native_events import block_kind, format_event, short_reason
 
@@ -347,9 +384,13 @@ class _Runner:
         return self.running
 
     def apply_user_change(self, change):
+        if not self.running:
+            change()
+            return False
         self.pending.append(change)
+        return True
 
-    def restart(self):
+    def restart_soon(self):
         for change in self.pending:
             change()
         self.pending.clear()

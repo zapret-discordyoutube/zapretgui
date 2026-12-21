@@ -97,10 +97,18 @@ WHY_TEXT = {
     "stalled_late": "соединение замерло позже, на {kb} КБ, после маленького ответа",
     "client_alert": "браузер отверг ответ сервера (ошибка TLS)",
     "client_alert_late": "браузер позже отверг ответ сервера (ошибка TLS)",
+    # движок 2026-12-22: сервер подтвердил больше байт, чем послал браузер (iana.org)
+    "fake_reached": "сервер принял поддельный пакет стратегии за запрос браузера и ответил на него{bytes}",
+    "unheard": "сервер отвечает, но браузер не принимает его ответ и шлёт запрос заново",
     "dpi_redirect": "вместо сайта провайдер подсунул переадресацию на {loc}",
     "closed_early": "сервер закрыл соединение сразу после запроса, ничего не отдав",
     "syn_broken": "стратегия кладёт данные в первый пакет соединения (syndata), а на такой пакет сервер не ответил",
     "udp_stalled_late": "звонок оборвался посреди разговора: программа шлёт, а сервер уже 4 с молчит",
+    # звонки Discord (движок 2026-12-22): судят по ответам голосового сервера на пинги, а не по первому ответу
+    "voice_ok": "звонок идёт: голосовой сервер отвечает и дальше",
+    "voice_cut": "голосовой сервер ответил на первые пакеты и замолчал: пинги без ответа",
+    "voice_lost": "звонок оборвался посреди разговора: сервер перестал отвечать на пинги",
+    "small": "сайт ответил на запрос браузера",
     "addr_down": "адрес сайта сейчас не отвечает вовсе",
     "answered": "сервер ответил: путь открыт (протокол не браузерный — дальше соединение живёт само)",
     # долгие соединения (DoH, синхронизация, управление VPN; движок 2026-12-21): вопросы и ответы без пауз
@@ -126,12 +134,25 @@ BLOCK_KIND = {
     "stalled_late": "первый ответ прошёл под обрывом, а следующие запросы по тому же соединению упёрлись в обрыв по объёму (около 16 КБ, как у ТСПУ) — страница висит",
     "client_alert": "поддельный пакет стратегии дошёл до сервера и испортил соединение — браузер показывает ERR_SSL_PROTOCOL_ERROR",
     "client_alert_late": "поддельный пакет стратегии дошёл до сервера и испортил соединение — браузер показывает ERR_SSL_PROTOCOL_ERROR",
+    "fake_reached": "сайт не виноват: стратегия здесь портит соединение",
+    "unheard": "похоже, поддельный пакет стратегии дошёл до сервера и сбил соединение",
     "dpi_redirect": "страница-заглушка блокировки: фильтр узнал сайт по имени в http-запросе и ответил за сервер",
     "closed_early": "стратегия, похоже, портит запрос (или соединение закрывает фильтр): картинки и стили с этого сервера не загрузятся",
     "syn_broken": "сам адрес открыт: соединение сломала стратегия, она уходит в конец очереди для этого сайта",
     "udp_stalled_late": "так выглядит «5000 мс» в Discord: голосовой сервер перестал получать или отдавать звук; следующий звонок получит другую стратегию",
+    "voice_cut": "так выглядит «5000 мс» в Discord: стратегия провела только начало звонка; Discord сам пробует снова раз в минуту, и он получит другую стратегию",
+    "voice_lost": "так выглядит «5000 мс» в Discord; Discord переподключится сам, при повторе стратегия сменится",
     "addr_down": "молчит и стратегия, которая здесь работала: адрес закрыт или недоступен, стратегия не виновата — неудача не засчитана, знания ждут, когда адрес оживёт",
 }
+
+
+def _fake_bytes(event: dict) -> str:
+    """(браузер послал 185 байт, сервер подтвердил 681; соединение сброшено, чтобы браузер сразу попробовал снова)."""
+    sent, acked = _count(event.get("sent")), _count(event.get("acked"))
+    if sent <= 0 or acked <= sent:
+        return ""
+    reset = "; соединение сброшено, чтобы браузер сразу попробовал снова" if _count(event.get("reset")) else ""
+    return f" (браузер послал {sent} байт, сервер подтвердил {acked}{reset})"
 
 
 def why_text(event: dict) -> str:
@@ -147,6 +168,7 @@ def why_text(event: dict) -> str:
         kb=kb,
         kbs=_count(event.get("kbs")) if _count(event.get("kbs")) > 0 else "?",
         loc=str(event.get("loc") or "другой сайт"),
+        bytes=_fake_bytes(event),
     )
     # a stuck QUIC handshake turns QUIC off only for a short while, then another strategy is tried (engine 2026-12-18)
     off = _count(event.get("off"))
@@ -173,6 +195,7 @@ CHOOSE_REASON = {
     14: "российская сеть: сначала без обхода (pass), если не откроется — обычный подбор",
     15: "ещё не пробовали здесь, но работает у других людей с тем же провайдером (подсказка сервера отчётов)",
     16: "так же надёжна и быстра, как другая, но проще: меньше лишних пакетов",
+    17: "поддельные пакеты здесь доходят до сервера и сбивают его: сначала стратегии без подделок",
 }
 
 
@@ -233,7 +256,7 @@ def unlock_reason(n: int) -> str:
     if n == -2:
         return "застрял QUIC"
     if n == -3:
-        return "браузер отверг ответ"
+        return "стратегия сломала соединение"
     if n == -4:
         return "заглушка провайдера вместо сайта"
     if n < 0:
@@ -255,10 +278,14 @@ SHORT_TEXT = {
     "stalled_late": "замер {kb} КБ позже",
     "client_alert": "отказ браузера",
     "client_alert_late": "отказ браузера",
+    "fake_reached": "подделка дошла до сервера",
+    "unheard": "ответ не принят",
     "dpi_redirect": "заглушка",
     "closed_early": "закрыто сразу",
     "syn_broken": "syndata без ответа",
     "udp_stalled_late": "звонок оборвался",
+    "voice_cut": "звонок замолчал",
+    "voice_lost": "звонок оборвался",
     "addr_down": "адрес молчит",
 }
 
@@ -284,6 +311,20 @@ def block_kind(event: dict) -> str:
     return BLOCK_KIND.get(why, "")
 
 
+def ping_text(event: dict) -> str:
+    """Пинги звонка Discord — то число, которое он показывает сам: «пинг 74 мс (ответов 11 из 12)»."""
+    sent, back = _count(event.get("pings")), _count(event.get("pongs"))
+    if sent <= 0:
+        return ""
+    ping = event.get("ping")
+    known = f"пинг {ms_text(ping)}" if isinstance(ping, (int, float)) and ping >= 0 and back else "пинг без ответа"
+    text = f"{known} (ответов {min(back, sent)} из {sent})"
+    silent = event.get("silent")
+    if str(event.get("ev")) == "fail" and isinstance(silent, (int, float)) and silent > 0:
+        text += f", сервер молчит {silent / 1000:.0f} с"
+    return text
+
+
 def details_text(event: dict) -> str:
     """Where and how the connection went, in plain words: 104.16.1.1:443 · ответ через 80 мс · 1,2 с · ↑2 КБ ↓17 КБ."""
     parts = []
@@ -306,6 +347,8 @@ def details_text(event: dict) -> str:
     # the speed means something only while the answer kept coming (a kept-alive idle connection looks slow)
     if _count(event.get("kbs")) > 0 and str(event.get("why") or "") in ("big", "throttled", "cut"):
         parts.append(f"{_count(event.get('kbs'))} КБ/с")
+    if ping_text(event):
+        parts.append(ping_text(event))
     if _count(event.get("inr")) > 0:
         parts.append(f"повторов от сервера: {_count(event.get('inr'))}")
     # the browser's requests after the server spoke, and the oldest one still waiting (engine 2026-12-18):

@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import threading
 import time
 from dataclasses import dataclass, field
 
@@ -75,7 +74,6 @@ class Settings:
 class OrchestraService:
     def __init__(self, runner):
         self.runner = runner
-        self._lock = threading.Lock()
 
     # ---- чтение -------------------------------------------------------------------------
 
@@ -184,15 +182,12 @@ class OrchestraService:
     # ---- изменения ----------------------------------------------------------------------
 
     def _apply(self, change) -> bool:
-        """Изменение базы: сразу без движка, иначе остановить, записать, запустить."""
+        """Изменение базы: сразу без движка, иначе остановить, записать, запустить. Несколько изменений подряд идут
+        одним перезапуском (runner.restart_soon)."""
         runner = self.runner
-        with self._lock:
-            if not runner.is_running():
-                change(runner.store)
-                return False
-            runner.apply_user_change(lambda: change(runner.store))
-            runner.restart()
-            return True
+        if not runner.apply_user_change(lambda: change(runner.store)):
+            return False
+        return bool(runner.restart_soon())
 
     def pin(self, host: str, pool: str, strategy: str) -> bool:
         host = normalize_host(host)
@@ -228,10 +223,7 @@ class OrchestraService:
         set_orchestra_lock_successes(max(1, min(10, int(lock_successes))))
         set_orchestra_unlock_fails(max(1, min(10, int(unlock_fails))))
         # the engine reads them at start
-        if self.runner.is_running():
-            self.runner.restart()
-            return True
-        return False
+        return bool(self.runner.is_running() and self.runner.restart_soon())
 
     def set_programs(self, mode: str, programs) -> bool:
         """Which programs the orchestrator handles: off / only / skip and the exe names; applied at the next start."""
@@ -241,10 +233,7 @@ class OrchestraService:
         names = list(normalize_programs(programs))
         mode = mode if mode in ("only", "skip") and names else "off"
         set_orchestra_settings({"programs_mode": mode, "programs": names})
-        if self.runner.is_running():
-            self.runner.restart()
-            return True
-        return False
+        return bool(self.runner.is_running() and self.runner.restart_soon())
 
     def set_debug_log(self, enabled: bool) -> None:
         from settings.store import set_orchestra_keep_debug_file

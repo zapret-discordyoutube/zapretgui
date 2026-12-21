@@ -35,10 +35,14 @@ KINDS = {
     "quic_stuck": "UDP/QUIC режут",
     "client_alert": "стратегия ломает соединение",
     "client_alert_late": "стратегия ломает соединение",
+    "fake_reached": "стратегия ломает соединение",
+    "unheard": "стратегия ломает соединение",
     "dpi_redirect": "заглушка провайдера вместо сайта (http)",
     "closed_early": "сервер сразу закрывает соединение",
     "syn_broken": "стратегия с данными в SYN ломает соединение",
     "udp_stalled_late": "звонок обрывается посреди разговора",
+    "voice_cut": "звонок замолкает после первых пакетов",
+    "voice_lost": "звонок обрывается посреди разговора",
     "addr_down": "адрес закрыт (по IP)",
     "gave_up": "браузер не дождался",
 }
@@ -51,6 +55,8 @@ ADVICE = {
     "сброс соединения": "провайдер сбрасывает соединение по имени",
     "подмена ответа TLS": "провайдер подменяет ответ",
     "UDP/QUIC режут": "браузер уйдёт на TCP, это нормально",
+    "UDP не отвечает": "провайдер режет эти пакеты целиком: нужна другая стратегия",
+    "звонок замолкает после первых пакетов": "нужна другая стратегия: Discord пробует снова раз в минуту, оркестратор её сменит",
     "стратегия ломает соединение": "фейк стратегии доходит до сервера: она не подходит",
     "адрес закрыт (по IP)": "обход не поможет, нужен другой адрес",
     "подмена DNS": "ответ DNS подменяют, программа его отбрасывает",
@@ -102,7 +108,9 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
         elif kind == "fail":
             site.fail += 1
             site.tried.add(strategy)
-            site.kinds[KINDS.get(str(event.get("why") or ""), "другое")] += 1
+            why = str(event.get("why") or "")
+            # «браузер уйдёт на TCP» верно только для QUIC: у звонка или игры другого пути нет
+            site.kinds["UDP не отвечает" if why == "udp_no_answer" and pool != "quic" else KINDS.get(why, "другое")] += 1
         elif kind == "late":
             # the server answered after the «no answer» verdict: that failure is taken back (a slow server, not a block)
             site.fail = max(0, site.fail - 1)

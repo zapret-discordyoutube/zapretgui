@@ -325,6 +325,7 @@ def test_address_silent_at_tls_for_any_name_is_redirected_by_the_engine_not_host
     runner.data_path = str(tmp_path)
     runner._home_set = type("Home", (), {"contains": lambda self, ip: False})()
     runner.is_running = lambda: False
+    runner.restart_soon = lambda: False
     events, lines = [], []
     runner._remember_event = events.append
     runner._emit = lines.append
