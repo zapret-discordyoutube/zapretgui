@@ -55,12 +55,19 @@ def test_copy_that_ran_before_the_failed_start_is_judged_again_when_the_phase_ch
         return SimpleNamespace(running=state.launch_running, phase=state.launch_phase)
 
     shown = []
+    alive = set(FOREIGN)
     feature.objects.notify = shown.append
+    feature.objects.foreign_alive = lambda pids: set(pids) & alive
     store.update(launch_phase="starting", launch_running=False)
     feature.objects.observe_foreign_processes(FOREIGN)
     assert shown == []  # still starting
     store.update(launch_phase="failed")
     assert shown and shown[-1]["buttons"][0]["kind"] == foreign_winws.ACTION_CLOSE_AND_START
+
+    # «Закрыть другую копию и запустить»: the copy is gone before the monitor says so, Zapret starts
+    alive.clear()
+    store.update(launch_phase="running", launch_running=True)
+    assert shown[-1]["dismiss"] is True  # the warning goes away, no «рядом с работающим Zapret» for a closed copy
 
 
 def test_close_and_start_starts_zapret_again_after_the_copy_is_closed():

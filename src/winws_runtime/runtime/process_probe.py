@@ -233,6 +233,14 @@ def is_any_canonical_winws_running() -> bool:
     return bool(get_canonical_winws_process_pids())
 
 
+def alive_winws_pids(pids) -> set[int]:
+    """Какие из этих номеров — ещё живые winws/winws2 (один снимок процессов)."""
+    wanted = {int(pid) for pid in pids}
+    if not wanted:
+        return set()
+    return {int(pid) for pid, _name in _iter_winws_process_entries() if int(pid) in wanted}
+
+
 def is_winws_process_pid_alive(pid: int, expected_name: str = "") -> bool:
     try:
         target_pid = int(pid)

@@ -78,6 +78,7 @@ class RuntimeObjects:
     warned_foreign_pid_set: frozenset = frozenset()
     warned_foreign_blocked: bool = False
     foreign_now: Any = None
+    foreign_alive: Any = None  # tests: which of these pids still run (default: one process snapshot)
     notify: Any = None
 
     def snapshot(self):
@@ -203,8 +204,19 @@ class RuntimeObjects:
     def recheck_foreign_processes(self) -> None:
         """Фаза запуска сменилась: известный набор чужих winws оценивается заново (монитор сообщает только смену
         набора, а копия, из-за которой не удался запуск, могла работать ещё до него)."""
-        if self.foreign_now:
-            self.observe_foreign_processes(dict(self.foreign_now))
+        known = dict(self.foreign_now or {})
+        if not known:
+            return
+        # только живые: копию могли закрыть кнопкой, а монитор ещё не сообщил новый набор (win10 22.0.1.59: после
+        # «Закрыть другую копию и запустить» запуск оценил уже закрытую копию и записал «рядом с работающим Zapret»)
+        alive = self.foreign_alive
+        if alive is None:
+            from winws_runtime.runtime.process_probe import alive_winws_pids as alive
+        try:
+            living = set(alive(set(known)))
+        except Exception:
+            living = set(known)
+        self.observe_foreign_processes({pid: path for pid, path in known.items() if pid in living})
 
     def ensure_process_monitor_manager(self):
         if self.process_monitor_manager is None:
