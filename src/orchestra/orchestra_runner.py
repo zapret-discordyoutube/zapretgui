@@ -52,6 +52,16 @@ class _RestartBatch:
 # изменения одно за другим ждут столько после последнего щелчка и уходят в движок одним перезапуском
 _RESTART_JOIN_S = 1.5
 _RESTART_JOIN_MAX_S = 6.0
+# паузы перед повтором запуска, пока Windows убирает фильтры WinDivert прошлого запуска
+_DRIVER_BUSY_PAUSES_S = (1.0, 2.0, 4.0)
+
+
+def _driver_still_busy(exit_code, output) -> bool:
+    from winws_runtime.runners.spawn_failure import SpawnFailureKind, classify_spawn_failure
+
+    kind = classify_spawn_failure(int(exit_code or 0) & 0xFFFFFFFF, "\n".join(map(str, output or ()))).kind
+    return kind == SpawnFailureKind.WINDIVERT_CONFLICT
+
 
 
 def _drop_expired_fallbacks(home_path: str = "") -> None:
@@ -864,9 +874,30 @@ class OrchestraRunner:
     # ==================== RUN ====================
 
     def start(self) -> bool:
-        """Запускает оркестратор. True если запуск успешен."""
+        """Запускает оркестратор. True если запуск успешен.
+
+        Сразу после остановки Windows ещё секунду-другую держит фильтры WinDivert прошлого запуска, и новый движок
+        закрывается с кодом 0x8032000A. Раньше обход так и оставался выключен до ручного «Запустить» (автоотчёты
+        2026-12-22); теперь запуск повторяется сам.
+        """
         with self._lifecycle:
-            return self._start()
+            for number, pause in enumerate((*_DRIVER_BUSY_PAUSES_S, None), start=1):
+                self._driver_busy = False
+                self._may_retry_start = pause is not None
+                if self._start():
+                    if number > 1:
+                        log(f"Драйвер освободился: оркестратор запустился с попытки {number}", "INFO")
+                    return True
+                if not self._driver_busy or pause is None:
+                    return False
+                log(f"Windows ещё держит фильтры прошлого запуска — повтор запуска через {pause:g} с", "INFO")
+                until = time.monotonic() + pause
+                while time.monotonic() < until:
+                    if self._stopping or self._stops_waiting:
+                        log("Повтор запуска отменён: оркестратор останавливают", "INFO")
+                        return False
+                    time.sleep(0.1)
+            return False
 
     def _start(self) -> bool:
         if self.is_running():
@@ -972,6 +1003,13 @@ class OrchestraRunner:
                 if self._stopping:
                     # «Стоп» нажали, пока движок поднимался: это не ошибка запуска, причину искать не в чем
                     log(f"Оркестратор остановлен во время запуска (аптайм: {uptime_sec:.1f}с)", "INFO")
+                    self.stop_event.set()
+                    self.running_process = None
+                    return False
+                if getattr(self, "_may_retry_start", False) and _driver_still_busy(
+                    exit_code, self._get_recent_output_tail(8)
+                ):
+                    self._driver_busy = True
                     self.stop_event.set()
                     self.running_process = None
                     return False
