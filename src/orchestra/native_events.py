@@ -103,6 +103,8 @@ WHY_TEXT = {
     "udp_stalled_late": "звонок оборвался посреди разговора: программа шлёт, а сервер уже 4 с молчит",
     "addr_down": "адрес сайта сейчас не отвечает вовсе",
     "answered": "сервер ответил: путь открыт (протокол не браузерный — дальше соединение живёт само)",
+    # долгие соединения (DoH, синхронизация, управление VPN; движок 2026-12-21): вопросы и ответы без пауз
+    "dialogue": "долгое соединение: сервер быстро отвечает на запросы программы",
 }
 
 # what such a failure usually means on a Russian network (TSPU, see the orchestrator v2 research of 2026-12-17);
@@ -170,6 +172,7 @@ CHOOSE_REASON = {
     13: "работала на этом сайте и самая быстрая из рабочих",
     14: "российская сеть: сначала без обхода (pass), если не откроется — обычный подбор",
     15: "ещё не пробовали здесь, но работает у других людей с тем же провайдером (подсказка сервера отчётов)",
+    16: "так же надёжна и быстра, как другая, но проще: меньше лишних пакетов",
 }
 
 
@@ -212,6 +215,11 @@ def choose_reason(n: int, host: str = "", event: dict | None = None) -> str:
     if n == 12 and event and event.get("from"):
         known = f", ответ {ms_text(event.get('ms_new'))}" if float(event.get("ms_new") or 0) > 0 else ""
         return f"проба: может оказаться быстрее закреплённой {event.get('from')} (у неё ответ {ms_text(event.get('ms_old'))}{known})"
+    if n == 16 and event and event.get("from"):
+        # движок кладёт в kbs_old / kbs_new «вес» обеих стратегий: лишние пакеты и вызовы на соединение
+        heavy, light = _count(event.get("kbs_old")), _count(event.get("kbs_new"))
+        weight = f" (вес {light} против {heavy})" if heavy > 0 else ""
+        return f"так же надёжна и быстра, как {event.get('from')}, но проще: меньше лишних пакетов{weight}"
     if n == 8:
         other = "IPv4" if str(host or "").endswith(V6_TAG) else "IPv6"
         return f"ещё не пробовали здесь, но работает у этого сайта по {other}"

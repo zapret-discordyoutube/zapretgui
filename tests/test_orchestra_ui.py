@@ -254,6 +254,13 @@ def test_log_shows_a_lock_moving_to_a_faster_strategy_and_probes():
     assert "проба: может оказаться быстрее закреплённой slow (у неё ответ 400 мс)" in probe
     fastest = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "x.org", "strategy": "fast", "n": 13})
     assert "самая быстрая из рабочих" in fastest
+    # engine 2026-12-21: of two equal ones the lighter, its weight against the heavier one's (kbs_old / kbs_new)
+    lighter = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "x.org", "strategy": "multisplit_1", "n": 16,
+                            "from": "fake_x6", "ms_old": 0, "ms_new": 0, "kbs_old": 24, "kbs_new": 2})
+    assert "так же надёжна и быстра, как fake_x6, но проще: меньше лишних пакетов (вес 2 против 24)" in lighter
+    dialogue = format_event({"t": 0, "ev": "success", "pool": "tls", "host": "quad9.net", "strategy": "s", "ok": 3, "fail": 0,
+                             "why": "dialogue", "in": 900})
+    assert "долгое соединение: сервер быстро отвечает на запросы программы" in dialogue
 
 
 def test_log_names_an_early_close_and_a_name_block_on_an_open_address():
