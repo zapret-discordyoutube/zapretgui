@@ -39,6 +39,18 @@ class _FirstPaintProbe(QObject):
         return False
 
 
+_NATIVE_EVENT_ERRORS_SEEN: set[str] = set()
+
+
+def _note_native_event_error(error: Exception) -> None:
+    """Один раз за сеанс на каждый вид ошибки: сообщений окна сотни в секунду."""
+    kind = f"{type(error).__name__}: {error}"
+    if kind in _NATIVE_EVENT_ERRORS_SEEN:
+        return
+    _NATIVE_EVENT_ERRORS_SEEN.add(kind)
+    log(f"Системное сообщение окна не разобрано ({kind}): Qt обработает его сам", "WARNING")
+
+
 class WindowLifecycleMixin:
     def _get_window_geometry_runtime(self):
         return getattr(self, "window_geometry_runtime", None)
@@ -144,7 +156,15 @@ class WindowLifecycleMixin:
         # True — сообщение обработано полностью и Qt его не трогает.
         if current_platform().desktop.handle_native_event(self, message):
             return (True, 0)
-        handled, result = super().nativeEvent(event_type, message)
+        try:
+            handled, result = super().nativeEvent(event_type, message)
+        except Exception as e:
+            # библиотека рамки окна спрашивает у Windows позицию курсора (GetCursorPos) на каждое сообщение;
+            # пока открыт защищённый рабочий стол (запрос UAC, экран блокировки), Windows отвечает «Отказано
+            # в доступе», и это вылетало необработанным исключением (автоотчёты 2026-12-21). Сообщение
+            # остаётся Qt: он обработает его сам.
+            _note_native_event_error(e)
+            return (False, 0)
         # QWidget.nativeEvent отдаёт (False, None) там, где окно не знает системных сообщений (Linux/X11):
         # None вместо числа PyQt при разборе ответа в C++ роняет процесс (segfault в assign_qintptr).
         return (bool(handled), 0 if result is None else result)
