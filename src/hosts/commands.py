@@ -139,6 +139,9 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck):
         proxy_domains.set_engine_overlay(overlay)
     text = describe_address_check(report)
     log(f"Hosts, проверка адресов: проверено {report.checked}, изменилось: {report.changed}. {text}".strip(), "INFO")
+    from reports import features
+
+    features.hosts_check(report, why=str(getattr(why, "value", why) or ""))
     return report
 
 

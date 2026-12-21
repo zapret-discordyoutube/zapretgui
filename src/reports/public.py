@@ -281,6 +281,30 @@ def submit_log_error(level: str, message: str) -> None:
         _reentry.on = False
 
 
+_FEATURE_FIELDS = 8
+_FEATURE_VALUE = 80
+
+
+def submit_feature(area: str, name: str, result: str = "", *, ms: float = 0.0, **fields) -> None:
+    """Событие любой части программы — пресеты, hosts, DNS, Telegram Proxy: что случилось и чем кончилось.
+
+    Одинаковые события за 10 минут складываются в одну строку со счётчиком; ms — длительность (медиана за окно).
+    Поля — несколько коротких значений (имя пресета, причина, сервис); текст очищается (reports.sanitize) и режется до
+    80 знаков, числа в причинах лучше заменять заранее, иначе одна причина разойдётся на много строк.
+    """
+    service = _service
+    if service is None:
+        return
+    from reports.sanitize import clean
+
+    clean_fields = {}
+    for key, value in list(fields.items())[:_FEATURE_FIELDS]:
+        if value is None or value == "":
+            continue
+        clean_fields[str(key)] = value if isinstance(value, (bool, int, float)) else clean(str(value))[:_FEATURE_VALUE]
+    service.collector.add_feature(str(area), str(name), str(result or ""), clean_fields, float(ms or 0))
+
+
 def submit_scan(target: str, proto: str, outcome: str, strategy: str = "", tries: int = 0, seconds: float = 0.0) -> None:
     service = _service
     if service is not None:
@@ -330,5 +354,5 @@ _reentry = threading.local()
 
 __all__ = [
     "enabled", "install_code", "request_log_upload", "send_log_now", "set_enabled", "start", "stop", "submit_address",
-    "submit_engine_event", "submit_exception", "submit_log_error", "submit_scan",
+    "submit_engine_event", "submit_exception", "submit_feature", "submit_log_error", "submit_scan",
 ]

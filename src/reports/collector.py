@@ -45,6 +45,7 @@ class Collector:
         self._plain: list[dict] = []
         self._fails: dict[str, list[float]] = {}
         self._oks: dict[str, float] = {}
+        self._features: dict[tuple, list] = {}
 
     def _window_start(self, ts: float) -> float:
         return ((ts - self._offset) // self._window) * self._window + self._offset
@@ -101,6 +102,19 @@ class Collector:
             frames += frames_of_text(full) + [_DIGITS.sub("#", _WIN_PATH.sub("<path>", last))[:160]]
         self.add_error(f"log.{level.lower()}", text, frames)
 
+    def add_feature(self, area: str, name: str, result: str, fields: dict, ms: float = 0.0) -> None:
+        """Событие любой части программы (пресеты, hosts, DNS …): одинаковые за окно — одна строка со счётчиком."""
+        now = self._clock()
+        key = (self._window_start(now), str(area), str(name), str(result),
+               tuple(sorted((str(k), v) for k, v in (fields or {}).items())))
+        with self._lock:
+            if key not in self._features and len(self._features) >= 400:
+                return  # предел строк за окно: шумная часть программы не вытесняет остальное
+            slot = self._features.setdefault(key, [0, []])
+            slot[0] += 1
+            if ms and ms > 0 and len(slot[1]) < 50:
+                slot[1].append(float(ms))
+
     def add(self, event: dict) -> None:
         """Событие, которое не складывается (итог BlockCheck, закрытый адрес, начало работы)."""
         with self._lock:
@@ -122,6 +136,15 @@ class Collector:
                     row["why"] = why
                 if app:
                     row["app"] = app
+                if times:
+                    row["ms"] = int(statistics.median(times))
+                out.append(row)
+            for key in [k for k in self._features if force or k[0] + self._window <= now]:
+                count, times = self._features.pop(key)
+                start, area, name, result, fields = key
+                row = {"kind": "feature", "t": int(start), "area": area, "name": name, "result": result, "count": count}
+                if fields:
+                    row["fields"] = dict(fields)
                 if times:
                     row["ms"] = int(statistics.median(times))
                 out.append(row)

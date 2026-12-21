@@ -93,6 +93,9 @@ class AddressGuard:
             # посредник из hosts молчит: это дело hosts — его адреса перепроверяются
             if self._recheck_hosts and not self._throttled("hosts:" + bad):
                 log(f"Адрес {bad} не отвечает на соединение — сюда ведёт файл hosts ({', '.join(names)}): адреса hosts перепроверяются", "INFO")
+                from reports import features
+
+                features.dead_hosts_address(names, bad)
                 self._spawn(lambda: self._recheck_hosts(bad))
             return
         if (self._is_relay and self._is_relay(bad)) or (host and self._in_hosts_block and self._in_hosts_block(host)):

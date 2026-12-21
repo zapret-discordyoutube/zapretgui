@@ -168,6 +168,30 @@ def test_crash_and_error_logs_carry_the_previous_run_too(tmp_path):
         assert "new run" in record["text"]
 
 
+def test_feature_events_roll_up_per_window_with_their_fields():
+    # owner 2026-12-21: presets, hosts, DNS report through one channel
+    clock = Clock()
+    collector = Collector(clock=clock, offset=0)
+    for ms in (800, 1000, 1200):
+        collector.add_feature("launch", "zapret2_mode", "ok", {"preset": "Default"}, ms)
+    collector.add_feature("launch", "zapret2_mode", "fail", {"preset": "Default", "reason": "x"})
+    assert collector.take() == []  # the window is still open
+    clock.now += 600
+    rows = sorted(collector.take(), key=lambda r: r["result"])
+    assert rows[0] == {"kind": "feature", "t": rows[0]["t"], "area": "launch", "name": "zapret2_mode", "result": "fail",
+                       "count": 1, "fields": {"preset": "Default", "reason": "x"}}
+    assert rows[1]["count"] == 3 and rows[1]["ms"] == 1000 and rows[1]["fields"] == {"preset": "Default"}
+
+
+def test_submit_feature_cleans_and_caps_fields(monkeypatch, tmp_path):
+    service = _service(tmp_path, FakeSender())
+    monkeypatch.setattr(public, "_service", service)
+    public.submit_feature("dns", "zapret_dns", "fail", reason="token=SECRET " + "x" * 200, empty="", none=None)
+    key = next(iter(service.collector._features))
+    fields = dict(key[4])
+    assert "SECRET" not in fields["reason"] and len(fields["reason"]) <= 80 and set(fields) == {"reason"}
+
+
 def test_a_malformed_log_request_is_ignored(tmp_path):
     sender = FakeSender([Answer(202, {"want_log": {"trigger": "error", "sig": "../../etc"}})])
     service = _service(tmp_path, sender, sources=lambda: [])

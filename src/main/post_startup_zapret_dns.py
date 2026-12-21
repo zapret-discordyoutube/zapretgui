@@ -34,6 +34,9 @@ def install_zapret_dns_server_watch(
         with permit:
             change = dns_feature.refresh_zapret_dns_server()
         changed = bool(getattr(change, "changed", False))
+        from reports import features
+
+        features.zapret_dns(str(getattr(change, "detail", "") or ""))
         log_startup_metric(
             "ZapretDnsAddressChecked",
             f"changed={int(changed)} ({getattr(change, 'detail', '') or 'без причины'})",
@@ -66,6 +69,9 @@ def install_zapret_dns_server_watch(
             if completed:
                 permit.complete()
         changed_names = [getattr(item, "name", "") for item in provider_changes if getattr(item, "changed", False)]
+        from reports import features
+
+        features.provider_dns(provider_changes)
         log_startup_metric(
             "ProviderDnsAddressesChecked",
             f"servers={len(provider_changes)} changed={len(changed_names)} completed={int(completed)}",

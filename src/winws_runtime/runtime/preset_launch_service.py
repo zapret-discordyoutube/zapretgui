@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+from time import monotonic as _monotonic
 from typing import Callable
 
 from log.log import log
@@ -57,6 +58,7 @@ class PresetLaunchService:
         self._progress_callback = progress_callback
         self.last_error_message = ""
         self.started_pid: int | None = None
+        self._started_at = _monotonic()
 
     def _progress(self, message: str) -> None:
         callback = self._progress_callback
@@ -64,6 +66,17 @@ class PresetLaunchService:
             callback(str(message or ""))
 
     def _result(self, success: bool, error_message: str = "") -> PresetLaunchResult:
+        # итог запуска в любом режиме — в автоотчёт (reports.features: пресет, причина, время, смена пресета)
+        from reports import features
+
+        features.launch(
+            str(self.launch_method or ""),
+            self.selected_mode,
+            success=bool(success),
+            error=str(error_message or ""),
+            seconds=_monotonic() - self._started_at,
+            autostart=self._startup_autostart,
+        )
         return PresetLaunchResult(
             success=bool(success),
             error_message=str(error_message or "").strip(),

@@ -1,0 +1,123 @@
+"""События частей программы для автоотчётов: запуск пресетов, DNS, hosts (владелец 2026-12-21: «логи не только для
+оркестратора, но и для других режимов, хостов, DNS, пресетов — чтобы искать ошибки быстрее»).
+
+Здесь решается, что именно уходит и в каком виде; места в программе зовут одну функцию. Всё уходит через
+reports.public.submit_feature: одинаковые события за 10 минут — одна строка со счётчиком, по провайдеру (ASN) их
+складывает сервер (zr-report features). Причины приводятся к общему виду — без чисел, адресов и путей, — иначе одна и
+та же причина у разных людей разошлась бы на тысячи строк.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from pathlib import Path
+
+_IP = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\b|\b[0-9a-f:]*::[0-9a-f:]*", re.I)
+_PATH = re.compile(r"(?i)\b[a-z]:[\\/][^\s'\")]*")
+_DIGITS = re.compile(r"\d+")
+_lock = threading.Lock()
+_last_start: dict = {}
+
+
+def _submit(area: str, name: str, result: str = "", *, ms: float = 0.0, **fields) -> None:
+    try:
+        from reports.public import submit_feature
+
+        submit_feature(area, name, result, ms=ms, **fields)
+    except Exception:
+        pass  # отчёты не должны мешать программе
+
+
+def reason_of(text: str) -> str:
+    """Причина без чисел, адресов и путей — одна строка для всех, у кого она та же."""
+    line = str(text or "").strip().splitlines()[0] if str(text or "").strip() else ""
+    line = _PATH.sub("<path>", _IP.sub("<ip>", line))
+    return _DIGITS.sub("#", line)[:80]
+
+
+def preset_label(selected_mode) -> str:
+    """Имя встроенного пресета (папка *_builtin) или «user»: свои пресеты людей называются как угодно."""
+    if not isinstance(selected_mode, dict):
+        return ""
+    path = str(selected_mode.get("preset_path") or "").strip()
+    if not path:
+        return ""
+    parts = Path(path.replace("\\", "/"))
+    return parts.stem[:80] if parts.parent.name.lower().endswith("_builtin") else "user"
+
+
+def _after_bucket(seconds: float) -> str:
+    for limit, label in ((60, "<1m"), (300, "<5m"), (1800, "<30m"), (7200, "<2h")):
+        if seconds < limit:
+            return label
+    return ">2h"
+
+
+def launch(method: str, selected_mode, *, success: bool, error: str = "", seconds: float = 0.0,
+           autostart: bool = False, now: float | None = None) -> None:
+    """Итог запуска обхода в любом режиме; смена пресета — отдельное событие «switch» (с какого, на какой, через сколько:
+    быстрые смены подсказывают, какие пресеты у провайдера не работают)."""
+    method = str(method or "").strip().lower() or "unknown"
+    preset = preset_label(selected_mode)
+    fields = {"preset": preset, "autostart": bool(autostart)}
+    if not success:
+        fields["reason"] = reason_of(error) or "unknown"
+    _submit("launch", method, "ok" if success else "fail", ms=max(0.0, seconds) * 1000, **fields)
+    if not success:
+        return
+    moment = time.time() if now is None else now
+    with _lock:
+        previous = dict(_last_start)
+        _last_start.update(method=method, preset=preset, at=moment)
+    if previous and (previous.get("method"), previous.get("preset")) != (method, preset):
+        _submit("launch", "switch", method, **{"from": f"{previous.get('method')}:{previous.get('preset')}",
+                                               "to": f"{method}:{preset}",
+                                               "after": _after_bucket(moment - float(previous.get("at") or moment))})
+
+
+_ZAPRET_DNS_OK = {"сервер переехал": "moved", "сменился посредник": "relay", "адрес не изменился": "same"}
+
+
+def zapret_dns(detail: str, *, changed: bool = False, relay_changed: bool = False) -> None:
+    """Свой сервер Zapret DNS у этого провайдера: найден ли и отвечает ли (dns.zapret_dns_server.refresh)."""
+    text = str(detail or "").strip()
+    result = _ZAPRET_DNS_OK.get(text)
+    if result is not None:
+        _submit("dns", "zapret_dns", result)
+    else:
+        _submit("dns", "zapret_dns", "fail", reason=reason_of(text) or "unknown")
+
+
+def provider_dns(changes) -> None:
+    """Чужие DNS-серверы: чьи адреса по имени сменились (у этого провайдера их видно иначе, чем в каталоге)."""
+    for item in changes or ():
+        name = str(getattr(item, "name", "") or "")
+        if name and getattr(item, "changed", False):
+            _submit("dns", "provider_moved", "", server=name)
+
+
+def hosts_check(report, *, why: str = "") -> None:
+    """Проверка адресов hosts: какие сервисы потеряли адреса, у каких не ответил ни один (hosts.address_engine)."""
+    if report is None:
+        return
+    if not bool(getattr(report, "network", True)):
+        _submit("hosts", "address_check", "offline", why=why)
+        return
+    _submit("hosts", "address_check", "changed" if getattr(report, "changed", False) else "same", why=why)
+    for service in dict(getattr(report, "dropped", {}) or {}):
+        _submit("hosts", "dropped", "", service=str(service))
+    for service in tuple(getattr(report, "silent", ()) or ()):
+        _submit("hosts", "silent", "", service=str(service))
+    for service in tuple(getattr(report, "released", ()) or ()):
+        _submit("hosts", "released", "", service=str(service))
+
+
+def dead_hosts_address(names, ip: str) -> None:
+    """Адрес, на который ведёт hosts, не отвечает на соединение (оркестратор, orchestra.address_guard)."""
+    names = [str(n) for n in (names or ()) if str(n)]
+    _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
+
+
+__all__ = ["dead_hosts_address", "hosts_check", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
