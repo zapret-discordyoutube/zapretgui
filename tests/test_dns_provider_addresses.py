@@ -112,6 +112,20 @@ class ProviderAddressesTests(unittest.TestCase):
 
         self.assertEqual(change.ipv4, (self.NEW[0], self.shipped[0]))
 
+    def test_a_current_address_that_missed_one_answer_is_asked_again_before_it_goes(self) -> None:
+        # auto reports 2026-12-21: subsets of one address pool flapped (dnsforge.de: 4, 3, then 1 address)
+        answers = {self.shipped[1]: [(False, False), (True, True)]}
+
+        def verify(address, template, *, encrypted_only, cancel):
+            queue = answers.get(address)
+            return queue.pop(0) if queue else self.alive.get(address, (False, False))
+
+        (change,) = provider_addresses.refresh(names=("Malw.link",),
+                                                lookup=lambda *_a, **_k: _found(error="имя не находится"),
+                                                verify=verify, now=100.0)
+        self.assertFalse(change.changed)
+        self.assertEqual(self.memory.writes, [])
+
     def test_same_addresses_write_nothing(self) -> None:
         (change,) = self._refresh(*self.shipped)
 

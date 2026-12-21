@@ -304,6 +304,15 @@ def _check_one(name: str, data: dict, stored: dict, *, cancel, lookup, verify) -
         # Живой адрес: отвечает по DoH (серверы только с шифрованием) или по обычному DNS (остальные).
         return results[address][0] if encrypted_only else results[address][1]
 
+    # Нынешний адрес, не ответивший один раз, проверяется ещё раз, прежде чем уйти из списка: разовый тайм-аут
+    # одного адреса из набора сервера давал «сервер сменил адреса» — то все четыре адреса dnsforge.de, то три, то
+    # один (автоотчёты 2026-12-21: смена у каждого пятого журнала, адаптеры переводились на другой адрес).
+    missed = [address for address in current if address in results and not is_alive(address)]
+    if missed:
+        for address in missed:
+            again = verify(address, template, encrypted_only=encrypted_only, cancel=cancel)
+            results[address] = (results[address][0] or bool(again[0]), results[address][1] or bool(again[1]))
+
     # Адреса имени добавляются, только если это тот же сервис: у части поставщиков одно имя DoH обслуживает
     # разные фильтры (CleanBrowsing, Control D: профиль выбирает путь), и чужой фильтр человеку не нужен.
     # Верим имени там, где это проверено ("addresses_by_name"), и там, где ни один известный адрес не жив:
