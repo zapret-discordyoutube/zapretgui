@@ -147,6 +147,23 @@ class ZapretDnsServerTests(unittest.TestCase):
         self.assertEqual(settings.writes[-1]["checked_at"], 9.0)
         self.invalidate.assert_not_called()
 
+    def test_another_set_or_order_of_cloudflare_addresses_is_not_a_move(self) -> None:
+        # auto reports 2026-12-21: «сервер переехал» at more than half of the checks — every start moved adapters
+        current = ["104.21.15.208", "172.67.164.60"]
+        settings = _Settings({"ipv4": current, "former_ipv4": [], "checked_at": 1.0, "relay_ipv4": [RELAY]})
+        with settings.patch():
+            reordered = zapret_dns_server.refresh(
+                lookup=lambda *_a, **_k: SimpleNamespace(ipv4=("172.67.164.60", "104.21.15.208")),
+                relay_query=_relay_answer(RELAY), now=2.0)
+            other_set = zapret_dns_server.refresh(
+                lookup=lambda *_a, **_k: SimpleNamespace(ipv4=("188.114.97.1", "188.114.96.1")),
+                relay_query=_relay_answer(RELAY), now=3.0)  # the current addresses still answer DoH
+        self.assertFalse(reordered.changed)
+        self.assertFalse(other_set.changed)
+        self.assertEqual(settings.value["ipv4"], current)
+        self.assertEqual(settings.value["former_ipv4"], [])
+        self.invalidate.assert_not_called()
+
     def test_the_relay_address_is_asked_of_the_server_itself_by_doh(self) -> None:
         query = _relay_answer(RELAY)
         self.assertEqual(zapret_dns_server.learn_relay(zapret_dns.IPV4, query=query), (RELAY,))

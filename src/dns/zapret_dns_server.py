@@ -197,9 +197,21 @@ def refresh(*, cancel=None, lookup=None, relay_query=None, now: float | None = N
         reason = str(getattr(found, "error", "") or "нет проверенного адреса")
         return ServerChange(current, False, reason)
     old_relay = _global_ipv4(before.get("relay_ipv4"))
-    relay = learn_relay(learned, cancel=cancel, query=relay_query)
+    # Сервер за Cloudflare: одно имя разным DNS отдаёт разные наборы адресов и в разном порядке, и все они рабочие.
+    # Переезд — только когда нынешние адреса не встречаются среди узнанных и сами не отвечают по DoH; иначе прежние
+    # остаются (автоотчёты 2026-12-21: «сервер переехал» у 854 установок из 1477 проверок за 10 минут — каждый запуск
+    # переводил адаптеры и переписывал hosts).
+    relay = None
+    moved = not set(learned) & set(current)
+    if moved:
+        relay = learn_relay(current, cancel=cancel, query=relay_query)
+        moved = relay is None  # нынешние адреса ответили — сервер на месте
+    if not moved:
+        learned = current
+    if relay is None:
+        relay = learn_relay(learned, cancel=cancel, query=relay_query)
     relay = old_relay if relay is None else relay  # сервер промолчал — прежний адрес посредника остаётся
-    moved, relay_changed = learned != current, relay != old_relay
+    relay_changed = relay != old_relay
     former = _global_ipv4(before.get("former_ipv4"))
     if moved:
         former = tuple(address for address in (*current, *former) if address not in learned)
