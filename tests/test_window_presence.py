@@ -576,3 +576,20 @@ class NativeRestoreCommandTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_window_presence_jobs_share_one_thread():
+    # автоотчёты 2026-12-21: окно стояло 29 с на Thread.start() в window_presence; задания теперь идут в один поток
+    import threading as _threading
+
+    from ui import window_presence
+
+    done = _threading.Event()
+    names = []
+    for i in range(5):
+        window_presence._run_in_thread(lambda: names.append(_threading.current_thread().name))
+    window_presence._run_in_thread(done.set)
+    assert done.wait(2)
+    assert names == ["window-presence"] * 5
+    threads = [t for t in _threading.enumerate() if t.name == "window-presence"]
+    assert len(threads) == 1

@@ -22,6 +22,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from log.log import log
 
 from ..dpi_guard import DpiGuard
+from .contracts import UpdateNotNeeded
 from .downloader import CancellationToken, UpdateCancelled, UpdatePipelineError
 from .flow import run_update_install
 
@@ -120,6 +121,10 @@ class UpdateInstallService(QObject):
                 )
             except UpdateCancelled:
                 error = "Обновление остановлено"
+            except UpdateNotNeeded as exc:
+                # эта версия уже стоит или вышла новее: не сбой (автоотчёты 2026-12-21 — 27 «ошибок» за полчаса)
+                error = str(exc)
+                log(f"Обновление пропущено: {error}", "INFO")
             except Exception as exc:
                 error = str(exc) or type(exc).__name__
                 log(f"Обновление не установлено: {error}", "🔁❌ ERROR")

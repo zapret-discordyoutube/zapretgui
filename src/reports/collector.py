@@ -126,6 +126,14 @@ class Collector:
         with self._lock:
             return bool(self._errors)
 
+    def stuck_hosts(self, limit: int = 8) -> list[str]:
+        """Сайты, на которых за окно были только неудачи (для сводки журнала «оркестратор ничего не находит»)."""
+        now = self._clock()
+        with self._lock:
+            rows = [(len([t for t in times if now - t < self._window]), host) for host, times in self._fails.items()
+                    if now - self._oks.get(host, -1e18) >= self._window]
+        return [host for n, host in sorted(rows, reverse=True) if n >= STUCK_FAILS][:limit]
+
     def stuck(self) -> bool:
         """Оркестратор ничего не находит: за 10 минут у пяти сайтов только неудачи (по три и больше)."""
         now = self._clock()
@@ -140,6 +148,30 @@ class Collector:
                 if len(times) >= STUCK_FAILS and now - self._oks.get(host, -1e18) >= self._window:
                     bad += 1
             return bad >= STUCK_HOSTS
+
+
+_TEXT_FRAME = re.compile(r'File "([^"]+)", line (\d+), in (\S+)')
+
+
+def frames_of_text(stack: str, limit: int = 6) -> list[str]:
+    """Места в коде программы из текста стека («модуль.функция:строка»), самые глубокие последними; без стандартной
+    библиотеки и чужих пакетов — так одинаковые зависания у разных людей сходятся в одну группу."""
+    frames = []
+    for path, line, func in _TEXT_FRAME.findall(str(stack or "")):
+        name = path.replace("\\", "/")
+        lower = name.lower()
+        if "site-packages" in lower or "<frozen" in lower or "/lib/python" in lower:
+            continue
+        parts = [p for p in name.split("/") if p]
+        tail = parts[-2:] if len(parts) >= 2 else parts
+        module = "/".join(tail).removesuffix(".py")
+        if "_internal" in lower or "_inter~" in lower:
+            inside = re.split(r"(?i)/_inter(?:nal|~\d)/", name, maxsplit=1)
+            module = inside[-1].removesuffix(".py") if len(inside) > 1 else module
+        if module in {"threading", "queue", "selectors", "socket", "ssl", "subprocess", "enum"}:
+            continue
+        frames.append(f"{module}.{func}:{line}")
+    return frames[-limit:]
 
 
 def frames_of(tb) -> list[str]:

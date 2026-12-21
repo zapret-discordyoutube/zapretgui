@@ -67,3 +67,41 @@ def test_an_engine_that_keeps_closing_is_not_restarted_in_a_loop(monkeypatch):
     runner._engine_died(process)
     assert not runner.started.wait(0.2)
     assert any("снова и снова" in line for line in runner.emitted)
+
+
+def _watch_reports(monkeypatch):
+    import reports.public as public
+
+    sent = []
+    monkeypatch.setattr(public, "request_log_upload", lambda trigger, summary=None: sent.append(trigger))
+    return sent
+
+
+def test_windows_ending_the_session_is_not_a_death(monkeypatch):
+    # автоотчёты 2026-12-21: три журнала «движок закрылся сам», у всех строкой выше «Windows завершает сеанс»
+    import utils.session_end as session_end
+
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    monkeypatch.setattr(session_end, "_ending", threading.Event())
+    sent = _watch_reports(monkeypatch)
+    session_end.mark_ending()
+    runner = _runner()
+    process = _Proc(code=session_end.TERMINATED_BY_SYSTEM)
+    runner.running_process = process
+    runner._engine_died(process)
+    assert not runner.started.wait(0.2)
+    assert sent == [] and not any("закрылся сам" in line for line in runner.emitted)
+
+
+def test_closed_by_the_system_is_restarted_without_a_report(monkeypatch):
+    import utils.session_end as session_end
+
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    monkeypatch.setattr(session_end, "_ending", threading.Event())
+    sent = _watch_reports(monkeypatch)
+    runner = _runner()
+    process = _Proc(code=session_end.TERMINATED_BY_SYSTEM)
+    runner.running_process = process
+    runner._engine_died(process)
+    assert runner.started.wait(2)
+    assert sent == [] and any("закрыла система" in line for line in runner.emitted)

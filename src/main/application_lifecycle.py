@@ -136,6 +136,9 @@ class ApplicationLifecycle:
             return
 
         close_state.windows_session_ending = True
+        from utils.session_end import mark_ending
+
+        mark_ending()  # остановка движка в эти секунды — не падение (orchestra_runner._engine_died)
         close_state.is_exiting = True
         close_state.closing_completely = True
         close_state.stop_dpi_on_exit = False

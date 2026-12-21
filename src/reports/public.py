@@ -114,7 +114,7 @@ class Service:
     def step(self) -> None:
         now = self.clock()
         if self.collector.stuck():
-            self.request_log("stuck")
+            self.request_log("stuck", {"hosts": self.collector.stuck_hosts()})
         self.queue.append(self.collector.take())
         with self._lock:
             requests, self._log_requests = self._log_requests, []

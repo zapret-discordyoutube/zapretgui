@@ -341,9 +341,14 @@ class UiFreezeWatchdog(QObject):
         if self._is_jitter_mode() or stall < FREEZE_REPORT_S:
             return
         try:
+            from reports.collector import frames_of_text
             from reports.public import request_log_upload
 
-            request_log_upload("freeze", {"stall_s": round(stall, 1)})
+            try:
+                where = frames_of_text(self._stack_fn())
+            except Exception:
+                where = []
+            request_log_upload("freeze", {"stall_s": round(stall, 1), "where": where})
         except Exception:
             pass
 

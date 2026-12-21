@@ -234,3 +234,21 @@ def test_settings_default_on(monkeypatch):
     from settings.schema import default_program
 
     assert default_program()["reports_enabled"] is True
+
+
+
+def test_freeze_frames_group_across_install_folders():
+    from reports.collector import frames_of_text
+
+    a = 'File "C:\\Zapret\\Dev\\_INTER~1\\main\\entry.py", line 372, in main\n  File "C:\\Zapret\\Dev\\_INTER~1\\ui\\window_presence.py", line 125, in _run_in_thread\n  File "C:\\Zapret\\Dev\\_INTER~1\\threading.py", line 1011, in start'
+    b = 'File "D:\\ссс\\Zapret\\Dev\\_internal\\main\\entry.py", line 372, in main\n  File "D:\\ссс\\Zapret\\Dev\\_internal\\ui\\window_presence.py", line 125, in _run_in_thread\n  File "<frozen importlib._bootstrap>", line 1, in x'
+    assert frames_of_text(a) == frames_of_text(b) == ["main/entry.main:372", "ui/window_presence._run_in_thread:125"]
+
+
+def test_stuck_summary_names_the_sites():
+    clock = Clock()
+    col = Collector(clock=clock, offset=0)
+    for i in range(5):
+        for _ in range(3 + i):
+            col.add_engine_event(_event(ev="fail", host=f"s{i}.com"))
+    assert col.stuck() and col.stuck_hosts()[0] == "s4.com" and len(col.stuck_hosts()) == 5

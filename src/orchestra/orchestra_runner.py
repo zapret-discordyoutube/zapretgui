@@ -994,12 +994,30 @@ class OrchestraRunner:
         except Exception:
             pass
         code = process.poll()
+        from utils.session_end import TERMINATED_BY_SYSTEM, is_ending
+
+        if is_ending() or getattr(self, "_stopping", False):
+            log(f"Движок обхода остановлен вместе с сеансом Windows (код {code})", "INFO")
+            return
+        if code == TERMINATED_BY_SYSTEM:
+            # движок закрыла система или другая программа: так Windows закрывает процессы при выходе из сеанса,
+            # и отметка «сеанс завершается» может прийти на миг позже. Обход всё равно поднимается снова
+            log(f"Движок обхода закрыла система или другая программа (код {code}) — запускаю его снова", "WARNING")
+            self._emit("[WARNING] Движок обхода закрыла система или другая программа — запускаю его снова")
+            self._schedule_revive(process)
+            return
         text = f"Движок обхода закрылся сам (код {code}) — обход не работал, запускаю его снова"
         from reports.public import request_log_upload
 
         request_log_upload("engine", {"exit_code": code})
         log(text, "WARNING")
         self._emit(f"[WARNING] {text}")
+        self._schedule_revive(process)
+
+    def _schedule_revive(self, process) -> None:
+        """Движок снова, через 2 с; не чаще _REVIVE_LIMIT раз за 10 минут и не во время завершения сеанса Windows."""
+        from utils.session_end import is_ending
+
         now = time.monotonic()
         recent = [t for t in getattr(self, "_revived_at", []) if now - t < self._REVIVE_WINDOW_S]
         if len(recent) >= self._REVIVE_LIMIT:
@@ -1010,7 +1028,7 @@ class OrchestraRunner:
 
         def _revive() -> None:
             time.sleep(2.0)
-            if getattr(self, "_stopping", False) or self.running_process is not process:
+            if getattr(self, "_stopping", False) or self.running_process is not process or is_ending():
                 return
             self.stop_event.set()
             events = self.events_thread

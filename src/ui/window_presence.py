@@ -50,6 +50,7 @@
 
 from __future__ import annotations
 
+import queue
 import threading
 import time
 from collections.abc import Callable
@@ -121,8 +122,34 @@ def available_physical_bytes() -> int | None:
 _page_faults = process_page_faults
 
 
+_jobs: "queue.SimpleQueue[Callable[[], None]]" = queue.SimpleQueue()
+_worker: threading.Thread | None = None
+_worker_guard = threading.Lock()
+
+
+def _worker_loop() -> None:
+    while True:
+        job = _jobs.get()
+        try:
+            job()
+        except Exception:
+            pass
+
+
 def _run_in_thread(target: Callable[[], None]) -> None:
-    threading.Thread(target=target, name="window-presence", daemon=True).start()
+    """Задание — в один постоянный фоновый поток, по очереди.
+
+    Раньше каждое задание заводило свой поток, а Thread.start() ждёт, пока новый поток запустится. После долгого
+    простоя Windows вытесняет память программы, и этот запуск занимал до 29 с — окно стояло (автоотчёты 2026-12-21:
+    «Интерфейс не отвечает 29.0с» в window_presence._on_away_refresh → threading.start). Положить задание в очередь
+    не ждёт ничего; поток заводится один раз.
+    """
+    global _worker
+    _jobs.put(target)
+    with _worker_guard:
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_worker_loop, name="window-presence", daemon=True)
+            _worker.start()
 
 
 class WindowPresence(QObject):
