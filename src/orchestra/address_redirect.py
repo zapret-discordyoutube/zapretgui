@@ -18,9 +18,13 @@ import json
 import os
 import time
 
-__all__ = ["TTL_S", "load", "add", "active", "env_value", "filter_text"]
+__all__ = ["TTL_S", "MAX_PAIRS", "load", "add", "active", "env_value", "filter_text"]
 
 TTL_S = 24 * 3600
+# пар в движке не больше: каждая добавляет в фильтр WinDivert пять сравнений, а он вмещает около 256 (автоотчёты
+# 2026-12-21: 24 пары — «windivert: error opening filter: The parameter is incorrect», оркестратор не запускался; на
+# win10 с тем же конфигом 20 пар открывались, 24 — нет). Запас — под свои части фильтра у пользователя.
+MAX_PAIRS = 12
 
 
 def _v4(address: str) -> bool:
@@ -61,10 +65,13 @@ def add(path: str, bad: str, good: str, *, now: float | None = None) -> bool:
     return fresh
 
 
-def active(path: str, *, now: float | None = None) -> list[tuple[str, str]]:
+def active(path: str, *, now: float | None = None, limit: int = MAX_PAIRS) -> list[tuple[str, str]]:
+    """Действующие пары, самые свежие — не больше limit (их порядок по адресу, чтобы фильтр не менялся зря)."""
     moment = time.time() if now is None else now
-    return sorted((bad, str(v.get("good"))) for bad, v in load(path).items()
-                  if float(v.get("until", 0)) > moment and v.get("verified") and _v4(bad) and _v4(str(v.get("good"))))
+    live = [(float(v.get("until", 0)), bad, str(v.get("good"))) for bad, v in load(path).items()
+            if float(v.get("until", 0)) > moment and v.get("verified") and _v4(bad) and _v4(str(v.get("good")))]
+    newest = sorted(live, reverse=True)[:max(0, int(limit))]
+    return sorted((bad, good) for _until, bad, good in newest)
 
 
 def env_value(pairs: list[tuple[str, str]]) -> str:

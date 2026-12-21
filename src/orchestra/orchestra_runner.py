@@ -917,6 +917,7 @@ class OrchestraRunner:
                 log(self.last_start_error, "ERROR")
                 self._emit(f"[❌ ERROR] {self.last_start_error}")
                 self._emit_startup_diagnostics(diagnostics)
+                self._refuse_redirects_if_filter_refused()
                 # падение движка при запуске — в автоотчёт с выводом движка (2026-12-21: 0xC0000005 через 2,4 с
                 # пришёл только строкой ошибки, без журнала)
                 from reports.public import request_log_upload
@@ -1134,17 +1135,31 @@ class OrchestraRunner:
         from orchestra.address_redirect import active, env_value
 
         env = dict(os.environ)
-        pairs = active(self._redirects_path())
+        pairs = [] if getattr(self, "_redirects_refused", False) else active(self._redirects_path())
         if pairs:
             env["WN_REDIRECT"] = env_value(pairs)
         else:
             env.pop("WN_REDIRECT", None)
         return env
 
+    def _refuse_redirects_if_filter_refused(self) -> None:
+        """WinDivert не принял фильтр, а в нём были подменённые адреса: до конца работы оркестратора — без подмены,
+        следующая попытка запуска идёт без неё (запасной путь к пределу address_redirect.MAX_PAIRS)."""
+        if getattr(self, "_redirects_refused", False) or not getattr(self, "data_path", ""):
+            return
+        from orchestra.address_redirect import active
+
+        tail = " ".join(str(line) for line in (getattr(self, "last_exit_info", None) or {}).get("recent_output") or [])
+        pairs = active(self._redirects_path())
+        if pairs and "error opening filter" in tail:
+            self._redirects_refused = True
+            log(f"Оркестратор: фильтр WinDivert не принял подмену {len(pairs)} закрытых адресов — запуск без неё",
+                "WARNING")
+
     def _redirect_filter_line(self) -> str:
         from orchestra.address_redirect import active, filter_text
 
-        if not getattr(self, "data_path", ""):
+        if not getattr(self, "data_path", "") or getattr(self, "_redirects_refused", False):
             return ""
         pairs = active(self._redirects_path())
         if not pairs:

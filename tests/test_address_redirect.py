@@ -17,6 +17,31 @@ def test_pairs_live_a_day_and_only_ipv4(tmp_path):
     assert ar.active(path, now=ar.TTL_S + 100) == []
 
 
+def test_only_the_newest_pairs_go_to_the_engine(tmp_path):
+    # auto reports 2026-12-21: 24 pairs overflowed the WinDivert filter (error 87); win10: 20 opened, 24 did not
+    path = str(tmp_path / "redirects.json")
+    for i in range(1, 25):
+        ar.add(path, f"203.0.113.{i}", f"198.51.100.{i}", now=i)
+    pairs = ar.active(path, now=100)
+    assert len(pairs) == ar.MAX_PAIRS
+    assert {bad for bad, _good in pairs} == {f"203.0.113.{i}" for i in range(25 - ar.MAX_PAIRS, 25)}
+
+
+def test_a_refused_filter_starts_the_next_attempt_without_redirects(tmp_path):
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner.data_path = str(tmp_path)
+    runner.user_lua_path = str(tmp_path / "lua")
+    ar.add(runner._redirects_path(), "66.254.114.41", "66.254.114.40")
+    runner.last_exit_info = {"recent_output": ["redirect: 1 closed address(es) rewritten",
+                                               "windivert: error opening filter: The parameter is incorrect."]}
+    assert runner._redirect_filter_line()
+    runner._refuse_redirects_if_filter_refused()
+    assert runner._redirect_filter_line() == ""
+    assert "WN_REDIRECT" not in runner._engine_env()
+
+
 def test_engine_gets_the_pairs_and_the_filter_part():
     pairs = [("66.254.114.41", "66.254.114.40"), ("1.2.3.4", "1.2.3.5")]
     assert ar.env_value(pairs) == "66.254.114.41>66.254.114.40;1.2.3.4>1.2.3.5"
