@@ -822,8 +822,30 @@ def test_a_server_that_refuses_by_itself_is_named_with_the_code_of_its_refusal()
     assert "SERVER REFUSES: doh.sb [TLS] ‹svchost.exe›" in line and "код 40" in line and "dronatar_4_2" in line and "12" in line
     assert parse_log_line(line)["ev"] == "srv_refuses" and "srv_refuses" in FEED_KINDS
     assert parse_log_line(format_event({**base, "ev": "server", "from": "1.2.3.0/24", "n": 2}))["ev"] == "server"
+    assert "без ответа (повторов 3)" in format_event({**base, "ev": "fail", "why": "retrans", "resent": 3})
     peer = format_event({**base, "ev": "fail", "host": "94.53.82.0/24", "pool": "unknown", "why": "silent"})
     assert "собеседник выключен" in peer and "блокировка по имени" not in peer
+
+
+def test_a_late_engine_says_who_took_the_time():
+    """ZAP-1995 2026-12-22: 30 live sites failed in one second, the log could not tell that the engine itself stood."""
+    from orchestra.event_view import feed_line, parse_log_line
+    from orchestra.native_events import format_event
+
+    base = {"t": 0, "ev": "lag", "pool": "", "host": "", "strategy": "", "ok": 0, "fail": 0, "n": 3, "packets": 90, "fresh": 41}
+    waited = format_event({**base, "ms": 1300, "busy": 40, "orch": 12})
+    assert "ENGINE LATE: пакеты ждали движок 1300 мс" in waited and "Windows не давала движку процессор" in waited
+    assert "новых соединений 41" in waited and "задержек с прошлой строки: 3" in waited
+    worked = format_event({**base, "ms": 600, "busy": 500, "orch": 450})
+    assert "подбор стратегий 450 мс" in worked and "не давала" not in worked
+    assert parse_log_line(waited) is None and feed_line({**base, "ms": 1300}, {}) is None
+
+
+def test_the_second_name_of_the_video_servers_has_a_spare_too():
+    from orchestra.address_fallback import has_spare_servers
+
+    assert has_spare_servers("rr5---sn-u15hn5-58.c.youtube.com") and has_spare_servers("googlevideo.com#6")
+    assert not has_spare_servers("www.youtube.com")
 
 
 def test_torrent_peers_are_one_line_of_the_summary_and_do_not_push_out_the_sites():

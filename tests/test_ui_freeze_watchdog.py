@@ -96,7 +96,7 @@ class UiFreezeWatchdogTests(unittest.TestCase):
         records, uploads = self._ticks([0.0, 0.0, 0.0], [100.0, 100.5, 112.5])
         self.assertEqual(len(records), 1)
         self.assertIn("Вся программа стояла 12.0с", records[0][0])
-        self.assertEqual(uploads, [(12.0, ["вся программа стояла"])])
+        self.assertEqual(uploads, [(12.0, ["вся программа стояла", "программу остановила Windows"])])
         records, uploads = self._ticks([None, None, None], [100.0, 100.5, 700.0])
         self.assertIn("Windows приостановила программу на 9 мин", records[0][0])
         self.assertEqual(uploads, [])

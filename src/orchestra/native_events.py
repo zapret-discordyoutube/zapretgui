@@ -196,6 +196,8 @@ def why_text(event: dict) -> str:
         loc=str(event.get("loc") or "другой сайт"),
         bytes=_fake_bytes(event),
     )
+    if why == "retrans" and _count(event.get("resent")) > 0:
+        text += f" (повторов {_count(event.get('resent'))})"
     if why == "alert" and alert_text(event):
         text += f" ({alert_text(event)})"
     # a stuck QUIC handshake turns QUIC off only for a short while, then another strategy is tried (engine 2026-12-18)
@@ -506,6 +508,21 @@ def storm_text(event: dict) -> str:
             "соединения идут без обхода; первый же ответ сервера вернёт обычный подбор")
 
 
+def lag_text(event: dict) -> str:
+    """Движок отстал от пакетов (движок, engine_lag). Все пакеты компьютера обрабатывает один поток: пока он занят или
+    Windows не даёт ему процессор, ждут все сайты. До 2026-12-22 об этом в журнале не было ни слова, а накопившиеся
+    пакеты движок принимал за молчание сайтов: 30 ложных неудач в одну секунду (журнал пользователя)."""
+    ms, busy, orch = _count(event.get("ms")), _count(event.get("busy")), _count(event.get("orch"))
+    n = _count(event.get("n"))
+    if busy * 2 >= ms:
+        why = f"обработка заняла {busy} мс, из них подбор стратегий {orch} мс"
+    else:
+        why = f"сама обработка заняла {busy} мс, остальное время пакеты ждали: Windows не давала движку процессор"
+    more = f", таких задержек с прошлой строки: {n}" if n > 1 else ""
+    return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | пакетов {_count(event.get('packets'))} · "
+            f"новых соединений {_count(event.get('fresh'))}{more}")
+
+
 def server_text(event: dict) -> str:
     """У сайта много серверов, и один не открывается, пока другие работают (движок, orch_server): googlevideo.com на 2026-12-22
     был одним «сайтом» на тысячи серверов, и закрытый сервер портил стратегию для всех остальных."""
@@ -611,6 +628,8 @@ def format_event(event: dict) -> str | None:
     if kind == "refused":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🚪 REFUSED: {host} [{pool}]{app_tag(event)} — {refused_text(event)}" + (f" | {where}" if where else "")
+    if kind == "lag":
+        return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
     if kind == "storm":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🌊 STORM: {host} [{pool}]{app_tag(event)} — {storm_text(event)}" + (f" | {where}" if where else "")

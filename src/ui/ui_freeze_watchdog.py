@@ -29,6 +29,8 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QTimer
 
+from log import pause_facts
+
 HEARTBEAT_INTERVAL_MS = 500
 FREEZE_THRESHOLD_SECONDS = 2.0
 # Пока интерфейс стоит, стек снимается повторно: длинная блокировка обычно
@@ -189,6 +191,9 @@ class UiFreezeWatchdog(QObject):
         self._upload_asked = False
         self._last_tick: float | None = None
         self._last_slept: float | None = None
+        # счётчики процессора и длина файла снимков на прошлом шаге: по ним видно, что было за время остановки
+        self._last_reading = None
+        self._last_dump_size = 0
         # Замеры «где стоит поток окна» за текущую заморозку: место → сколько раз.
         self._samples: dict[str, int] = {}
         self._dump_dir = dump_dir
@@ -302,17 +307,37 @@ class UiFreezeWatchdog(QObject):
         last_tick, last_slept = self._last_tick, self._last_slept
         self._last_tick, self._last_slept = moment, slept
         gap = 0.0 if last_tick is None else moment - last_tick
+        reading, dump_size = self._last_reading, self._last_dump_size
+        self._last_reading, self._last_dump_size = pause_facts.read(), self._dump_written()
         if gap < SELF_GAP_SECONDS or self._is_jitter_mode():
             self.check_once(moment)
             return
-        self._report_pause(gap, slept - last_slept if slept is not None and last_slept is not None else 0.0)
+        self._report_pause(
+            gap,
+            slept - last_slept if slept is not None and last_slept is not None else 0.0,
+            reading or self._last_reading,
+            dump_size,
+        )
         # окну — новый отсчёт: сколько оно стоит само, видно только с этого мига
         self._freeze_started_at = None
         self._samples = {}
         with self._lock:
             self._last_beat = max(self._last_beat, moment)
 
-    def _report_pause(self, gap: float, slept: float) -> None:
+    def _dump_written(self) -> int:
+        try:
+            return int(self._native_timer.written()) if self._native_timer is not None else 0
+        except Exception:
+            return 0
+
+    def _dump_since(self, offset: int) -> str:
+        """Снимок потоков, который за время остановки записал нативный таймер (он работает без общего замка Python)."""
+        try:
+            return str(self._native_timer.text_since(offset)) if self._native_timer is not None else ""
+        except Exception:
+            return ""
+
+    def _report_pause(self, gap: float, slept: float, before, dump_offset: int) -> None:
         """Стояла вся программа, а не окно: сон компьютера, приостановка или нехватка процессора и диска."""
         if slept >= gap * 0.5:
             self._log(f"Компьютер спал {self._format_pause(gap)}, программа продолжает работу", "INFO")
@@ -320,13 +345,13 @@ class UiFreezeWatchdog(QObject):
         if gap >= SUSPENDED_GAP_SECONDS:
             self._log(f"Windows приостановила программу на {self._format_pause(gap)} (режим ожидания)", "INFO")
             return
-        self._log(
-            f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: компьютеру не хватало процессора, памяти или "
-            f"диска, либо один поток не отдавал управление.{self._busy_threads_tail()}",
-            "⚠ WARNING",
-        )
+        dump = self._dump_since(dump_offset)
+        short, why = pause_facts.verdict(gap, before, self._last_reading, dump)
+        places = pause_facts.thread_lines(dump)
+        tail = "\nГде стояли потоки во время остановки:\n" + "\n".join(places) if places else self._busy_threads_tail()
+        self._log(f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: {why}.{tail}", "⚠ WARNING")
         if gap >= FREEZE_REPORT_S:
-            self._request_upload(gap, ["вся программа стояла"])
+            self._request_upload(gap, ["вся программа стояла", short])
 
     @staticmethod
     def _format_pause(seconds: float) -> str:

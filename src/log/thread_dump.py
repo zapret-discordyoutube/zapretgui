@@ -147,6 +147,22 @@ class FaulthandlerHangTimer:
         )
         self._armed = True
 
+    def written(self) -> int:
+        """Сколько байт уже в файле. Спрашивается у открытого файла: размер в папке Windows обновляет только при закрытии."""
+        try:
+            return os.fstat(self._file.fileno()).st_size if self._file is not None else 0
+        except (OSError, ValueError):
+            return 0
+
+    def text_since(self, offset: int) -> str:
+        """Снимки, записанные после отметки ``written()``."""
+        try:
+            with open(self._path, "rb") as handle:
+                handle.seek(max(0, int(offset)))
+                return handle.read(256 * 1024).decode("utf-8", "replace")
+        except OSError:
+            return ""
+
     def disarm(self) -> None:
         import faulthandler
 

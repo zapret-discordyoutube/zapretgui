@@ -25,7 +25,8 @@ __all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "ha
 
 # сайты, где у каждого имени свой сервер, а программа сама знает запасной: чужой адрес там не поможет. Тот же список —
 # has_spare_servers в движке (orch_engine.c)
-_SPARE_SERVER_SITES = ("googlevideo.com",)
+# c.youtube.com — второе имя тех же серверов видео (rr5---sn-….c.youtube.com), движок записывает его как googlevideo.com
+_SPARE_SERVER_SITES = ("googlevideo.com", "c.youtube.com")
 
 
 def has_spare_servers(host: str) -> bool:
