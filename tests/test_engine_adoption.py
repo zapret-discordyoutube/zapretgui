@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import subprocess
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from winws_runtime.engine import process_control, winapi
+from winws_runtime.runners.preset_runner_support import PresetRunnerState, PresetRunnerStateMachine
 
 ENGINE = "C:\\Zapret\\Dev\\exe\\winws2.exe"
 
@@ -75,6 +77,9 @@ class RunnerAdoptionTests(unittest.TestCase):
         runner.running_process = None
         runner.current_launch_label = None
         runner._operation_guard = contextlib.nullcontext
+        runner._state_lock = threading.RLock()
+        runner._runner_state = PresetRunnerStateMachine()
+        runner._preset_file_path = ""
         return runner
 
     def test_runner_takes_the_first_engine_and_remembers_extra_copies(self) -> None:
@@ -88,6 +93,27 @@ class RunnerAdoptionTests(unittest.TestCase):
 
         self.assertIs(runner.running_process, adopted)
         self.assertEqual(runner._adopted_extra_pids, [22])
+
+    def test_adopted_engine_can_be_stopped_when_the_hand_over_fails(self) -> None:
+        # auto reports 2026-12-21: the hand-over check hung, the fallback stop raised «idle -> stopping»
+        # and the adopted engine kept running beside the new one
+        runner = self._runner()
+        adopted = SimpleNamespace(pid=11, poll=lambda: None)
+        with patch(
+            "winws_runtime.runtime.process_probe.find_expected_winws_processes", return_value=[SimpleNamespace(pid=11)]
+        ), patch("winws_runtime.runners.zapret2_runner.adopt_engine_process", return_value=adopted):
+            self.assertTrue(runner.adopt_running_engine())
+        self.assertEqual(runner._runner_state.snapshot().state, PresetRunnerState.RUNNING)
+        self.assertEqual(runner._runner_state.snapshot().pid, 11)
+
+        with patch("winws_runtime.runners.zapret2_runner.stop_process", return_value=True) as stop, patch(
+            "winws_runtime.runners.zapret2_runner.log"
+        ) as log:
+            self.assertTrue(runner._stop_process_only_locked())
+
+        stop.assert_called_once()
+        self.assertIsNone(runner.running_process)
+        self.assertEqual([c for c in log.call_args_list if c.args[-1] == "ERROR"], [])
 
     def test_runner_that_already_holds_an_engine_adopts_nothing(self) -> None:
         runner = self._runner()

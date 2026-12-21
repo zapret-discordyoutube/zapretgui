@@ -1215,6 +1215,13 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 if adopted is None:
                     continue
                 self.running_process = adopted
+                # the runner now holds a running engine, and its state says so: with the state left «idle» every
+                # later stop of it (a failed hand-over falls back to stop and start) raised «idle -> stopping»,
+                # and the adopted engine kept running beside the new one (auto reports 2026-12-21)
+                self._set_runner_state_locked(
+                    PresetRunnerState.STARTING, pid=record.pid, reason="adopt_running_engine", allow_same=True
+                )
+                self._set_runner_state_locked(PresetRunnerState.RUNNING, pid=record.pid, reason="adopted_running_engine")
                 self._adopted_extra_pids = [item.pid for item in records if item.pid != record.pid]
                 log(f"Принят работающий движок PID={record.pid}: передача без разрыва", "INFO")
                 return True
