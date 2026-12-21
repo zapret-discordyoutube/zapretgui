@@ -39,6 +39,7 @@ from winws_runtime.health.silent_exit_probe import (
 )
 from winws_runtime.health.winws_output import relevant_error_line
 from winws_runtime.engine.process_control import stop_process
+from winws_runtime.runtime.system_ops import stop_previous_engines_runtime
 from winws_runtime.engine.startup import (
     DEFAULT_SETTLE_SECONDS,
     REASON_ALIVE_WITHOUT_MARKER,
@@ -685,6 +686,18 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                 fallback_message=f"{EXE_NAME_WINWS1} не запустился",
             )
         return success
+
+    def _stop_own_engine_processes(self) -> bool:
+        """Свои winws, включая движок, который обновление по файлам отодвинуло в ``.update``.
+
+        Zapret 1 не работает рядом с копией с тем же фильтром: winws держит mutex
+        ``Global\\winws_arg_<хэш фильтра>``, и его проверяет даже ``--dry-run``. Zapret 2
+        принимает отодвинутый движок и гасит его после старта нового; Zapret 1 так не умеет,
+        поэтому прежний движок останавливается до запуска (автоотчёты 2026-12-21: после
+        обновления запуск Zapret 1 падал на «A copy of winws is already running with the
+        same filter», у 17 установок за полдня).
+        """
+        return stop_previous_engines_runtime(0, timeout=_PROCESS_STOP_TIMEOUT_SECONDS)
 
     def _prepare_cleanup_before_spawn_locked(self, *, retry_count: int) -> None:
         if retry_count > 0:

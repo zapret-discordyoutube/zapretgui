@@ -137,5 +137,26 @@ class Winws1LaunchDryRunRetryTests(unittest.TestCase):
             runner._prepare_cleanup_before_spawn_locked.assert_any_call(retry_count=1)
 
 
+    def test_engine_moved_by_an_update_is_stopped_before_zapret1_starts(self) -> None:
+        # auto reports 2026-12-21: after a file update the old winws.exe kept running from .update and held the
+        # filter mutex, so the new start failed with «A copy of winws is already running with the same filter»
+        from unittest.mock import patch
+
+        from winws_runtime.engine.process_control import EngineStopResult
+
+        own = {"winws.exe": "c:\\zapret\\exe\\winws.exe", "winws2.exe": "c:\\zapret\\exe\\winws2.exe"}
+        moved = "c:\\zapret\\.update\\22.0.1.54\\winws.exe"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            runner = self._runner(Path(tmp_dir))
+            with patch("winws_runtime.runtime.process_probe.get_expected_winws_paths", return_value=own), \
+                    patch("winws_runtime.runtime.process_probe.moved_engine_paths", return_value=[moved]), \
+                    patch("winws_runtime.runtime.system_ops.stop_engine_processes",
+                          return_value=EngineStopResult()) as stop:
+                self.assertTrue(runner._stop_own_engine_processes())
+
+        stopped = [str(path) for path in stop.call_args.args[0]]
+        self.assertIn(moved, stopped)
+        self.assertIn(own["winws.exe"], stopped)
+
 if __name__ == "__main__":
     unittest.main()
