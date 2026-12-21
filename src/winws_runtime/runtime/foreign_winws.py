@@ -4,8 +4,8 @@
 так было примерно у 90 человек — рядом работала сборка zapret-discord-youtube (её bin/winws.exe), а программа только
 писала об этом в журнал. Теперь она показывает уведомление и по кнопке закрывает те копии.
 
-Закрывается только то, что и в момент нажатия остаётся чужим winws (свежий снимок процессов: номер процесса мог
-достаться другой программе). Свой движок программа не трогает — его в «чужих» не бывает (process_probe).
+Закрывается то, что в момент нажатия по свежему снимку процессов — чужой winws (номер из уведомления мог достаться
+другой программе, а уведомление — устареть). Свой движок программа не трогает — его в «чужих» не бывает (process_probe).
 """
 
 from __future__ import annotations
@@ -57,12 +57,15 @@ def close(pids, *, scan=None, kill=None) -> tuple[bool, str, list]:
     if kill is None:
         from winws_runtime.runtime.system_ops import kill_process_by_pid_runtime as kill
 
-    wanted = {int(pid) for pid in pids if str(pid).strip().isdigit()}
     try:
         foreign = dict(scan().foreign_paths)
     except Exception as e:
         return False, f"Не удалось проверить процессы: {e}", []
-    targets = sorted(pid for pid in wanted if pid in foreign)
+    # закрывается каждый чужой winws, что работает в момент нажатия, а не только номера из уведомления: уведомление
+    # может висеть давно, та копия уже закрыта, а запущена новая (проверка на win10 2026-12-21: старое уведомление
+    # ответило «Другой копии уже нет», хотя рядом работала другая). pids остаются для журнала
+    del pids
+    targets = sorted(foreign)
     if not targets:
         return True, "Другой копии уже нет.", []
     closed, failed = [], []

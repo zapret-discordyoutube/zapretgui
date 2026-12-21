@@ -18,12 +18,13 @@ def test_notification_names_the_other_build_and_offers_the_button():
     assert foreign_winws.notification_for({}) is None
 
 
-def test_close_kills_only_what_is_still_foreign():
+def test_close_kills_what_is_foreign_now_not_the_pids_of_an_old_notification():
+    # win10 2026-12-21: an old notification (its copy already gone) must still close the copy that runs now
     killed = []
-    scan = lambda: SimpleNamespace(foreign_paths=dict(FOREIGN))
+    scan = lambda: SimpleNamespace(foreign_paths={22032: r"c:	empzapret-discord-youtube-testinwinws.exe"})
     kill = lambda pid, wait_timeout_ms: killed.append(pid) or True
-    ok, text, _ = foreign_winws.close(["4520", "777", "x"], scan=scan, kill=kill)
-    assert ok and killed == [4520] and "zapret-discord-youtube-1.9.9d" in text
+    ok, text, _ = foreign_winws.close(["1360"], scan=scan, kill=kill)
+    assert ok and killed == [22032] and "zapret-discord-youtube-test" in text
 
 
 def test_close_when_already_gone_and_when_kill_fails():
