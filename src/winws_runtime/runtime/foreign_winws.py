@@ -13,6 +13,8 @@ from __future__ import annotations
 from app_notifications import advisory_notification, dismiss_notification, notification_action
 
 ACTION_CLOSE = "close_foreign_winws"
+# то же, но Zapret из-за этой копии не запустился: после закрытия запуск повторяется сам
+ACTION_CLOSE_AND_START = "close_foreign_winws_start"
 # одно место для уведомления: новое (другая копия) заменяет прежнее, а когда чужих не осталось — оно убирается.
 # Проверка 22.0.1.53 на win10: без этого плашки копились (по одной на каждый новый набор процессов)
 SLOT = "runtime.foreign_winws"
@@ -28,25 +30,37 @@ def _folder(path: str) -> str:
     return parts[-1] if parts else text
 
 
-def notification_for(foreign: dict[int, str]) -> dict | None:
+def notification_for(foreign: dict[int, str], *, blocked_start: bool = False) -> dict | None:
+    """blocked_start — Zapret из-за этой копии не запустился (драйвер WinDivert занят ею): кнопка закрывает её
+    и запускает Zapret снова (автоотчёты 2026-12-21: «Драйвер WinDivert (Monkey) выгружается, но его ещё держит
+    другая программа» с чужим winws рядом — была только красная ошибка, без кнопки)."""
     pids = sorted(int(pid) for pid in foreign)
     if not pids:
         return None
     names = ", ".join(sorted({_folder(path) or "winws" for path in foreign.values()}))
-    return advisory_notification(
-        level="warning",
-        title="Работает другой обход DPI",
-        content=(
+    value = ",".join(str(pid) for pid in pids)
+    if blocked_start:
+        title = "Другой обход мешает запуску"
+        content = (
+            f"Zapret не запустился: рядом работает ещё один winws ({names}) и держит драйвер WinDivert. "
+            "Закройте другую копию — Zapret запустится сам."
+        )
+        button = notification_action(ACTION_CLOSE_AND_START, "Закрыть другую копию и запустить", value=value)
+    else:
+        title = "Работает другой обход DPI"
+        content = (
             f"Рядом с Zapret запущен ещё один winws ({names}). Два обхода делят один драйвер WinDivert и мешают друг "
             "другу: сайты то открываются, то нет. Закройте другую копию — кнопкой ниже или сами."
-        ),
+        )
+        button = notification_action(ACTION_CLOSE, "Закрыть другую копию", value=value)
+    return advisory_notification(
+        level="warning",
+        title=title,
+        content=content,
         source="runtime.foreign_winws",
         queue="immediate",
         duration=-1,
-        buttons=[
-            notification_action(ACTION_CLOSE, "Закрыть другую копию", value=",".join(str(pid) for pid in pids)),
-            notification_action("dismiss", "Оставить"),
-        ],
+        buttons=[button, notification_action("dismiss", "Оставить")],
         dedupe_key="runtime.foreign_winws." + ",".join(str(pid) for pid in pids),
         slot=SLOT,
     )
@@ -88,7 +102,7 @@ def close(pids, *, scan=None, kill=None) -> tuple[bool, str, list]:
             f"Не удалось закрыть: {', '.join(_folder(foreign[pid]) for pid in failed)}. Закройте её сами "
             "(окно той сборки или «Диспетчер задач» → winws.exe)."
         ), []
-    return True, f"Закрыто: {', '.join(_folder(foreign[pid]) for pid in closed)}. Обход Zapret работает один.", []
+    return True, f"Закрыто: {', '.join(_folder(foreign[pid]) for pid in closed)}.", []
 
 
-__all__ = ["ACTION_CLOSE", "SLOT", "close", "dismissal", "notification_for"]
+__all__ = ["ACTION_CLOSE", "ACTION_CLOSE_AND_START", "SLOT", "close", "dismissal", "notification_for"]

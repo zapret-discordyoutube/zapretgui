@@ -302,17 +302,32 @@ class WindowNotificationCenter(QObject):
         if names:
             self._request_notification_action("browser_fix", lambda: foreign_blocks.unblock(names), bar=bar, context={"value": text})
 
-    def _request_close_foreign_winws(self, value: str, bar=None) -> None:
-        """«Закрыть другую копию»: чужой winws рядом с работающим Zapret (итог — как у других исправлений)."""
+    def _request_close_foreign_winws(self, value: str, bar=None, *, start_after: bool = False) -> None:
+        """«Закрыть другую копию»: чужой winws рядом с Zapret; start_after — после закрытия запустить Zapret снова."""
         pids = [part for part in str(value or "").split(",") if part.strip()]
         if not pids or self._runtime_actions.close_foreign_winws is None:
             return
         self._request_notification_action(
-            "browser_fix",
+            "close_foreign_winws",
             lambda: self._runtime_actions.close_foreign_winws(",".join(pids)),
             bar=bar,
-            context={"value": value},
+            context={"value": value, "start_after": bool(start_after)},
         )
+
+    def _finish_close_foreign_winws(self, result, *, context: dict, bar=None) -> None:
+        try:
+            success, text, _buttons = result
+        except (TypeError, ValueError):
+            success, text = False, "действие не выполнено"
+        start_after = bool(context.get("start_after")) and bool(success)
+        tail = " Zapret запускается." if start_after else (" Обход Zapret работает один." if success else "")
+        self._notify_browser_fix_result((success, str(text or "") + tail, []), bar=bar)
+        start = self._runtime_actions.start_dpi
+        if start_after and start is not None:
+            try:
+                start()
+            except Exception as exc:
+                log(f"Запуск после закрытия другой копии не удался: {exc}", "WARNING")
 
     def _request_install_package_update(self, value: str, bar=None) -> None:
         from updater import package_update
@@ -459,6 +474,8 @@ class WindowNotificationCenter(QObject):
             self._notify_disable_proxy_result(result, bar=bar)
         elif action == "browser_fix":
             self._notify_browser_fix_result(result, bar=bar)
+        elif action == "close_foreign_winws":
+            self._finish_close_foreign_winws(result, context=context, bar=bar)
         elif action == "install_package_update":
             self._notify_install_package_update_result(result, bar=bar)
         elif action == "disable_kaspersky_warning":
@@ -500,7 +517,7 @@ class WindowNotificationCenter(QObject):
         bar = context.get("bar")
         if action == "disable_proxy":
             self._notify_disable_proxy_result((False, error), bar=bar)
-        elif action == "browser_fix":
+        elif action in ("browser_fix", "close_foreign_winws"):
             self._notify_browser_fix_result((False, str(error or "действие не выполнено"), []), bar=bar)
         elif action == "disable_kaspersky_warning":
             self._notify_disable_warning_result(

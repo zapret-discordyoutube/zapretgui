@@ -18,6 +18,58 @@ def test_notification_names_the_other_build_and_offers_the_button():
     assert foreign_winws.notification_for({}) is None
 
 
+def test_failed_start_beside_another_copy_offers_close_and_start():
+    # auto reports 2026-12-21: the start failed on «Драйвер WinDivert (Monkey) выгружается, но его ещё держит другая
+    # программа» with another zapret's winws running — only a red error, no button
+    from app.feature_facades.runtime_parts import RuntimeObjects
+
+    shown = []
+    state = {"snapshot": SimpleNamespace(running=False, phase="failed")}
+    objects = RuntimeObjects(runtime_service=SimpleNamespace(snapshot=lambda: state["snapshot"]))
+    objects.notify = shown.append
+    objects.observe_foreign_processes(FOREIGN)
+    assert shown[-1]["title"] == "Другой обход мешает запуску"
+    assert shown[-1]["buttons"][0]["kind"] == foreign_winws.ACTION_CLOSE_AND_START
+    assert shown[-1]["slot"] == foreign_winws.SLOT
+
+    state["snapshot"] = SimpleNamespace(running=True, phase="running")  # started after all: the ordinary warning
+    objects.observe_foreign_processes(FOREIGN)
+    assert shown[-1]["buttons"][0]["kind"] == foreign_winws.ACTION_CLOSE and len(shown) == 2
+
+    objects2 = RuntimeObjects(runtime_service=SimpleNamespace(snapshot=lambda: SimpleNamespace(running=False, phase="stopped")))
+    objects2.notify = shown.append
+    objects2.observe_foreign_processes(FOREIGN)  # stopped by the person: another bypass is their choice
+    assert len(shown) == 2
+
+
+def test_close_and_start_starts_zapret_again_after_the_copy_is_closed():
+    from unittest.mock import Mock
+
+    from PyQt6.QtWidgets import QApplication, QWidget
+
+    from ui.window_notification_center import WindowNotificationCenter
+
+    app = QApplication.instance() or QApplication([])
+    parent = QWidget()
+    start = Mock()
+    actions = SimpleNamespace(close_foreign_winws=Mock(), start_dpi=start)
+    center = WindowNotificationCenter(
+        parent,
+        startup_state=SimpleNamespace(post_init_ready=True, background_init_started=True),
+        runtime_actions=actions, create_open_url_worker=Mock(), create_notification_action_worker=Mock(),
+        show_tray_notification=Mock(), show_page=Mock(), is_window_visible=lambda: True,
+        is_window_minimized=lambda: False,
+    )
+    notes = []
+    center.notify = notes.append
+    center._close_bar = lambda bar: None
+    center._finish_close_foreign_winws((True, "Закрыто: zapret-discord-youtube-1.9.9d.", []), context={"start_after": True})
+    start.assert_called_once_with()
+    assert "Zapret запускается" in notes[-1]["content"]
+    center._finish_close_foreign_winws((False, "Не удалось закрыть: x.", []), context={"start_after": True})
+    start.assert_called_once_with()  # not again after a failed close
+
+
 def test_close_kills_what_is_foreign_now_not_the_pids_of_an_old_notification():
     # win10 2026-12-21: an old notification (its copy already gone) must still close the copy that runs now
     killed = []
@@ -61,11 +113,11 @@ def test_button_routes_to_the_runtime_action():
         request_disable_proxy=lambda *_: None, request_disable_kaspersky_warning=lambda *_: None,
         request_disable_telega_warning=lambda *_: None, request_windivert_autofix=lambda *_: None,
         request_windows_server_wlanapi_install=lambda *_: None, request_launch_conflict_action=lambda *_: None,
-        request_close_foreign_winws=lambda value, bar: calls.append(value),
+        request_close_foreign_winws=lambda value, bar, **kw: calls.append((value, kw.get("start_after"))),
     )
-    callback = handler.build_action_callback({"kind": foreign_winws.ACTION_CLOSE, "value": "4520"}, None)
-    callback()
-    assert calls == ["4520"]
+    handler.build_action_callback({"kind": foreign_winws.ACTION_CLOSE, "value": "4520"}, None)()
+    handler.build_action_callback({"kind": foreign_winws.ACTION_CLOSE_AND_START, "value": "4520"}, None)()
+    assert calls == [("4520", False), ("4520", True)]
 
 
 def test_one_place_for_the_warning_and_it_goes_away_when_no_copy_is_left():

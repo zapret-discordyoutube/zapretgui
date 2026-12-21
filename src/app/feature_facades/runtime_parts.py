@@ -76,6 +76,7 @@ class RuntimeObjects:
     launch_runtime_api: Any = None
     launch_runtime: Any = None
     warned_foreign_pid_set: frozenset = frozenset()
+    warned_foreign_blocked: bool = False
     notify: Any = None
 
     def snapshot(self):
@@ -129,11 +130,11 @@ class RuntimeObjects:
         return None
 
     def observe_foreign_processes(self, foreign: dict | None) -> None:
-        """Warns when a non-canonical winws runs next to our active DPI.
+        """Warns when a non-canonical winws runs next to our active DPI, or when our start failed beside it.
 
         Two winws instances fight over the WinDivert filter, so this is a real
-        user-facing conflict. One warning per unique foreign pid-set; silent
-        while DPI is not running or an external scan (BlockCheck) is active.
+        user-facing conflict. One warning per unique foreign pid-set and state; silent
+        while DPI is stopped by the user or an external scan (BlockCheck) is active.
         """
         normalized = {int(pid): str(path or "") for pid, path in dict(foreign or {}).items()}
         pid_set = frozenset(normalized)
@@ -148,14 +149,19 @@ class RuntimeObjects:
                     pass
             self.warned_foreign_pid_set = frozenset()
             return
-        if pid_set == self.warned_foreign_pid_set:
-            return
 
         try:
             snapshot = self.runtime_service.snapshot()
         except Exception:
             return
-        if not bool(getattr(snapshot, "running", False)):
+        running = bool(getattr(snapshot, "running", False))
+        # наш запуск не удался, а рядом чужой winws: скорее всего он и держит драйвер WinDivert (автоотчёты
+        # 2026-12-21: «Драйвер WinDivert (Monkey) выгружается, но его ещё держит другая программа») — кнопка закрывает
+        # его и запускает Zapret снова
+        blocked = not running and str(getattr(snapshot, "phase", "") or "") == "failed"
+        if not (running or blocked):
+            return
+        if pid_set == self.warned_foreign_pid_set and blocked == self.warned_foreign_blocked:
             return
 
         try:
@@ -167,13 +173,15 @@ class RuntimeObjects:
             pass
 
         self.warned_foreign_pid_set = pid_set
+        self.warned_foreign_blocked = blocked
         from log.log import log
 
         listed = "; ".join(
             f"PID {pid}: {normalized[pid]}" for pid in sorted(normalized)
         )
+        where = "мешает запуску Zapret" if blocked else "рядом с работающим Zapret"
         log(
-            "Обнаружен посторонний winws рядом с работающим Zapret — два обхода DPI "
+            f"Обнаружен посторонний winws {where} — два обхода DPI "
             f"конфликтуют за WinDivert. Закройте другую копию ({listed})",
             # not an error of the program: the person runs another bypass, and the notification below says so
             # (auto reports 2026-12-21: as an error it was the top group, split by every PID and folder)
@@ -183,7 +191,7 @@ class RuntimeObjects:
             # уведомление с кнопкой «Закрыть другую копию» (автоотчёты 2026-12-21: ~90 человек за час)
             from winws_runtime.runtime.foreign_winws import notification_for
 
-            payload = notification_for(normalized)
+            payload = notification_for(normalized, blocked_start=blocked)
             if payload:
                 try:
                     self.notify(payload)

@@ -19,6 +19,8 @@ class WindowNotificationRuntimeActions:
     continue_start_after_conflict_resolution: Callable[[int], object]
     # кнопка «Закрыть другую копию» (winws_runtime.runtime.foreign_winws): (удалось, текст, [])
     close_foreign_winws: Callable[[str], tuple] | None = None
+    # запуск обхода заново (после закрытия чужой копии, из-за которой запуск не удался)
+    start_dpi: Callable[[], object] | None = None
 
 
 class WindowNotificationActionHandler:
@@ -40,7 +42,7 @@ class WindowNotificationActionHandler:
         request_browser_fix: Callable[[str, object | None], None] | None = None,
         request_install_package_update: Callable[[str, object | None], None] | None = None,
         request_hosts_foreign: Callable[[str, str, object | None], None] | None = None,
-        request_close_foreign_winws: Callable[[str, object | None], None] | None = None,
+        request_close_foreign_winws: Callable[..., None] | None = None,
     ) -> None:
         self._notify = notify
         self._runtime_actions = runtime_actions
@@ -55,7 +57,7 @@ class WindowNotificationActionHandler:
         self._request_browser_fix = request_browser_fix
         self._request_install_package_update = request_install_package_update
         self._request_hosts_foreign = request_hosts_foreign
-        self._request_close_foreign_winws = request_close_foreign_winws or (lambda value, bar: None)
+        self._request_close_foreign_winws = request_close_foreign_winws or (lambda value, bar, **_kw: None)
 
     def build_action_callback(self, action: dict, bar):
         kind = str(action.get("kind") or "").strip().lower()
@@ -117,10 +119,12 @@ class WindowNotificationActionHandler:
             # Системы без самообновления (Linux): скачать пакет выпуска, проверить и отдать менеджеру пакетов.
             return lambda: self._request_install_package_update(str(action.get("value") or ""), bar)
 
-        if kind == "close_foreign_winws" and self._runtime_actions.close_foreign_winws is not None:
-            # чужой winws рядом с работающим Zapret: закрыть его копию (winws_runtime.runtime.foreign_winws)
+        if kind in ("close_foreign_winws", "close_foreign_winws_start") and self._runtime_actions.close_foreign_winws is not None:
+            # чужой winws рядом с Zapret: закрыть его копию (winws_runtime.runtime.foreign_winws); «_start» — Zapret
+            # из-за неё не запустился, после закрытия запуск повторяется
             value = str(action.get("value") or "")
-            return lambda: self._request_close_foreign_winws(value, bar)
+            start_after = kind == "close_foreign_winws_start"
+            return lambda: self._request_close_foreign_winws(value, bar, start_after=start_after)
 
         if kind in ("hosts_unblock", "hosts_unblock_keep") and self._request_hosts_foreign is not None:
             # чужие строки hosts, закрывающие заблокированные сайты (``hosts.foreign_blocks``)
