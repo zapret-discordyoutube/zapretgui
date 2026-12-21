@@ -1,0 +1,158 @@
+"""Сбор событий в компактные строки отчёта.
+
+Итоги подбора движка складываются за 10 минут по ключу (сайт, подсеть адреса, пул, стратегия, итог, причина,
+программа): тысяча соединений к одному сайту — одна строка со счётчиком. Ошибки складываются по подписи
+(тип + места в коде) и уходят сразу, не дожидаясь конца окна.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import random
+import re
+import statistics
+import threading
+import time
+from collections import Counter
+
+WINDOW_S = 600
+STUCK_HOSTS = 5
+STUCK_FAILS = 3
+_RESULTS = {"success": "ok", "fail": "fail", "late": "late"}
+_DIGITS = re.compile(r"\d+")
+
+
+def subnet_of(ip: str) -> str:
+    try:
+        addr = ipaddress.ip_address(str(ip or "").strip().strip("[]"))
+    except ValueError:
+        return ""
+    prefix = 24 if addr.version == 4 else 48
+    return str(ipaddress.ip_network(f"{addr}/{prefix}", strict=False))
+
+
+class Collector:
+    def __init__(self, *, clock=time.time, window_s: int = WINDOW_S, offset: float | None = None) -> None:
+        self._clock = clock
+        self._window = window_s
+        # своё смещение окон у каждой установки: 50 тысяч программ не приходят на сервер в одну секунду
+        self._offset = random.uniform(0, window_s) if offset is None else offset
+        self._lock = threading.Lock()
+        self._rollup: dict[tuple, list] = {}
+        self._errors: dict[tuple, dict] = {}
+        self._plain: list[dict] = []
+        self._fails: dict[str, list[float]] = {}
+        self._oks: dict[str, float] = {}
+
+    def _window_start(self, ts: float) -> float:
+        return ((ts - self._offset) // self._window) * self._window + self._offset
+
+    # ------------------------------------------------------------------------------------------------------------
+    def add_engine_event(self, event: dict) -> None:
+        result = _RESULTS.get(str(event.get("ev") or ""))
+        if result is None:
+            return
+        host = str(event.get("host") or "").strip().lower()
+        strategy = str(event.get("strategy") or "")
+        if not host or not strategy:
+            return
+        now = self._clock()
+        key = (
+            self._window_start(now), host, subnet_of(event.get("ip")), str(event.get("pool") or ""), strategy, result,
+            str(event.get("why") or "") if result != "ok" else "", str(event.get("app") or "").lower()[:60],
+        )
+        try:
+            ms = float(event.get("ttfb") or 0)
+        except (TypeError, ValueError):
+            ms = 0.0
+        with self._lock:
+            slot = self._rollup.setdefault(key, [0, []])
+            slot[0] += 1
+            if ms > 0 and len(slot[1]) < 50:
+                slot[1].append(ms)
+            if result == "ok":
+                self._oks[host] = now
+            else:
+                self._fails.setdefault(host, []).append(now)
+
+    def add_error(self, kind: str, message: str, frames: list[str]) -> None:
+        sig = (str(kind or "error")[:80], tuple(str(f)[:160] for f in frames[-12:]))
+        with self._lock:
+            slot = self._errors.get(sig)
+            if slot is None:
+                self._errors[sig] = {"kind": "error", "type": sig[0], "message": str(message or "")[:400],
+                                     "frames": list(sig[1]), "count": 1}
+            else:
+                slot["count"] += 1
+
+    def add_log_error(self, level: str, message: str) -> None:
+        """Строка журнала уровня ERROR/CRITICAL: подпись — текст без чисел (разные адреса и времена — одна ошибка)."""
+        text = str(message or "").split("\n", 1)[0][:200]
+        self.add_error(f"log.{level.lower()}", text, [_DIGITS.sub("#", text)])
+
+    def add(self, event: dict) -> None:
+        """Событие, которое не складывается (итог BlockCheck, закрытый адрес, начало работы)."""
+        with self._lock:
+            if len(self._plain) < 500:
+                self._plain.append(dict(event))
+
+    # ------------------------------------------------------------------------------------------------------------
+    def take(self, *, force: bool = False) -> list[dict]:
+        """Готовые строки: окна, которые закрылись (все — при выходе), ошибки и простые события."""
+        now = self._clock()
+        out: list[dict] = []
+        with self._lock:
+            for key in [k for k in self._rollup if force or k[0] + self._window <= now]:
+                count, times = self._rollup.pop(key)
+                start, host, subnet, pool, strategy, result, why, app = key
+                row = {"kind": "verdict", "t": int(start), "host": host, "subnet": subnet, "proto": pool,
+                       "strategy": strategy, "result": result, "count": count}
+                if why:
+                    row["why"] = why
+                if app:
+                    row["app"] = app
+                if times:
+                    row["ms"] = int(statistics.median(times))
+                out.append(row)
+            out.extend(self._errors.values())
+            self._errors.clear()
+            out.extend(self._plain)
+            self._plain.clear()
+        return out
+
+    def has_errors(self) -> bool:
+        with self._lock:
+            return bool(self._errors)
+
+    def stuck(self) -> bool:
+        """Оркестратор ничего не находит: за 10 минут у пяти сайтов только неудачи (по три и больше)."""
+        now = self._clock()
+        with self._lock:
+            bad = 0
+            for host in list(self._fails):
+                times = [t for t in self._fails[host] if now - t < self._window]
+                if not times:
+                    del self._fails[host]
+                    continue
+                self._fails[host] = times
+                if len(times) >= STUCK_FAILS and now - self._oks.get(host, -1e18) >= self._window:
+                    bad += 1
+            return bad >= STUCK_HOSTS
+
+
+def frames_of(tb) -> list[str]:
+    """Места в коде программы (без чужих библиотек и без путей): «модуль.функция:строка»."""
+    import traceback
+
+    frames = []
+    for entry in traceback.extract_tb(tb):
+        name = entry.filename.replace("\\", "/")
+        if "site-packages" in name or "/lib/python" in name.lower():
+            continue
+        module = name.rsplit("/", 1)[-1].removesuffix(".py")
+        frames.append(f"{module}.{entry.name}:{entry.lineno}")
+    return frames
+
+
+def most_common(values: list[str]) -> str:
+    return Counter(values).most_common(1)[0][0] if values else ""

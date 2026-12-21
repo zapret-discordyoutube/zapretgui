@@ -58,6 +58,12 @@ def install_preset_argument_import(*args, **kwargs):
     return install(*args, **kwargs)
 
 
+def install_reports(*args, **kwargs):
+    from main.post_startup_reports import install_reports as install
+
+    return install(*args, **kwargs)
+
+
 def install_hosts_applied_selection_refresh(*args, **kwargs):
     from main.post_startup_hosts_refresh import install_hosts_applied_selection_refresh as install
 
@@ -293,6 +299,7 @@ def install_post_startup_tasks(deps: PostStartupDeps) -> None:
         hosts_feature=deps.hosts_feature,
         log_startup_metric=deps.log_startup_metric,
     )
+    install_reports(startup_host)
     install_hosts_page_warmup(
         startup_host,
         hosts_feature=deps.hosts_feature,

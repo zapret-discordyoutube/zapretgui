@@ -192,6 +192,16 @@ def _log_crash(report: str, filepath: str = None):
         pass
 
 
+def _send_to_reports(exc_type, exc_value, exc_tb) -> None:
+    """Падение — в автоотчёт (reports): подпись ошибки сразу, журнал этого запуска — снимком."""
+    try:
+        from reports.public import submit_exception
+
+        submit_exception(exc_type, exc_value, exc_tb)
+    except Exception:
+        pass
+
+
 def _python_exception_handler(exc_type, exc_value, exc_tb):
     """Обработчик необработанных исключений Python"""
     # Игнорируем KeyboardInterrupt
@@ -203,6 +213,7 @@ def _python_exception_handler(exc_type, exc_value, exc_tb):
     report = _format_crash_report(exc_type, exc_value, exc_tb, "Python Main Thread")
     filepath = _save_crash_report(report, "python")
     _log_crash(report, filepath)
+    _send_to_reports(exc_type, exc_value, exc_tb)
     
     # Вызываем оригинальный обработчик
     if _original_excepthook:
@@ -220,6 +231,7 @@ def _threading_exception_handler(args):
     report = _format_crash_report(exc_type, exc_value, exc_tb, context)
     filepath = _save_crash_report(report, f"thread_{thread.name if thread else 'unknown'}")
     _log_crash(report, filepath)
+    _send_to_reports(exc_type, exc_value, exc_tb)
     
     # Вызываем оригинальный обработчик
     if _original_threading_excepthook:
@@ -231,6 +243,7 @@ def _qt_exception_handler(exc_type, exc_value, exc_tb):
     report = _format_crash_report(exc_type, exc_value, exc_tb, "Qt Event Loop")
     filepath = _save_crash_report(report, "qt")
     _log_crash(report, filepath)
+    _send_to_reports(exc_type, exc_value, exc_tb)
 
 
 def _mark_session_ended() -> None:

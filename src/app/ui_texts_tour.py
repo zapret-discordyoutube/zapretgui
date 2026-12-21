@@ -914,14 +914,20 @@ TEXTS_TOUR: dict[str, dict[str, str]] = {
             "The Manage tab shows the log files: copy them, open the folder or delete them."
         ),
     },
-    "onboarding.step.logs_send.title": {"ru": "Обращение в поддержку", "en": "Support request"},
+    "onboarding.step.logs_send.title": {"ru": "Отчёты и обращение в поддержку", "en": "Reports and support request"},
     "onboarding.step.logs_send.body": {
         "ru": (
+            "Карточка «Отчёты разработчикам»: программа сама отправляет итоги подбора стратегий, ошибки и журнал "
+            "при сбое, а взамен сразу получает лучшие стратегии для вашего провайдера. Здесь же код вашей установки "
+            "и кнопка «Отправить журнал сейчас».\n\n"
             "Кнопка «Подготовить обращение» делает всё сразу: собирает архив из свежих логов, копирует "
             "в буфер обмена шаблон обращения и открывает страницу Forgejo Issues. Останется вставить текст, "
             "приложить архив и описать, что не работает."
         ),
         "en": (
+            "The Reports to the developers card: the app sends its strategy results, errors and the log after a "
+            "failure, and gets the best strategies for your provider in return. Your install code and the Send the "
+            "log now button are here too.\n\n"
             "The Prepare request button does everything at once: packs fresh logs into an archive, copies "
             "a request template to the clipboard and opens the Forgejo Issues page. All that is left is "
             "to paste the text, attach the archive and describe what does not work."

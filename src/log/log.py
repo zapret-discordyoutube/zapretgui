@@ -717,6 +717,14 @@ class Logger:
         self._store.publish(f"[{datetime.now():%H:%M:%S}] {prefix} {message}\n")
         if self._should_notify_ui_error(level):
             self._notify_ui_error(str(message), str(level))
+        upper = str(level).upper()
+        if "ERROR" in upper or "CRITICAL" in upper:
+            try:
+                from reports.public import submit_log_error
+
+                submit_log_error("critical" if "CRITICAL" in upper else "error", str(message))
+            except Exception:
+                pass
 
     def log_exception(self, e, context=""):
         """Log an exception with its traceback"""

@@ -76,6 +76,9 @@ def default_program() -> dict[str, Any]:
         SELECTED_SOURCE_PRESET_FILE_NAME_KEY_WINWS1: "",
         SELECTED_SOURCE_PRESET_FILE_NAME_KEY_WINWS2: "",
         "auto_update_enabled": True,
+        # Автоотчёты (reports): итоги подбора стратегий, ошибки и журналы уходят на сервер проекта, сервер отдаёт
+        # подсказки стратегий для провайдера. Включено сразу (владелец 2026-12-21).
+        "reports_enabled": True,
         # Отдавать файлы обновления другим компьютерам в той же домашней/рабочей
         # сети (zapret_update.share_*). По интернету не раздаётся.
         "share_updates_lan": True,

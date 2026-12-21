@@ -117,6 +117,7 @@ class StrategyScanWorker(QObject):
                     events=_WorkerEvents(self),
                     on_created=self._remember_search,
                 )
+                _send_scan_report(report)
         except Exception as e:
             logger.exception("StrategyScanWorker crashed")
             self._append_run_log(f"ERROR: {e}")
@@ -336,6 +337,20 @@ class StrategyScanWorker(QObject):
             except queue.Empty:
                 return
             self._append_run_log(message)
+
+
+def _send_scan_report(report) -> None:
+    """Итог подбора — в автоотчёт (reports): цель, вид соединения, найденная стратегия или причина остановки."""
+    try:
+        from reports.public import submit_scan
+
+        working = list(getattr(report, "working_strategies", []) or [])
+        outcome = getattr(report, "stop_kind", "") or ("found" if working else "cancelled" if report.cancelled else "none")
+        submit_scan(report.target, str(getattr(report, "scan_protocol", "")), outcome,
+                    working[0].strategy_id if working else "", int(report.total_tested or 0),
+                    float(report.elapsed_seconds or 0))
+    except Exception:
+        pass
 
 
 class _WorkerEvents:

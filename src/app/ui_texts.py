@@ -2010,6 +2010,66 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "📊 Логи: {logs} (макс {max_logs}) | 🔧 Debug: {debug} (макс {max_debug}) | 💾 Размер: {size:.2f} MB",
         "en": "📊 Logs: {logs} (max {max_logs}) | 🔧 Debug: {debug} (max {max_debug}) | 💾 Size: {size:.2f} MB",
     },
+    "page.logs.reports.card.title": {
+        "ru": "Отчёты разработчикам",
+        "en": "Reports to the developers",
+    },
+    "page.logs.reports.desc": {
+        "ru": "Программа сама отправляет разработчикам итоги подбора стратегий, ошибки и журнал при сбое. Из этих отчётов сервер узнаёт, какие стратегии работают у каждого провайдера, и программа сразу пробует их первыми — для отдельных сайтов и для целых подсетей.",
+        "en": "The app sends the developers its strategy results, errors and the log after a failure. From these reports the server learns which strategies work for each provider, and the app tries them first — for single sites and for whole subnets.",
+    },
+    "page.logs.reports.toggle.title": {
+        "ru": "Отправлять отчёты автоматически",
+        "en": "Send reports automatically",
+    },
+    "page.logs.reports.toggle.desc": {
+        "ru": "Пароли, ключи и имя пользователя Windows не отправляются никогда",
+        "en": "Passwords, keys and the Windows user name are never sent",
+    },
+    "page.logs.reports.code": {
+        "ru": "Код вашей установки: {code}",
+        "en": "Your install code: {code}",
+    },
+    "page.logs.reports.code.hint": {
+        "ru": "Назовите этот код, когда пишете о проблеме: по нему разработчики найдут ваши журналы.",
+        "en": "Give this code when you report a problem: the developers find your logs by it.",
+    },
+    "page.logs.reports.button.copy": {
+        "ru": "Скопировать код",
+        "en": "Copy code",
+    },
+    "page.logs.reports.button.send": {
+        "ru": "Отправить журнал сейчас",
+        "en": "Send the log now",
+    },
+    "page.logs.reports.button.send.description": {
+        "ru": "Отправить разработчикам журнал этого запуска программы и журнал оркестратора",
+        "en": "Send the developers the log of this run and the orchestrator log",
+    },
+    "page.logs.reports.status.sending": {
+        "ru": "Отправляю журнал…",
+        "en": "Sending the log…",
+    },
+    "page.logs.reports.status.done": {
+        "ru": "Журнал отправлен · {code}",
+        "en": "Log sent · {code}",
+    },
+    "page.logs.reports.status.later": {
+        "ru": "Сервер сейчас недоступен — журнал уйдёт сам, как только появится связь",
+        "en": "The server is unreachable now — the log will go as soon as there is a connection",
+    },
+    "page.logs.reports.status.limit": {
+        "ru": "Журнал уже отправлялся 5 раз за сутки — попробуйте завтра",
+        "en": "The log was already sent 5 times today — try tomorrow",
+    },
+    "page.logs.reports.status.dropped": {
+        "ru": "Сервер не принял журнал",
+        "en": "The server did not accept the log",
+    },
+    "page.logs.reports.status.copied": {
+        "ru": "Код скопирован",
+        "en": "Code copied",
+    },
     "page.logs.send.card.title": {
         "ru": "Поддержка через Forgejo Issues",
         "en": "Support via Forgejo Issues",

@@ -1,0 +1,174 @@
+"""Журналы по поводу: падение, зависание окна, остановка движка, «оркестратор ничего не находит», кнопка.
+
+Снимок берётся сразу (журнал программы и журнал оркестратора этого запуска), очищается (reports.sanitize) и
+сжимается: одинаковые строки подряд — одна строка с «×N». Он лежит в папке отчётов, пока не уйдёт на сервер
+по частям; после падения уходит при следующем запуске. Пределы: сам по себе — раз в 6 часов на повод, кнопка —
+5 раз в сутки (те же, что у сервера).
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import re
+import secrets
+import time
+from pathlib import Path
+
+from reports.sanitize import clean
+
+TRIGGERS = ("button", "crash", "freeze", "engine", "stuck")
+MAX_TEXT = 3_500_000
+AUTO_EVERY_S = 6 * 3600
+BUTTON_PER_DAY = 5
+NORMAL_PART_TEXT = 160_000
+SMALL_PART_TEXT = 20_000
+_STAMP = re.compile(r"^\[?\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\]?\s*")
+
+
+def compact(text: str) -> str:
+    """Повторы подряд (без учёта времени в начале строки) — одной строкой с «×N»."""
+    out: list[str] = []
+    last_key, repeats = None, 0
+    for line in text.splitlines():
+        key = _STAMP.sub("", line)
+        if key == last_key:
+            repeats += 1
+            continue
+        if repeats:
+            out[-1] += f" ×{repeats + 1}"
+        out.append(line)
+        last_key, repeats = key, 0
+    if repeats:
+        out[-1] += f" ×{repeats + 1}"
+    return "\n".join(out)
+
+
+def _tail(path: Path, limit: int) -> str:
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, 2)
+            size = handle.tell()
+            handle.seek(max(0, size - limit))
+            return handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def default_sources() -> list[Path]:
+    """Журнал программы этого запуска и самый свежий журнал оркестратора."""
+    paths: list[Path] = []
+    try:
+        from log.log import global_logger
+
+        global_logger.flush_pending()
+        paths.append(Path(global_logger.log_file))
+    except Exception:
+        pass
+    try:
+        from config.runtime_layout import APPLICATION_PATHS
+
+        orchestra = sorted(Path(APPLICATION_PATHS.logs_dir).glob("orchestra_*.log"), key=lambda p: p.stat().st_mtime)
+        if orchestra:
+            paths.append(orchestra[-1])
+    except Exception:
+        pass
+    return paths
+
+
+class LogUploads:
+    def __init__(self, folder: Path, *, clock=time.time, sources=default_sources) -> None:
+        self.folder = folder
+        self._clock = clock
+        self._sources = sources
+
+    # пределы ---------------------------------------------------------------------------------------------------
+    def _limits_path(self) -> Path:
+        return self.folder / "limits.json"
+
+    def _limits(self) -> dict:
+        try:
+            return json.loads(self._limits_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def allowed(self, trigger: str) -> bool:
+        now = self._clock()
+        limits = self._limits()
+        if trigger == "button":
+            return len([t for t in limits.get("button", []) if now - t < 86400]) < BUTTON_PER_DAY
+        return now - float(limits.get(trigger, 0)) >= AUTO_EVERY_S
+
+    def _note(self, trigger: str) -> None:
+        now = self._clock()
+        limits = self._limits()
+        if trigger == "button":
+            limits["button"] = [t for t in limits.get("button", []) if now - t < 86400] + [now]
+        else:
+            limits[trigger] = now
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self._limits_path().write_text(json.dumps(limits), encoding="utf-8")
+
+    # снимок ----------------------------------------------------------------------------------------------------
+    def snapshot(self, trigger: str, summary: dict | None = None) -> Path | None:
+        if trigger not in TRIGGERS or not self.allowed(trigger):
+            return None
+        parts = []
+        share = MAX_TEXT // max(1, len(self._sources()))
+        for path in self._sources():
+            text = compact(clean(_tail(path, share * 3)))[-share:]
+            if text:
+                parts.append(f"===== {path.name} =====\n{text}")
+        if not parts:
+            return None
+        self._note(trigger)
+        upload_id = secrets.token_hex(16)
+        record = {"upload_id": upload_id, "trigger": trigger, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self._clock())),
+                  "summary": summary or {}, "text": "\n".join(parts), "sent": 0}
+        self.folder.mkdir(parents=True, exist_ok=True)
+        path = self.folder / f"upload-{upload_id}.json.gz"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(gzip.compress(json.dumps(record, ensure_ascii=False).encode("utf-8")))
+        tmp.replace(path)
+        return path
+
+    def pending(self) -> list[Path]:
+        return sorted(self.folder.glob("upload-*.json.gz"), key=lambda p: p.stat().st_mtime)
+
+    # отправка --------------------------------------------------------------------------------------------------
+    def send(self, path: Path, *, install_id: str, app: dict, sender) -> str:
+        """Отправить один снимок по частям: «done», «later» (сети нет — потом) или «dropped» (сервер отказал)."""
+        try:
+            record = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
+        except (OSError, ValueError, EOFError):
+            path.unlink(missing_ok=True)
+            return "dropped"
+        from reports.sender import SMALL_PART, encode
+
+        host = sender.host()
+        size = SMALL_PART_TEXT if sender.part_limit(host) <= SMALL_PART else NORMAL_PART_TEXT
+        text = record["text"]
+        chunks = [text[i:i + size] for i in range(0, len(text), size)] or [""]
+        sent = int(record.get("sent") or 0)
+        for index in range(sent, len(chunks)):
+            part = {"schema": 1, "install_id": install_id, "upload_id": record["upload_id"], "part": index + 1,
+                    "parts": len(chunks), "final": index + 1 == len(chunks), "trigger": record["trigger"], "app": app,
+                    "created": record["created"], "log": chunks[index]}
+            if index == 0:
+                part["summary"] = record.get("summary") or {}
+            answer = sender.post("logs", encode(part))
+            if answer.status == 202:
+                record["sent"] = index + 1
+                continue
+            if answer.status is None or answer.status in (429, 500, 502, 503, 504, 507):
+                if answer.status == 429 and index == 0:
+                    path.unlink(missing_ok=True)  # предел сервера на этот повод: снимок больше не нужен
+                    return "dropped"
+                tmp = path.with_suffix(".tmp")
+                tmp.write_bytes(gzip.compress(json.dumps(record, ensure_ascii=False).encode("utf-8")))
+                tmp.replace(path)
+                return "later"
+            path.unlink(missing_ok=True)
+            return "dropped"
+        path.unlink(missing_ok=True)
+        return "done"

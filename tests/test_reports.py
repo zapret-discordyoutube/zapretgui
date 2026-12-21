@@ -1,0 +1,220 @@
+"""Автоотчёты (src/reports): маскирование, сбор в окна, очередь, отправка пачек, журналы, подсказки."""
+
+from __future__ import annotations
+
+import gzip
+import json
+import secrets
+from pathlib import Path
+
+import pytest
+
+from reports import public
+from reports.collector import Collector, subnet_of
+from reports.identity import install_id, short_code
+from reports.logs import LogUploads, compact
+from reports.queue import DiskQueue
+from reports.sanitize import clean
+from reports.sender import NORMAL_PART, SMALL_PART, Answer, Sender
+
+
+class Clock:
+    def __init__(self, now: float = 1_800_000_000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_sanitize_hides_secrets_but_keeps_sites():
+    text = (r"C:\Users\Иван Петров\AppData\Zapret\x.log token=abc123 password: 'p w' "
+            "socks5://user:pass@1.2.3.4:1080 tg://proxy?server=a&secret=ee112233 youtube.com 142.250.1.7")
+    out = clean(text)
+    assert "Иван" not in out and r"C:\Users\<user>\AppData" in out
+    assert "abc123" not in out and "p w" not in out and "user:pass" not in out and "ee112233" not in out
+    assert "youtube.com" in out and "142.250.1.7" in out
+
+
+def test_install_id_is_stable_and_code_matches_server_rule(tmp_path):
+    first = install_id(tmp_path)
+    assert first == install_id(tmp_path) and len(first) == 32
+    assert short_code("3f9ac21b7e04" + "0" * 20) == "ZAP-3F9A-C21B-7E04"
+    (tmp_path / "install-id").write_text("broken")
+    assert install_id(tmp_path) != "broken"
+
+
+def _event(ev="success", host="youtube.com", strategy="s1", ip="142.250.1.7", **extra):
+    return {"ev": ev, "host": host, "strategy": strategy, "pool": "tls", "ip": ip, "ttfb": 120, **extra}
+
+
+def test_collector_rolls_up_per_window_with_subnet():
+    clock = Clock()
+    col = Collector(clock=clock, offset=0)
+    for _ in range(50):
+        col.add_engine_event(_event())
+    col.add_engine_event(_event(ev="fail", why="silent"))
+    col.add_engine_event({"ev": "choose", "host": "x", "strategy": "s"})  # not a verdict
+    assert col.take() == []  # window still open
+    clock.now += 600
+    rows = sorted(col.take(), key=lambda r: r["result"])
+    assert [(r["result"], r["count"]) for r in rows] == [("fail", 1), ("ok", 50)]
+    assert rows[1]["subnet"] == "142.250.1.0/24" and rows[1]["ms"] == 120 and rows[0]["why"] == "silent"
+    assert subnet_of("[2a00:1370:8186:18d3::1]") == "2a00:1370:8186::/48"
+
+
+def test_errors_go_out_at_once_and_are_grouped():
+    col = Collector(clock=Clock(), offset=0)
+    col.add_error("KeyError", "x", ["a.b:1"])
+    col.add_error("KeyError", "y", ["a.b:1"])
+    col.add_log_error("error", "Не удалось прочитать 12 байт из 5.6.7.8")
+    col.add_log_error("error", "Не удалось прочитать 99 байт из 9.9.9.9")
+    rows = col.take()
+    assert sorted(r["count"] for r in rows) == [2, 2]
+
+
+def test_stuck_needs_five_failing_sites():
+    clock = Clock()
+    col = Collector(clock=clock, offset=0)
+    for i in range(4):
+        for _ in range(3):
+            col.add_engine_event(_event(ev="fail", host=f"s{i}.com"))
+    assert not col.stuck()
+    for _ in range(3):
+        col.add_engine_event(_event(ev="fail", host="s4.com"))
+    assert col.stuck()
+    col.add_engine_event(_event(ev="success", host="s4.com"))
+    assert not col.stuck()
+
+
+def test_queue_round_trips_every_field_and_caps(tmp_path):
+    clock = Clock()
+    queue = DiskQueue(tmp_path / "q.jsonl", clock=clock)
+    event = {"kind": "verdict", "t": 1, "host": "youtube.com", "subnet": "142.250.1.0/24", "proto": "tls", "strategy": "s1",
+             "result": "fail", "count": 3, "why": "silent", "app": "chrome.exe", "ms": 120}
+    queue.append([event, {"kind": "error", "type": "E", "message": "m", "frames": ["a:1"], "count": 1}])
+    assert queue.peek(10)[0] == event  # every field survives the disk (Zapret KVN lost one for ten releases)
+    queue.drop(1)
+    assert len(queue) == 1
+    clock.now += 8 * 86400
+    queue.append([{"kind": "session"}])
+    assert queue.peek(10) == [{"kind": "session"}]  # older than 7 days dropped
+
+
+class FakeSender:
+    def __init__(self, answers=None, limit=NORMAL_PART):
+        self.answers = list(answers or [])
+        self.posts: list[tuple[str, dict]] = []
+        self.limit = limit
+
+    def host(self):
+        return "mirror.example"
+
+    def part_limit(self, host):
+        return self.limit
+
+    def post(self, route, body):
+        self.posts.append((route, json.loads(gzip.decompress(body))))
+        return self.answers.pop(0) if self.answers else Answer(202, {})
+
+    def get(self, route, headers):
+        return 200, json.dumps({"schema": 1, "asn": 1, "targets": {}}).encode(), {"ETag": '"x"'}
+
+
+def _service(tmp_path, sender, sources=None):
+    return public.Service(tmp_path / "reports", sender=sender, clock=Clock(), sources=sources or (lambda: []))
+
+
+def test_flush_sends_and_halves_a_refused_batch(tmp_path):
+    sender = FakeSender([Answer(400, {}), Answer(202, {}), Answer(400, {}), Answer(202, {})])
+    service = _service(tmp_path, sender)
+    service.queue.append([{"kind": "session", "n": i} for i in range(4)])
+    assert service.flush()
+    sizes = [len(p[1]["events"]) for p in sender.posts]
+    # 4 refused -> 2 sent -> 2 refused -> 1 sent -> 1 sent alone (the bad one went in a pair, then alone and accepted)
+    assert sizes[:3] == [4, 2, 2] and len(service.queue) == 0
+    assert all(p[1]["install_id"] == service.install_id for p in sender.posts)
+
+
+def test_flush_stops_when_nobody_answers(tmp_path):
+    service = _service(tmp_path, FakeSender([Answer(None, {})]))
+    service.queue.append([{"kind": "session"}])
+    assert not service.flush() and len(service.queue) == 1
+
+
+def test_small_parts_keep_bodies_under_8k(tmp_path):
+    sender = FakeSender(limit=SMALL_PART)
+    service = _service(tmp_path, sender)
+    service.queue.append([{"kind": "error", "type": "E", "message": secrets.token_hex(150), "frames": [str(i)], "count": 1}
+                          for i in range(200)])
+    assert service.flush()
+    assert len(sender.posts) > 1 and len(service.queue) == 0
+    assert all(len(gzip.compress(json.dumps(p[1]).encode())) <= SMALL_PART + 512 for p in sender.posts)
+
+
+def test_sender_remembers_a_stalled_host(tmp_path):
+    clock = Clock()
+    sender = Sender(tmp_path / "s.json", host_fn=lambda: "m.example", post_fn=lambda url, body: Answer(None, {}), clock=clock)
+    assert sender.part_limit("m.example") == NORMAL_PART
+    sender.post("events", b"x" * (SMALL_PART + 1))
+    assert sender.part_limit("m.example") == SMALL_PART
+
+
+def test_compact_folds_repeats_ignoring_time():
+    text = "[10:00:01] a\n[10:00:02] a\n[10:00:03] a\n[10:00:04] b"
+    assert compact(text) == "[10:00:01] a ×3\n[10:00:04] b"
+
+
+def test_log_snapshot_sends_in_parts_and_limits(tmp_path):
+    log = tmp_path / "zapret_log.txt"
+    log.write_text("".join(f"[10:00:{i % 60:02d}] line {i} token=SECRET\n" for i in range(30000)), encoding="utf-8")
+    clock = Clock()
+    uploads = LogUploads(tmp_path / "uploads", clock=clock, sources=lambda: [log])
+    path = uploads.snapshot("crash", {"error": "KeyError"})
+    assert path is not None and uploads.snapshot("crash") is None  # once per 6 h per trigger
+    sender = FakeSender()
+    assert uploads.send(path, install_id="a" * 32, app={}, sender=sender) == "done"
+    parts = [p[1] for p in sender.posts]
+    assert len(parts) > 1 and parts[-1]["final"] and [p["part"] for p in parts] == list(range(1, len(parts) + 1))
+    joined = "".join(p["log"] for p in parts)
+    assert "SECRET" not in joined and "line 29999" in joined and parts[0]["summary"] == {"error": "KeyError"}
+    assert not path.exists()
+
+
+def test_log_send_resumes_after_network_loss(tmp_path):
+    log = tmp_path / "zapret_log.txt"
+    log.write_text("x\n" * 200000, encoding="utf-8")
+    uploads = LogUploads(tmp_path / "uploads", clock=Clock(), sources=lambda: [log])
+    log.write_text("".join(f"{i}\n" for i in range(200000)), encoding="utf-8")
+    path = uploads.snapshot("button")
+    sender = FakeSender([Answer(202, {}), Answer(None, {})])
+    assert uploads.send(path, install_id="a" * 32, app={}, sender=sender) == "later"
+    sender2 = FakeSender()
+    assert uploads.send(path, install_id="a" * 32, app={}, sender=sender2) == "done"
+    assert sender2.posts[0][1]["part"] == 2
+
+
+def test_service_step_collects_sends_and_fetches_hints(tmp_path, monkeypatch):
+    from reports import hints
+
+    target = tmp_path / "hints.json"
+    monkeypatch.setattr(hints, "hints_path", lambda: target)
+    sender = FakeSender()
+    service = _service(tmp_path, sender)
+    service.collector.add_error("E", "m", ["a:1"])
+    service.step()
+    assert sender.posts and sender.posts[0][0] == "events"
+    assert json.loads(target.read_text())["schema"] == 1
+
+
+def test_public_functions_do_nothing_until_started(monkeypatch):
+    monkeypatch.setattr(public, "_service", None)
+    public.submit_engine_event(_event())
+    public.submit_log_error("error", "x")
+    public.request_log_upload("crash")
+    public.submit_scan("x", "tcp", "found")
+
+
+def test_settings_default_on(monkeypatch):
+    from settings.schema import default_program
+
+    assert default_program()["reports_enabled"] is True

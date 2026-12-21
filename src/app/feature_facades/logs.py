@@ -114,6 +114,27 @@ class LogsFeature:
     def stop_log_source(self, **kwargs):
         return self._runtime().stop_log_source(**kwargs)
 
+    # автоотчёты (reports): карточка «Отчёты разработчикам» на вкладке отправки
+    def reports_code(self) -> str:
+        from reports.public import install_code
+
+        return install_code()
+
+    def reports_enabled(self) -> bool:
+        from reports.public import enabled
+
+        return enabled()
+
+    def set_reports_enabled(self, value: bool) -> None:
+        from reports.public import set_enabled
+
+        set_enabled(bool(value))
+
+    def send_log_to_developers(self, on_done) -> None:
+        from reports.public import send_log_now
+
+        send_log_now(on_done)
+
 
 def build_logs_feature() -> LogsFeature:
     return LogsFeature()

@@ -3,7 +3,7 @@
 
 from collections import deque
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QApplication,
@@ -150,7 +150,10 @@ def update_logs_tabs_accessibility(pivot, *, current: object | None = None, lang
 
 class LogsPage(BasePage):
     """Страница просмотра логов"""
-    
+
+    # итог кнопки «Отправить журнал сейчас» приходит из фонового потока (reports): сигнал переносит его в поток окна
+    _reports_sent = pyqtSignal(str, str)
+
     def __init__(self, parent=None, *, logs_feature, orchestra_feature):
         super().__init__(
             "Логи",
@@ -286,7 +289,8 @@ class LogsPage(BasePage):
         if name == "send":
             if self.stacked_widget.currentIndex() != 1:
                 return None
-            return [self.tabs_pivot, self.__dict__.get("send_card"), self.__dict__.get("_send_actions_bar")]
+            return [self.tabs_pivot, self.__dict__.get("reports_card"), self.__dict__.get("send_card"),
+                    self.__dict__.get("_send_actions_bar")]
         return None
 
     def onboarding_set_state(self, state: str | None) -> None:
@@ -874,6 +878,7 @@ class LogsPage(BasePage):
 
     def _build_send_tab(self, parent_layout):
         """Строит вкладку поддержки по логам."""
+        self._build_reports_card(parent_layout)
         send_widgets = build_logs_send_tab(
             parent_layout=parent_layout,
             ui_language=self._ui_language,
@@ -909,6 +914,67 @@ class LogsPage(BasePage):
         # Send tab is lazily built; apply current theme now.
         self._retranslate_send_tab()
         self._apply_page_theme(force=True)
+
+    # --- «Отчёты разработчикам» (reports) -------------------------------------------------------------------
+    def _reports_tr(self, key: str, default: str = "") -> str:
+        return tr_catalog(key, language=self._ui_language, default=default)
+
+    def _build_reports_card(self, parent_layout) -> None:
+        from log.ui.reports_card import build_reports_card
+
+        try:
+            code = self._logs.reports_code()
+            enabled = self._logs.reports_enabled()
+        except Exception:
+            code, enabled = "", True
+        self._reports_code = code
+        self._reports_widgets = build_reports_card(
+            parent_layout=parent_layout,
+            tr_fn=self._reports_tr,
+            settings_card_cls=SettingsCard,
+            qwidget_cls=QWidget,
+            qhbox_layout_cls=QHBoxLayout,
+            body_label_cls=BodyLabel,
+            caption_label_cls=CaptionLabel,
+            strong_body_label_cls=StrongBodyLabel,
+            push_button_cls=PushButton,
+            code=code,
+            enabled=enabled,
+            on_toggle=self._on_reports_toggled,
+            on_copy=self._on_reports_copy,
+            on_send=self._on_reports_send,
+        )
+        self.reports_card = self._reports_widgets.card
+        self._reports_sent.connect(self._on_reports_sent)
+
+    def _on_reports_toggled(self, checked: bool) -> None:
+        try:
+            self._logs.set_reports_enabled(bool(checked))
+        except Exception as e:
+            log(f"Переключатель автоотчётов не сохранён: {e}", "WARNING")
+
+    def _on_reports_copy(self) -> None:
+        from log.ui.reports_card import status_text
+
+        QApplication.clipboard().setText(self._reports_code)
+        self._reports_widgets.status_label.setText(status_text(self._reports_tr, "copied", self._reports_code))
+
+    def _on_reports_send(self) -> None:
+        from log.ui.reports_card import status_text
+
+        widgets = self._reports_widgets
+        widgets.send_btn.setEnabled(False)
+        widgets.status_label.setText(status_text(self._reports_tr, "sending", self._reports_code))
+        self._logs.send_log_to_developers(lambda result, code: self._reports_sent.emit(result, code))
+
+    def _on_reports_sent(self, result: str, code: str) -> None:
+        from log.ui.reports_card import status_text
+
+        widgets = self.__dict__.get("_reports_widgets")
+        if widgets is None:
+            return
+        widgets.send_btn.setEnabled(True)
+        widgets.status_label.setText(status_text(self._reports_tr, result, code or self._reports_code))
 
     def _is_orchestra_mode(self) -> bool:
         """Проверяет, активен ли режим оркестратора"""

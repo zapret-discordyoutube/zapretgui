@@ -40,6 +40,8 @@ THREAD_DUMP_MIN_SECONDS = 5.0
 # Таймаут дедлок-уровня. Заметно больше порога заморозки: сюда должны попадать
 # только эпизоды, из которых интерфейс сам не вышел.
 HARD_FREEZE_DUMP_SECONDS = 8.0
+# Зависание дольше этого уходит журналом в автоотчёт (reports, не чаще раза в 6 часов)
+FREEZE_REPORT_S = 8.0
 
 
 def _format_gui_stack() -> str:
@@ -333,6 +335,17 @@ class UiFreezeWatchdog(QObject):
             f"{self._save_full_dump(stall)}",
             "⚠ WARNING",
         )
+        self._send_freeze_report(stall)
+
+    def _send_freeze_report(self, stall: float) -> None:
+        if self._is_jitter_mode() or stall < FREEZE_REPORT_S:
+            return
+        try:
+            from reports.public import request_log_upload
+
+            request_log_upload("freeze", {"stall_s": round(stall, 1)})
+        except Exception:
+            pass
 
     def _busy_threads_tail(self) -> str:
         """Хвост сообщения о рывке: какие фоновые потоки работали в этот момент."""
@@ -345,6 +358,7 @@ class UiFreezeWatchdog(QObject):
         return f"\nЗанятые фоновые потоки:\n{busy}" if busy else ""
 
     def _report_freeze_continues(self, stall: float) -> None:
+        self._send_freeze_report(stall)
         headline = (
             f"Интерфейс всё ещё стоит ({self._format_stall(stall)})"
             if self._is_jitter_mode()

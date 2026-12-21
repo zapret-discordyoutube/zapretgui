@@ -990,6 +990,9 @@ class OrchestraRunner:
             pass
         code = process.poll()
         text = f"Движок обхода закрылся сам (код {code}) — обход не работал, запускаю его снова"
+        from reports.public import request_log_upload
+
+        request_log_upload("engine", {"exit_code": code})
         log(text, "WARNING")
         self._emit(f"[WARNING] {text}")
         now = time.monotonic()
@@ -1205,6 +1208,12 @@ class OrchestraRunner:
 
     def _remember_event(self, event: dict) -> None:
         kind = str(event.get("ev") or "")
+        if kind == "addr_fallback":
+            from reports.public import submit_address
+
+            action = "redirect" if event.get("redirect") else "hosts" if event.get("ip") else "noname" if event.get("noname") else "probe"
+            submit_address(str(event.get("host") or ""), str(event.get("bad_ip") or ""),
+                           str(event.get("probe") or event.get("probe_was") or ""), action)
         if event.get("app"):
             self._note_site_app(event)
         with self._events_lock:
@@ -1242,6 +1251,9 @@ class OrchestraRunner:
         return list(dict.fromkeys(host.removesuffix("#6") for host in reversed(hosts) if host and "/" not in host))
 
     def _handle_event(self, event: dict) -> None:
+        from reports.public import submit_engine_event
+
+        submit_engine_event(event)  # итоги подбора — в автоотчёт (reports): сложатся за 10 минут
         ip_key = str(event.get("ip") or "").strip().strip("[]").casefold()
         if event.get("ev") == "syn_broken" and ip_key:
             self._syn_broken_at[ip_key] = time.monotonic()

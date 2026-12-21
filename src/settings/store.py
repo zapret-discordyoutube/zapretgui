@@ -1231,6 +1231,14 @@ def set_auto_update_enabled(value: bool) -> bool:
     return _set_bool(("program", "auto_update_enabled"), value)
 
 
+def get_reports_enabled() -> bool:
+    return _get_bool(("program", "reports_enabled"), True)
+
+
+def set_reports_enabled(value: bool) -> bool:
+    return _set_bool(("program", "reports_enabled"), value)
+
+
 def get_share_updates_lan() -> bool:
     return _get_bool(("program", "share_updates_lan"), True)
 
@@ -2130,6 +2138,7 @@ __all__ = [
     "get_auto_install_attempts",
     "get_auto_install_state",
     "get_auto_update_enabled",
+    "get_reports_enabled",
     "get_update_skipped_version",
     "get_probe_gate_last_run",
     "set_probe_gate_last_run",
@@ -2234,6 +2243,7 @@ __all__ = [
     "set_auto_install_outcome",
     "set_auto_install_path",
     "set_auto_update_enabled",
+    "set_reports_enabled",
     "set_update_skipped_version",
     "set_whats_new_pending",
     "set_whats_new_seen_version",
