@@ -1,5 +1,5 @@
 # Preset: YTDisBystro_34_4
-# BuiltinVersion: 1.4
+# BuiltinVersion: 1.5
 # IconColor: #60cdff
 # Description: Imported from bat/YTDisBystro_34_4.txt
 
@@ -277,7 +277,8 @@
 --new
 
 --filter-tcp=443
---hostlist=lists/discord-updates.txt,stable.dl2.discordapp.net,animego.online,animejoy.ru,rutracker.org,static.rutracker.cc,pixiv.net,cdn77.com
+--hostlist=lists/discord-updates.txt
+--hostlist-domains=stable.dl2.discordapp.net,animego.online,animejoy.ru,rutracker.org,static.rutracker.cc,pixiv.net,cdn77.com
 --dpi-desync=multisplit
 --dpi-desync-split-seqovl=293
 --dpi-desync-split-seqovl-pattern=bin/tls_clienthello_12.bin

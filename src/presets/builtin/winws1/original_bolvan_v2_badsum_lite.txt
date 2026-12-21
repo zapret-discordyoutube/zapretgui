@@ -1,5 +1,5 @@
 # Preset: original_bolvan_v2_badsum_lite
-# BuiltinVersion: 1.0
+# BuiltinVersion: 1.1
 # IconColor: #60cdff
 # Description: Imported from bat/original_bolvan_v2_badsum_lite.txt
 
@@ -24,7 +24,7 @@
 --dpi-desync=fake,multidisorder
 --dpi-desync-split-pos=1,midsld
 --dpi-desync-repeats=4
--dpi-desync-fake-tls=tls_clienthello_18.bin
+--dpi-desync-fake-tls=bin/tls_clienthello_18.bin
 --dpi-desync-fooling=badseq
 
 # === HTTPS Discord ===

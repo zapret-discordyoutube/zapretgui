@@ -68,8 +68,10 @@ def test_errors_go_out_at_once_and_are_grouped():
     col.add_error("KeyError", "y", ["a.b:1"])
     col.add_log_error("error", "Не удалось прочитать 12 байт из 5.6.7.8")
     col.add_log_error("error", "Не удалось прочитать 99 байт из 9.9.9.9")
+    col.add_log_error("error", r"Обнаружен посторонний winws (PID 1: c:\users\<user>\desktop\zapret\bin\winws.exe)")
+    col.add_log_error("error", r"Обнаружен посторонний winws (PID 2: c:\zapret\bin\winws.exe)")
     rows = col.take()
-    assert sorted(r["count"] for r in rows) == [2, 2]
+    assert sorted(r["count"] for r in rows) == [2, 2, 2]
 
 
 def test_stuck_needs_five_failing_sites():

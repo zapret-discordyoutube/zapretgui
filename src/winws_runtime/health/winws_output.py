@@ -27,12 +27,17 @@ _BANNER_PATTERNS = (
     re.compile(r"^(?:github\s+)?version\s+\S+", re.IGNORECASE),
     # winws1/nfqws: "winws v70.3", "winws2.exe v1.0.3"
     re.compile(r"^(?:winws|nfqws)\d*(?:\.exe)?\s+v?\d", re.IGNORECASE),
+    # winws/winws2 перед проверкой пресета: "we have 54 user defined desync profile(s) and default low priority
+    # profile 0". Автоотчёты 2026-12-21: у 19 человек «причиной» отказа пресета показывалась эта строка, а настоящая
+    # («cannot access hostlist file …», «could not read tls_clienthello_18.bin») стояла ниже
+    re.compile(r"^we have \d+ user defined desync profile", re.IGNORECASE),
 )
 
 # Маркеры настоящей диагностики. Строка с ними никогда не считается служебной,
 # даже если формально похожа на баннер.
 _WINDIVERT_MARKERS = ("windivert:", "error opening filter")
-_ERROR_MARKERS = ("error", "ошибка")
+_ERROR_MARKERS = ("error", "ошибка", "cannot ", "could not", "can't", "no such file", "failed", "invalid", "unknown option",
+                  "not found")
 
 FallbackLine = Literal["first", "last", "none"]
 

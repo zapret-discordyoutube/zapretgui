@@ -20,6 +20,8 @@ STUCK_HOSTS = 5
 STUCK_FAILS = 3
 _RESULTS = {"success": "ok", "fail": "fail", "late": "late"}
 _DIGITS = re.compile(r"\d+")
+# пути к файлам в тексте ошибки: одна и та же ошибка у разных людей с разными папками — одна подпись
+_WIN_PATH = re.compile(r"(?i)\b[a-z]:[\\/][^\s'\")]*")
 
 
 def subnet_of(ip: str) -> str:
@@ -88,7 +90,7 @@ class Collector:
     def add_log_error(self, level: str, message: str) -> None:
         """Строка журнала уровня ERROR/CRITICAL: подпись — текст без чисел (разные адреса и времена — одна ошибка)."""
         text = str(message or "").split("\n", 1)[0][:200]
-        self.add_error(f"log.{level.lower()}", text, [_DIGITS.sub("#", text)])
+        self.add_error(f"log.{level.lower()}", text, [_DIGITS.sub("#", _WIN_PATH.sub("<path>", text))])
 
     def add(self, event: dict) -> None:
         """Событие, которое не складывается (итог BlockCheck, закрытый адрес, начало работы)."""

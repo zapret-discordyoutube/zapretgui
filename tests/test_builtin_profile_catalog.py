@@ -146,7 +146,9 @@ RUNTIME_ONLY_PROFILE_KEYS = {
     "winws1|hostlist-exclude=list-exclude.txt|tcp=80,443",
     "winws1|hostlist-exclude=list-exclude.txt|tcp=80,443,444-65535",
     "winws1|hostlist-exclude=list-exclude.txt|udp=443",
-    "winws1|hostlist=discord-updates.txt,stable.dl2.discordapp.net,animego.online,animejoy.ru,rutracker.org,static.rutracker.cc,pixiv.net,cdn77.com|tcp=443",
+    # YTDisBystro_34_*: файл и имена сайтов разнесены по --hostlist= и --hostlist-domains= (2026-12-21: склеенными через
+    # запятую winws.exe их не принимал — «cannot access hostlist file»)
+    "winws1|hostlist-domains=animego.online,animejoy.ru,cdn77.com,pixiv.net,rutracker.org,stable.dl2.discordapp.net,static.rutracker.cc;hostlist=discord-updates.txt|tcp=443",
     "winws1|hostlist=discord.txt|udp=443",
     "winws1|hostlist=facebook.txt|udp=443",
     "winws1|hostlist=faceinsta.txt|tcp=443",

@@ -168,6 +168,26 @@ class WinwsOutputParsingTests(unittest.TestCase):
         self.assertEqual(relevant_error_line(output, fallback="last"), "see docs")
         self.assertEqual(relevant_error_line(output, fallback="none"), "")
 
+    def test_profile_count_line_is_not_the_reason(self) -> None:
+        # Автоотчёты 2026-12-21: у 19 человек «причиной» отказа пресета winws1 была строка про число профилей
+        from winws_runtime.health.winws_output import has_diagnostic_output, relevant_error_line
+
+        output = (
+            "github version v72.13-3-g73ee2aa-native (5fa754d)\n\n"
+            "we have 29 user defined desync profile(s) and default low priority profile 0\n"
+            "file_open_test: No such file or directory\n"
+            "cannot access hostlist file 'lists/discord-updates.txt,stable.dl2.discordapp.net'\n"
+        )
+        self.assertEqual(
+            relevant_error_line(output),
+            "cannot access hostlist file 'lists/discord-updates.txt,stable.dl2.discordapp.net'",
+        )
+        self.assertEqual(relevant_error_line("github version v72\n\ncould not read tls_clienthello_18.bin\n"),
+                         "could not read tls_clienthello_18.bin")
+        only_counts = "github version v72\nwe have 54 user defined desync profile(s) and default low priority profile 0\n"
+        self.assertFalse(has_diagnostic_output(only_counts))
+        self.assertEqual(relevant_error_line(only_counts), "")
+
     def test_banner_only_output_has_no_relevant_line(self) -> None:
         from winws_runtime.health.winws_output import relevant_error_line
 
