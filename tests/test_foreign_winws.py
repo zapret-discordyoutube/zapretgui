@@ -84,14 +84,19 @@ def test_one_place_for_the_warning_and_it_goes_away_when_no_copy_is_left():
     assert [p["dismiss"] for p in shown] == [False, False, True]
 
 
-def test_logger_echo_of_the_foreign_warning_is_not_a_second_red_toast():
-    from ui.window_notification_center import WindowNotificationCenter
+def test_foreign_copy_is_a_warning_in_the_log_not_an_error():
+    # auto reports 2026-12-21: logged as an error it was the top report group (split by PID and folder)
+    # and the logger echoed it as a second red toast next to the notification with the button
+    from unittest.mock import patch
 
-    text = (
-        "[ERROR] Обнаружен посторонний winws рядом с работающим Zapret — два обхода DPI конфликтуют за WinDivert. "
-        r"Закройте другую копию (PID 19864: c:\temp\zapret-discord-youtube-new\bin\winws.exe)"
-    )
-    assert WindowNotificationCenter._is_handled_global_error_notification(text)
+    from app.feature_facades.runtime_parts import RuntimeObjects
+
+    objects = RuntimeObjects(runtime_service=SimpleNamespace(snapshot=lambda: SimpleNamespace(running=True)))
+    objects.notify = lambda payload: None
+    with patch("log.log.log") as log:
+        objects.observe_foreign_processes(FOREIGN)
+    levels = [c.args[1] for c in log.call_args_list if "посторонний winws" in c.args[0]]
+    assert levels == ["WARNING"]
 
 
 def test_center_keeps_one_bar_per_slot_and_dismiss_closes_it():

@@ -135,9 +135,6 @@ class WindowNotificationCenter(QObject):
             return True
         if text.startswith("... и еще ") and "файл" in text:
             return True
-        if text.startswith("обнаружен посторонний winws"):
-            # у чужого winws своё уведомление с кнопкой «Закрыть другую копию» (runtime.foreign_winws)
-            return True
         if text.startswith("ошибка preset mode switch"):
             return True
         if text.startswith("ошибка асинхронного запуска dpi:"):

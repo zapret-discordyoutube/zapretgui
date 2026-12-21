@@ -175,7 +175,9 @@ class RuntimeObjects:
         log(
             "Обнаружен посторонний winws рядом с работающим Zapret — два обхода DPI "
             f"конфликтуют за WinDivert. Закройте другую копию ({listed})",
-            "ERROR",
+            # not an error of the program: the person runs another bypass, and the notification below says so
+            # (auto reports 2026-12-21: as an error it was the top group, split by every PID and folder)
+            "WARNING",
         )
         if self.notify is not None:
             # уведомление с кнопкой «Закрыть другую копию» (автоотчёты 2026-12-21: ~90 человек за час)

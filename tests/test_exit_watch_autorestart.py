@@ -349,7 +349,7 @@ class ForeignWinwsDetectionTests(unittest.TestCase):
             objects.observe_foreign_processes({})       # cleared → reset
             objects.observe_foreign_processes(foreign)  # returns → warn again
 
-        errors = recorder.messages("ERROR")
+        errors = recorder.messages("WARNING")  # another bypass is not an error of the program
         self.assertEqual(len(errors), 2)
         self.assertIn("посторонний winws", errors[0])
         self.assertIn("PID 123", errors[0])
@@ -359,7 +359,7 @@ class ForeignWinwsDetectionTests(unittest.TestCase):
         recorder = _LogRecorder()
         with patch("log.log.log", recorder):
             objects.observe_foreign_processes({123: r"c:\other\winws.exe"})
-        self.assertEqual(recorder.messages("ERROR"), [])
+        self.assertEqual(recorder.messages("WARNING"), [])
 
     def test_silent_while_external_scan_active(self) -> None:
         objects = self._make_objects(running=True)
@@ -372,7 +372,7 @@ class ForeignWinwsDetectionTests(unittest.TestCase):
             ),
         ):
             objects.observe_foreign_processes({123: r"c:\other\winws.exe"})
-        self.assertEqual(recorder.messages("ERROR"), [])
+        self.assertEqual(recorder.messages("WARNING"), [])
 
 
 class ScanGuardTests(unittest.TestCase):
