@@ -101,6 +101,8 @@ STARTF_USESHOWWINDOW = 0x00000001
 
 # сколько после «syn_broken» молчание того же адреса считается делом стратегии, а не закрытым адресом
 SYN_BROKEN_HOLD_S = 120.0
+# the same success (site, strategy, program) is written to the log once per this many seconds (_repeat_success)
+REPEAT_SUCCESS_QUIET_S = 600.0
 
 
 class OrchestraRunner:
@@ -1331,9 +1333,40 @@ class OrchestraRunner:
             self.lock_callback(host, strategy)
         elif kind in ("unlock", "reset") and self.unlock_callback:
             self.unlock_callback(host)
+        if kind in ("fail", "unlock", "lock"):
+            self._forget_success(event)
+        if kind == "success" and self._repeat_success(event):
+            return  # counted (events, reports, the counters of the page), only the line of the log is left out
         text = format_event(event)
         if text:
             self._emit(text)
+
+    def _repeat_success(self, event: dict, now: float | None = None) -> bool:
+        """The same strategy succeeded on the same site for the same program within REPEAT_SUCCESS_QUIET_S: no new line.
+
+        Owner's log 2026-12-21: 1417 of 3136 lines were Tailscale's STUN probes to its ~30 servers, 36 identical
+        successes each. A change (another strategy, a failure in between) is written at once."""
+        key = (str(event.get("pool") or ""), str(event.get("host") or ""), str(event.get("strategy") or ""),
+               str(event.get("app") or "").casefold())
+        moment = time.monotonic() if now is None else now
+        seen = self.__dict__.setdefault("_success_seen", {})
+        last = seen.get(key)
+        if last is not None and moment - last < REPEAT_SUCCESS_QUIET_S:
+            return True
+        seen[key] = moment
+        if len(seen) > 4096:
+            for old in sorted(seen, key=seen.get)[:1024]:
+                seen.pop(old, None)
+        return False
+
+    def _forget_success(self, event: dict) -> None:
+        """A failure on the site: its next success is written again (the change is news)."""
+        seen = self.__dict__.get("_success_seen")
+        if not seen:
+            return
+        pool, host = str(event.get("pool") or ""), str(event.get("host") or "")
+        for key in [k for k in seen if k[0] == pool and k[1] == host]:
+            seen.pop(key, None)
 
     def _find_fallback(self, event: dict) -> None:
         """Адрес сайта закрыт провайдером: в фоне ищется другой адрес того же имени (orchestra.address_fallback),
