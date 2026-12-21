@@ -258,3 +258,21 @@ def test_log_request_summary_is_sanitized(tmp_path):
     service = _service(tmp_path, FakeSender())
     service.request_log("engine", {"output": [r"C:\Users\Ivan\Zapret token=abc"]})
     assert service._log_requests[0][1]["output"] == [r"C:\Users\<user>\Zapret token=<hidden>"]
+
+
+def test_log_error_with_a_traceback_keeps_the_exception_line():
+    # 2026-12-21: «Exception in callback _ProactorBasePipeTransport._call_connection_lost()» 431 times, cause unknown
+    from reports.collector import Collector
+
+    col = Collector(clock=lambda: 1000.0, offset=0)
+    text = (
+        "Exception in callback _ProactorBasePipeTransport._call_connection_lost()\n"
+        "Traceback (most recent call last):\n"
+        '  File "C:\\Zapret\\Dev\\_internal\\asyncio\\events.py", line 84, in _run\n'
+        "ConnectionAbortedError: [WinError 10053] connection aborted\n"
+    )
+    col.add_log_error("error", text)
+    rows = [r for r in col.take(force=True) if r.get("type") == "log.error"]
+    assert len(rows) == 1
+    assert rows[0]["message"].endswith("ConnectionAbortedError: [WinError 10053] connection aborted")
+    assert rows[0]["frames"][-1] == "ConnectionAbortedError: [WinError #] connection aborted"

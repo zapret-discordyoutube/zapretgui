@@ -89,8 +89,17 @@ class Collector:
 
     def add_log_error(self, level: str, message: str) -> None:
         """Строка журнала уровня ERROR/CRITICAL: подпись — текст без чисел (разные адреса и времена — одна ошибка)."""
-        text = str(message or "").split("\n", 1)[0][:200]
-        self.add_error(f"log.{level.lower()}", text, [_DIGITS.sub("#", _WIN_PATH.sub("<path>", text))])
+        full = str(message or "")
+        text = full.split("\n", 1)[0][:200]
+        frames = [_DIGITS.sub("#", _WIN_PATH.sub("<path>", text))]
+        if "Traceback (most recent call last)" in full:
+            # запись с исключением (asyncio «Exception in callback …» и т. п.): без последней строки стека не видно,
+            # что случилось. Автоотчёты 2026-12-21: 431 раз «…_call_connection_lost()» у одного человека — и ни слова
+            # о самой ошибке
+            last = [line.strip() for line in full.splitlines() if line.strip()][-1][:200]
+            text = f"{text} → {last}"
+            frames += frames_of_text(full) + [_DIGITS.sub("#", _WIN_PATH.sub("<path>", last))[:160]]
+        self.add_error(f"log.{level.lower()}", text, frames)
 
     def add(self, event: dict) -> None:
         """Событие, которое не складывается (итог BlockCheck, закрытый адрес, начало работы)."""

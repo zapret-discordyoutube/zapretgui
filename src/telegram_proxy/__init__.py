@@ -44,7 +44,10 @@ def _is_proactor_connection_lost_callback(context: dict) -> bool:
 
 def _is_ignorable_asyncio_loop_exception(context: dict) -> bool:
     exception = context.get("exception")
-    if _is_ignorable_transport_reset_error(exception) and _is_proactor_connection_lost_callback(context):
+    if isinstance(exception, OSError) and _is_proactor_connection_lost_callback(context):
+        # соединение уже потеряно, Windows лишь закрывает сокет: любой OSError здесь (10053, 10057, 64, 1236…) —
+        # тот же сетевой сброс. Автоотчёты 2026-12-21: 431 запись «…_call_connection_lost()» за день у одного
+        # человека, каждая ещё и красным уведомлением
         return True
     protocol = context.get("protocol")
     transport = context.get("transport")
@@ -84,7 +87,8 @@ def _install_loop_exception_handler(
                 try:
                     on_log(
                         "Telegram Proxy: удалённая сторона закрыла соединение "
-                        "(WinError 10054), это скрыто как сетевой сброс"
+                        f"({type(context.get('exception')).__name__}: {context.get('exception')}), "
+                        "это скрыто как сетевой сброс"
                     )
                 except Exception:
                     pass

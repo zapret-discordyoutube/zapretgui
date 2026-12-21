@@ -24,6 +24,26 @@ class TelegramProxySocks5Tests(unittest.TestCase):
             )
         )
 
+    def test_any_os_error_while_closing_a_lost_proactor_connection_is_quiet(self) -> None:
+        # auto reports 2026-12-21: 431 such loop errors a day at one install, not WinError 10054
+        import telegram_proxy
+
+        for exc in (ConnectionAbortedError(10053, "aborted"), OSError(10057, "not connected"), OSError(64, "gone")):
+            self.assertTrue(
+                telegram_proxy._is_ignorable_asyncio_loop_exception(
+                    {
+                        "message": "Exception in callback _ProactorBasePipeTransport._call_connection_lost()",
+                        "exception": exc,
+                        "handle": object(),
+                    }
+                )
+            )
+        self.assertFalse(
+            telegram_proxy._is_ignorable_asyncio_loop_exception(
+                {"message": "Exception in callback other()", "exception": ValueError("bug"), "handle": object()}
+            )
+        )
+
     def test_handshake_timeout_is_quiet_protocol_failure(self) -> None:
         from telegram_proxy.proxy import socks5
 
