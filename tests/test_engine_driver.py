@@ -94,6 +94,10 @@ class DriverTestCase(unittest.TestCase):
             patcher = patch.object(winapi, name, getattr(self.scm, name))
             patcher.start()
             self.addCleanup(patcher.stop)
+        # Папок C:\\Zapret на машине с тестами нет; записи-сироты проверяет test_driver_orphaned_entry.py.
+        patcher = patch.object(driver, "driver_file_is_missing", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def release(self, *, in_use=False, antivirus=None, wait_seconds=3.0):
         return driver.release_driver_if_unused(

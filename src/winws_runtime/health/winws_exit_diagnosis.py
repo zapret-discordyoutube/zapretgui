@@ -28,10 +28,12 @@ from winws_runtime.health.windivert_diagnostics import (
     _ERROR_BAD_PATHNAME,
     _ERROR_DRIVER_BLOCKED,
     _ERROR_DRIVER_FAILED_PRIOR_UNLOAD,
+    _ERROR_FILE_NOT_FOUND,
     _ERROR_GEN_FAILURE,
     _ERROR_INVALID_IMAGE_HASH,
     _ERROR_INVALID_PARAMETER,
     _ERROR_NOT_ENOUGH_MEMORY,
+    _ERROR_PATH_NOT_FOUND,
     _ERROR_PROCESS_ABORTED,
     _ERROR_SERVICE_DEPENDENCY_FAIL,
     _ERROR_SERVICE_DISABLED,
@@ -231,6 +233,9 @@ def diagnose_winws_exit(exit_code: int, stderr: str = "") -> Optional[WinDivertD
 
     # 2. Dispatch to specific handlers
     handler = _EXIT_CODE_HANDLERS.get(win32_error)
+    # 2 и 3 — слишком общие коды: о драйвере они говорят, только если winws сам назвал WinDivert
+    if win32_error in (_ERROR_FILE_NOT_FOUND, _ERROR_PATH_NOT_FOUND) and "error opening filter" in stderr_lower:
+        handler = _handle_driver_file_not_found
     if handler:
         diag = handler(exit_code, stderr)
         diag.exit_code = exit_code
@@ -342,6 +347,42 @@ def _handle_driver_blocked(exit_code: int, stderr: str) -> WinDivertDiagnosis:
         diagnosis.solution = "Программа уберёт эту службу и запустит обход снова"
         diagnosis.auto_fix = "reset_driver_service"
     return diagnosis
+
+
+def _handle_driver_file_not_found(exit_code: int, stderr: str) -> WinDivertDiagnosis:
+    """2 / 3: Windows не нашла файл драйвера, когда загружала службу (воспроизведено на Windows 10, 2026-12-22).
+
+    Причины по порядку проверки: файла нет в папке программы; служба осталась от другой копии и указывает на чужой
+    файл; файл на месте, но Windows его не отдают — так ведут себя антивирусы, это предположение, а не факт."""
+    root = str(APPLICATION_PATHS.root)
+    antivirus = _detect_active_antivirus() or ""
+    exclusions = f"исключения антивируса{f' {antivirus}' if antivirus else ''}"
+    missing = _check_windivert_files()
+    if missing:
+        return WinDivertDiagnosis(
+            cause=f"В папке программы нет файла: {', '.join(missing)}. Чаще всего его забирает в карантин антивирус",
+            solution=f"Добавьте папку {root} в {exclusions}, верните файл из карантина или переустановите программу",
+        )
+    try:
+        from winws_runtime.health.windivert_auto_fix import foreign_own_driver_service
+
+        foreign = foreign_own_driver_service()
+    except Exception:
+        foreign = ""
+    if foreign:
+        return WinDivertDiagnosis(
+            cause=f"Служба драйвера осталась от другой копии программы и указывает на чужой файл: {foreign}",
+            solution="Программа уберёт эту службу и запустит обход снова. Если не поможет — перезагрузите компьютер",
+            auto_fix="reset_driver_service",
+        )
+    return WinDivertDiagnosis(
+        cause=(
+            "Файл драйвера Monkey64.sys лежит на месте, но Windows не смогла его загрузить и отвечает «файл не найден». "
+            + (f"Возможно, его блокирует антивирус {antivirus}" if antivirus else "Возможно, его блокирует антивирус")
+        ),
+        solution=f"Добавьте папку {root} в {exclusions}, перезагрузите компьютер и запустите Zapret снова",
+        cause_is_exact=False,
+    )
 
 
 def _handle_driver_prior_unload(exit_code: int, stderr: str) -> WinDivertDiagnosis:

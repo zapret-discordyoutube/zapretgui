@@ -21,6 +21,9 @@ from typing import Optional
 
 
 # --- Канонические Win32-коды ошибок WinDivert (единственная точка определения) ---
+# Windows не нашла файл драйвера (2) или его папку (3), когда загружала службу драйвера.
+_ERROR_FILE_NOT_FOUND = 2
+_ERROR_PATH_NOT_FOUND = 3
 _ERROR_ACCESS_DENIED = 5
 _ERROR_NOT_ENOUGH_MEMORY = 8
 _ERROR_GEN_FAILURE = 31
@@ -56,6 +59,12 @@ _WFP_LEFTOVERS_SOLUTION = (
     "или перезагрузите компьютер"
 )
 
+_DRIVER_FILE_NOT_FOUND_CAUSE = "Windows не нашла файл драйвера, когда загружала его"
+_DRIVER_FILE_NOT_FOUND_SOLUTION = (
+    "Перезагрузите компьютер и запустите снова. Если не помогает — добавьте папку программы "
+    "в исключения антивируса и переустановите программу"
+)
+
 # Сколько ждать перед запуском, пока служба драйвера закончит выгружаться.
 _WINDIVERT_PRESPAWN_WAIT_SECONDS = 3.0
 
@@ -73,6 +82,16 @@ class WinDivertErrorRecord:
 WINDIVERT_ERROR_TABLE: dict[int, WinDivertErrorRecord] = {
     record.code: record
     for record in (
+        WinDivertErrorRecord(
+            code=_ERROR_FILE_NOT_FOUND,
+            cause=_DRIVER_FILE_NOT_FOUND_CAUSE,
+            solution=_DRIVER_FILE_NOT_FOUND_SOLUTION,
+        ),
+        WinDivertErrorRecord(
+            code=_ERROR_PATH_NOT_FOUND,
+            cause=_DRIVER_FILE_NOT_FOUND_CAUSE,
+            solution=_DRIVER_FILE_NOT_FOUND_SOLUTION,
+        ),
         WinDivertErrorRecord(
             code=_ERROR_ACCESS_DENIED,
             cause="Отказано в доступе к WinDivert",
@@ -201,6 +220,54 @@ def describe_windivert_error(code: int) -> str:
     return f"Ошибка WinDivert (код {code_text})"
 
 
+def driver_facts_line() -> str:
+    """Факты о драйвере одной строкой для журнала: по ней видно причину отказа WinDivert.
+
+    Без неё по журналу нельзя было отличить «файла нет», «служба указывает на
+    чужую папку» и «файл на месте, но его не отдаёт антивирус» (2026-12-22).
+    """
+    from config.runtime_layout import APPLICATION_PATHS
+    from platforms.windows.machine_facts import service_image_path
+    from winws_runtime.engine import driver, winapi
+
+    facts: list[str] = []
+    for name in ("WinDivert.dll", "Monkey64.sys"):
+        path = APPLICATION_PATHS.exe_dir / name
+        try:
+            with open(path, "rb") as stream:
+                facts.append(f"{name}: читается, {len(stream.read())} Б")
+        except OSError as exc:
+            facts.append(f"{name}: не читается ({exc.strerror or exc}, код {getattr(exc, 'winerror', None) or exc.errno})")
+
+    found = False
+    for name in driver.DRIVER_SERVICE_NAMES:
+        try:
+            info = winapi.query_service(name)
+        except Exception as exc:
+            facts.append(f"служба {name}: не удалось узнать ({exc})")
+            found = True
+            continue
+        if info is None:
+            continue
+        found = True
+        file_state = "файла нет" if driver.driver_file_is_missing(info.image_path) else "файл есть"
+        registry = "" if service_image_path(name) else ", записи в реестре нет"
+        facts.append(
+            f"служба {name}: состояние {info.state}, запуск {info.start_type}, "
+            f"путь {info.image_path or 'не указан'} ({file_state}{registry})"
+        )
+    if not found:
+        facts.append("служб драйвера нет")
+
+    try:
+        from winws_runtime.health.antivirus_detection import _detect_active_antivirus
+
+        facts.append(f"антивирус: {_detect_active_antivirus() or 'не найден'}")
+    except Exception:
+        pass
+    return "Драйвер: " + "; ".join(facts)
+
+
 # ---------------------------------------------------------------------------
 #  Проверка службы драйвера перед запуском
 # ---------------------------------------------------------------------------
@@ -232,8 +299,8 @@ def ensure_windivert_ready_before_spawn(
 ) -> WinDivertReadinessResult:
     """Проверяет перед запуском, что служба драйвера не застряла.
 
-    Проверка только читает состояние службы у диспетчера служб. Сам драйвер
-    программа не открывает и не ставит: это делает winws, у которого есть
+    Проверка читает состояние службы у диспетчера служб и убирает остановленную
+    запись, файла которой больше нет. Сам драйвер программа не открывает и не ставит: это делает winws, у которого есть
     своя защита от гонок запуска.
 
     Запуску мешают ровно два состояния (оба воспроизведены на живой Windows):

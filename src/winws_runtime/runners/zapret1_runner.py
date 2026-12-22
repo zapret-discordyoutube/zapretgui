@@ -545,6 +545,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                     notify=False,
                 )
                 log(f"Diagnosis: {diag.cause} | Fix: {diag.solution} | auto_fix={diag.auto_fix}", "INFO")
+                self._log_driver_facts(stderr_output)
             else:
                 summary = relevant_error_line(stderr_output, fallback="first")
                 if summary:

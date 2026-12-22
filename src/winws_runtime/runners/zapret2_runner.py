@@ -493,6 +493,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 f"exact={diagnosis.cause_is_exact} | auto_fix={diagnosis.auto_fix}",
                 "INFO",
             )
+            self._log_driver_facts(output)
             return
 
         list_failure = explain_list_registration_failure(output)

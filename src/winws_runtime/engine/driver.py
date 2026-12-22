@@ -24,6 +24,14 @@
 не меняет тип запуска: такие «лечения» рассинхронизируют реестр с диспетчером
 служб и оставляют запись до перезагрузки. Он только спрашивает состояние,
 останавливает драйвер по правилам и честно сообщает, что мешает.
+
+Третий вид — запись-сирота (воспроизведено 2026-12-22). Если драйвер не смог
+запуститься, winws оставляет запись «остановлена, запуск вручную» с полным
+путём к файлу. Когда ту папку потом удалили или перенесли, следующий winws
+берёт готовую запись и просит Windows загрузить файл, которого нет: код 2 (нет
+файла) или 3 (нет папки) при каждом запуске, хотя свой драйвер лежит на месте.
+Такую запись убирает ``remove_orphaned_driver_entry`` перед запуском — штатным
+удалением остановленной службы; winws создаст новую на свой файл.
 """
 
 from __future__ import annotations
@@ -153,6 +161,62 @@ def list_driver_services(own_roots: Iterable[str] = ()) -> list[winapi.ServiceIn
     return services
 
 
+def driver_file_on_disk(image_path: str) -> str:
+    """Путь к файлу драйвера из записи службы, пригодный для обращения к диску."""
+    text = str(image_path or "").strip().strip('"')
+    for prefix in ("\\??\\", "\\\\?\\"):
+        if text.startswith(prefix):
+            text = text[len(prefix):]
+            break
+    lowered = text.lower()
+    windows_dir = os.environ.get("SystemRoot") or r"C:\Windows"
+    if lowered.startswith("\\systemroot\\"):
+        return windows_dir + text[len("\\systemroot"):]
+    if lowered.startswith("system32\\"):
+        return windows_dir + "\\" + text
+    return text
+
+
+def driver_file_is_missing(image_path: str) -> bool:
+    """True, только когда точно известно, что файла нет.
+
+    «Не удалось проверить» (нет прав, диск не готов) — не «файла нет»: по такой
+    записи решение не принимается.
+    """
+    path = driver_file_on_disk(image_path)
+    if not path:
+        return False
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except (OSError, ValueError):
+        return False
+    return False
+
+
+def remove_orphaned_driver_entry() -> str:
+    """Убирает остановленную запись Monkey, файла которой больше нет. Возвращает путь из неё или "".
+
+    Драйвер при этом не выгружается — он и не загружен, поэтому антивирус
+    (Kaspersky) здесь не помеха. Записи других имён не трогаются. Бросает
+    WinApiError, если диспетчер служб не ответил или не дал удалить запись.
+    """
+    info = winapi.query_service(OWN_DRIVER_SERVICE_NAME)
+    if info is None or info.state != winapi.SERVICE_STOPPED or _is_marked_leftover(info):
+        return ""
+    if not driver_file_is_missing(info.image_path):
+        return ""
+    path = driver_file_on_disk(info.image_path)
+    winapi.delete_service(info.name)
+    log(
+        f"Служба драйвера {info.name} указывала на файл, которого уже нет: {path}. "
+        "Запись убрана, winws создаст новую на свой файл",
+        "WARNING",
+    )
+    return path
+
+
 def _is_marked_leftover(info: winapi.ServiceInfo) -> bool:
     """Остановленная запись, помеченная на удаление: ждёт закрытия хэндлов."""
     return info.state == winapi.SERVICE_STOPPED and info.start_type == winapi.SERVICE_DISABLED
@@ -202,10 +266,14 @@ def ensure_driver_startable(
 ) -> DriverPreflight:
     """Проверяет перед запуском, что служба драйвера не застряла.
 
-    Только чтение: ничего не останавливает и не правит. Если драйвер как раз
-    выгружается, даёт ему до ``wait_seconds`` закончить.
+    Ничего не останавливает; удаляет только запись-сироту (см. начало файла).
+    Если драйвер как раз выгружается, даёт ему до ``wait_seconds`` закончить.
     """
     roots = [root for root in own_roots if str(root or "").strip()]
+    try:
+        remove_orphaned_driver_entry()
+    except winapi.WinApiError as exc:
+        log(f"Не удалось убрать запись службы драйвера с пропавшим файлом: {exc}", "WARNING")
     blocked: dict[str, winapi.ServiceInfo] = {}
 
     def _settled() -> bool:

@@ -18,6 +18,7 @@ from winws_runtime.health.process_health_check import (
 from winws_runtime.health.windivert_diagnostics import (
     _WINDIVERT_PRESPAWN_WAIT_SECONDS,
     WinDivertReadinessResult,
+    driver_facts_line,
     ensure_windivert_ready_before_spawn,
 )
 from winws_runtime.health.windows_system_dependencies import (
@@ -369,6 +370,16 @@ class StrategyRunnerBase(ABC):
     def _recover_windivert(self) -> bool:
         """Восстановление после сбоя запуска: свои winws остановлены, драйвер свободен."""
         return bool(recover_windivert_runtime())
+
+    @staticmethod
+    def _log_driver_facts(stderr: str) -> None:
+        """Отказал WinDivert — в журнал идут факты о драйвере, а не только код ошибки."""
+        if "windivert" not in str(stderr or "").lower():
+            return
+        try:
+            log(driver_facts_line(), "INFO")
+        except Exception as exc:
+            log(f"Факты о драйвере собрать не удалось: {exc}", "DEBUG")
 
     def _maybe_run_windivert_auto_fix_after_failed_spawn(
         self,
