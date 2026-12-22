@@ -452,13 +452,14 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         if not text:
             log(f"{ENGINE_WINWS2} не оставил стартового вывода", "WARNING")
             return
-        truncated = text[:_STARTUP_OUTPUT_LOG_LIMIT]
-        suffix = " […]" if len(text) > _STARTUP_OUTPUT_LOG_LIMIT else ""
-        log(
-            f"{ENGINE_WINWS2} startup output ({len(text)} B): "
-            f"{truncated.replace(chr(10), ' | ')}{suffix}",
-            "WARNING",
-        )
+        if len(text) > _STARTUP_OUTPUT_LOG_LIMIT:
+            # версия движка стоит в начале, а причина отказа — в конце: у пресета с десятками списков до неё 5 КБ,
+            # и в отчётах 2026-12-22 её не было
+            head = _STARTUP_OUTPUT_LOG_LIMIT // 4
+            text_kept = f"{text[:head]} […] {text[-(_STARTUP_OUTPUT_LOG_LIMIT - head):]}"
+        else:
+            text_kept = text
+        log(f"{ENGINE_WINWS2} startup output ({len(text)} B): {text_kept.replace(chr(10), ' | ')}", "WARNING")
 
     def _publish_silent_exit_error(self, exit_code, *, lifetime_seconds: float | None = None) -> None:
         """Диагноз молчаливого отказа: только то, что удалось проверить."""

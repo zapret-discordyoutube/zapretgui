@@ -542,10 +542,13 @@ class Winws2SilentExitPublicationTests(unittest.TestCase):
 
         recorder = _LogRecorder()
         with patch("winws_runtime.runners.zapret2_runner.log", recorder):
-            Winws2StrategyRunner._log_full_startup_output("x" * (_STARTUP_OUTPUT_LOG_LIMIT + 100))
+            Winws2StrategyRunner._log_full_startup_output(
+                f"{BANNER}\n" + "x" * (_STARTUP_OUTPUT_LOG_LIMIT + 100) + f"\n{WINDIVERT_ERROR}")
 
         logged = "\n".join(recorder.messages())
         self.assertIn("[…]", logged)
+        self.assertIn("github version", logged)
+        self.assertIn(WINDIVERT_ERROR, logged)  # the reason stands at the end
         self.assertLess(len(logged), _STARTUP_OUTPUT_LOG_LIMIT + 200)
 
     def test_silent_code_one_is_retried_once_then_published(self) -> None:
