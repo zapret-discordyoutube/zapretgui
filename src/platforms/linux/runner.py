@@ -157,13 +157,22 @@ class LinuxStrategyRunner:
         except Exception as exc:
             return self._fail(f"Не удалось запустить: {exc}")
         if not answer.get("ok"):
-            return self._fail(str(answer.get("error") or "the helper refused the start"))
+            return self._fail(self._with_engine_reason(str(answer.get("error") or "the helper refused the start")))
         with self._lock:
             self._pid = answer.get("pid")
             self.current_launch_label = strategy_name
             self.current_strategy_args = args
             self.last_error_message = ""
         return True
+
+    def _with_engine_reason(self, error: str) -> str:
+        """The engine writes why it stopped into its own log; without that line a report held only "code 1"."""
+        if "exited at once" not in error:
+            return error
+        from winws_runtime.health.winws_output import relevant_error_line
+
+        reason = relevant_error_line(self.read_post_mortem_output(), fallback="last")
+        return f"{error}: {reason[:300]}" if reason else error
 
     def switch_preset_file_fast(self, preset_path: str, strategy_name: str = "Preset", *, is_current=None) -> bool:
         if callable(is_current) and not is_current():

@@ -30,7 +30,8 @@ _BANNER_PATTERNS = (
     # winws/winws2 перед проверкой пресета: "we have 54 user defined desync profile(s) and default low priority
     # profile 0". Автоотчёты 2026-12-21: у 19 человек «причиной» отказа пресета показывалась эта строка, а настоящая
     # («cannot access hostlist file …», «could not read tls_clienthello_18.bin») стояла ниже
-    re.compile(r"^we have \d+ user defined desync profile", re.IGNORECASE),
+    # «… desync template(s)» — такая же строка о пресете
+    re.compile(r"^we have \d+ user defined desync (?:profile|template)", re.IGNORECASE),
 )
 
 # Маркеры настоящей диагностики. Строка с ними никогда не считается служебной,

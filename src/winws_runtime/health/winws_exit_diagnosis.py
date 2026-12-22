@@ -33,6 +33,7 @@ from winws_runtime.health.windivert_diagnostics import (
     _ERROR_INVALID_IMAGE_HASH,
     _ERROR_INVALID_PARAMETER,
     _ERROR_NOT_ENOUGH_MEMORY,
+    _ERROR_NO_SUCH_DEVICE,
     _ERROR_PATH_NOT_FOUND,
     _ERROR_PROCESS_ABORTED,
     _ERROR_SERVICE_DEPENDENCY_FAIL,
@@ -244,7 +245,8 @@ def diagnose_winws_exit(exit_code: int, stderr: str = "") -> Optional[WinDivertD
         return diag
 
     # 3. Fallback: generic WinDivert error
-    if "windivert" in stderr_lower or "error opening filter" in stderr_lower:
+    # «windivert:» с двоеточием — так движок начинает свои ошибки; само слово есть и в путях к файлам фильтров
+    if "windivert:" in stderr_lower or "error opening filter" in stderr_lower:
         first_line = _extract_relevant_error_line(stderr)[:200]
         return WinDivertDiagnosis(
             cause=f"Ошибка WinDivert (код {format_windows_error_code(exit_code)})",
@@ -522,12 +524,29 @@ def _handle_process_aborted(exit_code: int, stderr: str) -> WinDivertDiagnosis:
 
 
 def _diagnose_wfp_leftovers(code: int) -> WinDivertDiagnosis:
-    """Фильтры WFP от прошлого запуска ещё не убраны или их держит чужая программа.
+    """Windows отказалась ставить фильтры обхода.
 
-    Базовый текст общий, а подсказка о конфликте называет виновника по имени,
-    если его удалось найти.
+    Базовый текст общий; если найден другой обход или работает защита игры, подсказка называет их по имени. Защита игры —
+    предположение, а не доказанная причина, поэтому «возможно».
     """
     diagnosis = _diagnosis_from_table(code)
+    hint = describe_windivert_conflict_hint()
+    if hint:
+        diagnosis.solution = f"{hint}. {diagnosis.solution}"
+        return diagnosis
+    from winws_runtime.health.game_protection import running_game_protection
+
+    protection = running_game_protection()
+    if protection:
+        diagnosis.solution = (
+            f"Сейчас работает защита игр от читов ({', '.join(protection)}) — возможно, мешает она. {diagnosis.solution}"
+        )
+    return diagnosis
+
+
+def _handle_no_such_device(exit_code: int, stderr: str) -> WinDivertDiagnosis:
+    """433: драйвер останавливают, пока им кто-то пользуется (отчёт 2026-12-22: рядом работал чужой winws.exe)."""
+    diagnosis = _diagnosis_from_table(_ERROR_NO_SUCH_DEVICE)
     hint = describe_windivert_conflict_hint()
     if hint:
         diagnosis.solution = f"{hint}. {diagnosis.solution}"
@@ -556,6 +575,7 @@ _EXIT_CODE_HANDLERS = {
     _ERROR_INVALID_PARAMETER: _handle_invalid_parameter,
     _ERROR_BAD_PATHNAME: _handle_bad_pathname,
     _ERROR_PROCESS_ABORTED: _handle_process_aborted,
+    _ERROR_NO_SUCH_DEVICE: _handle_no_such_device,
     _FWP_E_ALREADY_EXISTS: _handle_fwp_already_exists,
     _FWP_E_IN_USE: _handle_fwp_in_use,
 }

@@ -17,7 +17,7 @@ from winws_runtime.health.silent_exit_probe import (
     probe_silent_exit,
 )
 from winws_runtime.health.windivert_diagnostics import format_windows_error_code
-from winws_runtime.health.winws_output import relevant_error_line
+from winws_runtime.health.winws_output import has_diagnostic_output, relevant_error_line
 from winws_runtime.runners.spawn_failure import (
     SpawnFailureKind,
     classify_spawn_failure,
@@ -27,6 +27,13 @@ from winws_runtime.runners.spawn_failure import (
 
 _STATUS_ACCESS_VIOLATION = 0xC0000005
 _STATUS_STACK_BUFFER_OVERRUN = 0xC0000409
+# с этим кодом Windows закрывает программы при выходе из системы и выключении компьютера
+_DBG_TERMINATE_PROCESS = 0x40010004
+# с такими кодами процесс закрывают снаружи: диспетчер задач и команды Windows — 1, программы на .NET — -1
+_CLOSED_FROM_OUTSIDE_CODES = (1, 0xFFFFFFFF)
+
+KIND_SESSION_END = "session_end"
+KIND_CLOSED_FROM_OUTSIDE = "closed_from_outside"
 
 
 @dataclass(frozen=True)
@@ -60,6 +67,32 @@ def _format_exit_code(exit_code: int) -> str:
     return format_windows_error_code(exit_code)
 
 
+def _closed_from_outside(code: int, output: str, prefix: str) -> PostMortemDiagnosis | None:
+    """Движок закрыли снаружи: код говорит об этом, а сам движок ни на что не жаловался.
+
+    До 22.0.1.85 такие случаи назывались «Ошибка WinDivert (код 1). we have 0 user defined desync template(s)»
+    (больше 30 человек в отчётах 2026-12-22): причиной показывалась первая строка обычного запуска.
+    """
+    value = code & 0xFFFFFFFF
+    if value != _DBG_TERMINATE_PROCESS and value not in _CLOSED_FROM_OUTSIDE_CODES:
+        return None
+    if not has_diagnostic_output(output) or relevant_error_line(output, fallback="none"):
+        return None  # вывода, кроме версии, нет — причину ищут пробы молчаливого отказа; есть ошибка — говорит она
+    code_text = _format_exit_code(value)
+    if value == _DBG_TERMINATE_PROCESS:
+        return PostMortemDiagnosis(
+            message=f"{prefix}: Windows закрыла его вместе с сеансом — выход из системы или выключение компьютера (код {code_text})",
+            kind=KIND_SESSION_END,
+        )
+    return PostMortemDiagnosis(
+        message=(
+            f"{prefix}: похоже, его закрыла другая программа или диспетчер задач (код {code_text}), сам он об ошибке не "
+            "сообщал. Если вы его не закрывали, проверьте антивирус и другие программы обхода блокировок"
+        ),
+        kind=KIND_CLOSED_FROM_OUTSIDE,
+    )
+
+
 def diagnose_unexpected_winws_exit(
     exit_code,
     output: str = "",
@@ -80,6 +113,10 @@ def diagnose_unexpected_winws_exit(
     output_text = str(output or "")
     exe = str(exe_name or "winws").strip() or "winws"
     prefix = f"{exe} неожиданно завершился во время работы"
+
+    closed = _closed_from_outside(code, output_text, prefix)
+    if closed is not None:
+        return closed
 
     # 1. The start-time diagnosis parses windivert stderr text; it also covers
     # "driver was unloaded/disabled externally" because winws logs a windivert

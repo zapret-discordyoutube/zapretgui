@@ -4,6 +4,7 @@ import os
 import time
 from typing import Dict, List
 
+from config.runtime_layout import APPLICATION_PATHS
 from log.log import log
 from winws_runtime.runtime.system_ops import (
     _KNOWN_WINDIVERT_SERVICES,
@@ -76,7 +77,9 @@ def _is_own_path(path: str) -> bool:
     normalized = _normalize_dir(path)
     if not normalized:
         return False
-    for own_dir in _OWN_WINDIVERT_DIRS:
+    # папка программы своя всегда: раннеры записывают её при создании, а в режиме оркестратора их нет, и собственный
+    # драйвер назывался чужим («установлен другой программой: C:\\Zapret\\Dev\\exe\\Monkey64.sys», отчёты 2026-12-22)
+    for own_dir in {*_OWN_WINDIVERT_DIRS, _normalize_dir(str(APPLICATION_PATHS.root))}:
         if normalized == own_dir or normalized.startswith(own_dir + os.sep):
             return True
     return False

@@ -43,10 +43,10 @@ _ERROR_DRIVER_BLOCKED = 1275
 # EPT_S_NOT_REGISTERED: плавающая гонка SCM сразу после stop/cleanup.
 _ERROR_EPT_S_NOT_REGISTERED = 1753
 # Коды платформы фильтрации Windows (WFP), значения — из winerror.h.
-# Каждый winws открывает в WFP свой сеанс и ставит в нём фильтры; когда процесс
-# завершается, Windows убирает эти фильтры сама и не мгновенно. Пока они не
-# убраны (или пока их держит чужая программа на WinDivert), новый запуск
-# получает один из двух кодов:
+# Каждый winws открывает в WFP свой сеанс и ставит в нём фильтры; Windows может
+# отказать. Ожидание не лечит: по отчётам 2026-12-22 отказ 0x8032000A остаётся
+# и после паузы, и после полной выгрузки нашего драйвера, а встречается чаще у
+# людей с играми под защитой в ядре (см. game_protection). Коды отказа:
 # - FWP_E_ALREADY_EXISTS: "An object with that GUID or LUID already exists";
 # - FWP_E_IN_USE: "The object is referenced by other objects so cannot be deleted".
 # Сборка winws на Cygwin отдаёт кодом завершения только младший байт: 9 и 10.
@@ -54,9 +54,8 @@ _FWP_E_ALREADY_EXISTS = 0x80320009
 _FWP_E_IN_USE = 0x8032000A
 
 _WFP_LEFTOVERS_SOLUTION = (
-    "Подождите несколько секунд и запустите снова. Если не помогает — закройте другие "
-    "программы обхода блокировок (GoodbyeDPI, другой Zapret, VPN на базе WinDivert) "
-    "или перезагрузите компьютер"
+    "Закройте игры с защитой от читов и другие программы обхода блокировок (GoodbyeDPI, другой Zapret, "
+    "VPN на базе WinDivert) и запустите снова. Если не помогает — перезагрузите компьютер"
 )
 
 _DRIVER_FILE_NOT_FOUND_CAUSE = "Windows не нашла файл драйвера, когда загружала его"
@@ -119,9 +118,9 @@ WINDIVERT_ERROR_TABLE: dict[int, WinDivertErrorRecord] = {
         ),
         WinDivertErrorRecord(
             code=_ERROR_NO_SUCH_DEVICE,
-            cause="Сетевое устройство для WinDivert временно недоступно",
+            cause="Драйвер обхода (WinDivert) сейчас выгружается или ещё не готов, и открыть его нельзя",
             solution=(
-                "Подождите несколько секунд после смены сети и повторите запуск. "
+                "Закройте другие программы обхода блокировок и повторите запуск через несколько секунд. "
                 "Если не помогает — перезагрузите компьютер"
             ),
         ),
@@ -172,18 +171,12 @@ WINDIVERT_ERROR_TABLE: dict[int, WinDivertErrorRecord] = {
         ),
         WinDivertErrorRecord(
             code=_FWP_E_ALREADY_EXISTS,
-            cause=(
-                "Windows ещё не убрала фильтры WinDivert от прошлого запуска, "
-                "либо их держит другая программа"
-            ),
+            cause="Windows не приняла фильтры обхода (WinDivert): такие уже стоят, их держит другая программа",
             solution=_WFP_LEFTOVERS_SOLUTION,
         ),
         WinDivertErrorRecord(
             code=_FWP_E_IN_USE,
-            cause=(
-                "Фильтры WinDivert от прошлого запуска ещё заняты: Windows не успела "
-                "их убрать, либо их держит другая программа"
-            ),
+            cause="Windows не приняла фильтры обхода (WinDivert): отвечает, что они заняты",
             solution=_WFP_LEFTOVERS_SOLUTION,
         ),
         WinDivertErrorRecord(
@@ -265,6 +258,17 @@ def driver_facts_line() -> str:
         facts.append(f"антивирус: {_detect_active_antivirus() or 'не найден'}")
     except Exception:
         pass
+    # «на объект ссылаются другие объекты» (0x8032000A) не проходит само: видно, чьи фильтры остались в Windows
+    # и работает ли рядом защита игры
+    from winws_runtime.health.game_protection import running_game_protection
+    from winws_runtime.health.wfp_holders import wfp_holders_facts
+
+    protection = running_game_protection()
+    facts.append(f"защита игр: {', '.join(protection) if protection else 'не работает'}")
+
+    held = wfp_holders_facts()
+    if held:
+        facts.append(held)
     return "Драйвер: " + "; ".join(facts)
 
 

@@ -135,6 +135,16 @@ def test_a_refusal_of_the_helper_is_an_error_message_and_a_failed_start(tmp_path
     assert runner.get_runner_state_snapshot().pid is None
 
 
+def test_an_engine_that_stops_at_once_brings_its_own_reason(tmp_path, paths, monkeypatch) -> None:
+    """Reports of 2026-12-22 held only "exited at once with code 1": the reason stood in the engine's log."""
+    client = FakeClient(start={"ok": False, "error": "the engine exited at once with code 1 (see /run/zapretgui/engine.log)"})
+    runner = LinuxStrategyRunner("/opt/zapretgui/bin/nfqws2", client=client, paths=paths)
+    log = "github version v1.0.9\nwe have 0 user defined desync template(s)\ncould not read 'x.bin'\n"
+    monkeypatch.setattr(runner, "read_post_mortem_output", lambda: log)
+    assert runner.start_from_preset_file(_preset(tmp_path, GOOD)) is False
+    assert "code 1" in runner.last_error_message and "could not read 'x.bin'" in runner.last_error_message
+
+
 def test_a_missing_helper_says_how_to_start_it(tmp_path, paths) -> None:
     client = FakeClient(start=HelperUnavailable("The Zapret helper service is not running. Start it with: sudo systemctl start zapretgui-helper"))
     runner = LinuxStrategyRunner("nfqws2", client=client, paths=paths)

@@ -70,6 +70,39 @@ class DiagnoseUnexpectedExitTests(unittest.TestCase):
         self.assertIn("Драйвер WinDivert выгружен", result.message)
         self.assertIn("Перезапустите Zapret", result.message)
 
+    _NORMAL_START = (
+        "github version v1.0.9-136-g6f1382e-native-40\n"
+        "we have 43 user defined desync profile(s) and default low priority profile 0\n"
+        "we have 0 user defined desync template(s)\n"
+        "Loading hostlist C:/Zapret/Dev/lists/other.txt\n"
+        "Loaded 4 hosts from C:/Zapret/Dev/windivert.filter/x.txt\n"
+    )
+
+    def test_engine_closed_by_another_program_is_not_a_windivert_error(self) -> None:
+        """Отчёты 2026-12-22: «Ошибка WinDivert (код 1). we have 0 user defined desync template(s)»."""
+        from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
+
+        for code in (1, -1, 0xFFFFFFFF):
+            result = diagnose_unexpected_winws_exit(code, self._NORMAL_START, exe_name="winws2.exe")
+            self.assertEqual(result.kind, "closed_from_outside", code)
+            self.assertNotIn("WinDivert", result.message)
+            self.assertNotIn("desync template", result.message)
+
+    def test_windows_shutdown_is_named(self) -> None:
+        from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
+
+        result = diagnose_unexpected_winws_exit(0x40010004, self._NORMAL_START, exe_name="winws2.exe")
+        self.assertEqual(result.kind, "session_end")
+        self.assertIn("выключение компьютера", result.message)
+
+    def test_real_windivert_error_with_code_one_keeps_its_reason(self) -> None:
+        from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
+
+        result = diagnose_unexpected_winws_exit(
+            1, self._NORMAL_START + "windivert: recv failed. errno 5\n", exe_name="winws2.exe")
+        self.assertEqual(result.kind, "diagnosed")
+        self.assertIn("recv failed", result.message)
+
     def test_transient_dll_init_kind_is_classified(self) -> None:
         from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
 
