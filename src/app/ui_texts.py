@@ -546,6 +546,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Запрещённые стратегии",
         "en": "Banned strategies",
     },
+    "page.orchestra_settings.section.transfer": {
+        "ru": "Передача знаний",
+        "en": "Knowledge transfer",
+    },
     "page.orchestra_settings.section.learning": {
         "ru": "Обучение",
         "en": "Learning",

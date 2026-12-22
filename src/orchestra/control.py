@@ -214,6 +214,18 @@ class OrchestraService:
     def clear_learned(self) -> bool:
         return self._apply(lambda store: store.clear_learned())
 
+    # ---- передача знаний на другое устройство (orchestra.knowledge_transfer) ----------------------
+    def send_knowledge(self):
+        from config.build_info import APP_VERSION
+        from orchestra.knowledge_transfer import send
+
+        return send(self.runner.store, version=str(APP_VERSION))
+
+    def receive_knowledge(self, code: str):
+        from orchestra.knowledge_transfer import receive
+
+        return receive(code, self._apply)
+
     def clear_bans(self) -> bool:
         return self._apply(lambda store: store.clear_user_blocks())
 

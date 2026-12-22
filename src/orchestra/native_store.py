@@ -88,6 +88,21 @@ class OrchestraStore:
             # a table an older engine did not create yet
             return []
 
+    def rows(self, sql: str, args: tuple = ()) -> list[tuple]:
+        """Чтение для соседних модулей (orchestra.knowledge_transfer); нет базы или таблицы — пусто."""
+        return self._read(sql, args)
+
+    def add_learned(self, statements: list[tuple[str, tuple]]) -> None:
+        """Знания с другого устройства одной транзакцией: либо все, либо ничего. Движок в это время стоит."""
+        with closing(self._connect()) as con, con:
+            # столбцы скорости появились 2026-12-19; в базе, которую создала программа, их ещё нет (движок добавит те же)
+            have = {row[1] for row in con.execute("PRAGMA table_info(host_stat)")}
+            for name, kind in (("ms", "REAL"), ("nms", "INTEGER"), ("kbs", "REAL"), ("nkbs", "INTEGER")):
+                if name not in have:
+                    con.execute(f"ALTER TABLE host_stat ADD COLUMN {name} {kind}")
+            for sql, args in statements:
+                con.execute(sql, args)
+
     def _write(self, *statements: tuple[str, tuple]) -> None:
         with closing(self._connect()) as con, con:
             for sql, args in statements:

@@ -34,6 +34,7 @@ from settings.store import (
     get_orchestra_whitelist_user_domains,
     set_orchestra_whitelist_user_domains,
 )
+from orchestra.defaults import TORRENT_APPS
 from orchestra.ignored_targets import get_orchestra_ignored_exact_domains
 from orchestra.native_events import EventTail, format_event
 
@@ -702,6 +703,8 @@ class OrchestraRunner:
             # оркестратор и не пишутся в журнал: 103 из 172 неудач в журнале владельца 2026-12-19 были пробами
             # мёртвых посредников, и стратегии amd.com, brave.com… «не работали» из-за посредника
             "quiet_apps": "zapret.exe",
+            # участники раздач без обхода (владелец 2026-12-22: «пускай торренты без обхода»); трекеры по имени — с обходом
+            "torrent_apps": "+".join(TORRENT_APPS),
         }
         # сети российских сервисов (lists/ipset-ru-white.txt, обновляется при каждой сборке): новый сайт там сначала
         # пробуется без обхода (владелец 2026-12-19: rutube.ru, rambler.ru получали ненужные им стратегии и ломались)

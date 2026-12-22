@@ -794,6 +794,19 @@ def test_storm_of_connections_is_one_clear_line_and_reads_back_from_the_log():
     assert parsed["ev"] == "storm" and parsed["host"] == "v60.example.com" and "storm" in FEED_KINDS
 
 
+def test_torrent_peers_without_bypass_are_one_line_that_reads_back_from_the_log():
+    """2026-12-22: every tenth user's log was full of torrent peers, their silence was charged to strategies."""
+    from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, parse_log_line
+    from orchestra.native_events import format_event
+
+    line = format_event({"t": 0, "ev": "torrent", "pool": "unknown", "host": "93.100.12.0/24", "n": 412, "by": "app",
+                         "ip": "93.100.12.7", "port": 51413, "app": "qbittorrent.exe"})
+    assert "TORRENT: 93.100.12.0/24" in line and "‹qbittorrent.exe›" in line and "без обхода" in line and "412" in line
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "torrent" and parsed["app"] == "qbittorrent.exe"
+    assert "torrent" in FEED_KINDS and "torrent" not in IMPORTANT_KINDS
+
+
 def test_a_server_of_its_own_and_a_refused_server_read_back_from_the_log():
     """2026-12-22: googlevideo.com is one site on thousands of servers, the provider closes them one by one."""
     from orchestra.event_view import FEED_KINDS, parse_log_line

@@ -25,6 +25,19 @@ PROTO_TO_ASKEY = {
     "tcp_other": "tcp_other",
 }
 
+# Торрент-клиенты: их соединения с участниками раздач (адреса без имени сайта) движок оставляет без обхода. Трекеры
+# открываются по имени и обход сохраняют. Узнаются и сами пакеты торрента (orch_torrent_packet), имя программы нужно для
+# зашифрованных соединений
+TORRENT_APPS = (
+    "qbittorrent.exe", "utorrent.exe", "bittorrent.exe", "btweb.exe", "bitcomet.exe", "biglybt.exe", "azureus.exe",
+    "transmission-qt.exe", "transmission-daemon.exe", "deluge.exe", "deluged.exe", "deluge-gtk.exe", "tixati.exe",
+    "ktorrent.exe", "picotorrent.exe", "webtorrent.exe", "mediaget.exe", "zona.exe", "aria2c.exe",
+    "torrserver.exe", "torrserver-windows-amd64.exe", "torrserver-windows-386.exe", "ace_engine.exe", "stremio-runtime.exe",
+    # Linux
+    "qbittorrent", "qbittorrent-nox", "transmission-gtk", "transmission-qt", "transmission-daemon", "deluge", "deluged",
+    "ktorrent", "tixati", "aria2c", "torrserver-linux-amd64",
+)
+
 # Стратегия «ничего не делать»: для сайтов из списка ниже она точно не поможет
 PASS_STRATEGY = "pass"
 

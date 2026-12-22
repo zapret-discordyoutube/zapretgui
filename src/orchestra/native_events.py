@@ -521,6 +521,15 @@ def storm_text(event: dict) -> str:
             "соединения идут без обхода; первый же ответ сервера вернёт обычный подбор")
 
 
+def torrent_text(event: dict) -> str:
+    """Соединения участников раздач идут без обхода (движок, torrent_flow): у каждого десятого пользователя они забивали
+    журнал, а молчание выключенных участников записывалось стратегиям (автоотчёты 2026-12-22)."""
+    n = _count(event.get("n"))
+    seen = "по программе" if event.get("by") == "app" else "по пакету торрента"
+    more = f", соединений с прошлой такой строки: {n}" if n > 1 else ""
+    return f"участник раздачи (узнан {seen}): без обхода, стратегиям ничего не записано; трекеры и сайты — с обходом{more}"
+
+
 def lag_text(event: dict) -> str:
     """Движок отстал от пакетов (движок, engine_lag). Все пакеты компьютера обрабатывает один поток: пока он занят или
     Windows не даёт ему процессор, ждут все сайты. До 2026-12-22 об этом в журнале не было ни слова, а накопившиеся
@@ -646,6 +655,9 @@ def format_event(event: dict) -> str | None:
     if kind == "storm":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🌊 STORM: {host} [{pool}]{app_tag(event)} — {storm_text(event)}" + (f" | {where}" if where else "")
+    if kind == "torrent":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 🧲 TORRENT: {host} [{pool}]{app_tag(event)} — {torrent_text(event)}" + (f" | {where}" if where else "")
     if kind == "syn_broken":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return (f"[{stamp}] ⚠ SYN BROKEN: {host} [{pool}]{app_tag(event)} strategy={strategy} — на первый пакет с данными "

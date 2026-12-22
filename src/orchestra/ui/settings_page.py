@@ -9,13 +9,17 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
+from datetime import datetime, timedelta
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QFont, QGuiApplication
 from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QListWidgetItem
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     FluentIcon,
     InfoBar,
+    LineEdit,
     ListWidget,
     PrimaryPushButton,
     PlainTextEdit,
@@ -53,6 +57,10 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         self._program_settings = program_settings_feature
         self._load_bg = Background()
         self._action_bg = Background()
+        self._transfer_bg = Background()
+        self._code_timer = QTimer(self)
+        self._code_timer.setSingleShot(True)
+        self._code_timer.timeout.connect(self._hide_code)
         self._program_load_bg = Background()
         self._program_save_bg = Background()
         self._loading = False
@@ -138,6 +146,8 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         box.addLayout(row)
         self.layout.addWidget(card)
 
+        self._build_transfer()
+
         card, box = _card(self, self._t("page.orchestra_settings.section.learning", "Обучение"), "Забыть всё, что оркестратор выучил, и все закрепления. Запреты и белый список останутся.", icon=FluentIcon.BROOM)
         row = QHBoxLayout()
         self.reset_btn = PushButton(FluentIcon.SYNC, "Сбросить обучение", card)
@@ -149,6 +159,48 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         if self._program_settings is not None:
             self._build_program_settings()
         self.layout.addStretch(1)
+
+    def _build_transfer(self) -> None:
+        """Передача знаний на другое устройство по одноразовому коду (владелец 2026-12-22)."""
+        card, box = _card(self, self._t("page.orchestra_settings.section.transfer", "Передача знаний"), "Другое устройство с Zapret сразу получит всё, чему научился этот оркестратор: рабочие стратегии для сайтов, закрепления и запреты. Устройства могут быть где угодно. Знания идут через сервер Zapret в зашифрованном виде: ключ — сам код, прочитать их сервер не может.", icon=FluentIcon.SHARE)
+        row = QHBoxLayout()
+        row.addWidget(BodyLabel("Передать с этого устройства", card))
+        row.addStretch(1)
+        self.send_knowledge_btn = PrimaryPushButton(FluentIcon.SEND, "Создать код", card)
+        self.send_knowledge_btn.clicked.connect(self._send_knowledge)
+        row.addWidget(self.send_knowledge_btn)
+        box.addLayout(row)
+        # код — отдельная плашка, нажатие копирует его
+        self.code_btn = PushButton(FluentIcon.COPY, "", card)
+        font = QFont("Consolas")
+        font.setPixelSize(24)
+        font.setBold(True)
+        self.code_btn.setFont(font)
+        self.code_btn.setMinimumHeight(56)
+        self.code_btn.setToolTip("Нажмите, чтобы скопировать код")
+        self.code_btn.clicked.connect(self._copy_code)
+        self.code_btn.hide()
+        box.addWidget(self.code_btn)
+        self.code_hint = CaptionLabel("", card)
+        self.code_hint.setWordWrap(True)
+        self.code_hint.hide()
+        box.addWidget(self.code_hint)
+        row = QHBoxLayout()
+        row.addWidget(BodyLabel("Принять на это устройство", card))
+        row.addStretch(1)
+        self.code_edit = LineEdit(card)
+        self.code_edit.setPlaceholderText("Код, например 7K3M-Q9XA-42TB")
+        self.code_edit.setMinimumWidth(260)
+        self.code_edit.returnPressed.connect(self._receive_knowledge)
+        row.addWidget(self.code_edit)
+        self.receive_knowledge_btn = PushButton(FluentIcon.DOWNLOAD, "Принять", card)
+        self.receive_knowledge_btn.clicked.connect(self._receive_knowledge)
+        row.addWidget(self.receive_knowledge_btn)
+        box.addLayout(row)
+        set_control_accessibility(self.send_knowledge_btn, name="Создать код для передачи знаний оркестратора")
+        set_control_accessibility(self.code_edit, name="Код передачи знаний с другого устройства")
+        set_control_accessibility(self.receive_knowledge_btn, name="Принять знания оркестратора по коду")
+        self.layout.addWidget(card)
 
     def _build_program_settings(self) -> None:
         from qfluentwidgets import SettingCardGroup
@@ -205,6 +257,8 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
     def cleanup(self) -> None:
         self._load_bg.close()
         self._action_bg.close()
+        self._transfer_bg.close()
+        self._code_timer.stop()
         self._program_load_bg.close()
         self._program_save_bg.close()
         super().cleanup()
@@ -356,6 +410,60 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
             return
         service = self._service()
         self._action_bg.run(service.clear_bans, self._done("Ваши запреты сняты"), self._failed)
+
+    # ------------------------------------------------- передача знаний
+    def _transfer_busy(self, busy: bool) -> None:
+        for control in (self.send_knowledge_btn, self.receive_knowledge_btn, self.code_edit):
+            control.setEnabled(not busy)
+        if not busy:
+            self.send_knowledge_btn.setText("Создать код")
+            self.receive_knowledge_btn.setText("Принять")
+
+    def _transfer_failed(self, error: str) -> None:
+        self._transfer_busy(False)
+        self._failed(error)
+
+    def _send_knowledge(self) -> None:
+        self._hide_code()
+        self._transfer_busy(True)
+        self.send_knowledge_btn.setText("Отправляю…")
+        self._transfer_bg.run(self._service().send_knowledge, self._show_code, self._transfer_failed)
+
+    def _show_code(self, sent) -> None:
+        self._transfer_busy(False)
+        until = (datetime.now() + timedelta(seconds=sent.seconds_left)).strftime("%H:%M")
+        self.code_btn.setText(sent.code)
+        set_control_accessibility(self.code_btn, name=f"Код передачи {sent.code}", description="Нажмите, чтобы скопировать")
+        self.code_hint.setText(f"Сайтов в посылке: {sent.sites}. На другом устройстве откройте «Настройки оркестратора» → «Передача знаний», введите код и нажмите «Принять». Код действует до {until} и срабатывает один раз.")
+        self.code_btn.show()
+        self.code_hint.show()
+        self._code_timer.start(max(1, sent.seconds_left) * 1000)
+
+    def _hide_code(self) -> None:
+        self._code_timer.stop()
+        self.code_btn.hide()
+        self.code_btn.setText("")
+        self.code_hint.hide()
+
+    def _copy_code(self) -> None:
+        QGuiApplication.clipboard().setText(self.code_btn.text())
+        InfoBar.success("Код скопирован", "Введите его на другом устройстве", parent=self.window(), duration=2500)
+
+    def _receive_knowledge(self) -> None:
+        code = self.code_edit.text().strip()
+        if not code:
+            self._failed("Введите код с другого устройства")
+            return
+        service = self._service()
+        self._transfer_busy(True)
+        self.receive_knowledge_btn.setText("Принимаю…")
+        self._transfer_bg.run(lambda: service.receive_knowledge(code), self._knowledge_received, self._transfer_failed)
+
+    def _knowledge_received(self, got) -> None:
+        self._transfer_busy(False)
+        self.code_edit.clear()
+        InfoBar.success("Знания приняты", got.text + (" Оркестратор перезапущен." if got.restarted else ""), parent=self.window(), duration=8000)
+        self._reload()
 
     def _reset_learning(self) -> None:
         if not self._confirm("Сбросить обучение?", "Оркестратор забудет, какие стратегии работают, и снимет все закрепления. Запреты и белый список останутся."):
