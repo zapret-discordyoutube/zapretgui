@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, faster_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, srv_refuses_text, unlock_reason, server_text, storm_text, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text
+from orchestra.native_events import V6_TAG, block_kind, choose_reason, details_text, faster_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, srv_refuses_text, unlock_reason, server_text, storm_text, unlock_facts, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -92,7 +92,7 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
     elif kind == "lock":
         reason = f"после {n} проверок" if n else ""
     elif kind == "unlock":
-        reason = unlock_reason(n)
+        reason = unlock_reason(n) + unlock_facts(event)
     elif kind == "choose":
         reason = str(event.get("reason") or "") or choose_reason(n, host, event)
     elif kind == "faster":

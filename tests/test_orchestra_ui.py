@@ -71,6 +71,10 @@ def test_feed_is_a_table_and_logs_read_back():
     event = parse_log_line(text)
     assert event["ev"] == "fail" and event["pool"] == "unknown" and event["strategy"] == "q" and event["reason"]
     assert parse_log_line("[18:16:56] 🔒 LOCKED: zapret.moe [TLS] = strategy multidisorder_w3 (3 проверок)")["n"] == "3"
+    line = format_event({"t": 1, "ev": "unlock", "pool": "tls", "host": "googlevideo.com", "strategy": "s1", "n": 3, "had": 64, "held": 5,
+                         "ip": "74.125.110.166"})
+    assert line.endswith("(strategy s1, 3 неудач подряд; до этого удач: 64, последний сервер 74.125.110.166, ещё неудач на новых серверах: 5)")
+    assert parse_log_line(line)["ev"] == "unlock"
     unlock = parse_log_line("[18:26:44] 🔓 UNLOCKED: chatgpt.com [TLS] (strategy s1, 3 неудач подряд)")
     assert unlock["ev"] == "unlock" and unlock["strategy"] == "s1"
     assert parse_log_line("[winws2] github version") is None

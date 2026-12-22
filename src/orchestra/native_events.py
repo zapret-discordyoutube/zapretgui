@@ -280,6 +280,19 @@ def choose_reason(n: int, host: str = "", event: dict | None = None) -> str:
     return CHOOSE_REASON.get(n, "")
 
 
+def unlock_facts(event: dict) -> str:
+    """Сколько удач было у снятой стратегии, какой сервер стал последним и сколько неудач новых серверов не вошло в счёт:
+    в журнале пользователя 2026-12-22 стояло только «3 неудач подряд», а сняли стратегию три разных закрытых сервера."""
+    if "had" not in event:
+        return ""
+    facts = [f"до этого удач: {_count(event.get('had'))}"]
+    if event.get("ip"):
+        facts.append(f"последний сервер {event['ip']}")
+    if _count(event.get("held")) > 0:
+        facts.append(f"ещё неудач на новых серверах: {_count(event.get('held'))}")
+    return "; " + ", ".join(facts)
+
+
 def unlock_reason(n: int) -> str:
     """Why a lock was dropped: n failures in a row; -1 one cut by volume; -2 the QUIC handshake got stuck;
     -3 the browser refused the server's answer (the strategy broke the connection); -4 the provider answered a plain
@@ -603,7 +616,7 @@ def format_event(event: dict) -> str | None:
     if kind == "unlock":
         # n < 0: one cut by volume (-1) or a stuck QUIC handshake (-2) was the proof, not failures in a row
         reason = unlock_reason(n)
-        reason = f", {reason}" if reason else ""
+        reason = f", {reason}{unlock_facts(event)}" if reason else ""
         return f"[{stamp}] 🔓 UNLOCKED: {host} [{pool}] (strategy {strategy}{reason})"
     if kind == "dpi_changed":
         return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"
