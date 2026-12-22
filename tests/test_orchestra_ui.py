@@ -924,3 +924,14 @@ def test_line_that_stands_still_is_said_in_words():
     # a usual lock line still reads as a lock
     lock = parse_log_line(format_event({"t": 0, "ev": "lock", "pool": "tls", "host": "a.com", "strategy": "s1", "n": 3}))
     assert lock["ev"] == "lock" and lock["strategy"] == "s1" and str(lock["n"]) == "3"
+
+
+def test_details_tell_losses_and_pauses_of_the_answer():
+    from orchestra.native_events import details_text
+
+    # движок с 22.0.1.81: пакеты пришли не по порядку, а сервер молчал, пока его ни о чём не просили
+    event = {"why": "big", "in": 66237, "out": 900, "kbs": 175, "holes": 1, "idle": 5355, "dur": 5762}
+    assert "175 КБ/с" in details_text(event)
+    assert "потерь по пути: 1" in details_text(event)
+    assert "из них пауза 5,4 с" in details_text(event)
+    assert "пауза" not in details_text({**event, "idle": 600}) and "потерь" not in details_text({**event, "holes": 0})

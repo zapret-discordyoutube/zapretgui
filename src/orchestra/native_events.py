@@ -425,6 +425,13 @@ def details_text(event: dict) -> str:
         parts.append(ping_text(event))
     if _count(event.get("inr")) > 0:
         parts.append(f"повторов от сервера: {_count(event.get('inr'))}")
+    # пакеты ответа приходили не по порядку: на линии потери (движок с 22.0.1.81, раньше такой ответ считался оборванным)
+    if _count(event.get("holes")) > 0:
+        parts.append(f"потерь по пути: {_count(event.get('holes'))}")
+    # столько из этого времени сервер молчал, потому что его ни о чём не просили: в скорость не входит
+    idle = _count(event.get("idle"))
+    if idle >= 1000 and str(event.get("why") or "") in ("big", "throttled", "cut"):
+        parts.append(f"из них пауза {idle / 1000:.1f} с".replace(".", ","))
     # the browser's requests after the server spoke, and the oldest one still waiting (engine 2026-12-18):
     # «запросов 1, без ответа 4,0 с» reads as "the handshake passed, the page data was swallowed"
     if "req" in event:
