@@ -1,6 +1,7 @@
 # orchestra/ui/settings_page.py
 """Страница «Настройки оркестратора»: правила закрепления, программы, подробный лог движка,
-запреты стратегий и сброс обучения (белый список — своя страница, orchestra.ui.whitelist_page). Всё читается и пишется через orchestra.control в фоне.
+передача знаний и сброс обучения. Белый список и запреты стратегий — свои страницы (whitelist_page, bans_page).
+Всё читается и пишется через orchestra.control в фоне.
 
 Ниже — настройки самой программы, которые в режимах Zapret 1 и 2 стоят на странице управления: «Запуск и поведение»
 (автозапуск, трей, перезапуск Discord) и «Windows и блокировки». Страницы управления у оркестратора нет, и при
@@ -11,16 +12,15 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QFont, QGuiApplication
-from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QListWidgetItem
+from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     FluentIcon,
     InfoBar,
     LineEdit,
-    ListWidget,
     PrimaryPushButton,
     PlainTextEdit,
     PushButton,
@@ -28,7 +28,6 @@ from qfluentwidgets import (
     SpinBox,
 )
 
-from orchestra.control import POOL_TITLES
 from orchestra.ui.background import Background
 from orchestra.ui.widgets import section_card
 from ui.accessibility import set_control_accessibility
@@ -48,7 +47,7 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
     def __init__(self, parent=None, *, orchestra_feature, program_settings_feature=None):
         super().__init__(
             "Настройки оркестратора",
-            "Как оркестратор закрепляет стратегии, какие программы обходит и какие стратегии запрещены.",
+            "Как оркестратор закрепляет стратегии, какие программы обходит и как передать его знания другому устройству.",
             parent,
             title_key="page.orchestra_settings.title",
             subtitle_key="page.orchestra_settings.subtitle",
@@ -129,21 +128,6 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         row.addWidget(self.debug_switch)
         box.addLayout(row)
         set_control_accessibility(self.debug_switch, name="Подробный лог движка оркестратора")
-        self.layout.addWidget(card)
-
-        card, box = _card(self, self._t("page.orchestra_settings.section.bans", "Запрещённые стратегии"), "Эти стратегии оркестратор не выбирает для сайта. Встроенных запретов нет: на сайтах известных заблокированных сервисов (Discord, YouTube и другие из списков программы) «pass» — без обхода — просто пробуется последним.", icon=FluentIcon.CANCEL)
-        self.bans_list = ListWidget(card)
-        self.bans_list.setFixedHeight(200)
-        box.addWidget(self.bans_list)
-        row = QHBoxLayout()
-        self.unban_btn = PushButton(FluentIcon.ACCEPT, "Разрешить выбранную", card)
-        self.unban_btn.clicked.connect(self._unban)
-        row.addWidget(self.unban_btn)
-        self.clear_bans_btn = PushButton(FluentIcon.BROOM, "Снять все мои запреты", card)
-        self.clear_bans_btn.clicked.connect(self._clear_bans)
-        row.addWidget(self.clear_bans_btn)
-        row.addStretch(1)
-        box.addLayout(row)
         self.layout.addWidget(card)
 
         self._build_transfer()
@@ -342,10 +326,9 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
 
     def _reload(self) -> None:
         service = self._service()
-        self._load_bg.run(lambda: (service.settings(), service.bans()), self._apply, self._failed)
+        self._load_bg.run(service.settings, self._apply, self._failed)
 
-    def _apply(self, result) -> None:
-        settings, bans = result
+    def _apply(self, settings) -> None:
         self._loading = True
         try:
             self.lock_successes.setValue(settings.lock_successes)
@@ -355,12 +338,6 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
             self.programs_edit.setPlainText("\n".join(settings.programs))
         finally:
             self._loading = False
-        self.bans_list.clear()
-        for host, pool, strategy, system in bans:
-            item = QListWidgetItem(f"{host}   {POOL_TITLES.get(pool, pool)}   {strategy}" + ("   (системный)" if system else ""))
-            item.setIcon((FluentIcon.SETTING if system else FluentIcon.CANCEL).icon())
-            item.setData(Qt.ItemDataRole.UserRole, (host, pool, strategy, system))
-            self.bans_list.addItem(item)
 
     def _failed(self, error: str) -> None:
         InfoBar.error("Не получилось", error, parent=self.window(), duration=5000)
@@ -392,24 +369,6 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
             return
         service = self._service()
         self._action_bg.run(lambda: service.set_debug_log(bool(checked)), self._done("Подробный лог " + ("включится со следующего запуска" if checked else "выключен")), self._failed)
-
-    def _unban(self) -> None:
-        item = self.bans_list.currentItem()
-        data = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        if not data:
-            return
-        host, pool, strategy, system = data
-        if system:
-            InfoBar.warning("Системный запрет", "Его не снять: «pass» для этого сайта точно не поможет", parent=self.window(), duration=3000)
-            return
-        service = self._service()
-        self._action_bg.run(lambda: service.unban(host, pool, strategy), self._done(f"{strategy} снова разрешена для {host}"), self._failed)
-
-    def _clear_bans(self) -> None:
-        if not self._confirm("Снять все ваши запреты?", "Системные запреты останутся."):
-            return
-        service = self._service()
-        self._action_bg.run(service.clear_bans, self._done("Ваши запреты сняты"), self._failed)
 
     # ------------------------------------------------- передача знаний
     def _transfer_busy(self, busy: bool) -> None:

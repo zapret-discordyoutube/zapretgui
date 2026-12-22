@@ -227,6 +227,10 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
         build_orchestra_settings_page_kwargs,
         features=("orchestra",),
     ),
+    PageName.ORCHESTRA_BANS: PageDepsSpec(
+        build_orchestra_settings_page_kwargs,
+        features=("orchestra",),
+    ),
 }
 
 

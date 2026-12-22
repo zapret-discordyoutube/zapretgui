@@ -207,6 +207,18 @@ PAGE_ROUTE_SPECS: dict[PageName, PageRouteSpec] = {
         breadcrumb_parent=None,
         sidebar_group="settings",
     ),
+    # so are the strategies the person banned (owner 2026-12-22)
+    PageName.ORCHESTRA_BANS: PageRouteSpec(
+        page_name=PageName.ORCHESTRA_BANS,
+        module_name="orchestra.ui.bans_page",
+        class_name="OrchestraBansPage",
+        route_key="OrchestraBansPage",
+        is_top_level=True,
+        is_hidden=False,
+        launch_modes=_ORCHESTRA,
+        breadcrumb_parent=None,
+        sidebar_group="settings",
+    ),
     PageName.DPI_SETTINGS: PageRouteSpec(
         page_name=PageName.DPI_SETTINGS,
         module_name="settings.dpi.page",
@@ -437,6 +449,7 @@ PAGE_CLEANUP_ORDER: tuple[PageName, ...] = (
     PageName.ORCHESTRA_SITES,
     PageName.ORCHESTRA_SETTINGS,
     PageName.ORCHESTRA_WHITELIST,
+    PageName.ORCHESTRA_BANS,
     PageName.APPEARANCE,
     PageName.PREMIUM,
     PageName.TELEGRAM_PROXY_ADVANCED,

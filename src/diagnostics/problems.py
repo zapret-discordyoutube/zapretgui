@@ -68,12 +68,12 @@ def _coverage_action(probes) -> str:
 
     Ни одно закрытое имя не ловит профиль со стратегией (``probe.coverage`` из «Профиль пресета»):
     Zapret эти соединения не трогает, и совет — перенести имя в профиль. Кнопка ведёт туда же:
-    на «Профили пресета», а при оркестраторе — в его настройки (белый список).
+    на «Профили пресета», а при оркестраторе — на страницу «Белый список».
     """
     coverages = [getattr(probe, "coverage", None) for probe in probes]
     if not coverages or any(item is None or (item.covered and item.strategy) for item in coverages):
         return ""
-    return "orchestra_settings" if any(item.orchestra for item in coverages) else "profiles"
+    return "orchestra_whitelist" if any(item.orchestra for item in coverages) else "profiles"
 
 
 def burst_problems(burst) -> list[dict]:

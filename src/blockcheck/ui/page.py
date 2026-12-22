@@ -1646,11 +1646,11 @@ class BlockcheckPage(BasePage):
 
             show_page(self.window(), resolve_navigation_page_for_preset_setup(get_current_launch_method(default="")))
             return
-        if action == "orchestra_settings":
+        if action == "orchestra_whitelist":
             from app.page_names import PageName
             from ui.window_adapter import show_page
 
-            show_page(self.window(), PageName.ORCHESTRA_SETTINGS)
+            show_page(self.window(), PageName.ORCHESTRA_WHITELIST)
             return
         if action == "orchestra":
             # the site is the orchestrator's: show its row on the «Сайты оркестратора» page

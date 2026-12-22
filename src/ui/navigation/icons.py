@@ -34,6 +34,7 @@ _WINDOWS11_SIDEBAR_ICON_FILES: dict[PageName, str] = {
     PageName.ORCHESTRA_SITES: "search.svg",
     PageName.ORCHESTRA_SETTINGS: "settings.svg",
     PageName.ORCHESTRA_WHITELIST: "document.svg",
+    PageName.ORCHESTRA_BANS: "prohibited.svg",
 }
 
 
@@ -83,6 +84,7 @@ def build_standard_nav_icons() -> dict[PageName, Any]:
         PageName.ORCHESTRA_SITES: FluentIcon.GLOBE,
         PageName.ORCHESTRA_SETTINGS: FluentIcon.SETTING,
         PageName.ORCHESTRA_WHITELIST: FluentIcon.COMPLETED,
+        PageName.ORCHESTRA_BANS: FluentIcon.REMOVE_FROM,
         PageName.ZAPRET2_PRESET_SETUP: FluentIcon.PLAY,
         PageName.ZAPRET1_MODE_CONTROL: FluentIcon.GAME,
         PageName.ZAPRET1_PRESET_SETUP: FluentIcon.PLAY,

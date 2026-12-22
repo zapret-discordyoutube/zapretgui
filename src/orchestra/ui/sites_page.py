@@ -192,7 +192,7 @@ class OrchestraSitesPage(BasePage):
         if row.locked:
             menu.addAction(Action(FluentIcon.UNPIN, "Снять закрепление", triggered=lambda: self._act("unpin", row)))
         if row.strategy:
-            menu.addAction(Action(FluentIcon.CANCEL, f"Запретить {row.strategy}", triggered=lambda: self._act("ban", row)))
+            menu.addAction(Action(FluentIcon.REMOVE_FROM, f"Запретить {row.strategy}", triggered=lambda: self._act("ban", row)))
         for banned in row.banned:
             menu.addAction(Action(FluentIcon.ACCEPT, f"Разрешить {banned}", triggered=lambda _=False, sid=banned: self._act("unban", row, sid)))
         menu.addSeparator()

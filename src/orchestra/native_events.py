@@ -290,6 +290,21 @@ def part_text(event: dict) -> str:
     return f"часть сайта {site_label(str(event.get('from') or '?'))} на своих серверах{where}: {why}. Дальше у неё свой подбор и своё закрепление"
 
 
+def hang_text(event: dict) -> str:
+    """Ответ замер посреди передачи (движок: hang_check). Браузер об этом не знает и держится за соединение: в отчётах
+    2026-12-22 после 41 % обрывов он две минуты ничего не делал на этом сайте."""
+    kb, wait = _kb(_count(event.get("in"))), f"{_count(event.get('wait')) / 1000:.1f} с".replace(".", ",")
+    if event.get("whole"):  # ничего не оборвано посередине: запрос ушёл, а ответа на него нет
+        if str(event.get("ev")) == "resumed":
+            return f"сервер всё же ответил на запрос через {wait}: он медленный, это не блокировка"
+        return (f"запрос ушёл, и {wait} ни байта в ответ, а другие сайты в это время отвечают: движок закрыл это соединение, "
+                "чтобы программа сразу открыла новое, а не ждала")
+    if str(event.get("ev")) == "resumed":
+        return f"ответ замер на {kb} и продолжился сам через {wait}: это была пауза, а не обрыв"
+    return (f"ответ замер на {kb}, {wait} ни байта, а другие сайты в это время отвечают: движок закрыл это соединение, "
+            "чтобы программа сразу открыла новое, а не ждала")
+
+
 def choose_reason(n: int, host: str = "", event: dict | None = None) -> str:
     """Why a strategy was chosen (the n of a choose event); 8 names the other IP family of this site, 12 (a probe of a
     locked site) the lock it may beat and how fast that one answers here."""
@@ -428,6 +443,9 @@ def details_text(event: dict) -> str:
     # пакеты ответа приходили не по порядку: на линии потери (движок с 22.0.1.81, раньше такой ответ считался оборванным)
     if _count(event.get("holes")) > 0:
         parts.append(f"потерь по пути: {_count(event.get('holes'))}")
+    # самая долгая остановка посреди ответа, после которой он продолжился сам: по ней видно, сколько ждать до слова «обрыв»
+    if _count(event.get("gap")) >= 1000:
+        parts.append(f"остановка {_count(event.get('gap')) / 1000:.1f} с".replace(".", ","))
     # столько из этого времени сервер молчал, потому что его ни о чём не просили: в скорость не входит
     idle = _count(event.get("idle"))
     if idle >= 1000 and str(event.get("why") or "") in ("big", "throttled", "cut"):
@@ -692,6 +710,10 @@ def format_event(event: dict) -> str | None:
     if kind == "part":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🧩 PART: {host} [{pool}] — {part_text(event)}" + (f" | {where}" if where else "")
+    if kind in ("hung", "resumed"):
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        word = "✂ HUNG" if kind == "hung" else "↩ RESUMED"
+        return f"[{stamp}] {word}: {host} [{pool}]{app_tag(event)} strategy={strategy} — {hang_text(event)}" + (f" | {where}" if where else "")
     if kind == "lag":
         return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
     if kind == "storm":

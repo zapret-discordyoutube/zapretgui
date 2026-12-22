@@ -214,7 +214,7 @@ def _registry_text(item: dict) -> str:
 # (страница «Профили пресета») или посмотреть закреплённые оркестратором стратегии.
 COVERAGE_ACTION_STRATEGY = "strategy"
 COVERAGE_ACTION_PROFILES = "profiles"
-COVERAGE_ACTION_ORCHESTRA = "orchestra_settings"
+COVERAGE_ACTION_ORCHESTRA = "orchestra_whitelist"
 # the site is the orchestrator's: its row in the «Сайты» table of the «Оркестратор» page (unpin, pin another, ban)
 COVERAGE_ACTION_ORCHESTRA_SITE = "orchestra"
 

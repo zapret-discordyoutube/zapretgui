@@ -108,7 +108,7 @@ SEARCH_ENTRIES: tuple[SearchEntry, ...] = (
     SearchEntry("orchestra_whitelist.title", PageName.ORCHESTRA_WHITELIST, "page.orchestra_whitelist.title", keywords=("исключения", "не трогать", "белый список")),
     SearchEntry("orchestra_whitelist.sites", PageName.ORCHESTRA_WHITELIST, "page.orchestra_whitelist.section.sites", section_key="page.orchestra_whitelist.section.sites", keywords=("исключения", "не трогать")),
     SearchEntry("orchestra_whitelist.networks", PageName.ORCHESTRA_WHITELIST, "page.orchestra_whitelist.section.networks", section_key="page.orchestra_whitelist.section.networks", keywords=("ipset", "айпсет", "российские сети", "asn", "без обхода")),
-    SearchEntry("orchestra_settings.bans", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.bans", section_key="page.orchestra_settings.section.bans", keywords=("заблокированные", "чёрный список")),
+    SearchEntry("orchestra_bans.title", PageName.ORCHESTRA_BANS, "page.orchestra_bans.title", keywords=("запреты", "запретить стратегию", "заблокированные", "чёрный список")),
     SearchEntry("orchestra_settings.transfer", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.transfer", section_key="page.orchestra_settings.section.transfer", keywords=("код", "другой компьютер", "соседний компьютер", "перенести", "поделиться")),
     SearchEntry("orchestra_settings.learning", PageName.ORCHESTRA_SETTINGS, "page.orchestra_settings.section.learning", section_key="page.orchestra_settings.section.learning", keywords=("сбросить обучение",)),
 )

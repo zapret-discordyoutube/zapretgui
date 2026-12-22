@@ -9,6 +9,7 @@ _PAGE_EXPORTS: dict[str, tuple[str, str]] = {
     "OrchestraPage": ("orchestra.ui.page", "OrchestraPage"),
     "OrchestraSettingsPage": ("orchestra.ui.settings_page", "OrchestraSettingsPage"),
     "OrchestraWhitelistPage": ("orchestra.ui.whitelist_page", "OrchestraWhitelistPage"),
+    "OrchestraBansPage": ("orchestra.ui.bans_page", "OrchestraBansPage"),
 }
 
 __all__ = list(_PAGE_EXPORTS)

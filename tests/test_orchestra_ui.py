@@ -661,6 +661,7 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
 
     whitelist = OrchestraWhitelistPage(orchestra_feature=feature)
     assert whitelist.wl_list is not None and whitelist.home_check_btn.text() == "Проверить"
+    assert not hasattr(settings, "bans_list")  # and so are the banned strategies (owner 2026-12-22)
     page.cleanup()
     settings.cleanup()
     whitelist.cleanup()
@@ -935,3 +936,69 @@ def test_details_tell_losses_and_pauses_of_the_answer():
     assert "потерь по пути: 1" in details_text(event)
     assert "из них пауза 5,4 с" in details_text(event)
     assert "пауза" not in details_text({**event, "idle": 600}) and "потерь" not in details_text({**event, "holes": 0})
+
+
+def test_a_dead_connection_closed_for_the_browser_reads_back_from_the_log():
+    from orchestra.event_view import FEED_KINDS, feed_line, parse_log_line
+    from orchestra.native_events import details_text, format_event
+
+    base = {"t": 1766400000, "pool": "tls", "host": "s.elementagames.com", "strategy": "a", "in": 27201, "wait": 4842,
+            "ip": "65.9.130.61", "port": 443, "app": "chrome.exe"}
+    line = format_event({**base, "ev": "hung"})
+    assert "✂ HUNG: s.elementagames.com" in line and "27 КБ" in line and "4,8 с" in line and "закрыл это соединение" in line
+    assert parse_log_line(line)["ev"] == "hung" and {"hung", "resumed"} <= FEED_KINDS
+    back = format_event({**base, "ev": "resumed"})
+    assert parse_log_line(back)["ev"] == "resumed" and "пауза, а не обрыв" in back
+    assert "запрос ушёл, и 4,8 с ни байта" in format_event({**base, "ev": "hung", "whole": 1})
+    colors = {"warn": "#1", "good": "#2", "bad": "#3", "muted": "#4", "text": "#5", "accent": "#6"}
+    assert "замер" in str(feed_line({**base, "ev": "hung"}, colors))
+    assert "остановка 2,3 с" in details_text({"why": "big", "gap": 2300}) and "остановка" not in details_text({"gap": 800})
+
+
+def test_banned_strategies_have_their_own_page(monkeypatch):
+    """Владелец 2026-12-22: «вытащим это в новую вкладку» — карточка запретов из настроек стала страницей в меню."""
+    from types import SimpleNamespace
+
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    _KEEP.append(app)
+    from app.page_names import PageName
+    from orchestra.ui.bans_page import OrchestraBansPage
+    from ui.navigation.schema import PAGE_ROUTE_SPECS
+
+    spec = PAGE_ROUTE_SPECS[PageName.ORCHESTRA_BANS]
+    assert spec.is_top_level and not spec.is_hidden
+    from pathlib import Path
+
+    from ui.navigation.icons import _WINDOWS11_SIDEBAR_ICON_FILES
+
+    # the icon set is shipped from private_zapretgui/dist/ico; without the file the menu item has no picture
+    icons = Path(__file__).resolve().parents[2] / "private_zapretgui" / "dist" / "ico" / "windows11_fluent" / "sidebar"
+    if icons.is_dir():
+        assert (icons / _WINDOWS11_SIDEBAR_ICON_FILES[PageName.ORCHESTRA_BANS]).is_file()
+    calls = []
+    service = SimpleNamespace(
+        bans=lambda: [("a.com", "tls", "s1", False), ("b.com", "quic", "s2", False)],
+        unban=lambda *args: calls.append(("unban", *args)) or True,
+        clear_bans=lambda: calls.append(("clear",)) or True,
+    )
+    page = OrchestraBansPage(orchestra_feature=SimpleNamespace(service=lambda: service))
+    # empty: a hint where to ban, nothing to press
+    assert page.bans_list.isHidden() and not page.bans_empty.isHidden() and "правой кнопкой" in page.bans_empty.text()
+    assert not page.unban_btn.isEnabled() and not page.clear_bans_btn.isEnabled()
+    monkeypatch.setattr(page._action_bg, "run", lambda work, *_: work())
+    page._apply(service.bans())
+    assert page.bans_list.count() == 2 and page.bans_empty.isHidden() and not page.unban_btn.isEnabled()
+    page.bans_list.setCurrentRow(1)
+    assert page.unban_btn.isEnabled()
+    page._unban()
+    # «Снять все» asks first and names how many
+    asked = []
+    monkeypatch.setattr(page, "_confirm_clear", lambda count: asked.append(count) or False)
+    page._clear_bans()
+    assert calls == [("unban", "b.com", "quic", "s2")] and asked == [2]
+    monkeypatch.setattr(page, "_confirm_clear", lambda count: True)
+    page._clear_bans()
+    assert calls[-1] == ("clear",)
+    page.cleanup()

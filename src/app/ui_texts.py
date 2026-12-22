@@ -62,6 +62,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Белый список",
         "en": "Whitelist",
     },
+    "nav.page.orchestra_bans": {
+        "ru": "Запрещённые стратегии",
+        "en": "Banned strategies",
+    },
     "nav.page.dpi_settings": {
         "ru": "Сменить режим DPI",
         "en": "DPI Mode",
@@ -527,8 +531,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Orchestrator settings",
     },
     "page.orchestra_settings.subtitle": {
-        "ru": "Как оркестратор закрепляет стратегии, какие программы обходит и какие стратегии запрещены.",
-        "en": "How the orchestrator locks strategies, which programs it handles and which strategies are banned.",
+        "ru": "Как оркестратор закрепляет стратегии, какие программы обходит и как передать его знания другому устройству.",
+        "en": "How the orchestrator locks strategies, which programs it handles and how to pass its knowledge to another device.",
     },
     "page.orchestra_settings.section.rules": {
         "ru": "Закрепление",
@@ -542,10 +546,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Подробный лог движка",
         "en": "Detailed engine log",
     },
-    "page.orchestra_settings.section.bans": {
-        "ru": "Запрещённые стратегии",
-        "en": "Banned strategies",
-    },
     "page.orchestra_settings.section.transfer": {
         "ru": "Передача знаний",
         "en": "Knowledge transfer",
@@ -553,6 +553,18 @@ TEXTS: dict[str, dict[str, str]] = {
     "page.orchestra_settings.section.learning": {
         "ru": "Обучение",
         "en": "Learning",
+    },
+    "page.orchestra_bans.title": {
+        "ru": "Запрещённые стратегии",
+        "en": "Banned strategies",
+    },
+    "page.orchestra_bans.subtitle": {
+        "ru": "Какие стратегии вы запретили оркестратору выбирать и для каких сайтов.",
+        "en": "Which strategies you forbade the orchestrator to choose, and for which sites.",
+    },
+    "page.orchestra_bans.section.list": {
+        "ru": "Мои запреты",
+        "en": "Your bans",
     },
     "page.orchestra_whitelist.title": {
         "ru": "Белый список",
@@ -6869,6 +6881,7 @@ NAV_PAGE_TEXT_KEYS: dict[PageName, str] = {
     PageName.ORCHESTRA_SITES: "nav.page.orchestra_sites",
     PageName.ORCHESTRA_SETTINGS: "nav.page.orchestra_settings",
     PageName.ORCHESTRA_WHITELIST: "nav.page.orchestra_whitelist",
+    PageName.ORCHESTRA_BANS: "nav.page.orchestra_bans",
     PageName.DPI_SETTINGS: "nav.page.dpi_settings",
     PageName.NETWORK: "nav.page.network",
     PageName.NETWORK_CUSTOM_DNS: "page.network.custom_server.title",

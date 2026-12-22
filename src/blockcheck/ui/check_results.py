@@ -94,7 +94,7 @@ _ACTION_TEXT = {
     "youtube_unblock_caches": "Вернуть кэши YouTube",
     "youtube_preset": "Включить пресет без QUIC",
     "profiles": "Профили пресета",
-    "orchestra_settings": "Настройки оркестратора",
+    "orchestra_whitelist": "Белый список",
     "orchestra": "Сайт в оркестраторе",
 }
 _ACTION_DESCRIPTION = {
@@ -108,7 +108,7 @@ _ACTION_DESCRIPTION = {
     "youtube_unblock_caches": "Убирает из файла hosts закрытые кэши YouTube",
     "youtube_preset": "Включает пресет «Default + YouTube no QUIC + wssize_ramp»: малое окно приёма на начало видео и без QUIC",
     "profiles": "Открывает «Профили пресета»: закрытое имя не ловит ни один профиль со стратегией, его надо добавить в список профиля",
-    "orchestra_settings": "Открывает «Настройки оркестратора»: закрепление, программы и запрещённые стратегии",
+    "orchestra_whitelist": "Открывает «Белый список» оркестратора: сайты, которые он не трогает",
     "orchestra": "Открывает «Сайты оркестратора» с этим сайтом в таблице: правой кнопкой закреплённую стратегию снимают или меняют",
 }
 
@@ -208,7 +208,7 @@ _ACTION_ICONS = {
     "youtube_unblock_caches": "fa5s.undo",
     "youtube_preset": "fa5s.exchange-alt",
     "profiles": "fa5s.list-ul",
-    "orchestra_settings": "fa5s.sliders-h",
+    "orchestra_whitelist": "fa5s.sliders-h",
     "orchestra": "fa5s.sitemap",
 }
 
