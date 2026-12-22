@@ -60,6 +60,21 @@ def test_reading_never_writes_into_the_file_of_a_running_engine(tmp_path):
     assert not (tmp_path / "orchestra.sqlite-wal").exists()
 
 
+def test_forgetting_a_site_forgets_its_parts(tmp_path):
+    db = tmp_path / "orchestra.sqlite"
+    store = OrchestraStore(str(db))
+    hosts = ("game.com", "s.game.com", "a.b.game.com", "mygame.com", "game.com.ru", "s.game_com")
+    for host in hosts:
+        _engine_rows(db, (f"INSERT INTO host_lock VALUES('tls', '{host}', 'x', 1)", ()),
+                     (f"INSERT INTO host_stat(pool, host, id, ok, fail, t) VALUES('tls', '{host}', 'x', 3, 0, 1)", ()))
+    store.set_user_lock("tls", "pin.game.com", "y")
+    store.forget_host("tls", "Game.com")
+    assert set(store.locks()["tls"]) == {"mygame.com", "game.com.ru", "s.game_com", "pin.game.com"}
+    assert set(store.host_stats()["tls"]) == {"mygame.com", "game.com.ru", "s.game_com"}
+    store.forget_host("tls", "game_com")  # «_» is a letter here, not a wildcard
+    assert "s.game_com" not in store.locks()["tls"] and "mygame.com" in store.locks()["tls"]
+
+
 def test_event_tail_reads_only_new_whole_lines(tmp_path):
     path = tmp_path / "events.jsonl"
     tail = EventTail(str(path))

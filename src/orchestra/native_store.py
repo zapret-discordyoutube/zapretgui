@@ -221,12 +221,18 @@ class OrchestraStore:
         return True
 
     def forget_host(self, pool: str, host: str) -> None:
-        """Забыть сайт: всё выученное и закрепления; запреты пользователя остаются."""
+        """Забыть сайт: всё выученное и закрепления; запреты пользователя остаются.
+
+        Вместе с сайтом забываются его части со своим подбором (s.site.com, движок: orch_part): иначе после «Забыть»
+        картинки сайта остались бы на старой стратегии. Закреплённое человеком для части остаётся."""
         host = normalize_host(host)
+        part = "%." + host.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         self._write(
             ("DELETE FROM host_stat WHERE pool=? AND host=?", (pool, host)),
             ("DELETE FROM host_lock WHERE pool=? AND host=?", (pool, host)),
             ("DELETE FROM user_lock WHERE pool=? AND host=?", (pool, host)),
+            ("DELETE FROM host_stat WHERE pool=? AND host LIKE ? ESCAPE '\\'", (pool, part)),
+            ("DELETE FROM host_lock WHERE pool=? AND host LIKE ? ESCAPE '\\'", (pool, part)),
         )
 
     def drop_user_blocks(self, strategy: str, hosts) -> None:
