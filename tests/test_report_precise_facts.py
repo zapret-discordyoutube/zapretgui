@@ -30,6 +30,22 @@ def test_odd_values_do_not_break_the_row():
     assert row["sent"] == 3 and not {"wait", "kb", "ping", "lost"} & set(row)
 
 
+def test_a_request_the_server_held_is_visible():
+    # ZAP-0488 2026-12-22: a live stream «замер» with a strategy of 58 successes; the server answered seconds later
+    from orchestra.native_events import details_text
+
+    base = {"pool": "tls", "host": "googlevideo.com", "strategy": "s", "ip": "188.254.91.173", "port": 443, "req": 3}
+    ok = {**base, "ev": "success", "why": "dialogue", "wait": -1, "held": 9300}
+    lost = {**base, "ev": "fail", "why": "stalled", "wait": 4100, "ask_resent": 3}
+    kept = {**lost, "wait": 20100, "ask_resent": 0}
+    assert "сервер держал запрос 9,3 с" in details_text(ok)
+    assert "запрос не доходил, повторов 3" in details_text(lost)
+    assert "запрос до сервера дошёл" in details_text(kept)
+    assert "дош" not in details_text({k: v for k, v in kept.items() if k != "ask_resent"})  # an older engine
+    rows = _rows([(1201, ok), (1202, lost)])
+    assert rows[0]["held"] == 9300 and rows[1]["again"] == 3
+
+
 def test_the_persons_actions_are_reported_without_the_site(monkeypatch):
     from orchestra import control
 

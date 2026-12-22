@@ -38,7 +38,8 @@ def _note_facts(facts: dict, event: dict, offset: float) -> None:
 
     at / last — на какой секунде окна это случилось впервые и в последний раз (раньше порядок событий внутри десяти минут
     был не виден); kb — больше всего пришло от сервера; ping, lost — худший пинг звонка и сколько пингов осталось без ответа;
-    wait — дольше всего ждали ответа на запрос, мс; sent — повторов без ответа."""
+    wait — дольше всего ждали ответа на запрос, мс; sent — повторов без ответа; held — сколько сервер держал запрос и всё же
+    ответил, мс; again — повторов запроса, на который ответа не было (0 не пишется: запрос дошёл)."""
     def number(name: str) -> float:
         try:
             return float(event.get(name) or 0)
@@ -50,7 +51,8 @@ def _note_facts(facts: dict, event: dict, offset: float) -> None:
     if second > facts["at"]:
         facts["last"] = second
     lost = number("pings") - number("pongs")
-    for name, value in (("kb", number("in") / 1024), ("ping", number("ping")), ("lost", lost), ("wait", number("wait")), ("sent", number("resent"))):
+    for name, value in (("kb", number("in") / 1024), ("ping", number("ping")), ("lost", lost), ("wait", number("wait")), ("sent", number("resent")),
+                        ("held", number("held")), ("again", number("ask_resent"))):
         if value >= 1 and value > facts.get(name, 0):
             facts[name] = int(value)
 

@@ -462,6 +462,13 @@ def details_text(event: dict) -> str:
             if waiting:
                 text += f", без ответа {wait / 1000:.1f} с".replace(".", ",")
             parts.append(text)
+        # движок с 22.0.1.84: Windows повторяет запрос, который не дошёл; без повторов сервер его получил и держит у себя
+        if waiting and event.get("why") == "stalled" and "ask_resent" in event:
+            again = _count(event.get("ask_resent"))
+            parts.append(f"запрос не доходил, повторов {again}" if again >= 2 else "запрос до сервера дошёл")
+    # YouTube держит запрос прямого эфира, пока не готов следующий кусок: раньше это считалось обрывом
+    if _count(event.get("held")) >= 2000:
+        parts.append(f"сервер держал запрос {_count(event.get('held')) / 1000:.1f} с".replace(".", ","))
     if event.get("refused"):
         parts.append("программе сразу отказано, чтобы взяла запасной сервер")
     return " · ".join(parts)
