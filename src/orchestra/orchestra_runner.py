@@ -66,6 +66,28 @@ def _driver_still_busy(exit_code, output) -> bool:
 
 
 
+def _check_driver_before_start() -> None:
+    """То же, что перед обычным запуском: запись драйвера от удалённой копии программы убирается сама (WinDivert, код 2,
+    2026-12-22), выгружающемуся драйверу даётся время. Оркестратор запускает движок сам и раньше это обходил.
+
+    Запуск не отменяет: если драйвер всё же занят, причину назовёт движок."""
+    from winws_runtime.health.windivert_diagnostics import ensure_windivert_ready_before_spawn
+
+    result = ensure_windivert_ready_before_spawn()
+    if not result.ready:
+        log(f"Оркестратор: драйвер не готов к запуску: {result.description}", "WARNING")
+
+
+def _driver_diagnosis(exit_code, output):
+    """Разбор отказа WinDivert — тот же, что у обычного запуска; None, если дело не в драйвере."""
+    text = "\n".join(map(str, output or ()))
+    if "error opening filter" not in text.lower():
+        return None
+    from winws_runtime.health.winws_exit_diagnosis import diagnose_winws_exit
+
+    return diagnose_winws_exit(int(exit_code or 0) & 0xFFFFFFFF, text)
+
+
 def _drop_expired_fallbacks(home_path: str = "") -> None:
     """Запуск оркестратора: строки блока «Запасные адреса» проверяются сразу (orchestra.fallback_watch) — нужные
     продлеваются, ненужные уходят. Дальше то же раз в полчаса делает фоновая проверка программы."""
@@ -363,9 +385,43 @@ class OrchestraRunner:
         if self.output_callback:
             self.output_callback(msg)
 
+    def _reset_foreign_driver(self, exit_code: Optional[int]) -> bool:
+        """Движку помешала служба драйвера от другой копии программы: она убирается, запуск повторяется сам."""
+        try:
+            diagnosis = _driver_diagnosis(exit_code, self._recent_output_lines)
+            if diagnosis is None or diagnosis.auto_fix != "reset_driver_service":
+                return False
+            from winws_runtime.health.windivert_auto_fix import execute_windivert_auto_fix
+
+            ok, message = execute_windivert_auto_fix("reset_driver_service")
+        except Exception as e:
+            log(f"Оркестратор: служба драйвера не исправлена: {e}", "WARNING")
+            return False
+        if ok:
+            self._retry_note = "Служба драйвера от другой копии программы убрана"
+        log(f"Оркестратор: {diagnosis.cause}. {message}", "INFO" if ok else "WARNING")
+        return bool(ok)
+
+    def _log_driver_facts(self) -> None:
+        if not any("windivert" in str(line).lower() for line in self._recent_output_lines):
+            return
+        try:
+            from winws_runtime.health.windivert_diagnostics import driver_facts_line
+
+            log(driver_facts_line(), "INFO")
+        except Exception as e:
+            log(f"Факты о драйвере собрать не удалось: {e}", "DEBUG")
+
     def _guess_start_failure_reason(self, exit_code: Optional[int] = None) -> str:
         """Пытается определить вероятную причину быстрого завершения процесса."""
         tail = "\n".join(self._recent_output_lines).lower()
+
+        try:
+            diagnosis = _driver_diagnosis(exit_code, self._recent_output_lines)
+        except Exception:
+            diagnosis = None
+        if diagnosis is not None:
+            return f"{diagnosis.cause.rstrip('.')}. Что сделать: {diagnosis.solution.rstrip('.')}"
 
         if exit_code == 87:
             return f"некорректный параметр запуска (проверьте конфиг и параметры {ENGINE_WINWS2})"
@@ -910,14 +966,16 @@ class OrchestraRunner:
         with self._lifecycle:
             for number, pause in enumerate((*_DRIVER_BUSY_PAUSES_S, None), start=1):
                 self._driver_busy = False
+                self._retry_note = ""
                 self._may_retry_start = pause is not None
                 if self._start():
                     if number > 1:
-                        log(f"Драйвер освободился: оркестратор запустился с попытки {number}", "INFO")
+                        log(f"Оркестратор запустился с попытки {number}", "INFO")
                     return True
                 if not self._driver_busy or pause is None:
                     return False
-                log(f"Windows ещё держит фильтры прошлого запуска — повтор запуска через {pause:g} с", "INFO")
+                note = self._retry_note or "Windows ещё держит фильтры прошлого запуска"
+                log(f"{note} — повтор запуска через {pause:g} с", "INFO")
                 until = time.monotonic() + pause
                 while time.monotonic() < until:
                     if self._stopping or self._stops_waiting:
@@ -990,9 +1048,7 @@ class OrchestraRunner:
             self.last_launch_command = list(cmd)
             self.last_start_attempt_ts = time.monotonic()
 
-            from winws_runtime.runtime.system_ops import ensure_tcp_timestamps_runtime
-
-            ensure_tcp_timestamps_runtime()  # стратегии с tcp_ts без меток времени ломают соединения
+            _check_driver_before_start()  # и метки времени TCP: стратегии с tcp_ts без них ломают соединения
             self.running_process = subprocess.Popen(
                 cmd,
                 cwd=self.zapret_path,
@@ -1040,7 +1096,13 @@ class OrchestraRunner:
                     self.stop_event.set()
                     self.running_process = None
                     return False
+                if getattr(self, "_may_retry_start", False) and self._reset_foreign_driver(exit_code):
+                    self._driver_busy = True
+                    self.stop_event.set()
+                    self.running_process = None
+                    return False
                 reason = self._guess_start_failure_reason(exit_code)
+                self._log_driver_facts()
                 diagnostics = self._build_startup_diagnostics(exit_code, uptime_sec)
                 self.last_start_error = (
                     f"Оркестратор завершился сразу после запуска (код: {exit_code}, "

@@ -273,7 +273,9 @@ def ensure_driver_startable(
     try:
         remove_orphaned_driver_entry()
     except winapi.WinApiError as exc:
-        log(f"Не удалось убрать запись службы драйвера с пропавшим файлом: {exc}", "WARNING")
+        # без диспетчера служб (не Windows) убирать нечего
+        level = "WARNING" if winapi.is_available() else "DEBUG"
+        log(f"Не удалось убрать запись службы драйвера с пропавшим файлом: {exc}", level)
     blocked: dict[str, winapi.ServiceInfo] = {}
 
     def _settled() -> bool:
