@@ -249,8 +249,25 @@ def test_log_snapshot_sends_in_parts_and_limits(tmp_path):
     parts = [p[1] for p in sender.posts]
     assert len(parts) > 1 and parts[-1]["final"] and [p["part"] for p in parts] == list(range(1, len(parts) + 1))
     joined = "".join(p["log"] for p in parts)
-    assert "SECRET" not in joined and "line 29999" in joined and parts[0]["summary"] == {"error": "KeyError"}
+    assert "SECRET" not in joined and "line 29999" in joined and parts[0]["summary"]["error"] == "KeyError"
     assert not path.exists()
+
+
+def test_a_crash_carries_the_version_of_the_run_that_crashed(tmp_path):
+    old = tmp_path / "zapret_log_old.txt"
+    old.write_text("[07:56:48] [🔹 main] === ЗАПУСК ПРИЛОЖЕНИЯ ===\n[07:56:48] [🔹 main] 22.0.1.60\n", encoding="utf-8")
+    now = tmp_path / "zapret_log_now.txt"
+    now.write_text("[08:00:00] x\n", encoding="utf-8")
+    uploads = LogUploads(tmp_path / "uploads", clock=Clock(), sources=lambda: [now], previous=lambda: old)
+    versions = {}
+    for trigger in ("crash", "freeze"):
+        sender = FakeSender()
+        path = uploads.snapshot(trigger, {})
+        uploads.send(path, install_id="a" * 32, app={"version": "new"}, sender=sender)
+        versions[trigger] = sender.posts[0][1]["summary"].get("run_version")
+    from config.build_info import APP_VERSION
+
+    assert versions == {"crash": "22.0.1.60", "freeze": str(APP_VERSION)}
 
 
 def test_engine_packet_trace_is_condensed_and_program_lines_stay():

@@ -12,7 +12,8 @@ from pathlib import Path
 _REPLACE_RETRY_DELAYS_SEC = (0.02, 0.05, 0.1, 0.15, 0.25, 0.4)
 
 
-def _replace_with_retry(source: str, destination: str) -> None:
+def replace_with_retry(source: str, destination: str) -> None:
+    """Подмена файла, которая пережидает короткую блокировку чужим читателем."""
     for delay in _REPLACE_RETRY_DELAYS_SEC:
         try:
             os.replace(source, destination)
@@ -54,7 +55,7 @@ def atomic_write_text(path, content: str, *, encoding: str = "utf-8") -> None:
                 os.fsync(handle.fileno())
             except Exception:
                 pass
-        _replace_with_retry(tmp_name, str(path))
+        replace_with_retry(tmp_name, str(path))
     finally:
         try:
             if os.path.exists(tmp_name):

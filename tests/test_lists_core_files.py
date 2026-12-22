@@ -71,3 +71,25 @@ class ListsCoreFilesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_write_text_file_waits_out_a_short_lock(tmp_path, monkeypatch):
+    # автоотчёты 2026-12-22: антивирус держал ipset-ru-white.txt, и подготовка списков падала с WinError 5
+    import os
+
+    from lists.core.files import write_text_file
+
+    target = tmp_path / "ipset-ru-white.txt"
+    target.write_text("old\n", encoding="utf-8")
+    real, calls = os.replace, []
+
+    def busy(source, destination):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError(5, "Отказано в доступе")
+        real(source, destination)
+
+    monkeypatch.setattr(os, "replace", busy)
+    write_text_file(str(target), "new")
+    assert target.read_text(encoding="utf-8") == "new\n" and len(calls) == 3
+    assert [p.name for p in tmp_path.iterdir()] == [target.name]

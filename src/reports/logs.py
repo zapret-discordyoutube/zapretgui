@@ -153,6 +153,31 @@ def previous_program_log() -> Path | None:
         return None
 
 
+_LOG_VERSION = re.compile(r"\] (\d+\.\d+\.\d+\.\d+)\s*$", re.M)
+
+
+def version_of_run(log_path: Path | None) -> str:
+    """Версия программы, которая вела этот журнал: она стоит в его первых строках («… main] 22.0.1.73»)."""
+    if log_path is None:
+        return ""
+    try:
+        with open(log_path, "rb") as handle:
+            head = handle.read(4096).decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    found = _LOG_VERSION.search(head)
+    return found.group(1) if found else ""
+
+
+def own_version() -> str:
+    try:
+        from config.build_info import APP_VERSION
+
+        return str(APP_VERSION)
+    except Exception:
+        return ""
+
+
 class LogUploads:
     def __init__(self, folder: Path, *, clock=time.time, sources=default_sources, previous=previous_program_log) -> None:
         self.folder = folder
@@ -193,8 +218,13 @@ class LogUploads:
             return None
         parts = []
         sources = list(self._sources())
+        # Снимок часто уходит уже после обновления, и сервер подписывал его версией отправителя: зависания старых
+        # версий приходили как зависания новой (2026-12-22: «22.0.1.75 стояла 18 часов» через час после её выхода).
+        run_version = own_version()
         if trigger in PREVIOUS_RUN_TRIGGERS:
             previous = self._previous()
+            # у «error» ошибка могла быть и в прошлом запуске, и в этом: в снимке оба журнала, версия не ставится
+            run_version = (version_of_run(previous) or run_version) if trigger == "crash" else ""
             if previous is not None and previous not in sources:
                 sources.insert(0, previous)
         share = MAX_TEXT // max(1, len(sources))
@@ -212,7 +242,7 @@ class LogUploads:
         self._note(trigger)
         upload_id = secrets.token_hex(16)
         record = {"upload_id": upload_id, "trigger": trigger, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self._clock())),
-                  "summary": summary or {}, "text": "\n".join(parts), "sent": 0}
+                  "summary": {**(summary or {}), **({"run_version": run_version} if run_version else {})}, "text": "\n".join(parts), "sent": 0}
         self.folder.mkdir(parents=True, exist_ok=True)
         path = self.folder / f"upload-{upload_id}.json.gz"
         tmp = path.with_suffix(".tmp")

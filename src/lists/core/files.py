@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import tempfile
 
+from utils.atomic_text import replace_with_retry
+
 
 def normalize_newlines(text: str) -> str:
     """Приводит переводы строк к `\\n` и добавляет финальный перевод строки."""
@@ -71,7 +73,9 @@ def write_text_file(path: str, content: str) -> None:
         )
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(normalized)
-        os.replace(temp_path, path)
+        # Антивирус или индексатор держит список на миг: без повторов вся подготовка списков падала с WinError 5
+        # (автоотчёты 2026-12-22, ipset-ru-white.txt у пяти человек).
+        replace_with_retry(temp_path, path)
     except Exception:
         if temp_path:
             try:
