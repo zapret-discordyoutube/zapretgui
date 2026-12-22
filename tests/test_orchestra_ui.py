@@ -206,6 +206,10 @@ def test_closed_address_and_the_fallback_read_back():
     blocked = format_event({"t": 0, "ev": "addr_blocked", "pool": "tls", "host": "playtester.io", "ip": "216.150.1.1", "n": 6})
     assert "ADDRESS SILENT: playtester.io [TLS]" in blocked and "адрес 216.150.1.1 не открывается: 6 разных стратегий" in blocked
     assert parse_log_line(blocked)["ev"] == "addr_blocked"
+    # a proven strategy got silence from one server: checked at once, not «1 разных стратегий»
+    first = format_event({"t": 0, "ev": "addr_blocked", "pool": "tls", "host": "rr2---sn-x.googlevideo.com", "ip": "173.194.165.2", "n": 1, "first": 1})
+    assert "ADDRESS SILENT" in first and "сервер 173.194.165.2 молчит" in first and "разных стратегий" not in first
+    assert parse_log_line(first)["ev"] == "addr_blocked"
     found = format_event({"t": 0, "ev": "addr_fallback", "pool": "tls", "host": "playtester.io", "ip": "76.76.21.21", "bad_ip": "216.150.1.1", "n": 1})
     assert "ADDRESS: playtester.io [TLS]" in found and "взят 76.76.21.21" in found and "на сутки" in found
     parsed = parse_log_line(found)

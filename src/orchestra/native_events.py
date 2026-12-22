@@ -477,6 +477,9 @@ def details_text(event: dict) -> str:
 def addr_blocked_text(event: dict) -> str:
     """The engine saw many strategies fail alike on one address of a site (event «addr_blocked»)."""
     ip, n = str(event.get("ip") or ""), _count(event.get("n"))
+    if event.get("first"):
+        return (f"сервер {ip} молчит на стратегию, которая открывает другие серверы этого сайта. "
+                "Программа сразу проверяет, не закрыт ли сам адрес")
     return f"адрес {ip} не открывается: {n} разных стратегий подряд без удачи (тишина или отказ). Программа проверяет, закрыт ли сам адрес"
 
 
