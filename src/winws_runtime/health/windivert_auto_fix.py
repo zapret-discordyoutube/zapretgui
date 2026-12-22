@@ -33,15 +33,11 @@ _BLOCKLIST_KEY = r"HKLM\SYSTEM\CurrentControlSet\Control\CI\Config"
 def foreign_own_driver_service() -> str:
     """Путь драйвера, на который указывает наша служба драйвера, если это не наш файл; иначе ""."""
     try:
-        import winreg
-
+        from platforms.windows.machine_facts import service_image_path
         from winws_runtime.engine.driver import OWN_DRIVER_SERVICE_NAME
         from winws_runtime.health.launch_conflicts import _is_own_path, _normalize_service_image_path
 
-        key_path = rf"SYSTEM\CurrentControlSet\Services\{OWN_DRIVER_SERVICE_NAME}"
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path, 0, winreg.KEY_READ) as key:
-            image_path, _ = winreg.QueryValueEx(key, "ImagePath")
-        path = _normalize_service_image_path(image_path)
+        path = _normalize_service_image_path(service_image_path(OWN_DRIVER_SERVICE_NAME))
         return "" if not path or _is_own_path(path) else path
     except Exception:
         return ""

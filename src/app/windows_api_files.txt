@@ -33,7 +33,6 @@ src/winws_runtime/engine/winapi.py 7
 src/winws_runtime/health/launch_conflicts.py 3
 src/winws_runtime/health/windivert_auto_fix.py 1
 src/winws_runtime/health/windows_system_dependencies.py 8
-src/winws_runtime/health/winws_exit_diagnosis.py 5
 src/winws_runtime/runtime/system_ops.py 2
 src/zapret_update/apply.py 1
 src/zapret_update/processes.py 40

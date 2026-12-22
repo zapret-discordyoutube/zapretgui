@@ -311,18 +311,10 @@ def _handle_access_denied(exit_code: int, stderr: str) -> WinDivertDiagnosis:
 
 
 def windows_on_arm() -> bool:
-    """The computer itself is ARM64 (the program may run as x64 under emulation: ask Windows for the native machine)."""
-    try:
-        import ctypes
+    """The computer itself is ARM64, whatever this program was built for."""
+    from platforms.windows.machine_facts import is_arm64
 
-        process, native = ctypes.c_ushort(), ctypes.c_ushort()
-        if ctypes.windll.kernel32.IsWow64Process2(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(process), ctypes.byref(native)):
-            return native.value == 0xAA64  # IMAGE_FILE_MACHINE_ARM64
-    except Exception:
-        pass
-    import os
-
-    return "ARM64" in (os.environ.get("PROCESSOR_ARCHITECTURE", "") + os.environ.get("PROCESSOR_ARCHITEW6432", "")).upper()
+    return is_arm64()
 
 
 def _handle_driver_blocked(exit_code: int, stderr: str) -> WinDivertDiagnosis:
@@ -670,17 +662,9 @@ def _check_bfe_service() -> bool:
 
 def _check_secure_boot() -> bool:
     """Return True if Secure Boot is ENABLED (via registry)."""
-    try:
-        import winreg
-        key = winreg.OpenKey(
-            winreg.HKEY_LOCAL_MACHINE,
-            r"SYSTEM\CurrentControlSet\Control\SecureBoot\State",
-        )
-        val, _ = winreg.QueryValueEx(key, "UEFISecureBootEnabled")
-        winreg.CloseKey(key)
-        return val == 1
-    except Exception:
-        return False  # key doesn't exist = Secure Boot not available
+    from platforms.windows.machine_facts import secure_boot_enabled
+
+    return secure_boot_enabled()
 
 
 def _find_stuck_windivert_driver_service() -> Optional[str]:
