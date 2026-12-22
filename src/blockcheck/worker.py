@@ -12,7 +12,15 @@ from collections.abc import Callable
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from core.runtime.signal_gate import SignalGate
+
 logger = logging.getLogger(__name__)
+
+
+def _log_late_message() -> None:
+    from log.log import log
+
+    log("BlockCheck: проверка уже закончена, а её потоки ещё доделывают запросы — их сообщения отброшены", "INFO")
 
 
 class BlockcheckWorker(QObject):
@@ -57,6 +65,10 @@ class BlockcheckWorker(QObject):
         self._cancelled = False
         self._running = False
         self._run_log_file = None
+        # Потоки проверки переживают «Стоп» и этот объект: всё, что они сообщают, идёт через дверь.
+        self._gate = SignalGate(on_late=_log_late_message)
+        self._send_line = self._gate.wrap(self.log_message.emit)
+        self._send_partial = self._gate.wrap(self.partial.emit)
 
     def _geo_service_lookup(self):
         """Поиск «адрес → гео-сервис» из каталога hosts; без каталога — None."""
@@ -96,7 +108,7 @@ class BlockcheckWorker(QObject):
                 geo_service_for=self._geo_service_lookup(),
                 check_dns_servers=self._check_dns_servers,
                 ask_outside=self._ask_outside,
-                progress=self.progress.emit,
+                progress=self._gate.wrap(self.progress.emit),
                 partial=self._on_partial,
             )
             if isinstance(report, dict) and report.get("stopped"):
@@ -114,11 +126,13 @@ class BlockcheckWorker(QObject):
             end_long_task(long_task)
             end_user_run(probe_run)
             self._running = False
+            # Дальше объект могут удалить в любой миг.
+            self._gate.close()
         self.finished.emit(report)
 
     def _on_partial(self, report: dict) -> None:
         self._last_partial = report
-        self.partial.emit(report)
+        self._send_partial(report)
 
     def _save_unfinished(self, **marks) -> None:
         """Прерванная проверка тоже остаётся в файле: что успели узнать и текст до этого места."""
@@ -162,4 +176,4 @@ class BlockcheckWorker(QObject):
 
     def _emit(self, message: str) -> None:
         self._lines.append(str(message))
-        self.log_message.emit(message)
+        self._send_line(message)

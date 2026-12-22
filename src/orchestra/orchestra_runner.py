@@ -1206,7 +1206,7 @@ class OrchestraRunner:
         while True:
             stopping = self.stop_event.wait(_EVENTS_POLL_SEC)
             for event in tail.read():
-                self._handle_event(event)
+                self._take_event(event)
             now = time.time()
             if stopping or now - last_picture >= self._PICTURE_EVERY_S:
                 # сводка по сайтам с бедой: как их блокируют и что сработало (владелец 2026-12-19: «улучши логи»)
@@ -1215,6 +1215,21 @@ class OrchestraRunner:
             self._flush_session_log(close=stopping)
             if stopping:
                 break
+
+    def _take_event(self, event) -> None:
+        """Одно неудачное событие не останавливает чтение остальных. Раньше ошибка роняла весь поток: до конца запуска
+        программа не видела ни удач, ни закрытых адресов (автоотчёт 2026-12-22, ZAP-F23A-F4DD-2E2A: Windows не дала
+        создать поток, «can't start new thread»)."""
+        try:
+            self._handle_event(event)
+        except Exception as e:
+            seen = self.__dict__.setdefault("_event_errors", {})
+            key = (type(e).__name__, str(e)[:120])
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] == 1:
+                kind = event.get("ev") if isinstance(event, dict) else type(event).__name__
+                log(f"Оркестратор: событие движка «{kind}» не обработано ({key[0]}: {e}), чтение остальных продолжается; "
+                    f"потоков в программе: {threading.active_count()}", "ERROR")
 
     def _write_picture(self, *, since: float, final: bool) -> None:
         try:
