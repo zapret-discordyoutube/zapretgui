@@ -20,6 +20,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Callable, Dict, List, Optional
 
 from log.log import log
@@ -193,6 +194,7 @@ class OrchestraRunner:
         # Стратегии пулов последней сборки: {askey: [(id, название)]}
         self._pool_titles: Dict[str, List[tuple[str, str]]] = {}
         self._entries: Dict[str, object] = {}
+        self._pools: Dict[str, tuple] = {}
         self._families: Optional[Dict[str, str]] = None
         self.last_config_problems: list = []
 
@@ -743,6 +745,7 @@ class OrchestraRunner:
             titles[key] = [(s.strategy_id, names.get(s.strategy_id, s.strategy_id)) for s in pool]
         self._pool_titles = titles
         self._entries = {entry.strategy_id: entry for catalog in catalogs.values() for entry in catalog.values()}
+        self._pools = config.pools
         self._families = None
         self.last_config_problems = list(config.problems())
         return config
@@ -780,9 +783,16 @@ class OrchestraRunner:
 
         Считается при первом вопросе, а не при каждом запуске движка."""
         if self._families is None:
-            from profile.strategy_families import strategy_family_keys
+            from profile.strategy_families import strategy_family_key_for_entry, strategy_family_keys
 
-            self._families = strategy_family_keys(self._entries)
+            families = strategy_family_keys(self._entries)
+            # стратегии без каталога (UDP: fake-quic_google-all_1e58) описаны только своими строками
+            for pool in self._pools.values():
+                for strategy in pool:
+                    if strategy.strategy_id not in families:
+                        args = "\n".join(f"--lua-desync={value}" for value in strategy.desyncs)
+                        families[strategy.strategy_id] = strategy_family_key_for_entry(SimpleNamespace(args=args))
+            self._families = families
         return self._families.get(strategy_id, "other")
 
     def _write_runtime_config(self) -> str:

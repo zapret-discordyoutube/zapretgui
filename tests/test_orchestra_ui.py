@@ -1020,3 +1020,23 @@ def test_banned_strategies_have_their_own_page(monkeypatch):
     assert calls[-1] == ("clear",)
     assert [count_text(n) for n in (1, 3, 11, 21, 25)] == ["1 запрет", "3 запрета", "11 запретов", "21 запрет", "25 запретов"]
     page.cleanup()
+
+
+def test_the_glyph_of_a_strategy_outside_the_catalog_comes_from_its_own_lines():
+    """win10 2026-12-22: the ban of fake-quic_google-all_1e58 (UDP, no catalog) had the glyph «способ не распознан»."""
+    from types import SimpleNamespace
+
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner._families = None
+    runner._entries = {}
+    runner._pools = {
+        "unknown": (
+            SimpleNamespace(strategy_id="fake-quic_google-all_1e58", desyncs=("fake:blob=quic_google:payload=all",)),
+            SimpleNamespace(strategy_id="send-r2-all+fake_eaa5", desyncs=("send:repeats=2", "fake:blob=x")),
+        )
+    }
+    assert runner.strategy_family("fake-quic_google-all_1e58") == "fake"
+    assert runner.strategy_family("send-r2-all+fake_eaa5") == "send"
+    assert runner.strategy_family("gone") == "other"
