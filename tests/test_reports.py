@@ -88,6 +88,16 @@ def test_stuck_needs_five_failing_sites():
     assert not col.stuck()
 
 
+def test_a_failure_taken_back_is_not_another_failure():
+    # users' logs 2026-12-22: every site answered 7-8 s late, each late answer was counted as one more failure
+    col = Collector(clock=Clock(), offset=0)
+    for i in range(6):
+        for _ in range(3):
+            col.add_engine_event(_event(ev="fail", host=f"s{i}.com"))
+            col.add_engine_event(_event(ev="late", host=f"s{i}.com"))
+    assert not col.stuck() and col.stuck_hosts() == []
+
+
 def test_torrent_peers_without_a_name_do_not_mean_that_sites_do_not_open():
     col = Collector(clock=Clock(), offset=0)
     for i in range(8):

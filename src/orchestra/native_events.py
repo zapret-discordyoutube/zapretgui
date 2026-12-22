@@ -263,6 +263,24 @@ def late_text(event: dict) -> str:
     return f"сервер всё же ответил{when}: неудача снята, это медленный сервер, а не блокировка"
 
 
+def line_text(event: dict) -> str:
+    """Линия стоит (движок, orch_line): сайты молчат или отвечают с опозданием все сразу, фильтр так не умеет. Неудачи
+    этих секунд стратегиям не записываются (автоотчёты 2026-12-22: 38 из 255 «ничего не подбирается» были об этом)."""
+    n = _count(event.get("n"))
+    if str(event.get("ev") or "") == "line_up":
+        return (f"линия снова отвечает, стояла {_count(event.get('sec'))} с; за это время не записано неудач: {n}")
+    back = _count(event.get("relocked"))
+    more = f"; возвращено закреплений: {back}" if back else ""
+    return (f"стоит сама линия, а не блокировка: в {n} разных сетях сайты отвечают с опозданием или молчат даже там, где "
+            f"всегда открывались без обхода. Неудачи этих секунд стратегиям не записываются{more}")
+
+
+def relock_text(event: dict) -> str:
+    """Закрепление вернулось: n 1 — сервер всё же ответил, 0 — стояла сама линия."""
+    why = "сервер всё же ответил" if _count(event.get("n")) == 1 else "молчала сама линия, а не сайт"
+    return f"закрепление возвращено: {why}"
+
+
 def choose_reason(n: int, host: str = "", event: dict | None = None) -> str:
     """Why a strategy was chosen (the n of a choose event); 8 names the other IP family of this site, 12 (a probe of a
     locked site) the lock it may beat and how fast that one answers here."""
@@ -628,7 +646,8 @@ def format_event(event: dict) -> str | None:
         reason = f", {reason}{unlock_facts(event)}" if reason else ""
         return f"[{stamp}] 🔓 UNLOCKED: {host} [{pool}] (strategy {strategy}{reason})"
     if kind == "dpi_changed":
-        return f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: сброшено закреплений: {n}, оркестратор переучивается"
+        return (f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: закреплённые стратегии перестали работать почти на всех сайтах сразу: "
+                f"сброшено закреплений: {n}, оркестратор переучивается")
     if kind == "reset":
         return f"[{stamp}] 🔄 RESET: {host} [{pool}]"
     if kind == "addr_blocked":
@@ -650,6 +669,10 @@ def format_event(event: dict) -> str | None:
     if kind == "refused":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🚪 REFUSED: {host} [{pool}]{app_tag(event)} — {refused_text(event)}" + (f" | {where}" if where else "")
+    if kind in ("line_down", "line_up"):
+        return f"[{stamp}] 📶 LINE: {line_text(event)}"
+    if kind == "relock":
+        return f"[{stamp}] 🔒 RELOCKED: {host} [{pool}] = strategy {strategy} — {relock_text(event)}"
     if kind == "lag":
         return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
     if kind == "storm":

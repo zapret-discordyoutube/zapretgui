@@ -876,3 +876,26 @@ def test_torrent_peers_are_one_line_of_the_summary_and_do_not_push_out_the_sites
     assert "соединений с итогом 130, удач 8 (6 %), сайтов 2" in lines[0]
     assert "utorrent.exe: адресов без имени 40, отвечали 0, молчали 40" in lines[1]
     assert len(lines) == 4 and "doh.sb" in lines[3]
+
+
+def test_line_that_stands_still_is_said_in_words():
+    from orchestra.event_view import FEED_KINDS, feed_line, parse_log_line
+    from orchestra.native_events import format_event
+
+    down = {"t": 0, "ev": "line_down", "pool": "", "host": "", "strategy": "", "ok": 0, "fail": 0, "n": 3, "relocked": 2, "sec": 0}
+    text = format_event(down)
+    assert "📶 LINE:" in text and "в 3 разных сетях" in text and "возвращено закреплений: 2" in text
+    up = dict(down, ev="line_up", n=17, sec=21, relocked=0)
+    assert "стояла 21 с" in format_event(up) and "не записано неудач: 17" in format_event(up)
+    assert {"line_down", "line_up", "relock"} <= FEED_KINDS
+    line = feed_line(down, {}, FEED_KINDS)
+    assert line.word == "линия стоит" and "стоит сама линия" in line.reason
+
+    back = {"t": 0, "ev": "relock", "pool": "tls", "host": "yandex.ru", "strategy": "pass", "ok": 379, "fail": 2, "n": 1}
+    text = format_event(back)
+    assert "🔒 RELOCKED: yandex.ru [TLS] = strategy pass — закрепление возвращено: сервер всё же ответил" in text
+    parsed = parse_log_line(text)
+    assert parsed["ev"] == "relock" and parsed["strategy"] == "pass" and "сервер всё же ответил" in parsed["reason"]
+    # a usual lock line still reads as a lock
+    lock = parse_log_line(format_event({"t": 0, "ev": "lock", "pool": "tls", "host": "a.com", "strategy": "s1", "n": 3}))
+    assert lock["ev"] == "lock" and lock["strategy"] == "s1" and str(lock["n"]) == "3"

@@ -1419,6 +1419,11 @@ class OrchestraRunner:
             action = "redirect" if event.get("redirect") else "hosts" if event.get("ip") else "noname" if event.get("noname") else "probe"
             submit_address(str(event.get("host") or ""), str(event.get("bad_ip") or ""),
                            str(event.get("probe") or event.get("probe_was") or ""), action)
+        if kind in ("line_up", "relock", "dpi_changed"):
+            # как часто неудачи были не о стратегиях: по этим счётчикам видно, не ошибается ли сам признак
+            from reports.public import submit_feature
+
+            submit_feature("orchestra", kind, str(event.get("pool") or ""), ms=float(event.get("sec") or 0) * 1000)
         if event.get("app"):
             self._note_site_app(event)
         with self._events_lock:
