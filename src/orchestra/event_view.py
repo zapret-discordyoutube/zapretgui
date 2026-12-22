@@ -37,6 +37,7 @@ _KINDS = {
     "part": ("🧩", "свой подбор для части сайта", "warn"),
     "hung": ("✂", "мёртвое соединение закрыто", "warn"),
     "resumed": ("↩", "ответ всё же продолжился", "good"),
+    "chat_end": ("☎", "канал звонка закрыт", "muted"),
 }
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
@@ -52,6 +53,7 @@ _KIND_SHORT = {
     "late": "всё же ответил", "storm": "поток без ответа", "torrent": "без обхода", "server": "свой подбор",
     "refused": "взят запасной", "srv_refuses": "сервер отказал", "line_down": "линия стоит", "line_up": "линия ожила",
     "relock": "вернулась", "part": "свой подбор", "hung": "замер, закрыт", "resumed": "продолжился",
+    "chat_end": "закрыт рано",
 }
 _ROW_POOL = {"unknown": "UDP", "tcp_other": "TCP"}  # полное имя протокола — в подсказке
 _FULL_NAME = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)+", re.IGNORECASE)
@@ -257,7 +259,7 @@ def feed_table(lines: list[FeedLine]) -> str:
 # lines of a session log (native_events.format_event) back into events, to draw them like the live feed
 _POOL_BY_TITLE = {key.upper(): key for key in POOL_TITLES}
 _LOG_RE = re.compile(
-    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RELOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS SILENT|ADDRESS|FASTER|LATE|STORM|TORRENT|SERVER REFUSES|SERVER|REFUSED|PART|HUNG|RESUMED|SYN BROKEN):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
+    r"^\[(?P<stamp>\d\d:\d\d:\d\d)\]\s+\S+\s+(?P<kind>SUCCESS|FAIL|LOCKED|UNLOCKED|RELOCKED|RESET|TRY|UNREACHABLE|DNS FORGED|ADDRESS BLOCKED|ADDRESS SILENT|ADDRESS|FASTER|LATE|STORM|TORRENT|SERVER REFUSES|SERVER|REFUSED|PART|HUNG|RESUMED|CHAT END|SYN BROKEN):\s+(?P<host>\S+)(?P<v6>\s+\(IPv6\))?\s+\[(?P<pool>[^\]]+)\](?:\s+‹(?P<app>[^›]+)›)?"
     r"(?:\s+strategy=(?P<s1>\S+)\s+\((?P<ok>\d+)✓/(?P<fail>\d+)✗\)(?:\s+—\s+(?P<reason>.*))?"
     r"|\s+strategy=(?P<s4>\S+)(?:\s+—\s+(?P<why4>.*))?$"
     r"|\s+—\s+(?P<why5>.*)$"
@@ -266,7 +268,7 @@ _LOG_RE = re.compile(
     r"|\s+=\s+strategy\s+(?P<s2>\S+)\s+\((?P<n>\d+)\s+провер\S*\)(?:\s+\|\s+(?P<where2>\S+))?"
     r"|\s+\(strategy\s+(?P<s3>[^,)]+)(?:,\s+(?:(?P<un>\d+)\s+неудач[^)]*|(?P<cut>обрыв по объёму)|(?P<quic>застрял QUIC)|(?P<refused>браузер отверг ответ|стратегия сломала соединение)|(?P<stub>заглушка провайдера вместо сайта)))?\)(?:\s+\|\s+(?P<where3>\S+))?)?\s*$"
 )
-_LOG_KIND = {"SYN BROKEN": "syn_broken", "PART": "part", "HUNG": "hung", "RESUMED": "resumed", "RELOCKED": "relock", "SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS SILENT": "addr_blocked", "ADDRESS": "addr_fallback", "FASTER": "faster", "LATE": "late", "STORM": "storm", "TORRENT": "torrent", "SERVER": "server", "REFUSED": "refused", "SERVER REFUSES": "srv_refuses"}
+_LOG_KIND = {"SYN BROKEN": "syn_broken", "PART": "part", "HUNG": "hung", "RESUMED": "resumed", "CHAT END": "chat_end", "RELOCKED": "relock", "SUCCESS": "success", "FAIL": "fail", "LOCKED": "lock", "UNLOCKED": "unlock", "RESET": "reset", "TRY": "choose", "UNREACHABLE": "unreach", "DNS FORGED": "dns_forged", "ADDRESS BLOCKED": "addr_blocked", "ADDRESS SILENT": "addr_blocked", "ADDRESS": "addr_fallback", "FASTER": "faster", "LATE": "late", "STORM": "storm", "TORRENT": "torrent", "SERVER": "server", "REFUSED": "refused", "SERVER REFUSES": "srv_refuses"}
 
 
 def parse_log_line(line: str) -> dict | None:

@@ -371,6 +371,24 @@ def test_a_call_that_fell_silent_reads_as_discord_shows_it():
     assert pictures([dict(mute, pool="quic")])[0].main_kind == "UDP/QUIC режут"
 
 
+def test_the_service_channel_of_a_call_is_named():
+    from orchestra.block_picture import pictures
+    from orchestra.event_view import FEED_KINDS, parse_log_line
+    from orchestra.native_events import format_event, short_reason
+
+    cut = {"t": 0, "ev": "fail", "pool": "tls", "host": "discord.media", "strategy": "s", "why": "chat_cut", "in": 9000, "out": 4000,
+           "ip": "104.29.139.249", "port": 8443, "app": "discord.exe"}
+    line = format_event(cut)
+    assert "служебный канал звонка замолчал" in line and "никого не слышно" in line and short_reason(cut) == "канал звонка замолчал"
+    assert pictures([cut])[0].main_kind == "служебный канал звонка замолкает"
+    assert "отвечает и через полминуты" in format_event(dict(cut, ev="success", why="chat_ok"))
+    end = dict(cut, ev="chat_end", by="client", dur=21400, wait=9100, resent=1, sni="c-fra.discord.media")
+    line = format_event(end)
+    assert "☎ CHAT END: discord.media" in line and "прожил 21 с, закрыл сам Discord" in line and "ждали ответа 9 с (повторов: 1)" in line
+    assert parse_log_line(line)["ev"] == "chat_end" and "chat_end" not in FEED_KINDS
+    assert "ждали" not in format_event(dict(end, by="server", wait=-1))
+
+
 def test_log_says_a_failure_on_a_down_address_is_not_counted():
     from orchestra.native_events import block_kind, format_event, short_reason
 
