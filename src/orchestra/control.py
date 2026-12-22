@@ -31,6 +31,14 @@ POOL_TITLES = {
 
 
 @dataclass(frozen=True)
+class BanRow:
+    host: str
+    pool: str
+    strategy: str
+    title: str = ""     # название стратегии из каталога; у неизвестной — её же имя
+
+
+@dataclass(frozen=True)
 class SiteRow:
     host: str
     pool: str
@@ -168,10 +176,10 @@ class OrchestraService:
             home = self._home_set = load(self._home_path())
         return check(home, query)
 
-    def bans(self) -> list[tuple[str, str, str, bool]]:
-        """(сайт, протокол, стратегия, системный) — запреты пользователя; встроенных запретов больше нет."""
-        rows = [(host, pool, sid, False) for pool, hosts in self.runner.store.user_blocks().items() for host, ids in hosts.items() for sid in ids]
-        return sorted(rows, key=lambda row: (row[0], row[1], row[2]))
+    def bans(self) -> list[BanRow]:
+        """Запреты пользователя с названиями стратегий; встроенных запретов нет."""
+        rows = [BanRow(host, pool, sid, self.runner.strategy_title(pool, sid)) for pool, hosts in self.runner.store.user_blocks().items() for host, ids in hosts.items() for sid in ids]
+        return sorted(rows, key=lambda row: (row.host, row.pool, row.strategy))
 
     def logs(self) -> list[dict]:
         return list(self.runner.get_log_history())

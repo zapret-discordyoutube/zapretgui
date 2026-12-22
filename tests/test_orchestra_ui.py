@@ -401,6 +401,9 @@ class _Runner:
         self.restarts += 1
         return True
 
+    def strategy_title(self, pool, strategy):
+        return f"Название {strategy}"
+
 
 def test_service_sites_and_actions(tmp_path):
     runner = _Runner(tmp_path / "o.sqlite")
@@ -427,7 +430,7 @@ def test_service_sites_and_actions(tmp_path):
     assert not runner.store.locks().get("quic")
     # no built-in bans any more (owner 2026-12-17): pass on youtube.com is only tried last, the user may ban it
     assert service.ban("youtube.com", "tls", "pass") is True
-    assert all(not system for *_rest, system in service.bans())
+    assert all(ban.title for ban in service.bans())
 
 
 def test_run_log_shows_why_a_strategy_was_tried():
@@ -977,28 +980,37 @@ def test_banned_strategies_have_their_own_page(monkeypatch):
     icons = Path(__file__).resolve().parents[2] / "private_zapretgui" / "dist" / "ico" / "windows11_fluent" / "sidebar"
     if icons.is_dir():
         assert (icons / _WINDOWS11_SIDEBAR_ICON_FILES[PageName.ORCHESTRA_BANS]).is_file()
+    from orchestra.control import BanRow
+    from orchestra.ui.bans_page import count_text
+
     calls = []
+    rows = [BanRow("a.com", "tls", "s1", "Стратегия один"), BanRow("b.com#6", "quic", "s2", "s2")]
     service = SimpleNamespace(
-        bans=lambda: [("a.com", "tls", "s1", False), ("b.com", "quic", "s2", False)],
+        bans=lambda: rows,
         unban=lambda *args: calls.append(("unban", *args)) or True,
         clear_bans=lambda: calls.append(("clear",)) or True,
     )
     page = OrchestraBansPage(orchestra_feature=SimpleNamespace(service=lambda: service))
     # empty: a hint where to ban, nothing to press
-    assert page.bans_list.isHidden() and not page.bans_empty.isHidden() and "правой кнопкой" in page.bans_empty.text()
-    assert not page.unban_btn.isEnabled() and not page.clear_bans_btn.isEnabled()
+    assert page.list_card.isHidden() and page.top.isHidden() and not page.empty_card.isHidden()
+    assert "правой кнопкой" in page.empty_hint.text()
     monkeypatch.setattr(page._action_bg, "run", lambda work, *_: work())
-    page._apply(service.bans())
-    assert page.bans_list.count() == 2 and page.bans_empty.isHidden() and not page.unban_btn.isEnabled()
-    page.bans_list.setCurrentRow(1)
-    assert page.unban_btn.isEnabled()
-    page._unban()
+    page._apply(rows)
+    assert page.empty_card.isHidden() and not page.list_card.isHidden() and page.count_label.text() == "2 запрета"
+    # a row says the site and the name of the strategy, and has its own button (owner 2026-12-22)
+    assert [(r.site.full_text(), r.strategy.full_text()) for r in page.rows] == [("a.com", "Стратегия один"), ("b.com (IPv6)", "s2")]
+    page.rows[1].allow_btn.click()
+    assert calls == [("unban", "b.com#6", "quic", "s2")]
+    assert not page.rows[0].allow_btn.isEnabled()  # until the answer: no second click
+    page._apply(rows)
+    assert page.rows[0].allow_btn.isEnabled()
     # «Снять все» asks first and names how many
     asked = []
     monkeypatch.setattr(page, "_confirm_clear", lambda count: asked.append(count) or False)
     page._clear_bans()
-    assert calls == [("unban", "b.com", "quic", "s2")] and asked == [2]
+    assert len(calls) == 1 and asked == [2]
     monkeypatch.setattr(page, "_confirm_clear", lambda count: True)
     page._clear_bans()
     assert calls[-1] == ("clear",)
+    assert [count_text(n) for n in (1, 3, 11, 21, 25)] == ["1 запрет", "3 запрета", "11 запретов", "21 запрет", "25 запретов"]
     page.cleanup()

@@ -562,10 +562,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Какие стратегии вы запретили оркестратору выбирать и для каких сайтов.",
         "en": "Which strategies you forbade the orchestrator to choose, and for which sites.",
     },
-    "page.orchestra_bans.section.list": {
-        "ru": "Мои запреты",
-        "en": "Your bans",
-    },
     "page.orchestra_whitelist.title": {
         "ru": "Белый список",
         "en": "Whitelist",

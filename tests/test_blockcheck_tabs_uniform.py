@@ -13,6 +13,7 @@ from blockcheck.ui.strategy_scan_widgets import ScanProgressPanel
 from dns.ui.dns_check_widgets import DnsSummaryPanel
 from dns.ui.server_check_widgets import ServerCheckVerdictPanel
 from ui.widgets.check_hero import MASCOT_SIZE, CheckHero
+from ui.widgets.wrap_layout import WrapLayout
 
 
 class TabHeroesTests(unittest.TestCase):
@@ -50,7 +51,7 @@ class TabHeroesTests(unittest.TestCase):
         }
         for name, slot in slots.items():
             with self.subTest(tab=name):
-                self.assertIsInstance(slot, QHBoxLayout)
+                self.assertIsInstance(slot, (QHBoxLayout, WrapLayout))  # a narrow window wraps the row
 
     def test_domain_tab_hero_keeps_the_settings_card_calls(self) -> None:
         hero = CheckHero("fa5s.search-location")
