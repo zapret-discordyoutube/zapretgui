@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -81,10 +82,36 @@ class TelegramProxyFeature:
         return "Telegram Proxy: выкл"
 
     def connect_status_changed(self, callback) -> None:
-        try:
-            self.get_proxy_manager().status_changed.connect(callback)
-        except Exception:
-            pass
+        """Подписать значок в трее на состояние прокси, не задерживая окно.
+
+        Первое обращение загружает модули прокси и asyncio. На медленном диске это 3–8 секунд, и окно всё это время
+        стояло (автоотчёты 2026-12-22: зависание при запуске, StartupTrayInit 8041 мс). Поэтому до первой загрузки
+        модули и менеджер готовит общая дорожка запуска, а подписка делается уже в потоке окна.
+        """
+
+        def connect() -> None:
+            try:
+                self.get_proxy_manager().status_changed.connect(callback)
+            except Exception:
+                pass
+
+        from app.ui_thread_marshaller import shared_ui_thread_marshaller
+
+        marshaller = shared_ui_thread_marshaller()
+        if marshaller is None or not marshaller.is_ui_thread() or "telegram_proxy.manager" in sys.modules:
+            connect()
+            return
+
+        def prepare() -> None:
+            try:
+                self.get_proxy_manager()
+            except Exception:
+                return
+            marshaller.post(connect)
+
+        from main.post_startup_threading import enqueue_subsystem_task
+
+        enqueue_subsystem_task("telegram_proxy", "TrayTelegramProxyStatus", prepare)
 
     def cleanup(self) -> None:
         self._tray_toggle_state.pending_count = 0
