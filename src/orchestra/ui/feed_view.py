@@ -1,12 +1,16 @@
 """Лента «Что происходит» как список с моделью: новые строки вставляются сверху, рисуются только видимые.
 
 Строка одна и короткая (owner 2026-12-17: «много текста, мусорно… вместо текста давай иконки»):
-цветная полоска и иконка вердикта, время, сайт, протокол, стратегия, счёт и только у неудач —
-короткая причина («обрыв 17 КБ», «тишина»). Полная причина с видом блокировки и подробности
-соединения — во всплывающей подсказке.
+цветная полоска и иконка события, время, сервер полным именем, метка IPv6, протокол, программа, стратегия,
+секундомер (время ответа, у звонка — трубка и пинг), стрелка (сколько пришло), счёт и конец строки: причина
+неудачи, скорость или что случилось. Лишняя ширина окна достаётся имени сервера, а не стратегии; в узком окне
+сначала уходит объём, потом время ответа (owner 2026-12-22: «при расширении нужно домен растягивать, а не
+стратегию», «больше данных показывать через значки, чтобы всё влезало»). Остальное — во всплывающей подсказке.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, QRect, QRectF, QSize, QSortFilterProxyModel, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
@@ -26,11 +30,64 @@ _KIND_ICON = {
     "dpi_changed": FluentIcon.SYNC,
     "reset": FluentIcon.DELETE,
     "choose": FluentIcon.RIGHT_ARROW,
+    "unreach": FluentIcon.REMOVE_FROM,
+    "dns_forged": FluentIcon.FINGERPRINT,
+    "addr_blocked": FluentIcon.MUTE,
+    "addr_fallback": FluentIcon.ROTATE,
+    "faster": FluentIcon.SPEED_HIGH,
+    "late": FluentIcon.RETURN,
+    "storm": FluentIcon.MEGAPHONE,
+    "torrent": FluentIcon.SHARE,
+    "server": FluentIcon.SEARCH,
+    "refused": FluentIcon.SKIP_FORWARD,
+    "srv_refuses": FluentIcon.REMOVE,
+    "line_down": FluentIcon.WIFI,
+    "line_up": FluentIcon.WIFI,
+    "relock": FluentIcon.PIN,
+    "part": FluentIcon.TILES,
+    "hung": FluentIcon.CUT,
+    "resumed": FluentIcon.PLAY,
 }
+_WAIT_ICON, _CALL_ICON, _GOT_ICON = FluentIcon.STOP_WATCH, FluentIcon.PHONE, FluentIcon.DOWNLOAD
+
+
+@dataclass(frozen=True)
+class Columns:
+    """Ширина столбцов в точках; 0 — столбец в этом окне не помещается."""
+
+    name: int
+    app: int
+    strategy: int
+    wait: int
+    got: int
+    counts: int
+    words: int
+
+
+def columns(free: int, unit: int, counts: int, full: int) -> Columns:
+    """Делит место после времени, значка и протокола (unit — ширина цифры, full — самого длинного имени сервера).
+
+    Главное в строке — имя сервера: пока оно не показано целиком, вся лишняя ширина его. Числа со значками
+    появляются, когда имени и стратегии уже есть где стоять, а в тесном окне первой уходит программа, потом стратегия."""
+    app, words, number = unit * 12, unit * 15, unit * 10
+    rest = free - words - counts
+    if rest - app < unit * (20 + 12):
+        app = 0
+    rest = max(0, rest - app)
+    wait = number if rest - number >= full + unit * 20 else 0
+    got = number if wait and rest - 2 * number >= full + unit * 20 else 0
+    rest -= wait + got
+    name = min(full, max(rest - unit * 20, round(rest * 0.65)))
+    if rest < unit * (16 + 8):
+        name = rest
+    return Columns(name=name, app=app, strategy=rest - name, wait=wait, got=got, counts=counts, words=words)
 
 
 def _tooltip(line: FeedLine) -> str:
-    parts = [f"{line.host} · {line.pool_title} · {line.word}", line.strategy]
+    parts = [f"{line.host} · {line.pool_title} · {line.word}"]
+    if line.site:
+        parts.append(f"сервер сайта {line.site}: стратегия подбирается под этим именем")
+    parts.append(" · ".join(part for part in (line.strategy, line.app, line.counts) if part))
     if line.reason:
         parts.append(line.reason)
     if line.details:
@@ -98,7 +155,7 @@ class FeedFilter(QSortFilterProxyModel):
 
 
 class FeedDelegate(QStyledItemDelegate):
-    """Одна строка: полоска, иконка, время, сайт, протокол, программа, стратегия, счёт, короткая причина."""
+    """Одна строка: полоска, время, значок события, сервер, v6, протокол, программа, стратегия, числа, счёт, слова."""
 
     def __init__(self, colors_provider, parent=None) -> None:
         super().__init__(parent)
@@ -138,17 +195,28 @@ class FeedDelegate(QStyledItemDelegate):
         if getattr(self, "_widths_key", None) != key:
             from orchestra.control import POOL_TITLES
 
-            titles = list(POOL_TITLES.values()) + ["UDP (прочее)", "TCP (прочее)"]
+            titles = [title for title in POOL_TITLES.values() if "(" not in title]  # «UDP (прочее)» в строке — просто UDP
             self._widths_key = key
             self._widths_val = (max(metrics.horizontalAdvance(t) for t in titles) + 12 + 10,
                                 metrics.horizontalAdvance("✓ 9999  ✗ 999") + 10)
         return self._widths_val
 
-    def _icon(self, kind: str, color: str):
-        key = (kind, color)
+    def _name_width(self, font: QFont) -> int:
+        """Сколько нужно самому длинному имени сервера видео (кэши провайдеров длиннее серверов Google)."""
+        key = font.key()
+        if getattr(self, "_name_key", None) != key:
+            bold = QFont(font)
+            bold.setBold(True)
+            self._name_key, self._name_val = key, QFontMetrics(bold).horizontalAdvance("rr2---sn-gvnuxaxjvh-nbjl.googlevideo.com") + 12
+        return self._name_val
+
+    def _pixmap(self, icon: FluentIcon, color: QColor, size: int, ratio: float):
+        """Готовая картинка значка: SVG рисовался заново на каждой строке при каждой перерисовке."""
+        key = (icon, color.rgba(), size, ratio)
         if key not in self._icons:
-            icon = _KIND_ICON.get(kind)
-            self._icons[key] = icon.icon(color=QColor(color)) if icon is not None else None
+            if len(self._icons) > 200:
+                self._icons.clear()
+            self._icons[key] = icon.icon(color=color).pixmap(QSize(size, size), ratio)
         return self._icons[key]
 
     def paint(self, painter: QPainter, option, index) -> None:
@@ -200,34 +268,61 @@ class FeedDelegate(QStyledItemDelegate):
             painter.drawText(QRect(x, r.top(), max(0, width - 8), h), align, shown)
             x += width
 
-        unit = fm.horizontalAdvance("0")
-        text(line.stamp, sm.horizontalAdvance("00:00:00") + 12, muted, small)
-        icon = self._icon(line.kind, tone_hex)
-        size = min(16, h - 8)
-        if icon is not None:
-            icon.paint(painter, QRect(x, r.top() + (h - size) // 2, size, size))
-        x += size + 10
-        text(line.host, unit * 22, fg, base, bold=True)
-        # the protocol column fits the longest protocol name («UDP (прочее)» ran over the strategy) and the
-        # counts column fits "✓ 9999 ✗ 999" (22.0.0.13 cut "✓ 202 …"); measured once per font
-        chip_col, counts_w = self._widths(sm)
-        if line.pool_title:
-            chip_w = sm.horizontalAdvance(line.pool_title) + 12
+        ratio = painter.device().devicePixelRatioF() if painter.device() is not None else 1.0
+
+        def picture(icon: FluentIcon, color: QColor, side: int) -> None:
+            painter.drawPixmap(QRect(x, r.top() + (h - side) // 2, side, side), self._pixmap(icon, color, side, ratio))
+
+        def tag(value: str) -> int:
+            """Закруглённая метка; возвращает её ширину."""
+            width = sm.horizontalAdvance(value) + 12
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(chip)
-            painter.drawRoundedRect(QRectF(x, r.top() + (h - sm.height() - 4) / 2, chip_w, sm.height() + 4), 4, 4)
+            painter.drawRoundedRect(QRectF(x, r.top() + (h - sm.height() - 4) / 2, width, sm.height() + 4), 4, 4)
             painter.setFont(small)
             painter.setPen(fg)
-            painter.drawText(QRect(x, r.top(), chip_w, h), Qt.AlignmentFlag.AlignCenter, line.pool_title)
+            painter.drawText(QRect(x, r.top(), width, h), Qt.AlignmentFlag.AlignCenter, value)
+            return width
+
+        def number(icon: FluentIcon, value: str, width: int) -> None:
+            nonlocal x
+            if not width:
+                return
+            left = x
+            if value:
+                side = min(12, h - 10)
+                picture(icon, muted, side)
+                x += side + 5
+                text(value, width - side - 5, muted, small)
+            x = left + width
+
+        unit = fm.horizontalAdvance("0")
+        text(line.stamp, sm.horizontalAdvance("00:00:00") + 12, muted, small)
+        icon = _KIND_ICON.get(line.kind)
+        size = min(16, h - 8)
+        if icon is not None:
+            picture(icon, tone, size)
+        x += size + 10
+        # the protocol column fits the longest protocol name and the counts column fits "✓ 9999 ✗ 999"
+        # (22.0.0.13 cut "✓ 202 …"); measured once per font
+        chip_col, counts_w = self._widths(sm)
+        v6_col = sm.horizontalAdvance("v6") + 12 + 6
+        cols = columns(r.right() - x - v6_col - chip_col, unit, counts_w, self._name_width(base))
+        text(line.name or line.host, cols.name, fg, base, bold=True)
+        if line.v6:
+            tag("v6")
+        x += v6_col
+        if line.pool_title:
+            tag(line.row_pool or line.pool_title)
         x += chip_col
-        # which program asked for the site: a browser, a game, Discord (owner 2026-12-19)
-        text(line.app, unit * 13, muted, small)
-        right_w = unit * 16
-        strategy_w = max(0, r.right() - x - right_w - counts_w)
-        text(line.strategy, strategy_w, muted, small)
-        text(line.counts, counts_w, muted, small)
+        # which program asked for the site: a browser, a game, Discord (owner 2026-12-19); «.exe» есть у всех
+        text(line.app.removesuffix(".exe"), cols.app, muted, small)
+        text(line.strategy, cols.strategy, muted, small)
+        number(_CALL_ICON if line.call else _WAIT_ICON, line.wait, cols.wait)
+        number(_GOT_ICON, line.got, cols.got)
+        text(line.counts, cols.counts, muted, small)
         if line.short:
-            text(line.short, right_w, tone, small, right=True)
+            text(line.short, cols.words, muted if line.short_tone == "muted" else tone, small, right=True)
         painter.restore()
 
 

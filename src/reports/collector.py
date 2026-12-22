@@ -33,6 +33,28 @@ def subnet_of(ip: str) -> str:
     return str(ipaddress.ip_network(f"{addr}/{prefix}", strict=False))
 
 
+def _note_facts(facts: dict, event: dict, offset: float) -> None:
+    """Подробности строки, без которых о сбое приходилось гадать (ZAP-0488 2026-12-22, «5000 мс» в Discord и перебор на видео):
+
+    at / last — на какой секунде окна это случилось впервые и в последний раз (раньше порядок событий внутри десяти минут
+    был не виден); kb — больше всего пришло от сервера; ping, lost — худший пинг звонка и сколько пингов осталось без ответа;
+    wait — дольше всего ждали ответа на запрос, мс; sent — повторов без ответа."""
+    def number(name: str) -> float:
+        try:
+            return float(event.get(name) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    second = max(0, int(offset))
+    facts.setdefault("at", second)
+    if second > facts["at"]:
+        facts["last"] = second
+    lost = number("pings") - number("pongs")
+    for name, value in (("kb", number("in") / 1024), ("ping", number("ping")), ("lost", lost), ("wait", number("wait")), ("sent", number("resent"))):
+        if value >= 1 and value > facts.get(name, 0):
+            facts[name] = int(value)
+
+
 class Collector:
     def __init__(self, *, clock=time.time, window_s: int = WINDOW_S, offset: float | None = None) -> None:
         self._clock = clock
@@ -40,7 +62,7 @@ class Collector:
         # своё смещение окон у каждой установки: 50 тысяч программ не приходят на сервер в одну секунду
         self._offset = random.uniform(0, window_s) if offset is None else offset
         self._lock = threading.Lock()
-        self._rollup: dict[tuple, list] = {}
+        self._rollup: dict[tuple, list] = {}  # ключ -> [сколько, времена ответа, подробности]
         self._errors: dict[tuple, dict] = {}
         self._plain: list[dict] = []
         self._fails: dict[str, list[float]] = {}
@@ -69,10 +91,11 @@ class Collector:
         except (TypeError, ValueError):
             ms = 0.0
         with self._lock:
-            slot = self._rollup.setdefault(key, [0, []])
+            slot = self._rollup.setdefault(key, [0, [], {}])
             slot[0] += 1
             if ms > 0 and len(slot[1]) < 50:
                 slot[1].append(ms)
+            _note_facts(slot[2], event, now - key[0])
             if result == "ok":
                 self._oks[host] = now
             elif result == "late":
@@ -134,7 +157,7 @@ class Collector:
         out: list[dict] = []
         with self._lock:
             for key in [k for k in self._rollup if force or k[0] + self._window <= now]:
-                count, times = self._rollup.pop(key)
+                count, times, facts = self._rollup.pop(key)
                 start, host, subnet, pool, strategy, result, why, app = key
                 row = {"kind": "verdict", "t": int(start), "host": host, "subnet": subnet, "proto": pool,
                        "strategy": strategy, "result": result, "count": count}
@@ -144,6 +167,7 @@ class Collector:
                     row["app"] = app
                 if times:
                     row["ms"] = int(statistics.median(times))
+                row.update(facts)
                 out.append(row)
             for key in [k for k in self._features if force or k[0] + self._window <= now]:
                 count, times = self._features.pop(key)

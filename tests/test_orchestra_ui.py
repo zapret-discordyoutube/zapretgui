@@ -73,7 +73,7 @@ def test_feed_is_a_table_and_logs_read_back():
     assert parse_log_line("[18:16:56] 🔒 LOCKED: zapret.moe [TLS] = strategy multidisorder_w3 (3 проверок)")["n"] == "3"
     line = format_event({"t": 1, "ev": "unlock", "pool": "tls", "host": "googlevideo.com", "strategy": "s1", "n": 3, "had": 64, "held": 5,
                          "ip": "74.125.110.166"})
-    assert line.endswith("(strategy s1, 3 неудач подряд; до этого удач: 64, последний сервер 74.125.110.166, ещё неудач на новых серверах: 5)")
+    assert line.endswith("(strategy s1, 3 неудачи подряд; до этого удач: 64, последний сервер 74.125.110.166, ещё неудач на новых серверах: 5)")
     assert parse_log_line(line)["ev"] == "unlock"
     unlock = parse_log_line("[18:26:44] 🔓 UNLOCKED: chatgpt.com [TLS] (strategy s1, 3 неудач подряд)")
     assert unlock["ev"] == "unlock" and unlock["strategy"] == "s1"
@@ -863,6 +863,13 @@ def test_a_late_engine_says_who_took_the_time():
     worked = format_event({**base, "ms": 600, "busy": 500, "orch": 450})
     assert "подбор стратегий 450 мс" in worked and "не давала" not in worked
     assert parse_log_line(waited) is None and feed_line({**base, "ms": 1300}, {}) is None
+    # since 22.0.1.83 the engine tells its own processor time and the load of the computer (owner's PC 2026-12-22: 2239 ms
+    # "of handling" were Windows holding the engine at 100 % load)
+    held = format_event({**base, "ms": 2239, "busy": 2239, "orch": 0, "own": 15, "cpu": 100})
+    assert "сам движок работал не больше 15 мс" in held and "процессор компьютера занят на 100 %" in held
+    really = format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": 490, "cpu": 40})
+    assert "обработка заняла 500 мс, из них подбор стратегий 450 мс" in really and "занят на 40 %" in really
+    assert "занят на" not in format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": -1, "cpu": -1})
 
 
 def test_the_second_name_of_the_video_servers_has_a_spare_too():

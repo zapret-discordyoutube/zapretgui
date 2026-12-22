@@ -80,6 +80,22 @@ class Settings:
     programs: list[str] = field(default_factory=list)
 
 
+_ACTIONS = {
+    "pin": "закрепил стратегию", "unpin": "снял закрепление", "ban": "запретил стратегию", "unban": "снял запрет",
+    "forget": "забыл сайт", "reset": "сбросил обучение", "clear_bans": "снял все запреты",
+}
+
+
+def _note_action(name: str) -> None:
+    """Что человек поменял руками: без этого «все сайты вдруг учатся заново» в отчёте не отличить от потери базы
+    (ZAP-0488 2026-12-22). Сайт и стратегия в отчёт не идут."""
+    from log.log import log
+    from reports.public import submit_feature
+
+    log(f"Оркестратор: человек {_ACTIONS[name]}, движок применит это после перезапуска", "INFO")
+    submit_feature("orchestra", "action", name)
+
+
 class OrchestraService:
     def __init__(self, runner):
         self.runner = runner
@@ -202,25 +218,31 @@ class OrchestraService:
         host = normalize_host(host)
         if not host or not strategy or pool not in ASKEY_ALL:
             raise ValueError("нужны сайт, протокол и стратегия")
+        _note_action("pin")
         return self._apply(lambda store: store.set_user_lock(pool, host, strategy))
 
     def unpin(self, host: str, pool: str) -> bool:
         host = normalize_host(host)
+        _note_action("unpin")
         return self._apply(lambda store: store.remove_lock(pool, host))
 
     def ban(self, host: str, pool: str, strategy: str) -> bool:
         host = normalize_host(host)
+        _note_action("ban")
         return self._apply(lambda store: store.add_user_block(pool, host, strategy))
 
     def unban(self, host: str, pool: str, strategy: str) -> bool:
         host = normalize_host(host)
+        _note_action("unban")
         return self._apply(lambda store: store.remove_user_block(pool, host, strategy))
 
     def forget(self, host: str, pool: str) -> bool:
         host = normalize_host(host)
+        _note_action("forget")
         return self._apply(lambda store: store.forget_host(pool, host))
 
     def clear_learned(self) -> bool:
+        _note_action("reset")
         return self._apply(lambda store: store.clear_learned())
 
     # ---- передача знаний на другое устройство (orchestra.knowledge_transfer) ----------------------
@@ -236,6 +258,7 @@ class OrchestraService:
         return receive(code, self._apply)
 
     def clear_bans(self) -> bool:
+        _note_action("clear_bans")
         return self._apply(lambda store: store.clear_user_blocks())
 
     def set_rules(self, lock_successes: int, unlock_fails: int) -> bool:

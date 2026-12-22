@@ -347,7 +347,7 @@ def unlock_reason(n: int) -> str:
         return "заглушка провайдера вместо сайта"
     if n < 0:
         return "обрыв по объёму"
-    return f"{n} неудач подряд" if n else ""
+    return f"{n} {_plural(n, 'неудача', 'неудачи', 'неудач')} подряд" if n else ""
 
 SHORT_TEXT = {
     "cut": "обрыв {kb} КБ",
@@ -364,7 +364,7 @@ SHORT_TEXT = {
     "stalled_late": "замер {kb} КБ позже",
     "client_alert": "отказ браузера",
     "client_alert_late": "отказ браузера",
-    "fake_reached": "подделка дошла до сервера",
+    "fake_reached": "подделка дошла",
     "unheard": "ответ не принят",
     "dpi_redirect": "заглушка",
     "closed_early": "закрыто сразу",
@@ -383,7 +383,9 @@ def short_reason(event: dict) -> str:
         return ""
     kb = max(1, round(_count(event.get("in")) / 1024))
     kbs = _count(event.get("kbs"))
-    return template.format(kb=kb, kbs=kbs if kbs > 0 else "?").replace(" ? КБ/с", "")
+    text = template.format(kb=kb, kbs=kbs if kbs > 0 else "?").replace(" ? КБ/с", "")
+    again = _count(event.get("resent"))
+    return f"{text} ×{again}" if again > 1 else text
 
 
 def block_kind(event: dict) -> str:
@@ -588,12 +590,16 @@ def lag_text(event: dict) -> str:
     пакеты движок принимал за молчание сайтов: 30 ложных неудач в одну секунду (журнал пользователя)."""
     ms, busy, orch = _count(event.get("ms")), _count(event.get("busy")), _count(event.get("orch"))
     n = _count(event.get("n"))
-    if busy * 2 >= ms:
+    own, cpu = event.get("own"), event.get("cpu")  # с 22.0.1.83: время процессора у движка и загрузка компьютера
+    if busy * 2 >= ms and isinstance(own, int) and 0 <= own * 2 < busy:
+        why = f"обработка растянулась на {busy} мс, но сам движок работал не больше {own} мс: его держала Windows (занят процессор или диск)"
+    elif busy * 2 >= ms:
         why = f"обработка заняла {busy} мс, из них подбор стратегий {orch} мс"
     else:
         why = f"сама обработка заняла {busy} мс, остальное время пакеты ждали: Windows не давала движку процессор"
     more = f", таких задержек с прошлой строки: {n}" if n > 1 else ""
-    return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | пакетов {_count(event.get('packets'))} · "
+    load = f"процессор компьютера занят на {cpu} % · " if isinstance(cpu, int) and cpu >= 0 else ""
+    return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | {load}пакетов {_count(event.get('packets'))} · "
             f"новых соединений {_count(event.get('fresh'))}{more}")
 
 
@@ -618,13 +624,13 @@ OWN_SERVER_NOTE = "записано только этому серверу, не
 
 def _attempts(n: int) -> str:
     """«1 попытка», «3 попытки», «5 попыток»."""
+    return f"{n} {_plural(n, 'попытка', 'попытки', 'попыток')}"
+
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
     if n % 10 == 1 and n % 100 != 11:
-        word = "попытка"
-    elif 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
-        word = "попытки"
-    else:
-        word = "попыток"
-    return f"{n} {word}"
+        return one
+    return few if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else many
 
 
 def _kb(n: int) -> str:
@@ -647,6 +653,11 @@ def app_tag(event: dict) -> str:
     """« ‹chrome.exe›» after the protocol of a log line: which program asked for the site (owner 2026-12-19)."""
     app = app_name(event)
     return f" ‹{app}›" if app else ""
+
+
+def _server_tail(event: dict) -> str:
+    """« | rr1---sn-u14g55-5c.googlevideo.com»: на каком сервере сайта это решилось (движок с 22.0.1.83)."""
+    return f" | {event['sni']}" if event.get("sni") else ""
 
 
 def format_event(event: dict) -> str | None:
@@ -673,12 +684,12 @@ def format_event(event: dict) -> str | None:
         why = f" — {OWN_SERVER_NOTE}{why.replace(' — ', ': ', 1) if why.startswith(' — ') else why}" if n == 1 else why
         return f"[{stamp}] ✗ FAIL: {host} [{pool}]{app_tag(event)} strategy={strategy} ({ok}✓/{fail}✗){why}"
     if kind == "lock":
-        return f"[{stamp}] 🔒 LOCKED: {host} [{pool}] = strategy {strategy} ({n} проверок)"
+        return f"[{stamp}] 🔒 LOCKED: {host} [{pool}] = strategy {strategy} ({n} проверок)" + _server_tail(event)
     if kind == "unlock":
         # n < 0: one cut by volume (-1) or a stuck QUIC handshake (-2) was the proof, not failures in a row
         reason = unlock_reason(n)
         reason = f", {reason}{unlock_facts(event)}" if reason else ""
-        return f"[{stamp}] 🔓 UNLOCKED: {host} [{pool}] (strategy {strategy}{reason})"
+        return f"[{stamp}] 🔓 UNLOCKED: {host} [{pool}] (strategy {strategy}{reason})" + _server_tail(event)
     if kind == "dpi_changed":
         return (f"[{stamp}] ⚠️ DPI CHANGED [{pool}]: закреплённые стратегии перестали работать почти на всех сайтах сразу: "
                 f"сброшено закреплений: {n}, оркестратор переучивается")
@@ -696,7 +707,7 @@ def format_event(event: dict) -> str | None:
         who = host or where
         return f"[{stamp}] ⛔ UNREACHABLE: {who} [{pool}]{app_tag(event)} — {unreach_text(event)}" + (f" | {where}" if who != where else "")
     if kind == "server":
-        return f"[{stamp}] 🧭 SERVER: {host} [{pool}] — {server_text(event)}"
+        return f"[{stamp}] 🧭 SERVER: {host} [{pool}] — {server_text(event)}" + _server_tail(event)
     if kind == "srv_refuses":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🙅 SERVER REFUSES: {host} [{pool}]{app_tag(event)} — {srv_refuses_text(event)}" + (f" | {where}" if where else "")
@@ -723,7 +734,7 @@ def format_event(event: dict) -> str | None:
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🧲 TORRENT: {host} [{pool}]{app_tag(event)} — {torrent_text(event)}" + (f" | {where}" if where else "")
     if kind == "syn_broken":
-        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        where = details_text({key: event.get(key) for key in ("sni", "ip", "port")})
         return (f"[{stamp}] ⚠ SYN BROKEN: {host} [{pool}]{app_tag(event)} strategy={strategy} — на первый пакет с данными "
                 f"стратегии сервер не ответил: адрес не закрыт, неудача записана стратегии" + (f" | {where}" if where else ""))
     if kind == "late":
