@@ -281,6 +281,14 @@ def relock_text(event: dict) -> str:
     return f"закрепление возвращено: {why}"
 
 
+def part_text(event: dict) -> str:
+    """Часть сайта на своих серверах получает свой подбор (движок: orch_part). n 1 — обрыв по объёму, 0 — неудачи подряд."""
+    where = f" ({event.get('net')})" if event.get("net") else ""
+    why = ("там провайдер обрывает большие ответы, а остальной сайт открывается" if _count(event.get("n")) == 1
+           else "там не работает то, что открывает остальной сайт")
+    return f"часть сайта {site_label(str(event.get('from') or '?'))} на своих серверах{where}: {why}. Дальше у неё свой подбор и своё закрепление"
+
+
 def choose_reason(n: int, host: str = "", event: dict | None = None) -> str:
     """Why a strategy was chosen (the n of a choose event); 8 names the other IP family of this site, 12 (a probe of a
     locked site) the lock it may beat and how fast that one answers here."""
@@ -673,6 +681,9 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] 📶 LINE: {line_text(event)}"
     if kind == "relock":
         return f"[{stamp}] 🔒 RELOCKED: {host} [{pool}] = strategy {strategy} — {relock_text(event)}"
+    if kind == "part":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 🧩 PART: {host} [{pool}] — {part_text(event)}" + (f" | {where}" if where else "")
     if kind == "lag":
         return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
     if kind == "storm":

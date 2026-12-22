@@ -1419,7 +1419,7 @@ class OrchestraRunner:
             action = "redirect" if event.get("redirect") else "hosts" if event.get("ip") else "noname" if event.get("noname") else "probe"
             submit_address(str(event.get("host") or ""), str(event.get("bad_ip") or ""),
                            str(event.get("probe") or event.get("probe_was") or ""), action)
-        if kind in ("line_up", "relock", "dpi_changed"):
+        if kind in ("line_up", "relock", "dpi_changed", "part"):
             # как часто неудачи были не о стратегиях: по этим счётчикам видно, не ошибается ли сам признак
             from reports.public import submit_feature
 

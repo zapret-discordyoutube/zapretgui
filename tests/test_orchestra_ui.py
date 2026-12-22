@@ -878,6 +878,23 @@ def test_torrent_peers_are_one_line_of_the_summary_and_do_not_push_out_the_sites
     assert len(lines) == 4 and "doh.sb" in lines[3]
 
 
+def test_part_of_a_site_learned_apart_is_said_in_words():
+    from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, feed_line, parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "part", "pool": "tls", "host": "s.elementagames.com", "strategy": "pass", "ok": 0, "fail": 0, "n": 1,
+             "from": "elementagames.com", "ip": "13.33.235.41", "net": "13.33.0.0/16"}
+    text = format_event(event)
+    assert "🧩 PART: s.elementagames.com [TLS] — часть сайта elementagames.com на своих серверах (13.33.0.0/16)" in text
+    assert "обрывает большие ответы" in text and text.endswith("| 13.33.235.41")
+    assert "не работает то, что открывает остальной сайт" in format_event(dict(event, n=0))
+    assert "part" in FEED_KINDS and "part" in IMPORTANT_KINDS
+    parsed = parse_log_line(text)
+    assert parsed["ev"] == "part" and parsed["host"] == "s.elementagames.com"
+    line = feed_line(parsed, {}, FEED_KINDS)
+    assert line.word == "свой подбор для части сайта" and "elementagames.com" in line.reason and "13.33.235.41" in line.details
+
+
 def test_line_that_stands_still_is_said_in_words():
     from orchestra.event_view import FEED_KINDS, feed_line, parse_log_line
     from orchestra.native_events import format_event
