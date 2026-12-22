@@ -67,6 +67,31 @@ def test_the_width_goes_to_the_name_first():
     assert huge.name == full and huge.strategy > wide.strategy
     for free in range(260, 1500, 7):
         cols = columns(free, unit, counts, full)
-        assert cols.name + cols.app + cols.strategy + cols.wait + cols.got + cols.counts + cols.words <= max(free, counts + unit * 15)
+        assert cols.name + cols.app + cols.strategy + cols.wait + cols.got + cols.counts + cols.words <= max(free, counts + unit * 17)
         assert min(cols.name, cols.strategy) >= 0
         assert cols.name == full or not cols.wait  # the numbers never push the name out
+
+
+def test_the_reason_of_a_failure_is_readable_in_a_usual_window():
+    # 22.0.1.84 on win10, window 1296 wide: «канал звонка замолчал» was shown as «канал звонка…»
+    from PyQt6.QtGui import QFont, QFontMetrics
+    from PyQt6.QtWidgets import QApplication
+
+    from orchestra.event_view import _KIND_SHORT
+    from orchestra.native_events import SHORT_TEXT
+    from orchestra.ui.feed_view import columns
+
+    app = QApplication.instance() or QApplication([])
+    base = QFont(app.font())
+    base.setPixelSize(14)
+    small = QFont(base)
+    small.setPixelSize(12)
+    metrics = QFontMetrics(small)
+    bold = QFont(base)
+    bold.setBold(True)
+    full = QFontMetrics(bold).horizontalAdvance("rr2---sn-gvnuxaxjvh-nbjl.googlevideo.com") + 12
+    unit = metrics.horizontalAdvance("0")
+    cols = columns(unit * 105, unit, metrics.horizontalAdvance("✓ 9999  ✗ 999") + 10, full)
+    texts = [text.format(kb=17, kbs=48) for text in SHORT_TEXT.values()] + list(_KIND_SHORT.values())
+    cut = [text for text in texts if metrics.horizontalAdvance(text) > cols.words - 8]
+    assert not cut

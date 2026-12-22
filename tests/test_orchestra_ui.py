@@ -379,7 +379,7 @@ def test_the_service_channel_of_a_call_is_named():
     cut = {"t": 0, "ev": "fail", "pool": "tls", "host": "discord.media", "strategy": "s", "why": "chat_cut", "in": 9000, "out": 4000,
            "ip": "104.29.139.249", "port": 8443, "app": "discord.exe"}
     line = format_event(cut)
-    assert "служебный канал звонка замолчал" in line and "никого не слышно" in line and short_reason(cut) == "канал звонка замолчал"
+    assert "служебный канал звонка замолчал" in line and "никого не слышно" in line and short_reason(cut) == "звонок затих"
     assert pictures([cut])[0].main_kind == "служебный канал звонка замолкает"
     assert "отвечает и через полминуты" in format_event(dict(cut, ev="success", why="chat_ok"))
     end = dict(cut, ev="chat_end", by="client", dur=21400, wait=9100, resent=1, sni="c-fra.discord.media")

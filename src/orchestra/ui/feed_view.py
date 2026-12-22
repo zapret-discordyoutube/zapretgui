@@ -70,15 +70,15 @@ def columns(free: int, unit: int, counts: int, full: int) -> Columns:
 
     Главное в строке — имя сервера: пока оно не показано целиком, вся лишняя ширина его. Числа со значками
     появляются, когда имени и стратегии уже есть где стоять, а в тесном окне первой уходит программа, потом стратегия."""
-    app, words, number = unit * 12, unit * 15, unit * 10
+    app, words, number, plan = unit * 12, unit * 17, unit * 10, unit * 18  # words: «обрыв 17 КБ позже» целиком
     rest = free - words - counts
     if rest - app < unit * (20 + 12):
         app = 0
     rest = max(0, rest - app)
-    wait = number if rest - number >= full + unit * 20 else 0
-    got = number if wait and rest - 2 * number >= full + unit * 20 else 0
+    wait = number if rest - number >= full + plan else 0
+    got = number if wait and rest - 2 * number >= full + plan else 0
     rest -= wait + got
-    name = min(full, max(rest - unit * 20, round(rest * 0.65)))
+    name = min(full, max(rest - plan, round(rest * 0.65)))
     if rest < unit * (16 + 8):
         name = rest
     return Columns(name=name, app=app, strategy=rest - name, wait=wait, got=got, counts=counts, words=words)
