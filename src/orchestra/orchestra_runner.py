@@ -192,6 +192,8 @@ class OrchestraRunner:
 
         # Стратегии пулов последней сборки: {askey: [(id, название)]}
         self._pool_titles: Dict[str, List[tuple[str, str]]] = {}
+        self._entries: Dict[str, object] = {}
+        self._families: Optional[Dict[str, str]] = None
         self.last_config_problems: list = []
 
         # Белый список (exclude list) - домены которые НЕ обрабатываются
@@ -740,6 +742,8 @@ class OrchestraRunner:
         for key, pool in config.pools.items():
             titles[key] = [(s.strategy_id, names.get(s.strategy_id, s.strategy_id)) for s in pool]
         self._pool_titles = titles
+        self._entries = {entry.strategy_id: entry for catalog in catalogs.values() for entry in catalog.values()}
+        self._families = None
         self.last_config_problems = list(config.problems())
         return config
 
@@ -770,6 +774,16 @@ class OrchestraRunner:
             if sid == strategy_id:
                 return title
         return strategy_id
+
+    def strategy_family(self, strategy_id: str) -> str:
+        """Способ обхода стратегии (подмена, разделение…) для значка на странице запретов: ключ profile.strategy_families.
+
+        Считается при первом вопросе, а не при каждом запуске движка."""
+        if self._families is None:
+            from profile.strategy_families import strategy_family_keys
+
+            self._families = strategy_family_keys(self._entries)
+        return self._families.get(strategy_id, "other")
 
     def _write_runtime_config(self) -> str:
         config = self.build_config()

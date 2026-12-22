@@ -404,6 +404,9 @@ class _Runner:
     def strategy_title(self, pool, strategy):
         return f"Название {strategy}"
 
+    def strategy_family(self, strategy):
+        return "fake"
+
 
 def test_service_sites_and_actions(tmp_path):
     runner = _Runner(tmp_path / "o.sqlite")
@@ -981,34 +984,37 @@ def test_banned_strategies_have_their_own_page(monkeypatch):
     if icons.is_dir():
         assert (icons / _WINDOWS11_SIDEBAR_ICON_FILES[PageName.ORCHESTRA_BANS]).is_file()
     from orchestra.control import BanRow
-    from orchestra.ui.bans_page import count_text
+    from orchestra.ui.bans_page import count_text, site_icon
 
     calls = []
-    rows = [BanRow("a.com", "tls", "s1", "Стратегия один"), BanRow("b.com#6", "quic", "s2", "s2")]
+    rows = [BanRow("a.com", "quic", "s0", "Стратегия ноль"), BanRow("a.com", "tls", "s1", "Стратегия один", "fake"),
+            BanRow("youtube.com#6", "tls", "s2", "s2")]
     service = SimpleNamespace(
         bans=lambda: rows,
         unban=lambda *args: calls.append(("unban", *args)) or True,
         clear_bans=lambda: calls.append(("clear",)) or True,
     )
     page = OrchestraBansPage(orchestra_feature=SimpleNamespace(service=lambda: service))
-    # empty: a hint where to ban, nothing to press
+    # empty: a hint where to ban and a button that goes there
     assert page.list_card.isHidden() and page.top.isHidden() and not page.empty_card.isHidden()
-    assert "правой кнопкой" in page.empty_hint.text()
+    assert "правой кнопкой" in page.empty_hint.text() and "Сайты оркестратора" in page.open_sites_btn.text()
     monkeypatch.setattr(page._action_bg, "run", lambda work, *_: work())
     page._apply(rows)
-    assert page.empty_card.isHidden() and not page.list_card.isHidden() and page.count_label.text() == "2 запрета"
-    # a row says the site and the name of the strategy, and has its own button (owner 2026-12-22)
-    assert [(r.site.full_text(), r.strategy.full_text()) for r in page.rows] == [("a.com", "Стратегия один"), ("b.com (IPv6)", "s2")]
-    page.rows[1].allow_btn.click()
-    assert calls == [("unban", "b.com#6", "quic", "s2")]
-    assert not page.rows[0].allow_btn.isEnabled()  # until the answer: no second click
+    assert page.empty_card.isHidden() and not page.list_card.isHidden() and page.count_label.text() == "3 запрета"
+    # the bans of one site stand together under its logo, each with its own button (owner 2026-12-22)
+    assert [(s.site.full_text(), [b.strategy.full_text() for b in s.lines]) for s in page.sites] == [
+        ("a.com", ["Стратегия ноль", "Стратегия один"]), ("youtube.com (IPv6)", ["s2"])]
+    assert page.sites[1].logo.icon.icon_name().startswith("simple:youtube") and page.sites[0].logo.icon.icon_name() == "fa5s.globe"
+    assert site_icon("1.2.3.0/24")[0] == "fa5s.server" and "discord" in site_icon("discordapp.com")[0]
+    page.sites[1].lines[0].allow_btn.click()
+    page.sites[0].lines[0].allow_btn.click()  # the first one is still being removed
+    assert calls == [("unban", "youtube.com#6", "tls", "s2")]
     page._apply(rows)
-    assert page.rows[0].allow_btn.isEnabled()
     # «Снять все» asks first and names how many
     asked = []
     monkeypatch.setattr(page, "_confirm_clear", lambda count: asked.append(count) or False)
     page._clear_bans()
-    assert len(calls) == 1 and asked == [2]
+    assert len(calls) == 1 and asked == [3]
     monkeypatch.setattr(page, "_confirm_clear", lambda count: True)
     page._clear_bans()
     assert calls[-1] == ("clear",)

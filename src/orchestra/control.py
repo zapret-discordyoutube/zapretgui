@@ -36,6 +36,7 @@ class BanRow:
     pool: str
     strategy: str
     title: str = ""     # название стратегии из каталога; у неизвестной — её же имя
+    family: str = ""    # способ обхода для значка (profile.strategy_families)
 
 
 @dataclass(frozen=True)
@@ -178,7 +179,7 @@ class OrchestraService:
 
     def bans(self) -> list[BanRow]:
         """Запреты пользователя с названиями стратегий; встроенных запретов нет."""
-        rows = [BanRow(host, pool, sid, self.runner.strategy_title(pool, sid)) for pool, hosts in self.runner.store.user_blocks().items() for host, ids in hosts.items() for sid in ids]
+        rows = [BanRow(host, pool, sid, self.runner.strategy_title(pool, sid), self.runner.strategy_family(sid)) for pool, hosts in self.runner.store.user_blocks().items() for host, ids in hosts.items() for sid in ids]
         return sorted(rows, key=lambda row: (row.host, row.pool, row.strategy))
 
     def logs(self) -> list[dict]:

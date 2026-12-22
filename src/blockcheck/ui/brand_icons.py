@@ -61,7 +61,13 @@ _SITES: dict[str, Brand] = {
     "speedtest": Brand("simple:speedtest:ST", "#141526"),
 }
 # Как сайт называется на экране и в адресе → ключ сервиса.
-_ALIASES = {"яндекс": "yandex", "вконтакте": "vk", "ytimg": "youtube", "googlevideo": "youtube"}
+_ALIASES = {
+    "яндекс": "yandex", "вконтакте": "vk",
+    "ytimg": "youtube", "googlevideo": "youtube", "ggpht": "youtube",
+    "gstatic": "google", "googleapis": "google", "googleusercontent": "google",
+    "discordapp": "discord", "cdninstagram": "instagram", "fbcdn": "facebook",
+    "ttvnw": "twitch", "jtvnw": "twitch", "openai": "chatgpt", "oaistatic": "chatgpt", "oaiusercontent": "chatgpt",
+}
 
 # DNS-сервисы: слово в тексте находки → значок. Порядок — как их показывать.
 _DNS: tuple[tuple[tuple[str, ...], Brand], ...] = (
