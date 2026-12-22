@@ -878,6 +878,14 @@ def test_torrent_peers_are_one_line_of_the_summary_and_do_not_push_out_the_sites
     assert len(lines) == 4 and "doh.sb" in lines[3]
 
 
+def test_program_that_got_its_answer_and_left_is_said_in_words():
+    from orchestra.native_events import format_event
+
+    text = format_event({"t": 0, "ev": "success", "pool": "tls", "host": "python.org", "strategy": "s1", "ok": 1, "fail": 0,
+                         "why": "client_closed", "in": 58000, "ip": "151.101.0.223", "port": 443})
+    assert "программа получила ответ целиком и закрыла соединение" in text
+
+
 def test_part_of_a_site_learned_apart_is_said_in_words():
     from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, feed_line, parse_log_line
     from orchestra.native_events import format_event
