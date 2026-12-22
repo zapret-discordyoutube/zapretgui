@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from reports.previous_crash import crashed, event_fields, find, frames, sessions
+from reports.previous_crash import FOREIGN_THREAD, crashed, event_fields, find, frames, sessions
 
 NOW = datetime.now()
 HEAD = "\n" + "=" * 60 + "\nSession started: {0} (PID {1})\nPython: 3.14\nPlatform: Windows 10\n" + "=" * 60 + "\n\n"
 TRACE = ('Windows fatal exception: access violation\n\nCurrent thread 0x1 (most recent call first):\n'
-         '  File "C:\\Zapret\\Dev\\blockcheck\\ui\\page.py", line 10 in _on_done\n  File "a.py", line 2 in run\n')
+         '  File "C:\\Zapret\\Dev\\blockcheck\\ui\\page.py", line 10 in _on_done\n  File "a.py", line 2 in run\n'
+         "\nCurrent thread's C stack trace (most recent call first):\n  <cannot get C stack on this system>\n")
 
 
 def _log(tmp_path, *parts):
@@ -24,6 +25,7 @@ def test_a_session_without_an_end_and_with_a_trace_is_reported_once(tmp_path):
     summary = find(path, **seen)
     assert summary["error"] == "native" and "access violation" in summary["trace"][0]
     assert frames(summary) == ["page.py:_on_done", "a.py:run"]
+    assert not any("C stack" in line for line in summary["trace"])
     assert find(path, **seen) is None
 
 
@@ -47,6 +49,29 @@ def test_the_windows_event_names_the_module_when_python_left_no_trace(tmp_path):
     summary = find(path, alive=lambda session: False, fault=lambda pid: fault)
     assert (summary["code"], summary["module"]) == ("c0000409", "Qt6Core.dll")
     assert frames(summary) == ["Qt6Core.dll+1a2b"]
+
+
+def _many_threads(first: str) -> str:
+    start = '  File "C:\\Z\\concurrent\\futures\\thread.py", line 86 in run\n  File "C:\\Z\\threading.py", line 1024 in run\n'
+    dns = "".join(f'Thread 0x{number:x} [Pool_{number}] (most recent call first):\n'
+                  f'  File "C:\\Z\\utils\\dns_wire.py", line 537 in _connect_tls\n{start}' for number in range(16, 46))
+    return f"Windows fatal exception: access violation\n\n{dns}{first}"
+
+
+def test_the_crashed_thread_is_named_even_when_it_is_the_last_of_thirty(tmp_path):
+    # 2026-12-22: the report kept 40 lines, five DNS threads; the crashed one was cut off
+    path = _log(tmp_path, HEAD.format(NOW, 12), _many_threads(
+        'Current thread 0x2 [guard] (most recent call first):\n  File "C:\\Z\\dns\\guard.py", line 7 in _loop\n'))
+    summary = find(path, alive=lambda session: False, fault=lambda pid: {"missing": "записи нет"})
+    assert summary["trace"][1].startswith("Current thread 0x2 [guard]")
+    assert frames(summary) == ["guard.py:_loop"] and summary["event"] == "записи нет"
+    assert len(summary["trace"]) == 5 and "×30" in summary["trace"][3]
+
+
+def test_a_crash_outside_python_is_not_blamed_on_a_random_thread(tmp_path):
+    path = _log(tmp_path, HEAD.format(NOW, 12), _many_threads(""))
+    summary = find(path, alive=lambda session: False, fault=lambda pid: {})
+    assert summary["trace"][1] == FOREIGN_THREAD and frames(summary) == ["поток не из Python"]
 
 
 def test_sessions_of_older_versions_are_not_judged():

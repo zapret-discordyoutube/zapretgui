@@ -50,6 +50,19 @@ def test_three_reasons_are_told_apart():
     assert pause_facts.thread_lines(dump) == ["  dpi: a/b.py:7 run"]
 
 
+def test_a_stop_from_outside_is_explained_by_the_measurements():
+    # 2026-12-22, 22.0.1.73: 30 s with the computer 1 % busy, and the log still blamed the processor first
+    R = pause_facts.Reading
+    before = R(10.0, 100.0, 400.0, 70, 1000)
+
+    def why(idle, faults):
+        return pause_facts.verdict(30.0, before, R(10.0, 100.0 + idle, 500.0, 77, faults), "")
+
+    assert why(99.0, 1040)[0] == "программу придержали снаружи" and "обращений за памятью 40" in why(99.0, 1040)[1]
+    assert why(99.0, 12000)[0] == "память возвращалась с диска"
+    assert why(5.0, 1040)[0] == "не хватало процессора"
+
+
 def test_the_watchdog_writes_the_snapshot_into_the_log(monkeypatch):
     class Timer:
         text = ""

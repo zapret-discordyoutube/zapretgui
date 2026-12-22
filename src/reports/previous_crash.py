@@ -21,7 +21,11 @@ _REPORTED = re.compile(r"^Session reported \(PID (\d+)\)$")
 # «Windows fatal exception: code 0x8001010d» (занятый COM) faulthandler пишет почти в каждом исправном сеансе — такие
 # коды начинаются с 8; смертельные — именованные (access violation, stack overflow) и 0xC…
 _DEADLY = re.compile(r"^(Fatal Python error|Windows fatal exception: (?!code 0x(?![cC])))")
-_TRACE_LINES = 40
+_TRACE_LINES = 60
+_THREAD = re.compile(r"^(Current thread|Thread) (0x[0-9a-fA-F]+)( \[[^\]]*\])?")
+# служебное начало каждого потока Python: места занимает много, а о причине не говорит
+_THREAD_START = re.compile(r'File "[^"]*(?:[\\/]|")(?:threading\.py", line \d+ in (?:_bootstrap|_bootstrap_inner|run)|thread\.py", line \d+ in (?:_worker|run))$')
+FOREIGN_THREAD = "Упал поток не из Python (Qt, Windows или драйвер): отметки «Current thread» в следе нет"
 
 
 @dataclass
@@ -36,7 +40,39 @@ class Session:
     def trace(self) -> list[str]:
         """След падения: от последней настоящей аварии и дальше."""
         starts = [i for i, line in enumerate(self.lines) if _DEADLY.match(line)]
-        return self.lines[starts[-1]:][:_TRACE_LINES] if starts else []
+        return compact_trace(self.lines[starts[-1]:]) if starts else []
+
+
+def compact_trace(lines: list[str]) -> list[str]:
+    """Упавший поток первым и целиком, остальные короче: без служебного начала, одинаковые — одной записью со счётом.
+
+    faulthandler пишет потоки от нового к старому, и упавший может стоять последним. 2026-12-22 в отчёт о падении вошли
+    первые 40 строк — пять потоков, занятых DNS, — а упавшего среди них не было."""
+    head: list[str] = []
+    threads: list[tuple[str, list[str]]] = []
+    for line in lines:
+        if "C stack" in line:  # Python 3.14: на Windows там всегда «cannot get C stack»
+            continue
+        if _THREAD.match(line):
+            threads.append((line, []))
+        elif threads:
+            threads[-1][1].append(line)
+        else:
+            head.append(line)
+    if not threads:
+        return head[:_TRACE_LINES]
+    guilty = next((item for item in threads if item[0].startswith("Current thread")), None)
+    result = head + ([guilty[0], *guilty[1]] if guilty else [FOREIGN_THREAD])
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for item in threads:
+        if item is not guilty:
+            stack = tuple(line for line in item[1] if not _THREAD_START.search(line.rstrip())) or tuple(item[1][:1])
+            groups.setdefault(stack, []).append(item[0])
+    for stack, titles in groups.items():
+        result += [titles[0] + (f" ×{len(titles)}" if len(titles) > 1 else ""), *stack]
+    if len(result) > _TRACE_LINES:
+        result = [*result[:_TRACE_LINES - 1], f"… след обрезан, всего потоков: {len(threads)}"]
+    return result
 
 
 def sessions(text: str) -> list[Session]:
@@ -90,16 +126,22 @@ def _windows_fault(pid: int) -> dict:
     try:
         out = subprocess.run(["wevtutil", "qe", "Application", f"/q:{query}", "/rd:true", "/c:20", "/f:xml"],
                              capture_output=True, timeout=20, creationflags=0x08000000).stdout.decode("utf-8", "replace")
-    except (OSError, subprocess.SubprocessError):
-        return {}
-    return next((fault for fault in event_fields(out) if fault["pid"] == pid), {})
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"missing": f"журнал Windows не прочитан: {type(exc).__name__}"}
+    events = event_fields(out)
+    missing = {"missing": f"в журнале Windows нет записи об этом падении (записей о других: {len(events)})"}
+    return next((fault for fault in events if fault["pid"] == pid), missing)
 
 
 def frames(summary: dict) -> list[str]:
     """Подпись падения для группировки: модуль и смещение, затем верхние функции программы из следа."""
-    calls = re.findall(r'File "([^"]+)", line \d+ in (\S+)', "\n".join(summary.get("trace") or []))
+    lines = list(summary.get("trace") or [])
+    # только упавший поток: функции остальных случайны, по ним одно падение распалось бы на разные
+    titles = [i for i, line in enumerate(lines) if _THREAD.match(line)]
+    guilty = [] if FOREIGN_THREAD in lines else lines[:titles[1]] if len(titles) > 1 else lines
+    calls = re.findall(r'File "([^"]+)", line \d+ in (\S+)', "\n".join(line for line in guilty if not _THREAD_START.search(line)))
     where = f"{summary.get('module', '')}+{summary.get('offset', '')}".strip("+")
-    return ([where] if where else []) + [f"{re.split(r'[\\/]', name)[-1]}:{func}" for name, func in calls[:8]]
+    return ([where] if where else []) + ([] if calls or where else ["поток не из Python"]) + [f"{re.split(r'[\\/]', name)[-1]}:{func}" for name, func in calls[:8]]
 
 
 def _alive(session: Session) -> bool:
@@ -143,12 +185,16 @@ def find(path: Path, *, alive=_alive, fault=_windows_fault) -> dict | None:
             handle.write(f"\nSession reported (PID {session.pid})\n")
     except OSError:
         return None
-    found = fault(session.pid)
+    found = dict(fault(session.pid))
+    missing = found.pop("missing", "")
     if not found and not session.trace:
         log(f"Прошлый запуск (PID {session.pid}) закрыли снаружи: следов падения нет", "INFO")
         return None
     code, module = found.get("code", ""), found.get("module", "")
-    log(f"Прошлый запуск (PID {session.pid}, начат {session.started}) упал: "
-        + (f"код {code} в {module}" if found else session.trace[0]), "WARNING")
+    # ошибку доступа внутри ctypes Python переживает, а след остаётся (проверено на win10): без записи Windows это не
+    # доказанное падение, программу могли и закрыть
+    log(f"Прошлый запуск (PID {session.pid}, начат {session.started}) {'упал' if found else 'закрылся без отметки, возможно упал'}: "
+        + (f"код {code} в {module}+{found.get('offset', '')}" if found else f"{session.trace[0]}; {missing}".rstrip("; "))
+        + "".join(f"\n  {line.strip()}" for line in session.trace[1:9]), "WARNING")
     return {"error": "native", "code": code, "module": module, "offset": found.get("offset", ""), "started": session.started,
-            "trace": session.trace}
+            "event": missing, "trace": session.trace}
