@@ -32,6 +32,7 @@ from qfluentwidgets import (
     PrimaryPushButton,
 )
 
+from config.urls import ORCHESTRA_INFO_URL
 from log.log import log
 from orchestra.event_view import feed_line
 from orchestra.status import Status, facts_from, status_of
@@ -42,6 +43,7 @@ from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
 from ui.navigation.history import ScreenState
 from ui.pages.base_page import BasePage
+from ui.widgets.title_help_link import add_title_help_link
 from app.ui_texts import tr as tr_catalog
 
 # the feed and the state are redrawn at most once a second (twice before; the engine batches events)
@@ -105,6 +107,14 @@ class OrchestraPage(BasePage):
 
     # ---------------------------------------------------------------- build
     def _build_ui(self) -> None:
+        # the wiki article, in the title row as on BlockCheck and «Редактор hosts»; it opens through the entry page (Google Script)
+        self._title_header, self.help_button = add_title_help_link(
+            self,
+            ORCHESTRA_INFO_URL,
+            text=self._t("page.orchestra.button.what_is_it", "Что такое оркестратор?"),
+            tooltip=self._t("page.orchestra.button.what_is_it.tooltip", "Открыть статью: что делает оркестратор и как им пользоваться"),
+            description="Открывает в браузере статью вики об оркестраторе: как он подбирает стратегии и что показывает эта страница.",
+        )
         self.breadcrumb = BreadcrumbBar(self)
         self.breadcrumb.currentItemChanged.connect(self._on_breadcrumb)
         self.breadcrumb.setVisible(False)
@@ -424,7 +434,7 @@ class OrchestraPage(BasePage):
         self.stack.setCurrentWidget(self.history_view if history else self.main_view)
         self.breadcrumb.setVisible(history)
         # on the history screen the breadcrumb is the top line: the big page title and its text go away
-        self.title_label.setVisible(not history)
+        self._title_header.setVisible(not history)
         if self.subtitle_label is not None:
             self.subtitle_label.setVisible(not history)
         self._rebuild_breadcrumb()

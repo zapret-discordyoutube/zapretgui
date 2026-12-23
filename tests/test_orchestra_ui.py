@@ -633,6 +633,14 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     feature = _Feature()
     launch = _Launch()
     page = OrchestraPage(orchestra_feature=feature, launch_control=launch)
+    # «Что такое оркестратор?» in the title row opens the wiki article through the Google Script entry page (owner 2026-12-23)
+    from utils import site_links
+
+    opened = []
+    monkeypatch.setattr(site_links.webbrowser, "open", opened.append)
+    assert page.help_button.text() == "Что такое оркестратор?"
+    page.help_button.click()
+    assert len(opened) == 1 and opened[0].startswith("https://script.google.com/") and opened[0].endswith("?s=wiki&p=Zapret/orchestrator")
     # an empty feed says what to do (22.0.0.5 showed a blank box)
     page._render_feed()
     assert "Событий пока нет" in page.feed_empty.text() and not page.feed_empty.isHidden()
@@ -704,6 +712,7 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     feature.runner.running = True
     page._poll_events()
     page._open_history()
+    assert page._title_header.isHidden()  # the link goes away with the title
     assert page.navigation_screen().key == "history" and page.breadcrumb.isVisible() is False or True
     assert page.restore_navigation_screen(page.navigation_screen())
     settings = OrchestraSettingsPage(orchestra_feature=feature)

@@ -17,6 +17,7 @@ EXCLUSIONS_INFO_URL = "https://wiki.zapret.moe/Zapret2/exclusions"  # Исклю
 DESYNC_INFO_URL = "https://wiki.zapret.moe/Zapret2/desync"  # Стратегии: строки --lua-desync
 WINWS_LOG_ANALYZER_INFO_URL = "https://wiki.zapret.moe/Zapret2/log-analyzer"  # URL об анализаторе логов winws2
 BLOCKCHECK_INFO_URL = "https://wiki.zapret.moe/Zapret/Blockcheck"  # Пошаговая статья о BlockCheck и его вкладках (кнопка «Как это работает?» на странице)
+ORCHESTRA_INFO_URL = "https://wiki.zapret.moe/Zapret/orchestrator"  # Пошаговая статья об оркестраторе (кнопка «Что такое оркестратор?» на странице)
 HOSTS_INFO_URL = "https://wiki.zapret.moe/Zapret/hosts"  # Пошаговая статья о «Редакторе hosts» (ссылка «Как это работает?» на странице)
 ANDROID_URL = "https://wiki.zapret.moe/Zapret/android"  # URL инструкции для Android
 PREMIUM_GUIDE_URL = "https://wiki.zapret.moe/Zapret/premium"  # Гайд по Zapret Premium: как привязать компьютер к подписке бота

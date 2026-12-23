@@ -522,6 +522,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Сайты",
         "en": "Sites",
     },
+    "page.orchestra.button.what_is_it": {
+        "ru": "Что такое оркестратор?",
+        "en": "What is the orchestrator?",
+    },
+    "page.orchestra.button.what_is_it.tooltip": {
+        "ru": "Открыть статью: что делает оркестратор и как им пользоваться",
+        "en": "Open the article: what the orchestrator does and how to use it",
+    },
     "page.orchestra.section.history": {
         "ru": "История запусков",
         "en": "Run history",
