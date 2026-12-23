@@ -2,6 +2,9 @@ from __future__ import annotations
 
 """Общие понятия скачивания: что качаем, откуда, отмена и виды ошибок."""
 
+import errno
+import os
+import shutil
 import threading
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -34,6 +37,21 @@ class LocalWriteError(UpdatePipelineError):
     """Файл не записать на диск: другие источники тут не помогут."""
 
     code = "disk"
+
+
+_ERROR_DISK_FULL = 112  # код Windows
+
+
+def write_error_text(action: str, exc: OSError, folder: str | os.PathLike) -> str:
+    """Почему файл обновления не записался, словами: «No space left on device» человеку ничего не говорит."""
+    if exc.errno == errno.ENOSPC or getattr(exc, "winerror", None) == _ERROR_DISK_FULL:
+        drive = os.path.splitdrive(os.path.abspath(folder))[0] or "с программой"
+        try:
+            free = f" (свободно {shutil.disk_usage(folder).free // 1048576} МБ)"
+        except OSError:
+            free = ""
+        return f"{action}: на диске {drive} не хватает места{free}. Освободите место и повторите обновление"
+    return f"{action}: {exc.strerror or exc}"
 
 
 class ReleaseLookupError(UpdatePipelineError):

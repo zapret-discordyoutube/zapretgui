@@ -37,7 +37,7 @@ from zapret_update.manifest import ManifestError
 
 from ..install import file_update
 from ..release.signed import fetch_signed_release
-from .contracts import HandoffError, ReleaseLookupError, UpdateNotNeeded, UpdateSignatureError
+from .contracts import HandoffError, ReleaseLookupError, UpdateNotNeeded, UpdateSignatureError, write_error_text
 from .downloader import (
     CancellationToken,
     LocalWriteError,
@@ -126,7 +126,7 @@ def download_and_stage(
         )
         os.close(descriptor)
     except OSError as exc:
-        raise LocalWriteError(f"Не удалось создать файл обновления: {exc.strerror or exc}") from exc
+        raise LocalWriteError(write_error_text("Не удалось создать файл обновления", exc, state_dir)) from exc
 
     part_path = Path(part_name)
     try:
@@ -146,7 +146,7 @@ def download_and_stage(
                 "Сохранённый установщик занят другой программой (антивирус или прошлая установка)"
             ) from exc
         except OSError as exc:
-            raise LocalWriteError(f"Не удалось сохранить установщик: {exc.strerror or exc}") from exc
+            raise LocalWriteError(write_error_text("Не удалось сохранить установщик", exc, state_dir)) from exc
     finally:
         try:
             part_path.unlink(missing_ok=True)

@@ -2,10 +2,11 @@
 """Диагностика исключений при запуске winws (диагноз + рекомендации)."""
 
 import os
+import re
 from typing import Optional
 
 from log.log import log
-from settings.mode import EXE_NAME_WINWS1
+from settings.mode import EXE_NAME_WINWS1, EXE_NAME_WINWS2
 
 from winws_runtime.health.antivirus_detection import _detect_active_antivirus
 from winws_runtime.health.process_monitor import _find_process_pid_by_name_winapi
@@ -23,20 +24,39 @@ def publish_startup_diagnosis(diagnosis: str) -> str:
     if not text:
         return ""
     log(text, "WARNING")
-    for line in text.splitlines():
-        cleaned = line.strip()
-        if cleaned:
-            return cleaned
-    return text
+    return diagnosis_sentence(text)
 
 
-def diagnose_startup_error(error: Exception, exe_path: str = None) -> str:
+def diagnosis_sentence(diagnosis: str) -> str:
+    """Диагноз одной строкой для человека: что случилось, почему и что сделать.
+
+    Раньше человек видел только первую строку («🚫 ОТКАЗАНО В ДОСТУПЕ»), а причина и совет оставались в журнале.
+    """
+    lines = [line.strip() for line in str(diagnosis or "").splitlines() if line.strip()]
+    if not lines:
+        return ""
+
+    def plain(line: str) -> str:
+        return re.sub(r"^(?:[^\w«]+|Причина:|Решение:|\d+\.)+", "", line).strip().rstrip(".")
+
+    title = plain(lines[0])
+    title = title[:1] + title[1:].lower() if title.isupper() else title
+    cause = next((plain(line) for line in lines[1:] if line.startswith("❌")), "")
+    advice = next((plain(line) for line in lines[1:] if line.startswith(("Решение:", "1."))), "")
+    if cause == "Причина не определена":
+        cause = ""
+    return ". ".join(part for part in (f"{title}: {cause}" if cause else title, advice) if part)
+
+
+def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_checking: bool = False) -> str:
     """
     Диагностирует ошибку запуска и возвращает понятное сообщение с решением.
 
     Args:
         error: Исключение которое произошло
         exe_path: Путь к exe файлу (опционально)
+        only_checking: ошибка случилась при проверке пресета. Рядом может работать прежний движок, это нормально:
+            его не ищем как помеху и не останавливаем
 
     Returns:
         str: Понятное сообщение об ошибке с рекомендациями
@@ -86,7 +106,7 @@ def diagnose_startup_error(error: Exception, exe_path: str = None) -> str:
             return "\n".join(diagnostics)
 
         # Проверка 4: Файл заблокирован другим процессом
-        if exe_path and os.path.exists(exe_path):
+        if exe_path and not only_checking and os.path.exists(exe_path):
             locked_by = _check_file_locked(exe_path)
             if locked_by:
                 diagnostics.append(f"❌ Причина: Файл заблокирован процессом: {locked_by}")
@@ -94,7 +114,7 @@ def diagnose_startup_error(error: Exception, exe_path: str = None) -> str:
                 return "\n".join(diagnostics)
 
         # Проверка 5: Предыдущий winws ещё работает
-        running_winws = _check_winws_already_running()
+        running_winws = None if only_checking else _check_winws_already_running()
         if running_winws:
             diagnostics.append(f"❌ Причина: Уже запущен процесс winws (PID: {running_winws})")
             diagnostics.append("   Пытаемся автоматически завершить...")
@@ -198,13 +218,13 @@ def diagnose_startup_error(error: Exception, exe_path: str = None) -> str:
 def _check_antivirus_blocking(exe_path: str = None) -> Optional[str]:
     """Проверяет, не блокирует ли антивирус файл"""
     try:
-        _ = exe_path
+        exe_name = re.split(r"[\\/]", str(exe_path or ""))[-1] or f"{EXE_NAME_WINWS2} или {EXE_NAME_WINWS1}"
         antivirus_name = _detect_active_antivirus()
         if antivirus_name:
             normalized = str(antivirus_name or "").casefold()
             if "defender" in normalized or "microsoft" in normalized:
-                return f"Windows Defender может блокировать {EXE_NAME_WINWS1}"
-            return f"Антивирус ({antivirus_name}) может блокировать {EXE_NAME_WINWS1}"
+                return f"Windows Defender может блокировать {exe_name}"
+            return f"Антивирус ({antivirus_name}) может блокировать {exe_name}"
     except Exception:
         pass
 

@@ -65,6 +65,7 @@ from winws_runtime.health.startup_error_diagnosis import (  # noqa: F401
     _check_file_locked,
     _check_winws_already_running,
     diagnose_startup_error,
+    diagnosis_sentence,
     publish_startup_diagnosis,
 )
 from winws_runtime.health.process_monitor import (  # noqa: F401
@@ -88,6 +89,7 @@ __all__ = [
     "describe_windivert_error",
     "diagnose_startup_error",
     "diagnose_winws_exit",
+    "diagnosis_sentence",
     "format_winws_exit_diagnosis",
     "execute_windivert_auto_fix",
     "get_last_crash_info",

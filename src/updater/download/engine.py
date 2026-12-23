@@ -42,6 +42,7 @@ from .contracts import (
     DownloadSource,
     LocalWriteError,
     UpdateCancelled,
+    write_error_text,
 )
 
 
@@ -136,8 +137,8 @@ def _open_target(path: Path, total: int):
     return file_obj
 
 
-def _local_write_error(exc: OSError) -> LocalWriteError:
-    return LocalWriteError(f"Не удалось записать файл обновления: {exc.strerror or exc}")
+def _local_write_error(exc: OSError, path: Path) -> LocalWriteError:
+    return LocalWriteError(write_error_text("Не удалось записать файл обновления", exc, path.parent))
 
 
 class MultiSourceDownload:
@@ -179,7 +180,7 @@ class MultiSourceDownload:
         try:
             self._file = _open_target(self._path, self._total)
         except OSError as exc:
-            raise _local_write_error(exc) from exc
+            raise _local_write_error(exc, self._path) from exc
         started = time.monotonic()
         try:
             self._download_pieces()
@@ -365,7 +366,7 @@ class MultiSourceDownload:
                         self._file.seek(position)
                         self._file.write(chunk)
                     except OSError as exc:
-                        raise _local_write_error(exc) from exc
+                        raise _local_write_error(exc, self._path) from exc
                     position += len(chunk)
                     fetch.received += len(chunk)
                     if not state.proven and fetch.received >= PROVEN_BYTES:
@@ -471,7 +472,7 @@ class MultiSourceDownload:
                         self._file.seek(position)
                         self._file.write(chunk)
                     except OSError as exc:
-                        raise _local_write_error(exc) from exc
+                        raise _local_write_error(exc, self._path) from exc
                     position += len(chunk)
                     now = time.monotonic()
                     if now - reported_at >= TICK_SECONDS:

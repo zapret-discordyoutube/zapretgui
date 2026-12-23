@@ -258,7 +258,7 @@ class StartupDiagnosisPublicationTests(unittest.TestCase):
         with patch.object(startup_error_diagnosis, "log") as log_mock:
             summary = startup_error_diagnosis.publish_startup_diagnosis(diagnosis)
 
-        self.assertEqual(summary, "📁 ФАЙЛ ИЛИ ПАПКА НЕ НАЙДЕНЫ")
+        self.assertEqual(summary, "Файл или папка не найдены: Executable not found. Переустановите")
         log_mock.assert_called_once()
         # Детали уходят в журнал уровнем без всплывающего уведомления:
         # каждая ERROR-строка порождала отдельный тост об одной ошибке.

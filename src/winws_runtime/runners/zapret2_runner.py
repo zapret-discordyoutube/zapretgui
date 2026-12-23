@@ -40,6 +40,7 @@ from .constants import ENGINE_CREATION_FLAGS
 from winws_runtime.health.engine_crash import report_check_crash
 from winws_runtime.health.process_health_check import (
     diagnose_startup_error,
+    diagnosis_sentence,
     diagnose_winws_exit,
     format_winws_exit_diagnosis,
 )
@@ -846,7 +847,9 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 self._last_spawn_exit_code = None
                 self._last_spawn_stderr = message
                 log(message, "WARNING")
-                self._set_last_error(message, notify=False)
+                diagnosis = diagnose_startup_error(exc, self.winws_exe, only_checking=True)
+                log(diagnosis, "WARNING")
+                self._set_last_error(f"{EXE_NAME_WINWS2} не запустился. {diagnosis_sentence(diagnosis)}", notify=False)
                 return False
 
             output = "\n".join(
@@ -1174,14 +1177,14 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             for line in diagnosis.split('\n'):
                 log(line, "WARNING")
             try:
-                self._set_last_error(diagnosis.split("\n")[0].strip(), notify=False)
+                self._set_last_error(diagnosis_sentence(diagnosis), notify=False)
             except Exception:
                 self._set_last_error(None, notify=False)
             self._set_runner_state_locked(
                 PresetRunnerState.FAILED,
                 preset_path=artifact.preset_path,
                 strategy_name=strategy_name,
-                error=diagnosis.split("\n")[0].strip(),
+                error=diagnosis_sentence(diagnosis),
                 reason="spawn_exception",
                 publish_failure=False,
             )
