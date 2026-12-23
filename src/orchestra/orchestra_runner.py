@@ -66,6 +66,18 @@ def _driver_still_busy(exit_code, output) -> bool:
 
 
 
+def _send_engine_report(code: int, summary: dict) -> None:
+    """Автоотчёт о падении движка; при аварии (0xC…) сначала в журнал попадает запись Windows с именем модуля."""
+    from winws_runtime.health.engine_crash import is_crash_code, report_engine_crash
+
+    if is_crash_code(code):
+        report_engine_crash(EXE_NAME_WINWS2, code, summary)
+        return
+    from reports.public import request_log_upload
+
+    request_log_upload("engine", summary)
+
+
 def _check_driver_before_start() -> None:
     """То же, что перед обычным запуском: запись драйвера от удалённой копии программы убирается сама (WinDivert, код 2,
     2026-12-22), выгружающемуся драйверу даётся время. Оркестратор запускает движок сам и раньше это обходил.
@@ -1123,10 +1135,9 @@ class OrchestraRunner:
                 self._refuse_redirects_if_filter_refused()
                 # падение движка при запуске — в автоотчёт с выводом движка (2026-12-21: 0xC0000005 через 2,4 с
                 # пришёл только строкой ошибки, без журнала)
-                from reports.public import request_log_upload
-
-                request_log_upload("engine", {"exit_code": int(exit_code), "uptime_s": round(uptime_sec, 1), "early": True,
-                                              "output": list(self.last_exit_info.get("recent_output") or [])[-8:]})
+                _send_engine_report(int(exit_code), {
+                    "exit_code": int(exit_code), "uptime_s": round(uptime_sec, 1), "early": True,
+                    "output": list(self.last_exit_info.get("recent_output") or [])[-8:]})
                 self.stop_event.set()
                 self.running_process = None
                 return False
@@ -1247,9 +1258,7 @@ class OrchestraRunner:
             self._schedule_revive(process)
             return
         text = f"Движок обхода закрылся сам (код {code}) — обход не работал, запускаю его снова"
-        from reports.public import request_log_upload
-
-        request_log_upload("engine", {"exit_code": code})
+        _send_engine_report(code, {"exit_code": code})
         log(text, "WARNING")
         self._emit(f"[WARNING] {text}")
         self._schedule_revive(process)
