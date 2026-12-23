@@ -237,6 +237,7 @@ class RuntimeObjects:
 
 _AUTO_RESTART_WINDOW_SECONDS = 600.0
 _AUTO_RESTART_MAX_PER_WINDOW = 2
+_AFTER_GAME_REPORT_S = 20.0  # к этому времени запуск либо удался, либо отказ уже назван
 
 
 @dataclass(slots=True, weakref_slot=True)
@@ -468,9 +469,26 @@ class RuntimeEvents:
         if action == "start" and phase == "failed":
             log("Игра закрыта — включаем обход", "INFO")
             port.start()
+            self._report_start_after_game()
         elif action == "restart" and phase == "running":
             log("Игра закрыта — применяем отложенные изменения", "INFO")
             port.restart()
+
+    def _report_start_after_game(self) -> None:
+        """Чем кончилось включение после игры, видно только из журнала; сам удачный запуск отчёта не шлёт."""
+        import threading
+
+        def send() -> None:
+            from log.log import log
+            from reports.public import request_log_upload
+
+            phase = str(self.runtime_service.snapshot().phase or "")
+            log(f"После игры обход {'работает' if phase == 'running' else 'не работает: ' + phase}", "INFO")
+            request_log_upload("engine", {"moment": "after_game", "phase": phase})
+
+        timer = threading.Timer(_AFTER_GAME_REPORT_S, send)
+        timer.daemon = True
+        timer.start()
 
     def _try_reserve_auto_restart(self, *, now: float | None = None) -> bool:
         import time

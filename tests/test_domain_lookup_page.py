@@ -544,7 +544,8 @@ class OtherTabsPastChecksTests(unittest.TestCase):
 
         # Свежая запись сверху: у неё есть файл — открывается видом вкладки.
         page._open_past(0)
-        [(title, headline, widget, text)] = opened
+        [(title, headline, build, text)] = opened
+        widget = build()
         self.addCleanup(widget.deleteLater)
         # Текст для кнопки «Отчёт» — из того же файла проверки.
         self.assertEqual(text, "текст проверки")
@@ -578,7 +579,8 @@ class OtherTabsPastChecksTests(unittest.TestCase):
         page.past_view_opened.connect(lambda *args: opened.append(args))
         page.report_requested.connect(texts.append)
         page._open_past(0)
-        [(title, headline, widget, _text)] = opened
+        [(title, headline, build, _text)] = opened
+        widget = build()
         self.addCleanup(widget.deleteLater)
         self.assertEqual(headline, "DoH закрыт у части серверов")
         self.assertTrue(hasattr(widget, "verdict") and hasattr(widget, "cards"))

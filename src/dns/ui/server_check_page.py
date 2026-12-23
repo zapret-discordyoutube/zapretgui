@@ -43,6 +43,7 @@ class ServerCheckPage(BasePage):
     # Нажали «Отчёт»: страница-хозяин показывает его страницей (LogReport).
     report_requested = pyqtSignal(object)
     # Нажали прошлую проверку: (название, итог одной фразой, готовый вид, текст) — страницей у хозяина вкладки.
+    # Заголовок, итог, функция сборки вида, текст: вид собирается заново при каждом открытии (см. BlockcheckPage).
     past_view_opened = pyqtSignal(str, str, object, str)
 
     def __init__(self, parent=None, *, dns_feature, embedded: bool = False, open_dns_settings=None):
@@ -268,7 +269,7 @@ class ServerCheckPage(BasePage):
             lines = [title, str(run.get("headline") or ""), *map(str, run.get("problems") or ()), "", "Полный отчёт этой проверки не сохранился."]
             self.report_requested.emit(LogReport(title=title, text="\n".join(lines), root_title=self._t("title", "DNS-серверы")))
             return
-        self.past_view_opened.emit(title, str(run.get("headline") or ""), self._build_past_view(past), plans.build_text_report(past))
+        self.past_view_opened.emit(title, str(run.get("headline") or ""), lambda: self._build_past_view(past), plans.build_text_report(past))
 
     def _build_past_view(self, report) -> QWidget:
         """Итог и карточки серверов прошлой проверки — теми же виджетами, что на вкладке."""

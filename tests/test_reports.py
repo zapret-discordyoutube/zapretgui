@@ -247,6 +247,16 @@ def test_compact_folds_repeats_ignoring_time():
     assert compact(text) == "[10:00:01] a ×3\n[10:00:04] b"
 
 
+def test_a_named_moment_has_its_own_limit(tmp_path):
+    # the refusal during a game takes the "engine" limit; the start after the game must still be reported
+    log = tmp_path / "zapret_log.txt"
+    log.write_text("[10:00:00] x\n", encoding="utf-8")
+    uploads = LogUploads(tmp_path / "uploads", clock=Clock(), sources=lambda: [log])
+    assert uploads.snapshot("engine", {"exit_code": 1}) and uploads.snapshot("engine") is None
+    after = {"moment": "after_game", "phase": "running"}
+    assert uploads.snapshot("engine", after) and uploads.snapshot("engine", after) is None
+
+
 def test_log_snapshot_sends_in_parts_and_limits(tmp_path):
     log = tmp_path / "zapret_log.txt"
     log.write_text("".join(f"[10:00:{i % 60:02d}] line {i} token=SECRET\n" for i in range(30000)), encoding="utf-8")

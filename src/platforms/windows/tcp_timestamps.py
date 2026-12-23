@@ -29,9 +29,12 @@ def _netsh(*args: str, timeout: float = 10.0) -> str:
     return str(completed.stdout or "")
 
 
-def state() -> str:
-    """«enabled», «disabled» или "" (не узнать)."""
-    match = _STATE.search(_netsh("show", "global"))
+def state(answer: list[str] | None = None) -> str:
+    """«enabled», «disabled» или "" (не узнать); в ``answer`` — что сказал netsh, для журнала."""
+    text = _netsh("show", "global")
+    if answer is not None:
+        answer[:] = [" ".join(text.split())]
+    match = _STATE.search(text)
     word = match.group(1).strip().lower() if match else ""
     if word.startswith(("enabled", "включ")):
         return "enabled"
@@ -49,14 +52,16 @@ def ensure_enabled(log=None) -> bool:
         try:
             before = state()
             if before != "enabled":
-                _netsh("set", "global", "timestamps=enabled")
-                after = state()
+                said = " ".join(_netsh("set", "global", "timestamps=enabled").split())
+                shown: list[str] = []
+                after = state(shown)
                 if log is not None:
                     if after == "enabled":
                         log("Метки времени TCP включены: стратегии с tcp_ts теперь прячут подделку от сервера", "INFO")
                     else:
-                        log(f"Метки времени TCP включить не удалось (было: {before or '?'}, стало: {after or '?'})",
-                            "WARNING")
+                        # Без ответа netsh причину не узнать: на Windows 11 сборки 26300 было «?» и до, и после.
+                        log(f"Метки времени TCP включить не удалось (было: {before or '?'}, стало: {after or '?'}); netsh "
+                            f"ответил: «{said[:200]}»; показал: «{(shown or [''])[0][:600]}»", "WARNING")
                 ok = after == "enabled"
             else:
                 ok = True

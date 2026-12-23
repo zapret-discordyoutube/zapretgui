@@ -202,6 +202,27 @@ class PastCheckOnScreenTests(unittest.TestCase):
         self.assertFalse(view.isHidden())
         self.assertEqual(page.navigation_screen().key, past.key)
 
+    def test_past_dns_view_opens_again_after_it_was_replaced(self) -> None:
+        """Отчёт 22.0.1.84: «назад» показывал уже удалённый вид, и страница прошлых проверок падала до перезапуска."""
+        from PyQt6.QtCore import QCoreApplication, QEvent
+        from PyQt6.QtWidgets import QLabel
+
+        page = self._page(_Feature({}))
+        page.show()
+        built = []
+
+        def build(name):
+            return lambda: built.append(QLabel(name)) or built[-1]
+
+        page._open_past_content("первая", "", build("первая"), "")
+        first = page.navigation_screen()
+        for _ in range(2):
+            page._open_past_content("вторая", "", build("вторая"), "")
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.assertTrue(page.restore_navigation_screen(first))
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.assertEqual(page._past_cards_view.content().text(), "первая")
+
     def test_page_opens_the_saved_report_full_page_and_returns_by_escape(self) -> None:
         saved = {
             "problems": [],

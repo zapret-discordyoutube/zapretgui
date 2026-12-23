@@ -141,6 +141,18 @@ class TrayOpacityWorkerTests(unittest.TestCase):
         create_worker.assert_called_once_with(72)
         self.assertTrue(worker.started)
 
+    def test_opacity_save_worker_really_saves(self) -> None:
+        """Воркер создавался без обязательных аргументов: пункт прозрачности в трее падал (отчёт 22.0.1.86)."""
+        import settings.appearance as appearance
+        from app.feature_facades.tray import TrayFeature
+
+        feature = TrayFeature(
+            _deps=SimpleNamespace(), _runtime_feature=SimpleNamespace(), _telegram_proxy_feature=SimpleNamespace(),
+        )
+        with patch.object(appearance, "save_window_opacity") as save:
+            feature.create_opacity_save_worker(64).run()
+        save.assert_called_once_with(64)
+
     def test_tray_has_no_legacy_github_api_toggle(self) -> None:
         from app.feature_facades.tray import TrayFeature
         import tray_commands

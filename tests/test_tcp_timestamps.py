@@ -38,3 +38,12 @@ def test_enabled_timestamps_are_left_alone(monkeypatch):
 def test_a_russian_netsh_answer_is_understood(monkeypatch):
     monkeypatch.setattr(ts, "_netsh", lambda *a, **k: "Метки времени RFC 1323            : отключено\n")
     assert ts.state() == "disabled"
+
+
+def test_a_failure_says_what_netsh_answered(monkeypatch):
+    # Windows 11 build 26300 (report of 22.0.1.86): "was ?, became ?" named no reason
+    monkeypatch.setattr(ts, "_done", False)
+    monkeypatch.setattr(ts, "_netsh", lambda *a, **k: "Element not found." if a[0] == "show" else "Access denied.")
+    logs = []
+    assert ts.ensure_enabled(lambda text, level: logs.append(text)) is False
+    assert "Element not found." in logs[0] and "Access denied." in logs[0]

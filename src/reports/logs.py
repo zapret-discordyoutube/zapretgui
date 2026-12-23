@@ -195,6 +195,13 @@ class LogUploads:
         except (OSError, ValueError):
             return {}
 
+    @staticmethod
+    def _limit_key(trigger: str, summary: dict | None) -> str:
+        """У особого момента (summary["moment"]) свой предел раз в шесть часов: отчёт «после игры обход включился» иначе
+        не ушёл бы никогда — предел «engine» уже занял отказ перед ним."""
+        moment = str((summary or {}).get("moment") or "")
+        return f"{trigger}:{moment}" if moment else trigger
+
     def allowed(self, trigger: str) -> bool:
         now = self._clock()
         limits = self._limits()
@@ -214,7 +221,8 @@ class LogUploads:
 
     # снимок ----------------------------------------------------------------------------------------------------
     def snapshot(self, trigger: str, summary: dict | None = None) -> Path | None:
-        if trigger not in TRIGGERS or not self.allowed(trigger):
+        limit_key = self._limit_key(trigger, summary)
+        if trigger not in TRIGGERS or not self.allowed(limit_key):
             return None
         parts = []
         sources = list(self._sources())
@@ -239,7 +247,7 @@ class LogUploads:
                 parts.append(f"===== {path.name} =====\n{text}")
         if not parts:
             return None
-        self._note(trigger)
+        self._note(limit_key)
         upload_id = secrets.token_hex(16)
         record = {"upload_id": upload_id, "trigger": trigger, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self._clock())),
                   "summary": {**(summary or {}), **({"run_version": run_version} if run_version else {})}, "text": "\n".join(parts), "sent": 0}

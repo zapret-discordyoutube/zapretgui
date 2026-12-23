@@ -34,6 +34,7 @@ class DNSCheckPage(BasePage):
     # Просят показать отчёт страницей: её открывает страница-хозяин вкладки (LogReport).
     report_requested = pyqtSignal(object)
     # Нажали прошлую проверку: (название, итог одной фразой, готовый вид, текст) — страницей у хозяина вкладки.
+    # Заголовок, итог, функция сборки вида, текст: вид собирается заново при каждом открытии (см. BlockcheckPage).
     past_view_opened = pyqtSignal(str, str, object, str)
 
     def __init__(self, parent=None, *, dns_feature, embedded: bool = False, open_dns_settings=None):
@@ -233,7 +234,7 @@ class DNSCheckPage(BasePage):
         # Текст той проверки лежит в её же файле; у записей постарше его нет — кнопка «Отчёт» тогда выключена.
         text_loader = getattr(self._dns, "load_past_dns_check_text", None)
         text = str(text_loader(str(run.get("log_file") or "")) if callable(text_loader) else "")
-        self.past_view_opened.emit(title, str(run.get("headline") or ""), self._build_past_view(past), text)
+        self.past_view_opened.emit(title, str(run.get("headline") or ""), lambda: self._build_past_view(past), text)
 
     def _build_past_view(self, results: dict) -> QWidget:
         """Итог и список доменов прошлой проверки — теми же виджетами, что на вкладке."""

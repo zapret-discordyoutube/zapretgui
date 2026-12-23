@@ -378,13 +378,9 @@ class TrayFeature:
         self._request_window_opacity_save(normalized)
 
     def create_opacity_save_worker(self, value: int):
-        from settings.appearance_workers import AppearanceSettingsSaveWorker
+        from app.feature_facades.appearance import AppearanceFeature
 
-        return AppearanceSettingsSaveWorker(
-            action="window_opacity",
-            value=int(value),
-            parent=None,
-        )
+        return AppearanceFeature().create_appearance_save_worker(0, action="window_opacity", value=int(value))
 
     def create_discord_restart_toggle_worker(self, *, enabled: bool, parent=None):
         from tray_workers import TrayDiscordRestartToggleWorker

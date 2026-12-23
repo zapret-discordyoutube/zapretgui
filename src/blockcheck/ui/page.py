@@ -1525,13 +1525,16 @@ class BlockcheckPage(BasePage):
         # Прошлая проверка не меняется: её данные можно открыть из журнала как есть.
         self._note_over_tabs_screen("pastcards", title, title, ("cards", title, headline, tuple(cards), text))
 
-    def _open_past_content(self, title: str, headline: str, widget, text: str) -> None:
-        """Прошлая проверка «DNS подмены» или «DNS-серверов»: тот же вид, что у вкладки, по сохранённому отчёту."""
+    def _open_past_content(self, title: str, headline: str, build, text: str) -> None:
+        """Прошлая проверка «DNS подмены» или «DNS-серверов»: тот же вид, что у вкладки, по сохранённому отчёту.
+
+        ``build`` собирает вид. В журнале переходов лежит он, а не готовый виджет: страница удаляет прежний вид, когда
+        открывают следующий, и возврат «назад» показывал бы удалённый (падение в отчёте 22.0.1.84)."""
         self._open_past_cards(title, headline, [], text)
         tab_item = self._tabs_pivot.items.get(self.TAB_ORDER[self._active_tab_index])
         root = tab_item.text() if tab_item is not None and tab_item.text() else "BlockCheck"
-        self._past_cards_view.show_content(title, headline, widget, text, root_title=root)
-        self._note_over_tabs_screen("pastcards", title, title, ("content", title, headline, widget, text))
+        self._past_cards_view.show_content(title, headline, build(), text, root_title=root)
+        self._note_over_tabs_screen("pastcards", title, title, ("content", title, headline, build, text))
 
     def _ensure_past_check_view(self):
         if self._past_check_view is None:

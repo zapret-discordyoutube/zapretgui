@@ -44,7 +44,9 @@ def test_the_unit_gives_the_helper_only_what_firewall_work_needs() -> None:
     # The engine runs as the person who asked: stopping it means signalling another user's process (found on a real
     # desktop: without CAP_KILL "stop" removed the rules but left nfqws2 running).
     assert "CAP_KILL" in caps
-    assert "CAP_SYS_MODULE" not in caps and "CAP_SYS_PTRACE" not in caps
+    # dropcaps() of nfqws2 keeps these two for --filter-applist; a right missing here stops the engine at its start.
+    assert {"CAP_SYS_PTRACE", "CAP_DAC_READ_SEARCH"} <= set(caps)
+    assert "CAP_SYS_MODULE" not in caps
     assert _unit()["Service"]["ProtectSystem"] == "strict"
 
 

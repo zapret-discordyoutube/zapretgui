@@ -86,6 +86,20 @@ def test_after_the_game_only_the_postponed_thing_happens(action, phase, expected
     assert calls == expected
 
 
+def test_start_after_the_game_is_reported(monkeypatch):
+    from app.feature_facades import runtime_parts
+    from reports import public
+
+    sent = []
+    monkeypatch.setattr(runtime_parts, "_AFTER_GAME_REPORT_S", 0.0)
+    monkeypatch.setattr(public, "request_log_upload", lambda trigger, summary: sent.append((trigger, summary)))
+    events, _calls = _events("failed")
+    events.wait_for_game_protection("start")
+    events.handle_game_protection_ended()
+    assert _wait_for(lambda: bool(sent))
+    assert sent == [("engine", {"moment": "after_game", "phase": "failed"})]
+
+
 def test_manual_stop_forgets_the_wait():
     events, calls = _events("failed")
     events.wait_for_game_protection("start")
