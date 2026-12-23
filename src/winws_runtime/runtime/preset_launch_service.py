@@ -19,6 +19,18 @@ from utils.atomic_text import read_preset_file_text
 STARTUP_AUTOSTART_STABLE_WINDOW_SECONDS = 0.35
 
 
+def _log_game_protection() -> None:
+    """Удачный запуск рядом с работающей защитой игр — тоже факт: по нему видно, какая из них обходу не мешает."""
+    try:
+        from winws_runtime.health.game_protection import running_game_protection
+
+        protection = running_game_protection()
+    except Exception:
+        return
+    if protection:
+        log(f"Обход запустился при работающей защите игр: {', '.join(protection)}", "INFO")
+
+
 def ensure_required_files_fast(*, active_preset_path: str = "") -> bool:
     from lists.file_manager import ensure_required_files_fast as _ensure_required_files_fast
 
@@ -583,6 +595,7 @@ class PresetLaunchService:
 
             success = self._run_launch_method()
             if success:
+                _log_game_protection()
                 return self._result(True, "")
 
             fatal_reason = ""

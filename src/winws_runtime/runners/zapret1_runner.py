@@ -609,6 +609,16 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                 return True
 
             if self.running_process and self.is_running():
+                from winws_runtime.health.game_protection import refusing_protection
+
+                protection = refusing_protection()
+                if protection:
+                    # второй winws рядом с первым не работает, а после остановки фильтры не откроются до конца игры
+                    log(f"Смена пресета отложена: работает защита {protection}, прежний winws не останавливаем", "WARNING")
+                    self._set_last_error(
+                        f"Работает защита {protection}: Windows не примет новые фильтры (0x8032000A)", notify=False
+                    )
+                    return False
                 self._stop_process_only_locked()
 
             artifact = self._refresh_artifact_if_source_changed_locked(artifact)

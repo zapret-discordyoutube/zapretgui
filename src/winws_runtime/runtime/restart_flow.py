@@ -7,7 +7,13 @@ from log.log import log
 from settings.mode import is_preset_launch_method, normalize_launch_method
 
 from .discord_restart_flow import maybe_restart_discord_after_runtime_apply
-from .lifecycle_feedback import show_launch_error_top
+from .lifecycle_feedback import (
+    _finish_restart_request,
+    forget_game_protection,
+    show_launch_error_top,
+    show_launch_warning_top,
+    wait_for_game_protection,
+)
 from .status_feedback import runtime_owner_status_callback, set_runtime_owner_status
 from .thread_runtime import start_worker_thread
 from .control_workers import PresetSwitchWorker
@@ -234,6 +240,22 @@ def switch_presets_async(runtime_owner, launch_method: str | None = None, *, del
     process_pending_presets_switch(runtime_owner)
 
 
+def _restart_waits_for_game(runtime_owner, generation: int) -> bool:
+    """Работающий обход не гасим, пока игра с защитой не даст открыть фильтры заново: иначе он пропадёт до её конца."""
+    from winws_runtime.health.game_protection import keeps_running_text, refusing_protection
+
+    protection = refusing_protection()
+    if not protection or not wait_for_game_protection(runtime_owner, "restart"):
+        return False
+    text = keeps_running_text(protection, "Перезапуск выполнится сам")
+    log(f"Перезапуск DPI отложен: {text}", "WARNING")
+    _finish_restart_request(runtime_owner, generation)
+    runtime_owner._runtime_service().set_busy(False)
+    set_runtime_owner_status(runtime_owner, text)
+    show_launch_warning_top(runtime_owner, text)
+    return True
+
+
 def process_pending_restart_request(runtime_owner) -> None:
     target_generation = int(runtime_owner._restart_request_generation or 0)
     if target_generation <= int(runtime_owner._restart_completed_generation or 0):
@@ -276,6 +298,8 @@ def process_pending_restart_request(runtime_owner) -> None:
         runtime_owner._presets_switch_thread = None
 
     current_running = bool(runtime_owner.is_running())
+    if current_running and not force_full_stop and _restart_waits_for_game(runtime_owner, target_generation):
+        return
     if current_running or force_full_stop:
         runtime_owner._restart_pending_stop_generation = target_generation
         if force_full_stop and not current_running:
@@ -341,9 +365,20 @@ def handle_presets_switch_finished(runtime_owner, success, error_message, genera
                 f"Preset mode switch успешно завершён, поколение {generation} ({launch_method})",
                 "INFO",
             )
+            forget_game_protection(runtime_owner)
             maybe_restart_discord_after_runtime_apply(runtime_owner, skip_first_start=False)
             if int(runtime_owner._presets_switch_requested_generation or 0) <= int(runtime_owner._presets_switch_completed_generation or 0):
                 set_runtime_owner_status(runtime_owner, "✅ Пресет успешно применён")
+        elif bool(runtime_owner.is_running()) and wait_for_game_protection(
+            runtime_owner, "restart", str(error_message or "-")
+        ):
+            # новый движок Windows не пустила, прежний работает дальше
+            from winws_runtime.health.game_protection import keeps_running_text, refusing_protection
+
+            text = keeps_running_text(refusing_protection() or "от читов", "Новый пресет применится сам")
+            log(f"Смена пресета отложена: {text}", "WARNING")
+            set_runtime_owner_status(runtime_owner, text)
+            show_launch_warning_top(runtime_owner, text)
         else:
             log(
                 f"Ошибка preset mode switch, поколение {generation} ({launch_method}): {error_message}",

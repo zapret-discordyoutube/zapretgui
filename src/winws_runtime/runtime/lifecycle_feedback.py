@@ -42,6 +42,27 @@ def show_launch_warning_top(runtime_owner, message: str) -> None:
         bridge.show_launch_warning(message)
 
 
+def _runtime_events(runtime_owner):
+    return getattr(getattr(runtime_owner, "_runtime_feature", None), "events", None)
+
+
+def forget_game_protection(runtime_owner) -> None:
+    """Обход запустился или его остановили: ждать закрытия игры больше незачем."""
+    forget = getattr(_runtime_events(runtime_owner), "forget_game_protection", None)
+    if callable(forget):
+        forget()
+
+
+def wait_for_game_protection(runtime_owner, action: str, message: str = "") -> bool:
+    """Отложить до закрытия игры, защита которой не даёт открыть фильтры; ``message`` — ошибка запуска, если она была."""
+    from winws_runtime.health.game_protection import is_filter_refusal
+
+    if message and not is_filter_refusal(message):
+        return False
+    wait = getattr(_runtime_events(runtime_owner), "wait_for_game_protection", None)
+    return bool(callable(wait) and wait(action))
+
+
 def on_dpi_start_finished(runtime_owner, success, error_message):
     """Обрабатывает завершение асинхронного запуска DPI."""
     completed_restart_generation = int(runtime_owner._restart_active_start_generation or 0)
@@ -52,6 +73,7 @@ def on_dpi_start_finished(runtime_owner, success, error_message):
             pid, warnings = _start_worker_result(runtime_owner)
             runtime_owner._pending_launch_warnings = warnings
             runtime_owner._mark_runtime_running(pid=pid)
+            forget_game_protection(runtime_owner)
             _finish_restart_request(runtime_owner, completed_restart_generation)
 
             log("DPI запущен асинхронно", "INFO")
@@ -69,6 +91,7 @@ def on_dpi_start_finished(runtime_owner, success, error_message):
             set_runtime_owner_status(runtime_owner, f"❌ Ошибка запуска: {error_message}")
             show_launch_error_top(runtime_owner, error_message)
             runtime_owner._mark_runtime_failed(error_message)
+            wait_for_game_protection(runtime_owner, "start", str(error_message or "-"))
 
     except Exception as e:
         log(f"Ошибка при обработке результата запуска DPI: {e}", "❌ ERROR")
@@ -94,6 +117,7 @@ def on_dpi_stop_finished(runtime_owner, success, error_message):
             else:
                 set_runtime_owner_status(runtime_owner, "✅ DPI успешно остановлен")
             runtime_owner._mark_runtime_stopped()
+            forget_game_protection(runtime_owner)
             if restart_generation_after_stop >= int(runtime_owner._restart_force_stop_generation or 0):
                 runtime_owner._restart_force_stop_generation = 0
 

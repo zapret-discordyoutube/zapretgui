@@ -16,6 +16,7 @@ class RuntimeEventDispatcher(QObject):
     active_preset_content_changed = pyqtSignal(str)
     unexpected_process_exit = pyqtSignal(object)
     installation_damaged = pyqtSignal(object)
+    game_protection_ended = pyqtSignal()
 
 
 @dataclass(slots=True)
@@ -258,6 +259,8 @@ class RuntimeEvents:
     command_port: Any = None
     repair_port: Any = None
     auto_restart_history: list = field(default_factory=list)
+    protection_wait: Any = None
+    after_protection: str = ""
 
     def ensure_dispatcher(self) -> RuntimeEventDispatcher:
         if self.dispatcher is None:
@@ -284,6 +287,10 @@ class RuntimeEvents:
             )
             dispatcher.installation_damaged.connect(
                 self.handle_installation_damaged,
+                Qt.ConnectionType.QueuedConnection,
+            )
+            dispatcher.game_protection_ended.connect(
+                self.handle_game_protection_ended,
                 Qt.ConnectionType.QueuedConnection,
             )
             self.dispatcher = dispatcher
@@ -428,6 +435,42 @@ class RuntimeEvents:
         # a toast, and it is not a failure of ours.
         log(message, "WARNING" if resolution.kind == "session_end" else "ERROR")
         self.runtime_service.mark_start_failed(message)
+
+    def wait_for_game_protection(self, action: str) -> bool:
+        """Продолжить, когда закроется игра, защита которой не даёт открыть фильтры.
+
+        ``action``: «start» — обход не запустился, включить его; «restart» —
+        обход работает по-старому, применить отложенное. False — такой защиты нет.
+        """
+        if self.protection_wait is None:
+            from winws_runtime.runtime.protection_wait import ProtectionWait
+
+            self.protection_wait = ProtectionWait(self.ensure_dispatcher().game_protection_ended.emit)
+        if not self.protection_wait.arm():
+            return False
+        self.after_protection = action
+        return True
+
+    def forget_game_protection(self) -> None:
+        """Человек сам остановил или запустил обход: ждать больше нечего."""
+        self.after_protection = ""
+        if self.protection_wait is not None:
+            self.protection_wait.cancel()
+
+    def handle_game_protection_ended(self) -> None:
+        from log.log import log
+
+        action, self.after_protection = self.after_protection, ""
+        port = self.command_port
+        phase = self.runtime_service.snapshot().phase
+        if port is None:
+            return
+        if action == "start" and phase == "failed":
+            log("Игра закрыта — включаем обход", "INFO")
+            port.start()
+        elif action == "restart" and phase == "running":
+            log("Игра закрыта — применяем отложенные изменения", "INFO")
+            port.restart()
 
     def _try_reserve_auto_restart(self, *, now: float | None = None) -> bool:
         import time

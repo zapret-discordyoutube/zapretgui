@@ -534,8 +534,15 @@ def _diagnose_wfp_leftovers(code: int) -> WinDivertDiagnosis:
     if hint:
         diagnosis.solution = f"{hint}. {diagnosis.solution}"
         return diagnosis
-    from winws_runtime.health.game_protection import running_game_protection
+    from winws_runtime.health.game_protection import refusing_protection, running_game_protection
 
+    refusing = refusing_protection() if code == _FWP_E_IN_USE else ""
+    if refusing:
+        diagnosis.solution = (
+            f"Открыта игра с защитой {refusing}: пока она работает, Windows не принимает новые фильтры. "
+            "Закройте игру — обход включится сам. Чтобы играть с обходом, включайте Zapret до запуска игры"
+        )
+        return diagnosis
     protection = running_game_protection()
     if protection:
         diagnosis.solution = (

@@ -15,6 +15,9 @@ from __future__ import annotations
 from zapret_update import screen
 
 BUSY_FULLSCREEN = "fullscreen"
+# Открыта игра, защита которой не даёт открыть фильтры заново: обновление
+# погасило бы обход до конца игры (отчёты 2026-12-23, код 0x8032000A).
+BUSY_GAME_PROTECTION = "game_protection"
 
 # Что на экране — общее ядро (одно правило с Zapret KVN).
 FOREGROUND_FULL = screen.FOREGROUND_FULL
@@ -32,6 +35,16 @@ def fullscreen_app_active() -> bool:
     return screen.fullscreen_active()
 
 
+def game_protection_active() -> bool:
+    """Работает защита игры, при которой обход после обновления не запустится."""
+    from winws_runtime.health.game_protection import refusing_protection
+
+    try:
+        return bool(refusing_protection())
+    except Exception:
+        return False
+
+
 def busy_reason() -> str:
     """Чем занят человек: название дела либо пустая строка — можно обновляться."""
     from core.runtime.long_tasks import active_long_tasks
@@ -41,6 +54,8 @@ def busy_reason() -> str:
         return tasks[0]
     if fullscreen_app_active():
         return BUSY_FULLSCREEN
+    if game_protection_active():
+        return BUSY_GAME_PROTECTION
     return ""
 
 
@@ -57,6 +72,9 @@ def activity() -> str:
     from core.runtime.presence import window_shown
 
     reason = busy_reason()
+    if reason == BUSY_GAME_PROTECTION:
+        # Для общего счёта на сервере это та же игра.
+        return BUSY_FULLSCREEN
     if reason:
         return reason
     shown = window_shown()
@@ -69,9 +87,11 @@ __all__ = [
     "ACTIVITY_TRAY",
     "ACTIVITY_WINDOW",
     "BUSY_FULLSCREEN",
+    "BUSY_GAME_PROTECTION",
     "activity",
     "busy_reason",
     "fullscreen_app_active",
+    "game_protection_active",
     "is_fullscreen",
     "screen_state",
     "start_sampler",

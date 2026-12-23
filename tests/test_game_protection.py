@@ -33,9 +33,9 @@ def test_unreadable_services_give_nothing(monkeypatch):
 
 def test_refused_filters_name_the_protection_as_a_guess(services, monkeypatch):
     monkeypatch.setattr(winws_exit_diagnosis, "describe_windivert_conflict_hint", lambda: "")
-    services["EasyAntiCheat_EOS"] = winapi.SERVICE_RUNNING
+    services["BEService"] = winapi.SERVICE_RUNNING
     solution = winws_exit_diagnosis.diagnose_winws_exit(0x8032000A, _BUSY).solution
-    assert "Easy Anti-Cheat" in solution and "возможно" in solution
+    assert "BattlEye" in solution and "возможно" in solution
 
 
 def test_found_program_comes_before_the_guess(services, monkeypatch):

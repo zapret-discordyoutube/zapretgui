@@ -1909,8 +1909,31 @@ class OrchestraRunner:
         with self._lifecycle:
             return self._restart()
 
+    def _restart_waits_for_game(self) -> bool:
+        """Игра с защитой не даст новому движку открыть фильтры: прежний работает дальше, изменение ждёт её конца."""
+        from winws_runtime.health.game_protection import keeps_running_text, refusing_protection
+        from winws_runtime.runtime.protection_wait import ProtectionWait
+
+        protection = refusing_protection()
+        if not protection:
+            return False
+        if getattr(self, "_game_wait", None) is None:
+            self._game_wait = ProtectionWait(self._restart_after_game)
+        if not self._game_wait.waiting():
+            text = keeps_running_text(protection, "Изменение применится само")
+            log(f"Перезапуск оркестратора отложен: {text}", "WARNING")
+            self._emit(f"[INFO] {text}")
+        return self._game_wait.arm()
+
+    def _restart_after_game(self) -> None:
+        with self._lifecycle:
+            if self.is_running() and not self._stopping:
+                self._restart()
+
     def _restart(self) -> bool:
         was_running = self.is_running()
+        if was_running and self._restart_waits_for_game():
+            return True
         if was_running:
             log("Перезапуск оркестратора...", "INFO")
             self._emit("[INFO] Перезапуск оркестратора...")
