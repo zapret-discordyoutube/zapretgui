@@ -959,9 +959,9 @@ class OrchestraRunner:
     def start(self) -> bool:
         """Запускает оркестратор. True если запуск успешен.
 
-        Сразу после остановки Windows ещё секунду-другую держит фильтры WinDivert прошлого запуска, и новый движок
-        закрывается с кодом 0x8032000A. Раньше обход так и оставался выключен до ручного «Запустить» (автоотчёты
-        2026-12-22); теперь запуск повторяется сам.
+        Windows может не принять фильтры WinDivert, и движок закрывается с кодом 0x8032000A или 0x80320009 — запуск
+        повторяется сам. По отчётам 2026-12-22 при 0x8032000A повторы не помогали ни разу: причина держится минутами,
+        чаще всего рядом с защитой игр (winws_runtime.health.game_protection).
         """
         with self._lifecycle:
             for number, pause in enumerate((*_DRIVER_BUSY_PAUSES_S, None), start=1):
@@ -974,7 +974,7 @@ class OrchestraRunner:
                     return True
                 if not self._driver_busy or pause is None:
                     return False
-                note = self._retry_note or "Windows ещё держит фильтры прошлого запуска"
+                note = self._retry_note or "Windows не приняла фильтры обхода"
                 log(f"{note} — повтор запуска через {pause:g} с", "INFO")
                 until = time.monotonic() + pause
                 while time.monotonic() < until:
@@ -1505,7 +1505,7 @@ class OrchestraRunner:
             action = "redirect" if event.get("redirect") else "hosts" if event.get("ip") else "noname" if event.get("noname") else "probe"
             submit_address(str(event.get("host") or ""), str(event.get("bad_ip") or ""),
                            str(event.get("probe") or event.get("probe_was") or ""), action)
-        if kind in ("line_up", "relock", "dpi_changed", "part", "hung", "resumed", "chat_end"):
+        if kind in ("line_up", "relock", "dpi_changed", "part", "hung", "resumed", "chat_end", "unjudged"):
             # как часто неудачи были не о стратегиях: по этим счётчикам видно, не ошибается ли сам признак
             from reports.public import submit_feature
 

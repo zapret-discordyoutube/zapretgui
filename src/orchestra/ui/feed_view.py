@@ -48,6 +48,7 @@ _KIND_ICON = {
     "hung": FluentIcon.CUT,
     "resumed": FluentIcon.PLAY,
     "chat_end": FluentIcon.PHONE,
+    "unjudged": FluentIcon.QUESTION,
 }
 _WAIT_ICON, _CALL_ICON, _GOT_ICON = FluentIcon.STOP_WATCH, FluentIcon.PHONE, FluentIcon.DOWNLOAD
 

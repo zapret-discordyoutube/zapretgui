@@ -218,7 +218,7 @@ def why_text(event: dict) -> str:
 CHOOSE_REASON = {
     1: "работала на этом сайте",
     2: "ещё не пробовали здесь: лучшая по опыту этого компьютера",
-    3: "параллельное соединение: лучшие уже пробуют другие",
+    3: "лучшие уже пробуют соседние соединения, их итог ещё не ясен",
     4: "случайная проверка менее известной",
     5: "pass последним: сайт из списка известных заблокированных",
     6: "здесь не сработала ни одна: наименее плохая",
@@ -304,6 +304,22 @@ def chat_end_text(event: dict) -> str:
     if wait >= 1000:
         text += f", последние слова Discord ждали ответа {wait / 1000:.0f} с (повторов: {_count(event.get('resent'))})"
     return text + ": стратегия не оценена"
+
+
+_UNJUDGED = {
+    "gave_up": "программа закрыла соединение, не дождавшись ответа",
+    "left": "программа закрыла соединение посреди ответа",
+    "unused": "соединение открыто про запас: программа поздоровалась с сервером и ничего не спросила",
+    "short": "ответ слишком короткий, чтобы судить по нему об обходе",
+    "refused": "сервер отказал до первого слова программы: закрыт порт или адрес, стратегия тут ни при чём",
+}
+
+
+def unjudged_text(event: dict) -> str:
+    """Сайт раз за разом остаётся без оценки (движок: unjudged_say). В отчётах 2026-12-22 у 1,2 % сайтов шли попытка за
+    попыткой, и ни одна строка не говорила почему."""
+    why = _UNJUDGED.get(str(event.get("why") or ""), "оценить нечего")
+    return f"соединений без оценки: {_count(event.get('n'))}, последнее: {why}"
 
 
 def hang_text(event: dict) -> str:
@@ -756,6 +772,9 @@ def format_event(event: dict) -> str | None:
     if kind == "chat_end":
         where = details_text({key: event.get(key) for key in ("in", "out", "ip", "port")})
         return f"[{stamp}] ☎ CHAT END: {host} [{pool}]{app_tag(event)} strategy={strategy} — {chat_end_text(event)}" + (f" | {where}" if where else "")
+    if kind == "unjudged":
+        where = details_text({key: event.get(key) for key in ("sni", "in", "out", "dur", "ip", "port")})
+        return f"[{stamp}] ❔ NO VERDICT: {host} [{pool}]{app_tag(event)} strategy={strategy} — {unjudged_text(event)}" + (f" | {where}" if where else "")
     if kind == "lag":
         return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
     if kind == "storm":
@@ -775,5 +794,7 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⚡ FASTER: {host} [{pool}] = strategy {strategy} вместо {event.get('from') or '?'} — {faster_text(event)}"
     if kind == "choose":
         reason = choose_reason(n, str(event.get("host") or ""), event)
+        if event.get("guess"):  # имя взято из памяти адресов: сама программа его ещё не назвала
+            reason = f"{reason} (имя угадано по адресу)" if reason else "имя угадано по адресу"
         return f"[{stamp}] → TRY: {host} [{pool}]{app_tag(event)} strategy={strategy}" + (f" — {reason}" if reason else "")
     return None

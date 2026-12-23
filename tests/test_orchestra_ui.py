@@ -371,6 +371,30 @@ def test_a_call_that_fell_silent_reads_as_discord_shows_it():
     assert pictures([dict(mute, pool="quic")])[0].main_kind == "UDP/QUIC режут"
 
 
+def test_a_site_without_a_verdict_says_why():
+    from orchestra.event_view import FEED_KINDS, parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "unjudged", "pool": "tls", "host": "telemetry.org", "strategy": "s", "n": 4, "why": "short", "in": 300, "out": 900,
+             "dur": 1200, "ip": "1.2.3.4", "port": 443, "sni": "a.telemetry.org", "app": "game.exe"}
+    line = format_event(event)
+    assert "❔ NO VERDICT: telemetry.org [TLS] ‹game.exe›" in line and "соединений без оценки: 4" in line and "слишком короткий" in line
+    assert "↓300 Б" in line and "1.2.3.4:443" in line
+    assert "стратегия тут ни при чём" in format_event(dict(event, why="refused"))
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "unjudged" and parsed["host"] == "telemetry.org" and "unjudged" not in FEED_KINDS
+
+
+def test_a_name_guessed_by_the_address_is_marked():
+    from orchestra.event_view import parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "choose", "pool": "tls", "host": "x.org", "strategy": "s", "n": 3}
+    assert "угадано" not in format_event(event)
+    line = format_event(dict(event, guess=1))
+    assert line.endswith("(имя угадано по адресу)") and parse_log_line(line)["ev"] == "choose"
+
+
 def test_the_service_channel_of_a_call_is_named():
     from orchestra.block_picture import pictures
     from orchestra.event_view import FEED_KINDS, parse_log_line
@@ -464,9 +488,9 @@ def test_run_log_shows_why_a_strategy_was_tried():
     from orchestra.native_events import format_event
 
     line = format_event({"t": 0, "ev": "choose", "pool": "tls", "host": "steampowered.com", "strategy": "s", "n": 3})
-    assert "TRY: steampowered.com" in line and "параллельное соединение" in line
+    assert "TRY: steampowered.com" in line and "лучшие уже пробуют соседние соединения" in line
     head, lines = log_lines("[winws2] start\n" + line, COLORS)
-    assert head == ["[winws2] start"] and lines[0].kind == "choose" and "параллельное" in lines[0].short
+    assert head == ["[winws2] start"] and lines[0].kind == "choose" and "лучшие уже пробуют" in lines[0].short
     # the live feed does not show the choices
     assert feed_line({"t": 0, "ev": "choose", "pool": "tls", "host": "a", "strategy": "s", "n": 1}, COLORS) is None
     stalled = format_event({"t": 0, "ev": "fail", "pool": "tls", "host": "a", "strategy": "s", "why": "stalled", "in": 9000})
