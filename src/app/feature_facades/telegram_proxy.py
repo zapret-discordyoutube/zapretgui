@@ -36,7 +36,7 @@ class TelegramProxySettingsSaveState:
             self.queue = QueuedWorkerState(self.runtime)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, weakref_slot=True)  # QTimer.singleShot держит слабую ссылку на владельца метода
 class TelegramProxyFeature:
     start_proxy_if_enabled_async: Callable
     get_proxy_manager: Callable

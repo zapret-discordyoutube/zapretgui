@@ -9,7 +9,7 @@ from ui.latest_value_worker_state import LatestValueWorkerState
 from ui.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, weakref_slot=True)  # QTimer.singleShot держит слабую ссылку на владельца метода
 class TrayFeature:
     _deps: Any
     _runtime_feature: Any
