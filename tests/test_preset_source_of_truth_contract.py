@@ -320,7 +320,7 @@ class LuaInitBlockTests(unittest.TestCase):
 
 class SaveNormalizationTests(unittest.TestCase):
     def test_contract_lists_each_save_normalization(self) -> None:
-        self.assertEqual(len(SAVE_TIME_NORMALIZATIONS), 6)
+        self.assertEqual(len(SAVE_TIME_NORMALIZATIONS), 7)
 
     def test_renamed_list_file_moves_to_new_name(self) -> None:
         source = WINWS2_SAVE_ONLY_FIXTURES["legacy_list_file_name"]
@@ -330,7 +330,9 @@ class SaveNormalizationTests(unittest.TestCase):
                 self.assertIn("\n--hostlist=lists/zapret-moe.txt\n", saved)
                 self.assertNotIn("git-zapret-moe", saved.lower())
                 # Имя profile-а не меняется: прежнее стоковое имя только узнаётся.
-                self.assertIn("\n--name=git.zapret.moe\n", saved)
+                # У Zapret 1 опции --name= нет, там имя записано как --comment=.
+                option = "--name" if engine == ENGINE_WINWS2 else "--comment"
+                self.assertIn(f"\n{option}=git.zapret.moe\n", saved)
 
     def test_renamed_list_file_moves_on_line_with_several_options(self) -> None:
         source = "--hostlist=lists/git-zapret-moe.txt --filter-tcp=443\n--ipset=@lists/git-zapret-moe.txt\n"

@@ -25,6 +25,10 @@ tests/test_preset_contract_architecture_checks.py — структура) и а�
      (``LEGACY_LIST_FILE_RENAMES``, например ``lists/git-zapret-moe.txt`` ->
      ``lists/zapret-moe.txt``): старого файла в поставке нет, а без файла
      hostlist winws2 не стартует;
+   - winws1: имя профиля ``--name=Имя`` -> ``--comment=Имя``
+     (``winws1_profile_names_to_comments``): winws не знает ``--name`` и с такой
+     строкой не запускается вовсе. Её писали сама программа (профиль из
+     шаблона, версии до 22.0.1.88) и люди, которые переносят профиль из winws2;
    - удаление служебных строк шапки ``# Modified:`` и ``# ActivePreset:``;
    - переводы строк CRLF/CR -> LF, ровно один перевод строки в конце файла и
      без метки BOM в начале (BOM — часть кодировки файла, а не текста; файлы
@@ -84,7 +88,8 @@ tests/test_preset_contract_architecture_checks.py — структура) и а�
 6. Разовый перевод пресетов пользователя при запуске программы
    (``ONE_TIME_MIGRATIONS``). Пресеты winws2 из папки пользователя, сохранённые
    старыми версиями, могут не содержать полный обязательный блок ``--lua-init``
-   или ссылаться на поставляемый список под прежним именем.
+   или ссылаться на поставляемый список под прежним именем; пресеты winws1 —
+   содержать ``--name=``, с которым winws не запускается.
    После запуска программа один раз в фоне пропускает каждый такой файл через
    ту же нормализацию сохранения, что и пункт 1
    (``PresetFileService.migrate_user_presets_to_save_contract``) и записывает
@@ -139,6 +144,7 @@ ENGINE_WINWS2 = "winws2"
 SAVE_WINWS2_LUA_INIT_BLOCK = "winws2_lua_init_block"
 SAVE_LEGACY_DEBUG_LOG_RELOCATION = "legacy_debug_log_relocation"
 SAVE_LEGACY_LIST_FILE_RENAME = "legacy_list_file_rename"
+SAVE_WINWS1_PROFILE_NAMES = "winws1_profile_names_to_comments"
 SAVE_DROP_SERVICE_HEADER_LINES = "drop_modified_and_active_preset_header_lines"
 SAVE_LINE_ENDINGS = "lf_line_endings_and_single_final_newline"
 SAVE_PRESET_IDENTITY_HEADERS = "preset_identity_headers_on_rename_duplicate_create_import"
@@ -147,6 +153,7 @@ SAVE_TIME_NORMALIZATIONS: dict[str, str] = {
     SAVE_WINWS2_LUA_INIT_BLOCK: "winws2: полный обязательный блок --lua-init в начале преамбулы",
     SAVE_LEGACY_DEBUG_LOG_RELOCATION: "--debug=@logs/... -> --debug=@user/logs/...",
     SAVE_LEGACY_LIST_FILE_RENAME: "lists/<прежнее имя поставляемого списка> -> lists/<нынешнее> (LEGACY_LIST_FILE_RENAMES)",
+    SAVE_WINWS1_PROFILE_NAMES: "winws1: имя профиля --name=Имя -> --comment=Имя (winws не знает --name)",
     SAVE_DROP_SERVICE_HEADER_LINES: "удаление строк # Modified: и # ActivePreset:",
     SAVE_LINE_ENDINGS: "CRLF/CR -> LF, ровно один перевод строки в конце, без метки BOM в начале",
     SAVE_PRESET_IDENTITY_HEADERS: "# Preset: / # PresetKind: при переименовании, дублировании, создании, импорте и обновлении по ссылке",
@@ -222,11 +229,14 @@ EXPLICIT_ACTION_TRANSFORMATIONS: dict[str, str] = {
 # --- 6. Разовый перевод при запуске ---------------------------------------
 
 USER_WINWS2_PRESETS_SAVE_FORMAT_MIGRATION = "user_winws2_presets_save_format_migration"
+USER_WINWS1_PRESETS_SAVE_FORMAT_MIGRATION = "user_winws1_presets_save_format_migration"
 
 ONE_TIME_MIGRATIONS: dict[str, str] = {
     USER_WINWS2_PRESETS_SAVE_FORMAT_MIGRATION: "после запуска пресеты winws2 из папки пользователя один раз "
     "проходят нормализацию сохранения (полный блок --lua-init, новые имена списков) и записываются, "
     "только если текст изменился",
+    USER_WINWS1_PRESETS_SAVE_FORMAT_MIGRATION: "то же для пресетов winws1: имя профиля --name= -> --comment=, "
+    "с --name= winws не запускается",
 }
 
 OUTDATED_BUILTIN_OVERRIDE_REFRESH = "outdated_builtin_override_refresh"
@@ -375,6 +385,19 @@ def _single_final_newline(text: str) -> str:
     return text.rstrip("\n") + "\n"
 
 
+_WINWS1_NAME_OPTION_RE = re.compile(r"(?i)(?<!\S)--name(?==)")
+
+
+def winws1_profile_names_to_comments(text: str) -> str:
+    """Имя профиля на языке winws (Zapret 1): ``--name=Имя`` -> ``--comment=Имя``. Комментарии «#» не трогаются."""
+    if "--name=" not in text.lower():
+        return text
+    return "\n".join(
+        line if line.lstrip().startswith("#") else _WINWS1_NAME_OPTION_RE.sub("--comment", line)
+        for line in text.split("\n")
+    )
+
+
 def normalize_preset_source_for_save(source_text: str, engine: str) -> str:
     """Единственная нормализация текста пресета перед записью на диск.
 
@@ -389,6 +412,8 @@ def normalize_preset_source_for_save(source_text: str, engine: str) -> str:
         from profile.winws2_preset_source import ensure_winws2_lua_init_block
 
         text = ensure_winws2_lua_init_block(text)
+    else:
+        text = winws1_profile_names_to_comments(text)
     return _single_final_newline(text)
 
 
@@ -416,6 +441,7 @@ __all__ = [
     "SAVE_TIME_NORMALIZATIONS",
     "SERVICE_HEADER_PREFIXES",
     "STRATEGY_CHOICE_BLOB_DECLARATIONS",
+    "USER_WINWS1_PRESETS_SAVE_FORMAT_MIGRATION",
     "USER_WINWS2_PRESETS_SAVE_FORMAT_MIGRATION",
     "WINWS1_DRY_RUN_EXTRA_ARGS",
     "WINWS2_DRY_RUN_EXTRA_ARGS",
@@ -423,4 +449,5 @@ __all__ = [
     "normalize_preset_source_for_save",
     "relocate_legacy_debug_log_file",
     "strip_utf8_bom",
+    "winws1_profile_names_to_comments",
 ]

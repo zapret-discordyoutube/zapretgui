@@ -53,4 +53,12 @@ def report_engine_crash(process_name: str, code: int, summary: dict) -> threadin
     return thread
 
 
-__all__ = ["crash_record", "is_crash_code", "report_engine_crash"]
+def report_check_crash(process_name: str, code: int) -> bool:
+    """Движок упал уже на проверке пресета (--dry-run): то же, что при аварии в работе. False — это не авария."""
+    if not is_crash_code(code):
+        return False
+    report_engine_crash(process_name, code, {"preset_check": process_name, "exit_code": int(code)})
+    return True
+
+
+__all__ = ["crash_record", "is_crash_code", "report_check_crash", "report_engine_crash"]

@@ -145,6 +145,15 @@ def test_an_engine_that_stops_at_once_brings_its_own_reason(tmp_path, paths, mon
     assert "code 1" in runner.last_error_message and "could not read 'x.bin'" in runner.last_error_message
 
 
+def test_a_missing_library_is_told_in_words(tmp_path, paths, monkeypatch) -> None:
+    head = "the engine exited at once with code 127 (see /run/zapretgui/engine.log)"
+    monkeypatch.setattr(LinuxStrategyRunner, "read_post_mortem_output", lambda self: "error of an earlier start\n")
+    for tail, wanted in ((": x: error while loading shared libraries: libluajit-5.1.so.2: cannot open", "нет библиотеки libluajit-5.1.so.2"), ("", head)):
+        runner = LinuxStrategyRunner("nfqws2", client=FakeClient(start={"ok": False, "error": head + tail}), paths=paths)
+        assert runner.start_from_preset_file(_preset(tmp_path, GOOD)) is False
+        assert wanted in runner.last_error_message and "earlier start" not in runner.last_error_message
+
+
 def test_a_missing_helper_says_how_to_start_it(tmp_path, paths) -> None:
     client = FakeClient(start=HelperUnavailable("The Zapret helper service is not running. Start it with: sudo systemctl start zapretgui-helper"))
     runner = LinuxStrategyRunner("nfqws2", client=client, paths=paths)

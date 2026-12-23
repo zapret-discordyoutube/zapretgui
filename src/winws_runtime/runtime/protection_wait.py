@@ -1,8 +1,9 @@
 """Ждёт, пока закроется игра, защита которой не даёт открыть фильтры обхода (health.game_protection).
 
-Отказ держится, пока работает защита, поэтому повторы раз в секунду его не лечат. Здесь фоновый поток раз в пять секунд
-спрашивает Windows, работает ли ещё служба защиты, и один раз зовёт ``on_ended``, когда её нет две проверки подряд:
-между двумя матчами лаунчер иногда перезапускает службу.
+Отказ держится минутами, поэтому повторы раз в секунду его не лечат. Здесь фоновый поток раз в пять секунд спрашивает
+Windows, откажет ли она ещё новому фильтру, и один раз зовёт ``on_ended``, когда отказа нет две проверки подряд: между
+двумя матчами лаунчер иногда перезапускает службу защиты. Начать ждать достаточно того, что защита работает: зовут сюда
+сразу после отказа.
 """
 
 from __future__ import annotations
@@ -24,12 +25,12 @@ class ProtectionWait:
         self._lock = threading.Lock()
         self._cancel: threading.Event | None = None
 
-    def _protection(self) -> str:
+    def _protection(self, *, starting: bool = False) -> str:
         if self._running is not None:
             return self._running()
-        from winws_runtime.health.game_protection import refusing_protection
+        from winws_runtime.health import game_protection
 
-        return refusing_protection()
+        return game_protection.suspected_protection() if starting else game_protection.refusing_protection()
 
     def waiting(self) -> bool:
         with self._lock:
@@ -37,7 +38,7 @@ class ProtectionWait:
 
     def arm(self) -> bool:
         """Начать ждать; True — защита работает и ожидание идёт (новое или прежнее)."""
-        protection = self._protection()
+        protection = self._protection(starting=True)
         with self._lock:
             if self._cancel is not None:
                 return True
@@ -64,7 +65,7 @@ class ProtectionWait:
             if self._cancel is not cancel:
                 return
             self._cancel = None
-        log(f"Защита {protection} больше не работает: игра закрыта", "INFO")
+        log(f"Защита {protection} больше не мешает: Windows снова принимает фильтры", "INFO")
         try:
             self._on_ended()
         except Exception as e:

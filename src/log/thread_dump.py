@@ -24,8 +24,9 @@ import datetime
 import os
 import sys
 import threading
-import traceback
 from pathlib import Path
+
+from log.live_stack import format_places, places_from
 
 DISABLE_ENV_VAR = "ZAPRET_DISABLE_HANG_DUMPS"
 FAULTHANDLER_DUMP_NAME = "hangs_faulthandler.log"
@@ -74,7 +75,7 @@ def format_thread_dump(
         lines.append(f"Thread {ident}: {name}{suffix}")
         lines.append("─" * 40)
         try:
-            lines.extend(line.rstrip() for line in traceback.format_stack(frame))
+            lines.extend(line.rstrip() for line in format_places(places_from(frame)))
         except Exception as exc:  # pragma: no cover - защита от гонки со снятием потока
             lines.append(f"<не удалось получить стек: {exc}>")
         lines.append("")

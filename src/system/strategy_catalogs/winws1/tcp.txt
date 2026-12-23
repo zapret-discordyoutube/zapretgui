@@ -1336,7 +1336,7 @@ description = Особая стратегия Fake+FakedSplit с двойным 
 name = GoogleVideo Fake+MultiSplit datanoack wssize midsld
 label = caution
 description = Экспериментальная стратегия Fake+MultiSplit с datanoack, wssize и разрезом по середине SLD
----dpi-desync=fake,multisplit
+--dpi-desync=fake,multisplit
 --dpi-desync-fooling=datanoack
 --wssize
 --dpi-desync-split-pos=midsld

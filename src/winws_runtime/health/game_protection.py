@@ -5,6 +5,9 @@
 открытые раньше, при этом работают дальше: у 13 из 24 человек обход в том же журнале сначала работал, а отказ пришёл при
 следующем запуске, чаще всего после обновления программы посреди игры. Отсюда правило: пока такая защита работает,
 работающий обход не закрываем (updater.busy, перезапуски), а после отказа ждём её конца (runtime.protection_wait).
+Отказ бывает не всегда: на Windows 10 не было ни одного, а на Windows 11 у двух из восьми человек обход запустился и при
+работающем Easy Anti-Cheat (отчёты 22.0.1.86–87). Поэтому наличие службы — только повод спросить саму Windows, примет ли
+она фильтр (``filter_refused``), и откладывать перезапуск, только если не примет.
 С другими защитами отказ не связан: при Riot Vanguard фильтры открываются, а FACEIT и Vanguard работают с включения
 компьютера, ждать их конца нельзя. Игру и её защиту программа не трогает.
 """
@@ -42,10 +45,12 @@ _SERVICES = (
 # защиты, при которых Windows не принимает новые фильтры; работают, только пока открыта игра
 _REFUSING = ("Easy Anti-Cheat",)
 _REFUSING_CACHE_S = 3.0
+_WINDOWS_11_BUILD = 22000
 _refusing_seen: tuple[float, str] = (0.0, "")
 
 # коды отказа 0x8032000A в текстах ошибок запуска
-_REFUSED_MARKS = ("0x8032000a", str(0x8032000A))
+FILTER_REFUSED_CODE = 0x8032000A
+_REFUSED_MARKS = ("0x8032000a", str(FILTER_REFUSED_CODE))
 
 
 def running_game_protection() -> list[str]:
@@ -65,16 +70,42 @@ def running_game_protection() -> list[str]:
     return found
 
 
+def _may_refuse() -> bool:
+    return sys.platform == "win32" and sys.getwindowsversion().build >= _WINDOWS_11_BUILD
+
+
+def filter_refused() -> bool | None:
+    """Откажет ли Windows новому фильтру прямо сейчас: открывает на миг фильтр WinDivert. None — узнать не удалось.
+
+    Другой код (драйвер не загружен — 1060, нет прав — 5) про фильтр ничего не говорит, поэтому это тоже «не узнали».
+    """
+    from winws_runtime.runtime.system_ops import probe_new_filter_error
+
+    error = probe_new_filter_error()
+    if error == 0:
+        return False
+    return True if error is not None and error & 0xFFFFFFFF == FILTER_REFUSED_CODE else None
+
+
+def suspected_protection() -> str:
+    """Работает защита, при которой Windows 11 может отказать новым фильтрам. Отказывает ли сейчас, не проверяется."""
+    if not _may_refuse():
+        return ""
+    return next((name for name in running_game_protection() if name in _REFUSING), "")
+
+
 def refusing_protection() -> str:
     """Название работающей защиты, при которой новый движок не запустится; пусто — такой нет. Ответ помнится 3 с."""
     global _refusing_seen
-    if sys.platform != "win32":
+    if not _may_refuse():
         return ""
     now = time.monotonic()
     checked_at, title = _refusing_seen
     if checked_at and now - checked_at < _REFUSING_CACHE_S:
         return title
-    title = next((name for name in running_game_protection() if name in _REFUSING), "")
+    title = suspected_protection()
+    if title and filter_refused() is False:
+        title = ""
     _refusing_seen = (now, title)
     return title
 
@@ -93,4 +124,11 @@ def keeps_running_text(protection: str, what: str) -> str:
     )
 
 
-__all__ = ["is_filter_refusal", "keeps_running_text", "refusing_protection", "running_game_protection"]
+__all__ = [
+    "filter_refused",
+    "is_filter_refusal",
+    "keeps_running_text",
+    "refusing_protection",
+    "running_game_protection",
+    "suspected_protection",
+]

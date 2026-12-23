@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+from log.live_stack import places_from
+
 LIMIT = 0.15          # доля одного ядра за минуту
 CHECK_S = 60.0
 MEASURE_S = 8.0
@@ -35,20 +37,17 @@ def _main_thread_cpu(proc, native_id: int) -> float | None:
     return None
 
 
-def _site(frame) -> str:
-    code = frame.f_code
-    return f"{os.path.basename(code.co_filename)}:{code.co_name}:{frame.f_lineno}"
+def _site(place) -> str:
+    file_name, line, function = place
+    return f"{os.path.basename(file_name)}:{function}:{line}"
 
 
 def _key(frame) -> str:
     """Самая глубокая функция программы и две выше неё; пусто — главный поток в цикле событий Qt."""
-    chain = []
-    while frame is not None and len(chain) < 3:
-        chain.append(frame)
-        frame = frame.f_back
+    chain = places_from(frame, 3)
     if not chain:
         return ""
-    if chain[0].f_code.co_name in _IDLE_FUNCS:
+    if chain[0][2] in _IDLE_FUNCS:
         return ""
     return " ← ".join(_site(f) for f in chain)
 

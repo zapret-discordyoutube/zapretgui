@@ -333,6 +333,28 @@ def _probe_windivert_open_runtime(
     return True, None
 
 
+def probe_new_filter_error() -> int | None:
+    """Код, которым Windows отвечает на новый фильтр WinDivert прямо сейчас: 0 — приняла, None — узнать не удалось.
+
+    Проба должна по-настоящему добавить фильтр в Windows. «false» для этого не годится: WinDivert видит, что пакетов не
+    будет, и ничего не добавляет (проверено ``netsh wfp show filters``: 2 записи и до, и во время; с фильтром ниже их 10).
+    Протокол 255 зарезервирован, таких пакетов в сети нет. Фильтр только смотрит (SNIFF) и сразу закрывается; драйвер не
+    ставится (NO_INSTALL): без него ответ будет «нет службы», а не ответ про фильтр.
+    """
+    dll = _load_windivert_dll_runtime()
+    if dll is None:
+        return None
+    opened, error = _probe_windivert_open_runtime(
+        dll,
+        filter_text=b"ip.Protocol == 255",
+        layer=_WINDIVERT_LAYER_NETWORK,
+        flags=_WINDIVERT_FLAG_SNIFF | _WINDIVERT_FLAG_RECV_ONLY | _WINDIVERT_FLAG_NO_INSTALL,
+    )
+    if opened:
+        return 0
+    return error or None
+
+
 def probe_windivert_state_runtime() -> WinDivertRuntimeProbeResult:
     """Двухступенчатый probe состояния WinDivert.
 

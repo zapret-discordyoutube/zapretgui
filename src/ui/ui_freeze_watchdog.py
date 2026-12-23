@@ -24,12 +24,12 @@ from __future__ import annotations
 
 import threading
 import time
-import traceback
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QTimer
 
 from log import pause_facts
+from log.live_stack import all_thread_places, format_places, thread_places
 
 HEARTBEAT_INTERVAL_MS = 500
 FREEZE_THRESHOLD_SECONDS = 2.0
@@ -64,18 +64,13 @@ def _format_gui_stack() -> str:
     if thread_id is None:
         return "GUI-поток не помечен"
     try:
-        import sys
-
-        frame = sys._current_frames().get(thread_id)
+        places = thread_places(thread_id)
+        lines = format_places(places[:25])
     except Exception as exc:
         return f"стек недоступен: {exc}"
-    if frame is None:
+    if not places:
         return "стек недоступен: поток не найден"
-    try:
-        lines = traceback.format_stack(frame)
-    except Exception as exc:
-        return f"стек недоступен: {exc}"
-    return "".join(lines[-25:]).rstrip()
+    return "".join(lines).rstrip()
 
 
 # Сколько верхних кадров стека берётся в один замер и сколько мест показывать в итоге.
@@ -90,20 +85,16 @@ def _sample_gui_stack() -> str:
     что ушли секунды, наблюдатель снимает такую метку на каждом шаге, пока
     окно стоит, и в конце пишет, какие места встречались чаще всего.
     """
-    import sys
-
     from ui.ui_thread_guard import gui_thread_id
 
     try:
-        frame = sys._current_frames().get(gui_thread_id())
+        places = thread_places(gui_thread_id(), _SAMPLE_DEPTH)
     except Exception:
         return ""
     parts: list[str] = []
-    while frame is not None and len(parts) < _SAMPLE_DEPTH:
-        code = frame.f_code
-        name = code.co_filename.replace("\\", "/").rsplit("/", 2)
-        parts.append(f"{'/'.join(name[-2:])}:{frame.f_lineno} {code.co_name}")
-        frame = frame.f_back
+    for file_name, line, function in places:
+        name = file_name.replace("\\", "/").rsplit("/", 2)
+        parts.append(f"{'/'.join(name[-2:])}:{line} {function}")
     return " ← ".join(parts)
 
 
@@ -123,27 +114,25 @@ def _format_busy_threads() -> str:
     GIL, который держит фоновый поток. Отличить одно от другого можно только
     увидев, что в этот момент исполняют остальные.
     """
-    import sys
-
     from ui.ui_thread_guard import gui_thread_id
 
     skip = {gui_thread_id(), threading.get_ident()}
     names = {thread.ident: thread.name for thread in threading.enumerate()}
     try:
-        frames = sys._current_frames()
+        tops = all_thread_places(1)
     except Exception:
         return ""
     # Место в коде → потоки, которые там стоят. Проверки сети держат десятки
     # потоков в одной и той же строке: по строке на поток журнал бы утонул.
     places: dict[str, list[str]] = {}
-    for ident, frame in frames.items():
-        if ident in skip or frame is None:
+    for ident, stack in tops.items():
+        if ident in skip or not stack:
             continue
-        code = frame.f_code
+        file_name, line, function = stack[0]
         # Потоки, спящие в ожидании задачи, шумят и ничего не объясняют.
-        if code.co_name in _IDLE_THREAD_FUNCTIONS:
+        if function in _IDLE_THREAD_FUNCTIONS:
             continue
-        places.setdefault(f"{code.co_filename}:{frame.f_lineno} {code.co_name}", []).append(str(names.get(ident, ident)))
+        places.setdefault(f"{file_name}:{line} {function}", []).append(str(names.get(ident, ident)))
     lines = [
         f"  {owners[0]}: {place}" if len(owners) == 1 else f"  {len(owners)} потоков ({owners[0]}…): {place}"
         for place, owners in sorted(places.items(), key=lambda item: -len(item[1]))

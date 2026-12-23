@@ -26,7 +26,7 @@ from presets.preset_contract import (
     normalize_preset_source_for_save,
 )
 from profile.winws2_preset_source import WINWS2_LUA_INIT_LINES
-from settings.mode import ENGINE_WINWS2, ZAPRET2_MODE
+from settings.mode import ENGINE_WINWS2, ZAPRET1_MODE, ZAPRET2_MODE
 
 
 # Старый пресет: в блоке только два файла из восьми.
@@ -268,10 +268,13 @@ class UserPresetContractMigrationStartupTests(unittest.TestCase):
     def test_runs_once_in_presets_queue_after_interactive_and_logs_each_file(self) -> None:
         feature = SimpleNamespace(
             migrate_user_presets_to_save_contract=Mock(
-                return_value=PresetContractMigrationResult(
-                    migrated=("A.txt", "B.txt"),
-                    failed=(("C.txt", "Permission denied"),),
-                )
+                side_effect=[
+                    PresetContractMigrationResult(
+                        migrated=("A.txt", "B.txt"),
+                        failed=(("C.txt", "Permission denied"),),
+                    ),
+                    PresetContractMigrationResult(migrated=("Z1.txt",)),
+                ]
             )
         )
         module, gate_calls, enqueued = self._install(feature)
@@ -284,9 +287,14 @@ class UserPresetContractMigrationStartupTests(unittest.TestCase):
         with patch.object(module, "log") as log:
             enqueued[0][2]()
 
-        feature.migrate_user_presets_to_save_contract.assert_called_once_with(ZAPRET2_MODE)
+        self.assertEqual(
+            [call.args[0] for call in feature.migrate_user_presets_to_save_contract.call_args_list],
+            [ZAPRET2_MODE, ZAPRET1_MODE],
+        )
         messages = [call.args[0] for call in log.call_args_list]
-        self.assertEqual(len(messages), 3)
+        self.assertEqual(len(messages), 4)
+        self.assertIn("winws1 «Z1.txt»", messages[3])
+        self.assertIn("--comment=", messages[3])
         self.assertIn("«A.txt»", messages[0])
         self.assertIn("«B.txt»", messages[1])
         self.assertIn("«C.txt»", messages[2])

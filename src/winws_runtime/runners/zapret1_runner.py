@@ -14,20 +14,23 @@ import threading
 from typing import Optional
 from log.log import log
 
-from settings.mode import EXE_NAME_WINWS1, ZAPRET1_MODE
+from settings.mode import ENGINE_WINWS1, EXE_NAME_WINWS1, ZAPRET1_MODE
 
 from .constants import ENGINE_CREATION_FLAGS
 from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
 from .spawn_failure import is_silent_exit
 from .preset_runner_support import (
+    DRY_RUN_TIMEOUT_S,
     PreparedPresetArtifact,
     PresetRunnerState,
     PresetRunnerStateMachine,
+    dry_run_timeout_text,
     launch_args_from_preset_text,
     preset_cache_key,
     prune_at_config_cache,
     remember_cache_entry,
 )
+from winws_runtime.health.engine_crash import report_check_crash
 from winws_runtime.health.process_health_check import (
     check_common_crash_causes,
     diagnose_startup_error,
@@ -341,15 +344,11 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                 startupinfo=self._create_startup_info(),
                 creationflags=ENGINE_CREATION_FLAGS,
                 cwd=self.work_dir,
-                timeout=8.0,
+                timeout=DRY_RUN_TIMEOUT_S,
             )
         except subprocess.TimeoutExpired:
-            message = "Проверка preset для winws зависла"
-            self._last_spawn_exit_code = -1
-            self._last_spawn_stderr = message
-            self._set_last_error(message, notify=False)
-            log(message, "WARNING")
-            return False
+            log(dry_run_timeout_text(ENGINE_WINWS1), "WARNING")
+            return True
         except Exception as e:
             message = f"Не удалось проверить preset перед запуском: {e}"
             self._last_spawn_exit_code = -1
@@ -378,7 +377,8 @@ class Winws1StrategyRunner(StrategyRunnerBase):
             log(f"Winws1 dry-run error (код {completed.returncode}), конец вывода: {output[-1500:]}", "WARNING")
         else:
             log(message, "WARNING")
-        self._report_dry_run_failure(int(completed.returncode), output)
+        if not report_check_crash(EXE_NAME_WINWS1, int(completed.returncode)):
+            self._report_dry_run_failure(int(completed.returncode), output)
         return False
 
     @staticmethod

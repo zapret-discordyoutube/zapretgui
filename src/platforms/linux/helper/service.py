@@ -32,6 +32,7 @@ STATE_PATH = "/run/zapretgui/state.json"
 ENGINE_LOG_PATH = "/run/zapretgui/engine.log"
 NOBODY_ID = 65534  # the engine of a root caller runs as nobody
 START_CHECK_SECONDS = 0.6
+LOADER_FAILED_CODE = 127  # the dynamic loader gave up: a library of the system is missing
 STOP_GRACE_SECONDS = 3.0
 
 
@@ -59,6 +60,7 @@ class SystemCalls:
     kill_pid: Callable[[int, int], None]
     pid_alive: Callable[[int], bool]
     sleep: Callable[[float], None] = time.sleep
+    loader_error: Callable[[str], str] = lambda _engine_path: ""
 
 
 def real_system_calls() -> SystemCalls:
@@ -106,7 +108,16 @@ def real_system_calls() -> SystemCalls:
             return True
         return True
 
-    return SystemCalls(nft, read_sysctl, write_sysctl, spawn, pid_is_engine, kill_pid, pid_alive)
+    def loader_error(engine_path: str) -> str:
+        """The loader names the missing library only on stderr, before the engine opens its own log: ask it once more."""
+        try:
+            done = subprocess.run([engine_path, "--version"], capture_output=True, text=True, errors="replace", timeout=5)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return str(exc)
+        lines = [line.strip() for line in (done.stderr or "").splitlines() if line.strip()]
+        return lines[-1][:300] if done.returncode and lines else ""
+
+    return SystemCalls(nft, read_sysctl, write_sysctl, spawn, pid_is_engine, kill_pid, pid_alive, loader_error=loader_error)
 
 
 @dataclass
@@ -212,7 +223,10 @@ class HelperService:
             code = process.poll()
             if code is not None:
                 self._restore_sysctls(old)
-                return answer_error(f"the engine exited at once with code {code} (see {self._log_path})")
+                missing = self._system.loader_error(self._engine_path) if code == LOADER_FAILED_CODE else ""
+                return answer_error(
+                    f"the engine exited at once with code {code} (see {self._log_path})" + (f": {missing}" if missing else "")
+                )
             rc, output = self._system.nft(translation.ruleset)
             if rc != 0:
                 self._terminate(process)

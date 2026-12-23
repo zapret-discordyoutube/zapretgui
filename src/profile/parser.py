@@ -47,6 +47,11 @@ _WINWS1_STRATEGY_PREFIXES = (
     "--ip-id",
 )
 
+# Общие настройки движка, которые в каталоге Zapret 1 входят в стратегию и стоят в ней первой строкой.
+# Частью стратегии они считаются только внутри профиля: в шапке пресета (--ipcache-hostname=1 стоит в шапке
+# всех готовых пресетов winws2) такая строка профиль не начинает.
+_WINWS1_STRATEGY_ONLY_INSIDE_PROFILE = ("--ipcache-hostname",)
+
 
 def normalize_text(text: str) -> str:
     return str(text or "").replace("\r\n", "\n").replace("\r", "\n")
@@ -343,7 +348,7 @@ def _is_strategy_line(stripped: str, engine: EngineName) -> bool:
     lowered = stripped.lower()
     if engine == ENGINE_WINWS2:
         return lowered.startswith("--lua-desync=")
-    return any(lowered.startswith(prefix) for prefix in _WINWS1_STRATEGY_PREFIXES)
+    return lowered.startswith((*_WINWS1_STRATEGY_PREFIXES, *_WINWS1_STRATEGY_ONLY_INSIDE_PROFILE))
 
 
 def _split_option(line: str) -> tuple[str, str]:

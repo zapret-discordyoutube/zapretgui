@@ -467,11 +467,11 @@ class RuntimeEvents:
         if port is None:
             return
         if action == "start" and phase == "failed":
-            log("Игра закрыта — включаем обход", "INFO")
+            log("Игра больше не мешает — включаем обход", "INFO")
             port.start()
             self._report_start_after_game()
         elif action == "restart" and phase == "running":
-            log("Игра закрыта — применяем отложенные изменения", "INFO")
+            log("Игра больше не мешает — применяем отложенные изменения", "INFO")
             port.restart()
 
     def _report_start_after_game(self) -> None:

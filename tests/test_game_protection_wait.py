@@ -12,7 +12,7 @@ import pytest
 from app.feature_facades.runtime_parts import RuntimeEvents
 from updater import busy
 from winws_runtime.health import game_protection, winws_exit_diagnosis
-from winws_runtime.runtime import lifecycle_feedback, restart_flow
+from winws_runtime.runtime import lifecycle_feedback, restart_flow, system_ops
 from winws_runtime.runtime.protection_wait import ProtectionWait
 
 REFUSED = "winws2 не запустился. Windows не приняла фильтры (код ошибки 2150760458 / 0x8032000A)"
@@ -22,6 +22,7 @@ REFUSED = "winws2 не запустился. Windows не приняла фил�
 def eac(monkeypatch):
     state = SimpleNamespace(name="Easy Anti-Cheat")
     monkeypatch.setattr(game_protection, "refusing_protection", lambda: state.name)
+    monkeypatch.setattr(game_protection, "suspected_protection", lambda: state.name)
     return state
 
 
@@ -33,11 +34,57 @@ def _wait_for(check, seconds=3.0):
 
 
 def test_only_easy_anti_cheat_refuses_filters(monkeypatch):
-    monkeypatch.setattr(game_protection.sys, "platform", "win32")
+    monkeypatch.setattr(game_protection, "_may_refuse", lambda: True)
+    monkeypatch.setattr(game_protection, "filter_refused", lambda: True)
     for running, answer in ((["Riot Vanguard", "FACEIT"], ""), (["FACEIT", "Easy Anti-Cheat"], "Easy Anti-Cheat")):
         monkeypatch.setattr(game_protection, "_refusing_seen", (0.0, ""))
         monkeypatch.setattr(game_protection, "running_game_protection", lambda found=running: found)
         assert game_protection.refusing_protection() == answer
+
+
+@pytest.mark.parametrize("code, refused", [(0, False), (0x8032000A, True), (-2144206838, True), (1060, None), (5, None), (None, None)])
+def test_windows_itself_is_asked_whether_it_takes_a_filter(monkeypatch, code, refused):
+    """Отчёты 22.0.1.86–87: у двух человек на Windows 11 обход запустился при работающем Easy Anti-Cheat."""
+    monkeypatch.setattr(system_ops, "probe_new_filter_error", lambda: code)
+    monkeypatch.setattr(game_protection, "_may_refuse", lambda: True)
+    monkeypatch.setattr(game_protection, "_refusing_seen", (0.0, ""))
+    monkeypatch.setattr(game_protection, "running_game_protection", lambda: ["Easy Anti-Cheat"])
+    assert game_protection.filter_refused() is refused
+    # узнать не удалось — работающий обход бережём, как раньше
+    assert game_protection.refusing_protection() == ("" if refused is False else "Easy Anti-Cheat")
+    assert game_protection.suspected_protection() == "Easy Anti-Cheat"
+
+
+def test_the_probe_really_adds_a_filter(monkeypatch):
+    """Для «false» WinDivert ничего не добавляет в Windows, и отказа такая проба не увидела бы никогда."""
+    asked = []
+    monkeypatch.setattr(system_ops, "_load_windivert_dll_runtime", lambda: object())
+    monkeypatch.setattr(system_ops, "_probe_windivert_open_runtime", lambda dll, **kw: asked.append(kw) or (False, 0x8032000A))
+    assert system_ops.probe_new_filter_error() == 0x8032000A
+    assert asked[0]["filter_text"] == b"ip.Protocol == 255" and asked[0]["flags"] & 0x10
+
+
+def test_windows_10_never_refused(monkeypatch):
+    monkeypatch.setattr(game_protection.sys, "platform", "win32")
+    monkeypatch.setattr(game_protection.sys, "getwindowsversion", lambda: SimpleNamespace(build=19045), raising=False)
+    monkeypatch.setattr(game_protection, "running_game_protection", lambda: ["Easy Anti-Cheat"])
+    assert game_protection.refusing_protection() == "" == game_protection.suspected_protection()
+
+
+@pytest.mark.parametrize("reason, tries", [("Оркестратор завершился сразу (код: 2150760458)", 1), ("нет файла winws2.exe", 2)])
+def test_a_refused_orchestrator_hands_over_the_code(reason, tries):
+    """До 22.0.1.88 вместо причины шло «Не удалось запустить DPI. Проверьте логи», и ожидание конца игры не начиналось."""
+    from winws_runtime.runtime.preset_launch_service import PresetLaunchService
+
+    starts = []
+    runner = SimpleNamespace(handoff=False, last_start_error=reason, last_exit_info=None, start=lambda: starts.append(1) and False)
+    service = PresetLaunchService.__new__(PresetLaunchService)
+    service.launch_method, service.last_error_message = "orchestra", ""
+    feature = SimpleNamespace(ensure_runner=lambda: runner)
+    service._runtime_feature = SimpleNamespace(dependencies=SimpleNamespace(orchestra_feature=feature))
+    assert not service._start_orchestra()
+    assert reason in service.last_error_message and len(starts) == tries
+    assert game_protection.is_filter_refusal(service.last_error_message) == (tries == 1)
 
 
 def test_refusal_is_known_by_its_code():

@@ -16,7 +16,7 @@ import pytest
 from platforms.linux import capture_rules
 from platforms.linux.helper import client as helper_client
 from platforms.linux.helper import policy, protocol, server
-from platforms.linux.helper.service import Caller, HelperService, SystemCalls
+from platforms.linux.helper.service import Caller, HelperService, SystemCalls, real_system_calls
 
 # -- policy ----------------------------------------------------------------------------------------
 
@@ -261,6 +261,25 @@ def test_an_unexpected_error_is_answered_and_its_traceback_goes_to_the_journal(w
     answer = world.service.handle({"op": "start", "args": ["--wf-tcp-out=443"]}, world.user)
     assert answer["ok"] is False and "UnicodeEncodeError" in answer["error"]
     assert "Traceback" in capsys.readouterr().err
+
+
+def test_the_missing_library_is_named(world) -> None:
+    """A report of 22.0.1.87 (ALT Linux) held only "exited at once with code 127"."""
+    words = "nfqws2: error while loading shared libraries: libluajit-5.1.so.2: cannot open shared object file"
+    world.service._system.loader_error = lambda path: words if path.endswith("nfqws2") else ""
+    world.recorder.process.exit_code = 127
+    assert world.service.start(GOOD_ARGS, world.user)["error"].endswith(f"code 127 (see {world.service._log_path}): {words}")
+    world.recorder.process.exit_code = 1
+    assert "libluajit" not in world.service.start(GOOD_ARGS, world.user)["error"]
+
+
+def test_the_loader_is_really_asked(tmp_path) -> None:
+    script = tmp_path / "nfqws2"
+    script.write_text("#!/bin/sh\necho 'error while loading shared libraries: libx.so.1: cannot open' >&2\nexit 127\n")
+    script.chmod(0o755)
+    ask = real_system_calls().loader_error
+    assert ask(str(script)) == "error while loading shared libraries: libx.so.1: cannot open"
+    assert ask("/bin/true") == ""
 
 
 def test_an_engine_that_dies_at_once_leaves_no_rules_and_restores_the_sysctls(world) -> None:

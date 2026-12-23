@@ -5,8 +5,14 @@ from pathlib import Path
 from core.paths import AppPaths
 from log.log import log
 
+from settings.mode import ENGINE_WINWS1
+
 from .models import EngineName, Profile
 from .parser import parse_preset_text
+
+
+# Чего winws (Zapret 1) не знает: профиль с фильтром по программе ему не добавить.
+_WINWS2_ONLY_PREFIXES = ("--filter-applist", "--filter-app-status")
 
 
 def profile_template_root(paths: AppPaths) -> Path:
@@ -28,8 +34,15 @@ def load_profile_templates(paths: AppPaths, engine: EngineName) -> dict[str, Pro
 
     seen_signatures: set[str] = set()
     try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if normalized_engine == ENGINE_WINWS1:
+            # Файл шаблонов написан для winws2. Имя профиля у winws — --comment: с --name= он не запускается
+            # («unknown option -- name=…», 14 человек в отчётах 2026-12-21…23 после добавления профиля).
+            from presets.preset_contract import winws1_profile_names_to_comments
+
+            text = winws1_profile_names_to_comments(text)
         preset = parse_preset_text(
-            path.read_text(encoding="utf-8", errors="replace"),
+            text,
             engine=normalized_engine,
             source_name=path.name,
         )
@@ -40,6 +53,10 @@ def load_profile_templates(paths: AppPaths, engine: EngineName) -> dict[str, Pro
     for profile in preset.profiles:
         signature = profile.match_signature
         if not signature or signature in seen_signatures:
+            continue
+        if normalized_engine == ENGINE_WINWS1 and any(
+            segment.text.strip().lower().startswith(_WINWS2_ONLY_PREFIXES) for segment in profile.segments
+        ):
             continue
         if getattr(profile.strategy, "strategy_lines", ()):
             log(f"ProfileTemplateCatalog: {path.name} содержит strategy, шаблон пропущен", "DEBUG")

@@ -429,7 +429,9 @@ class PresetLaunchService:
             runner = self._runtime_feature.dependencies.orchestra_feature.ensure_runner()
             handoff = bool(getattr(runner, "handoff", False))
 
-            attempts = 2
+            from winws_runtime.health.game_protection import is_filter_refusal
+
+            attempts = 2  # отказ Windows принять фильтры вторая попытка не лечит: его ждёт protection_wait
             for attempt in range(1, attempts + 1):
                 if runner.start():
                     log("Оркестратор успешно запущен", "✅ SUCCESS")
@@ -453,7 +455,7 @@ class PresetLaunchService:
                     return True
 
                 start_reason = str(getattr(runner, "last_start_error", "") or "").strip()
-                if attempt < attempts:
+                if attempt < attempts and not is_filter_refusal(start_reason):
                     if "уже работает другой" in start_reason:
                         # прежний движок не остановлен (22.0.1.7 после обновления движка, 2026-12-19): он
                         # останавливается — свой и отодвинутый обновлением, — и запуск повторяется
@@ -476,6 +478,8 @@ class PresetLaunchService:
 
                 if start_reason:
                     log(f"Не удалось запустить оркестратор: {start_reason}", "❌ ERROR")
+                    # причину видит человек, и по её коду (0x8032000A) программа ждёт конца игры с защитой
+                    self.last_error_message = f"Не удалось запустить оркестратор: {start_reason}"
                 else:
                     log("Не удалось запустить оркестратор", "❌ ERROR")
 

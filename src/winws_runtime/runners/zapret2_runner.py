@@ -17,7 +17,7 @@ from collections.abc import Callable
 from typing import Optional, TypeVar
 
 from log.log import log
-from settings.mode import ENGINE_WINWS2, ZAPRET2_MODE
+from settings.mode import ENGINE_WINWS2, EXE_NAME_WINWS2, ZAPRET2_MODE
 
 from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
 from .spawn_failure import (
@@ -26,15 +26,18 @@ from .spawn_failure import (
     is_silent_exit,
 )
 from .preset_runner_support import (
+    DRY_RUN_TIMEOUT_S,
     PreparedPresetArtifact,
     PresetRunnerState,
     PresetRunnerStateMachine,
+    dry_run_timeout_text,
     launch_args_from_preset_text,
     preset_cache_key,
     prune_at_config_cache,
     remember_cache_entry,
 )
 from .constants import ENGINE_CREATION_FLAGS
+from winws_runtime.health.engine_crash import report_check_crash
 from winws_runtime.health.process_health_check import (
     diagnose_startup_error,
     diagnose_winws_exit,
@@ -832,19 +835,12 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                     startupinfo=self._create_startup_info(),
                     creationflags=ENGINE_CREATION_FLAGS,
                     cwd=self.work_dir,
-                    timeout=6.0,
+                    timeout=DRY_RUN_TIMEOUT_S,
                     check=False,
                 )
             except subprocess.TimeoutExpired:
-                message = (
-                    "Проверка пресета через winws2 не завершилась за 6 секунд. "
-                    "Процесс проверки завис — перезапустите программу и повторите запуск"
-                )
-                self._last_spawn_exit_code = 124
-                self._last_spawn_stderr = message
-                log(message, "WARNING")
-                self._set_last_error(message, notify=False)
-                return False
+                log(dry_run_timeout_text(ENGINE_WINWS2), "WARNING")
+                return True
             except Exception as exc:
                 message = f"Preset dry-run failed: {exc}"
                 self._last_spawn_exit_code = None
@@ -878,6 +874,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 continue
             break
 
+        report_check_crash(EXE_NAME_WINWS2, self._last_spawn_exit_code)
         output_summary = self._summarize_startup_output(output)
         log(
             f"Preset dry-run failed before winws2 start (code: {self._last_spawn_exit_code})"

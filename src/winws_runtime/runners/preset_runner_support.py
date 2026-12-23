@@ -11,6 +11,23 @@ import re
 _INLINE_ARG_SPLIT_RE = re.compile(r"(?<=\S)\s+(?=--)")
 
 
+# Сколько ждать проверку пресета (--dry-run). Она лишь находит ошибку в пресете заранее, поэтому опоздавшая проверка
+# запуску не мешает. Отчёты 2026-12-21…23: 26 человек остались без обхода, потому что за прежние 6 с движок на занятом
+# компьютере (сразу после включения, при проверке файлов антивирусом) не успел ответить.
+DRY_RUN_TIMEOUT_S = 15.0
+
+
+def dry_run_timeout_text(engine: str) -> str:
+    """Строка журнала об опоздавшей проверке; с занятостью компьютера: по ней видно, завис движок или занята машина."""
+    try:
+        import psutil
+
+        load = f"процессор занят на {psutil.cpu_percent(interval=0.3):.0f} %, память на {psutil.virtual_memory().percent:.0f} %"
+    except Exception:
+        load = "занятость компьютера неизвестна"
+    return f"Проверка пресета через {engine} не успела за {DRY_RUN_TIMEOUT_S:.0f} с ({load}) — запускаем без неё"
+
+
 def _split_launch_line(raw_line: str) -> list[str]:
     """Split a preset line into one or more CLI arguments.
 

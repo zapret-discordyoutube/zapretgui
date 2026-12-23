@@ -169,6 +169,11 @@ class LinuxStrategyRunner:
         """The engine writes why it stopped into its own log; without that line a report held only "code 1"."""
         if "exited at once" not in error:
             return error
+        missing = re.search(r"loading shared libraries: (\S+?):", error)
+        if missing:
+            return f"Движок не запустился: в системе нет библиотеки {missing[1]}. Установите пакет с ней и повторите ({error})"
+        if "code 127" in error:
+            return error  # the engine never ran: its log is of an earlier start
         from winws_runtime.health.winws_output import relevant_error_line
 
         reason = relevant_error_line(self.read_post_mortem_output(), fallback="last")
