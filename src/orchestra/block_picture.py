@@ -48,6 +48,9 @@ KINDS = {
     "addr_down": "адрес закрыт (по IP)",
     "gave_up": "браузер не дождался",
 }
+# the engine opened the site without bypass and the browser refused it too (event browser_refuses): the refusals before
+# that check were the certificate as well, not a broken strategy (tbank.ru on win10, 22.0.1.90)
+_REFUSED_KIND = "браузер не доверяет сертификату сайта"
 # что с видом делать: подсказка для человека и для разбора журнала
 ADVICE = {
     "обрыв по объёму": "нужны стратегии, которые проносят большие ответы",
@@ -65,6 +68,7 @@ ADVICE = {
     "подмена DNS": "ответ DNS подменяют, программа его отбрасывает",
     "заглушка провайдера вместо сайта (http)": "провайдер узнаёт сайт в http-запросе: нужна стратегия, которая прячет имя (или https-ссылка)",
     "сервер сразу закрывает соединение": "стратегия портит запрос: нужна другая",
+    _REFUSED_KIND: "без обхода то же самое: стратегии ни при чём, менять их незачем",
 }
 
 
@@ -80,6 +84,8 @@ class SitePicture:
     apps: Counter = field(default_factory=Counter)
     names: Counter = field(default_factory=Counter)
     locked: str = ""
+    alerts: int = 0  # «браузер отверг ответ» among the failures
+    refused: bool = False
 
     @property
     def main_kind(self) -> str:
@@ -96,7 +102,7 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
         except (TypeError, ValueError):
             continue
         kind, host, pool = str(event.get("ev") or ""), str(event.get("host") or ""), str(event.get("pool") or "")
-        if kind not in ("success", "fail", "addr_fallback", "unreach", "dns_forged", "lock", "late") or not host:
+        if kind not in ("success", "fail", "addr_fallback", "unreach", "dns_forged", "lock", "late", "browser_refuses") or not host:
             continue
         site = found.setdefault((host, pool), SitePicture(host, pool))
         strategy = str(event.get("strategy") or "")
@@ -112,6 +118,7 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
             site.fail += 1
             site.tried.add(strategy)
             why = str(event.get("why") or "")
+            site.alerts += why == "client_alert"
             # «браузер уйдёт на TCP» верно только для QUIC: у звонка или игры другого пути нет
             site.kinds["UDP не отвечает" if why == "udp_no_answer" and pool != "quic" else KINDS.get(why, "другое")] += 1
         elif kind == "late":
@@ -131,6 +138,13 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
             site.kinds["подмена DNS"] += 1
         elif kind == "lock":
             site.locked = strategy
+        elif kind == "browser_refuses":
+            site.refused = True
+    for site in found.values():
+        if site.refused and not site.ok:
+            site.kinds[KINDS["client_alert"]] -= site.alerts
+            site.kinds[_REFUSED_KIND] += max(1, site.alerts)
+            site.kinds = +site.kinds
     return list(found.values())
 
 

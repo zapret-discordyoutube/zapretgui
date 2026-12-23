@@ -55,6 +55,17 @@ def test_speed_lines_rank_strategies_of_a_site_and_name_moves():
     assert speed_lines([_ev("success", ttfb=10)], now=0) == []
 
 
+def test_a_certificate_the_browser_refuses_is_not_blamed_on_strategies():
+    events = [_ev("fail", host="tbank.ru", why="client_alert", strategy=f"s{i}") for i in range(5)]
+    events += [_ev("fail", host="tbank.ru", why="fake_reached", strategy="s9"), _ev("browser_refuses", host="tbank.ru", strategy="pass", alert=48)]
+    text = "\n".join(summary_lines(events, now=0))
+    assert "браузер не доверяет сертификату сайта ×5, стратегия ломает соединение ×1" in text and "стратегии ни при чём" in text
+    assert "она не подходит" not in text
+    # the site opened with another strategy: the refusals before were the strategies' own
+    text = "\n".join(summary_lines(events + [_ev("success", host="tbank.ru", strategy="good")], now=0))
+    assert "стратегия ломает соединение ×6" in text and "сертификату" not in text
+
+
 def test_events_before_since_are_left_out():
     assert summary_lines([_ev("fail", why="rst", t=1), _ev("fail", why="rst", t=2)], since=50, now=0) == []
 
