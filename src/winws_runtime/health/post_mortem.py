@@ -93,6 +93,23 @@ def _closed_from_outside(code: int, output: str, prefix: str) -> PostMortemDiagn
     )
 
 
+def closed_at_start_message(exit_code, output: str) -> str:
+    """Движок закрыли снаружи сразу после запуска; пусто — не этот случай.
+
+    Код 1 здесь не показателен: с ним winws2 и сам выходит при ошибке настроек. Свой код -1 у него не бывает
+    (отчёт 22.0.1.88: «winws2 завершился сразу (код 4294967295): Loading hostlist …/github.txt» — причиной
+    называлась последняя строка обычной загрузки).
+    """
+    try:
+        code = int(exit_code) & 0xFFFFFFFF
+    except (TypeError, ValueError):
+        return ""
+    if code == 1:
+        return ""
+    closed = _closed_from_outside(code, str(output or ""), "движок закрылся сразу после запуска")
+    return closed.message if closed is not None else ""
+
+
 def diagnose_unexpected_winws_exit(
     exit_code,
     output: str = "",

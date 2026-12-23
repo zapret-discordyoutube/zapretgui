@@ -15,6 +15,7 @@
 
 import glob
 import os
+import shlex
 import subprocess
 import threading
 import time
@@ -27,6 +28,7 @@ from log.log import log
 
 from config.runtime_layout import APPLICATION_PATHS, ApplicationPaths
 from settings.mode import ENGINE_WINWS2, EXE_NAME_WINWS2
+from winws_runtime.health.winws_output import relevant_error_line
 
 from settings.store import (
     get_orchestra_keep_debug_file,
@@ -454,6 +456,14 @@ class OrchestraRunner:
             if any(token in tail for token in tokens):
                 return reason
 
+        from winws_runtime.health.post_mortem import closed_at_start_message
+
+        closed = closed_at_start_message(exit_code, "\n".join(self._recent_output_lines))
+        if closed:
+            return closed
+        said = relevant_error_line("\n".join(self._recent_output_lines), fallback="none")
+        if exit_code is not None and said:
+            return f"движок сообщил: {said[:200]} (код {exit_code})"
         if exit_code == 0:
             return "процесс завершился сразу после старта"
         if exit_code is not None:
@@ -878,7 +888,7 @@ class OrchestraRunner:
             text = text.rstrip("\n") + "\n--wf-dup-check=0\n"
         if self.keep_debug_file and self.current_log_id:
             debug_path = os.path.join(self.logs_path, f"winws2_debug_{self.current_log_id}.log").replace("\\", "/")
-            text = f"--debug=@{debug_path}\n" + text
+            text = shlex.quote(f"--debug=@{debug_path}") + "\n" + text
         os.makedirs(self.user_lua_path, exist_ok=True)
         with open(self.runtime_config_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -1433,7 +1443,9 @@ class OrchestraRunner:
         except OSError as e:
             log(f"Оркестратор: фильтр подмены адресов не записан: {e}", "WARNING")
             return ""
-        return f"--wf-raw-part=@{path.replace(chr(92), '/')}"
+        # движок делит файл настроек по пробелам: «E:/Program Files (x86)/…» без кавычек обрывался на «E:/Program»,
+        # и оркестратор не запускался вовсе (отчёт 22.0.1.88)
+        return shlex.quote(f"--wf-raw-part=@{path.replace(chr(92), '/')}")
 
     def _add_redirect(self, bad: str, good: str, host: str) -> bool:
         """Рабочий соседний адрес найден: движок подменяет закрытый для всех сайтов на нём (перезапуск движка).

@@ -142,6 +142,28 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
 
         self.assertNotIn("Timeout", self.path.read_text(encoding="utf-8"))
 
+    def test_busy_loader_skips_the_beat_and_keeps_the_old_timer(self) -> None:
+        """Перевзвод при занятом загрузчике Windows ждёт с замком Python: стоит вся программа (отчёты 2026-12-23)."""
+        import faulthandler
+        from unittest import mock
+
+        free = [True, False, False, True]
+        timer = FaulthandlerHangTimer(self.path, loader_free_fn=lambda: free.pop(0))
+        self.addCleanup(timer.close)
+        with mock.patch.object(faulthandler, "dump_traceback_later") as later:
+            timer.arm(5.0)  # первый взвод: прежнего потока нет, спрашивать не о чем
+            timer.arm(5.0)
+            self.assertEqual(later.call_count, 2)
+            timer.arm(5.0)
+            time.sleep(0.05)
+            timer.arm(5.0)
+            self.assertEqual(later.call_count, 2)
+            self.assertEqual(timer.take_loader_pause(), 0.0)
+            timer.arm(5.0)
+            self.assertEqual(later.call_count, 3)
+        self.assertGreater(timer.take_loader_pause(), 0.04)
+        self.assertEqual(timer.take_loader_pause(), 0.0)
+
     def test_disarm_before_timeout_prevents_dump(self) -> None:
         timer = FaulthandlerHangTimer(self.path)
         self.addCleanup(timer.close)

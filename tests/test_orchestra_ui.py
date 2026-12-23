@@ -900,6 +900,10 @@ def test_a_server_that_refuses_by_itself_is_named_with_the_code_of_its_refusal()
     line = format_event({**base, "ev": "srv_refuses", "alert": 40, "n": 12})
     assert "SERVER REFUSES: doh.sb [TLS] ‹svchost.exe›" in line and "код 40" in line and "dronatar_4_2" in line and "12" in line
     assert parse_log_line(line)["ev"] == "srv_refuses" and "srv_refuses" in FEED_KINDS
+    bank = format_event({**base, "host": "cdn.tbank.ru", "ev": "browser_refuses", "alert": 46, "n": 163, "app": "chrome.exe"})
+    assert "BROWSER REFUSES: cdn.tbank.ru [TLS] ‹chrome.exe›" in bank and "код 46" in bank and "163" in bank and "Russian Trusted CA" in bank
+    assert parse_log_line(bank)["ev"] == "browser_refuses" and "browser_refuses" in FEED_KINDS
+    assert "код" not in format_event({**base, "ev": "browser_refuses", "alert": 0, "n": 1})
     assert parse_log_line(format_event({**base, "ev": "server", "from": "1.2.3.0/24", "n": 2}))["ev"] == "server"
     assert "без ответа (повторов 3)" in format_event({**base, "ev": "fail", "why": "retrans", "resent": 3})
     peer = format_event({**base, "ev": "fail", "host": "94.53.82.0/24", "pool": "unknown", "why": "silent"})

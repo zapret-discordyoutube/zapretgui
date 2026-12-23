@@ -550,8 +550,13 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                 log(f"Diagnosis: {diag.cause} | Fix: {diag.solution} | auto_fix={diag.auto_fix}", "INFO")
                 self._log_driver_facts(stderr_output)
             else:
+                from winws_runtime.health.post_mortem import closed_at_start_message
+
                 summary = relevant_error_line(stderr_output, fallback="first")
-                if summary:
+                closed = closed_at_start_message(exit_code, stderr_output)
+                if closed:
+                    self._set_last_error(f"winws: {closed}", notify=False)
+                elif summary:
                     self._set_last_error(
                         f"winws завершился сразу (код {exit_code}): {summary[:200]}",
                         notify=False,

@@ -113,6 +113,13 @@ class SpinningLogoTests(unittest.TestCase):
         self.assertTrue(event.isAccepted())
         self.assertTrue(logo.is_spinning())
 
+    def test_hiding_before_the_constructor_ends_is_no_error(self) -> None:
+        from PyQt6.QtGui import QHideEvent
+
+        logo = self._make_logo()
+        del logo._spin
+        logo.hideEvent(QHideEvent())
+
     def test_hiding_stops_spin_and_resets_angle(self) -> None:
         logo = self._make_logo()
         with mock.patch.object(spinning_logo_module, "are_live_animations_enabled", return_value=True):

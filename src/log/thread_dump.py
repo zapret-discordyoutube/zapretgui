@@ -24,9 +24,11 @@ import datetime
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 from log.live_stack import format_places, places_from
+from platforms.windows.loader_lock import loader_is_free
 
 DISABLE_ENV_VAR = "ZAPRET_DISABLE_HANG_DUMPS"
 FAULTHANDLER_DUMP_NAME = "hangs_faulthandler.log"
@@ -113,12 +115,20 @@ class FaulthandlerHangTimer:
 
     Каждое `arm()` перевзводит таймер, поэтому пока GUI-поток жив и бьётся,
     дампов не будет. Молчание дольше таймаута — файл со стеками всех потоков.
+
+    Перевзвод ждёт конца прежнего потока-таймера, не отпуская общий замок Python, а тот поток не начнёт работать,
+    пока занят загрузчик библиотек Windows. До 22.0.1.90 сторож так сам останавливал программу: в отчётах 2026-12-23
+    поток окна стоял здесь в 32 остановках из 89. Поэтому при занятом загрузчике удар пропускается: прежний таймер
+    остаётся взведённым.
     """
 
-    def __init__(self, path: Path | str) -> None:
+    def __init__(self, path: Path | str, *, loader_free_fn=loader_is_free) -> None:
         self._path = Path(path)
         self._file = None
         self._armed = False
+        self._loader_free_fn = loader_free_fn
+        self._loader_busy_since: float | None = None
+        self._loader_pause = 0.0
 
     @property
     def path(self) -> Path:
@@ -136,9 +146,21 @@ class FaulthandlerHangTimer:
         self._file = handle
         return handle
 
+    def take_loader_pause(self) -> float:
+        """Сколько секунд загрузчик библиотек был занят подряд; отдаётся один раз, когда он освободился."""
+        pause, self._loader_pause = self._loader_pause, 0.0
+        return pause
+
     def arm(self, timeout_seconds: float) -> None:
         import faulthandler
 
+        now = time.monotonic()
+        if self._armed and not self._loader_free_fn():
+            if self._loader_busy_since is None:
+                self._loader_busy_since = now
+            return
+        if self._loader_busy_since is not None:
+            self._loader_pause, self._loader_busy_since = now - self._loader_busy_since, None
         handle = self._ensure_file()
         faulthandler.dump_traceback_later(
             max(float(timeout_seconds), 0.1),

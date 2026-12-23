@@ -84,8 +84,12 @@ def _stopped_from_outside(busy: float | None, faults: int | None) -> tuple[str, 
         stopped + "компьютеру не хватало процессора, памяти или диска, либо программу придержал антивирус")
 
 
-def verdict(gap: float, before: Reading, after: Reading, dump: str) -> tuple[str, str]:
-    """(коротко для автоотчёта, фраза для журнала)."""
+def load_text(before: Reading, after: Reading) -> str:
+    """Чем были заняты программа и компьютер между двумя замерами."""
+    return ", ".join(_load(before, after)[0])
+
+
+def _load(before: Reading, after: Reading) -> tuple[list[str], float, float | None, int | None]:
     used = max(0.0, after.process_cpu - before.process_cpu)
     facts, busy = [f"программа заняла процессор на {used:.1f} с"], None
     if None not in (before.system_total, after.system_total, before.system_idle, after.system_idle):
@@ -98,6 +102,12 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str) -> tuple[str
     faults = None if None in (before.page_faults, after.page_faults) else max(0, after.page_faults - before.page_faults)
     if faults is not None:
         facts.append(f"обращений за памятью {faults}")
+    return facts, used, busy, faults
+
+
+def verdict(gap: float, before: Reading, after: Reading, dump: str) -> tuple[str, str]:
+    """(коротко для автоотчёта, фраза для журнала)."""
+    facts, used, busy, faults = _load(before, after)
     if dump.strip():
         if used >= gap * 0.5:
             short, why = "поток считал и не отдавал управление", "один поток считал без остановки и не давал работать остальным"
@@ -110,4 +120,4 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str) -> tuple[str
     return short, f"{why} ({', '.join(facts)})"
 
 
-__all__ = ["Reading", "SNAPSHOT_EXPECTED_S", "read", "thread_lines", "verdict"]
+__all__ = ["Reading", "SNAPSHOT_EXPECTED_S", "load_text", "read", "thread_lines", "verdict"]

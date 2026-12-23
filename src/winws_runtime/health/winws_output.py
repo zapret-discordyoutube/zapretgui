@@ -34,6 +34,24 @@ _BANNER_PATTERNS = (
     re.compile(r"^we have \d+ user defined desync (?:profile|template)", re.IGNORECASE),
 )
 
+# Ошибка одной стратегии на одном пакете: движок пропускает этот пакет без изменений и работает дальше. До 22.0.1.90
+# последняя такая строка называлась причиной, когда движок закрывали снаружи («код 1: desync ERROR. passing packet
+# unmodified.»). Ошибка загрузки скрипта (LUA ERROR без «desync ERROR» следом) причиной остаётся.
+_PACKET_ERROR = "desync error. passing packet"
+_LUA_ERROR = "lua error"
+
+
+def _drop_packet_errors(lines: list[str]) -> list[str]:
+    kept: list[str] = []
+    for line in lines:
+        if _PACKET_ERROR in line.lower():
+            while kept and _LUA_ERROR in kept[-1].lower():
+                kept.pop()
+            continue
+        kept.append(line)
+    return kept
+
+
 # Маркеры настоящей диагностики. Строка с ними никогда не считается служебной,
 # даже если формально похожа на баннер.
 _WINDIVERT_MARKERS = ("windivert:", "error opening filter")
@@ -90,6 +108,7 @@ def relevant_error_line(output: str, *, fallback: FallbackLine = "first") -> str
     if not lines:
         return ""
 
+    lines = _drop_packet_errors(lines) or lines[:1]
     for line in reversed(lines):
         lower = line.lower()
         if any(marker in lower for marker in _WINDIVERT_MARKERS):

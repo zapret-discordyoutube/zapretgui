@@ -115,6 +115,16 @@ class UiFreezeWatchdogDumpTests(unittest.TestCase):
         # Пока event loop жив, таймер перевзводится и до дампа дело не доходит.
         self.assertEqual(native.arm_calls, [9.0, 9.0])
 
+    def test_long_loader_pause_is_written_to_the_log(self) -> None:
+        native = _FakeNativeTimer()
+        pauses = [0.0, 1.0, 6.4]
+        native.take_loader_pause = lambda: pauses.pop(0)
+        watchdog, records = self._build(native_timer=native)
+        for _ in range(3):
+            watchdog.beat()
+        self.assertEqual(len(records), 1)
+        self.assertIn("Загрузка библиотек Windows была занята 6.4 с", records[0][0])
+
     def test_broken_native_timer_does_not_break_heartbeat(self) -> None:
         watchdog, records = self._build(native_timer=_BrokenNativeTimer())
 

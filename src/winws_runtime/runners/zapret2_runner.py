@@ -501,9 +501,14 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             self._log_driver_facts(output)
             return
 
+        from winws_runtime.health.post_mortem import closed_at_start_message
+
         list_failure = explain_list_registration_failure(output)
         summary = self._summarize_startup_output(output)
-        if list_failure:
+        closed = closed_at_start_message(exit_code, output)
+        if closed:
+            self._set_last_error(f"{ENGINE_WINWS2}: {closed}", notify=False)
+        elif list_failure:
             self._set_last_error(f"{ENGINE_WINWS2} не запустился: {list_failure}", notify=False)
         elif summary:
             self._set_last_error(

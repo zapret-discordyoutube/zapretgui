@@ -127,7 +127,10 @@ class SpinningLogo(QWidget):
         event.accept()
 
     def hideEvent(self, event) -> None:  # noqa: N802
-        self._spin.stop()
+        # Qt прячет дочерний виджет и до конца конструктора (отчёт 22.0.1.88: нет атрибута «_spin»)
+        spin = getattr(self, "_spin", None)
+        if spin is not None:
+            spin.stop()
         self._angle = 0.0
         self._target_angle = 0.0
         self._pressed = False

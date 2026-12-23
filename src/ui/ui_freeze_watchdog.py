@@ -46,6 +46,8 @@ HARD_FREEZE_DUMP_SECONDS = 8.0
 FREEZE_REPORT_S = 8.0
 # Наблюдатель просыпается каждые полсекунды. Если он сам молчал дольше этого, стояло не окно, а вся программа.
 SELF_GAP_SECONDS = 4.0
+# Столько загрузчик библиотек Windows должен быть занят подряд, чтобы об этом была строка в журнале.
+LOADER_PAUSE_SECONDS = 2.0
 # Сон без отметки в часах Windows (современный режим ожидания приостанавливает программы, а не компьютер)
 SUSPENDED_GAP_SECONDS = 120.0
 
@@ -183,6 +185,7 @@ class UiFreezeWatchdog(QObject):
         # счётчики процессора и длина файла снимков на прошлом шаге: по ним видно, что было за время остановки
         self._last_reading = None
         self._last_dump_size = 0
+        self._freeze_reading = None
         # Замеры «где стоит поток окна» за текущую заморозку: место → сколько раз.
         self._samples: dict[str, int] = {}
         self._dump_dir = dump_dir
@@ -267,6 +270,7 @@ class UiFreezeWatchdog(QObject):
             self._take_sample()
             if self._freeze_started_at is None:
                 self._freeze_started_at = moment - stall
+                self._freeze_reading = self._last_reading
                 self._last_report_at = moment
                 self._upload_asked = False
                 self._report_freeze_started(stall)
@@ -459,8 +463,16 @@ class UiFreezeWatchdog(QObject):
             self._log(f"Интерфейс снова отвечает, рывок длился {self._format_stall(duration)}", "INFO")
             return
         self._log(
-            f"Интерфейс снова отвечает, блокировка длилась {duration:.1f}с{self._samples_tail()}", "INFO"
+            f"Интерфейс снова отвечает, блокировка длилась {duration:.1f}с{self._freeze_load()}{self._samples_tail()}", "INFO"
         )
+
+    def _freeze_load(self) -> str:
+        """Считала программа в это время или ждала: 18 человек с 22.0.1.88 прислали заморозку внутри Windows и Qt, где стек
+        кода программы пуст, и причину было не отличить."""
+        before, after = self._freeze_reading, self._last_reading
+        if before is None or after is None or before is after:
+            return ""
+        return f" ({pause_facts.load_text(before, after)})"
 
     # ------------------------------------------------------------------
     # Дампы всех потоков
@@ -493,6 +505,14 @@ class UiFreezeWatchdog(QObject):
             return ""
         return f"\nСтеки всех потоков: {path}" if path else ""
 
+    def _note_loader_pause(self, timer) -> None:
+        """Windows долго не давала загружать библиотеки: программа работала, но всё, что ждало новую библиотеку, стояло."""
+        take = getattr(timer, "take_loader_pause", None)
+        pause = float(take()) if take is not None else 0.0
+        if pause >= LOADER_PAUSE_SECONDS:
+            self._log(
+                f"Загрузка библиотек Windows была занята {pause:.1f} с (обычно их файлы проверяет антивирус)", "INFO")
+
     def _arm_native_timer(self) -> None:
         """Перевзводит сторожевой таймер: живой event loop — значит дампа нет.
 
@@ -524,6 +544,7 @@ class UiFreezeWatchdog(QObject):
             self._native_timer = timer
         try:
             timer.arm(self._hard_freeze_dump_seconds)
+            self._note_loader_pause(timer)
         except Exception:
             # Без файла или без faulthandler остаются два верхних уровня.
             self._native_timer = None

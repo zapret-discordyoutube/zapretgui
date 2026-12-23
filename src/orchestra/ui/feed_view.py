@@ -41,6 +41,7 @@ _KIND_ICON = {
     "server": FluentIcon.SEARCH,
     "refused": FluentIcon.SKIP_FORWARD,
     "srv_refuses": FluentIcon.REMOVE,
+    "browser_refuses": FluentIcon.CERTIFICATE,
     "line_down": FluentIcon.WIFI,
     "line_up": FluentIcon.WIFI,
     "relock": FluentIcon.PIN,

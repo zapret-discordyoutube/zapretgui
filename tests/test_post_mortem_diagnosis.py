@@ -88,6 +88,29 @@ class DiagnoseUnexpectedExitTests(unittest.TestCase):
             self.assertNotIn("WinDivert", result.message)
             self.assertNotIn("desync template", result.message)
 
+    def test_an_error_of_one_strategy_is_not_the_reason_of_the_exit(self) -> None:
+        """Отчёты 22.0.1.88: «завершился (код 1): desync ERROR. passing packet unmodified.»"""
+        from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
+
+        packet = ("LUA ERROR: C:/Zapret/Dev/lua/zapret-antidpi.lua:102: invalid dissect data\n"
+                  "LUA ERROR in send:strategy=multisplit_17 | in ipv4 tcp, headers 64, data 0\n"
+                  "desync ERROR. passing packet unmodified.\n")
+        result = diagnose_unexpected_winws_exit(1, self._NORMAL_START + packet, exe_name="winws2.exe")
+        self.assertEqual(result.kind, "closed_from_outside")
+        self.assertNotIn("desync", result.message)
+
+    def test_a_script_that_does_not_load_stays_the_reason(self) -> None:
+        from winws_runtime.health.winws_output import relevant_error_line
+
+        self.assertIn("LUA ERROR", relevant_error_line(self._NORMAL_START + "LUA ERROR: my.lua:3: oops\n"))
+
+    def test_engine_closed_right_after_the_start(self) -> None:
+        from winws_runtime.health.post_mortem import closed_at_start_message
+
+        self.assertIn("закрыла другая программа", closed_at_start_message(0xFFFFFFFF, self._NORMAL_START))
+        self.assertEqual("", closed_at_start_message(1, self._NORMAL_START))
+        self.assertEqual("", closed_at_start_message(-1, self._NORMAL_START + "could not read 'x.txt'\n"))
+
     def test_windows_shutdown_is_named(self) -> None:
         from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
 

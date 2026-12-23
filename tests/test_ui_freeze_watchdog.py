@@ -59,6 +59,21 @@ class UiFreezeWatchdogTests(unittest.TestCase):
         self.assertIn("INFO", records[1][1])
         self.assertGreater(watchdog.longest_freeze_seconds, 0.0)
 
+    def test_recovery_tells_how_busy_the_program_was(self) -> None:
+        from log.pause_facts import Reading
+
+        watchdog, records = self._build(freeze_threshold_seconds=0.2)
+        watchdog.beat()
+        time.sleep(0.3)
+        watchdog._last_reading = Reading(10.0, 100.0, 200.0, 40, 1000)
+        watchdog.check_once()
+        watchdog.beat()
+        watchdog._last_reading = Reading(10.1, 109.0, 210.0, 40, 1500)
+        watchdog.check_once()
+        text = records[1][0]
+        self.assertIn("программа заняла процессор на 0.1 с, весь компьютер был занят на 10 %", text)
+        self.assertIn("обращений за памятью 500", text)
+
     def test_long_freeze_reported_repeatedly_but_throttled(self) -> None:
         watchdog, records = self._build(freeze_threshold_seconds=0.2, repeat_seconds=0.4)
 

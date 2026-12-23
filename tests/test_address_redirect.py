@@ -65,3 +65,26 @@ def test_runner_puts_the_filter_line_first_and_the_pairs_in_the_environment(tmp_
     text = open(runner._write_runtime_config(), encoding="utf-8").read()
     assert text.startswith("--wf-raw-part=@") and "redirect.filter.txt" in text.splitlines()[0]
     assert runner._engine_env()["WN_REDIRECT"] == "66.254.114.41>66.254.114.40"
+
+
+def test_a_folder_with_spaces_and_brackets_stays_one_argument(tmp_path):
+    # auto report of 22.0.1.88: «could not read 'E:/Program'», the orchestrator did not start at all
+    import shlex
+
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner.data_path = str(tmp_path)
+    runner.user_lua_path = str(tmp_path / "Program Files (x86)" / "lua")
+    ar.add(runner._redirects_path(), "66.254.114.41", "66.254.114.40")
+    parts = shlex.split(runner._redirect_filter_line())
+    assert len(parts) == 1 and parts[0].endswith("Program Files (x86)/lua/redirect.filter.txt")
+
+
+def test_the_start_failure_repeats_what_the_engine_said():
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner._recent_output_lines = ["we have 10 user defined desync profile(s) and default low priority profile 0",
+                                   "could not read 'E:/Program'"]
+    assert "could not read 'E:/Program'" in runner._guess_start_failure_reason(1)
