@@ -55,8 +55,11 @@ class WindowsDefenderManager:
                 return True
             else:
                 # Логируем только если есть реальная ошибка
-                if result.stderr and result.stderr.strip():
-                    log(f"Ошибка выполнения команды: {result.stderr}", "❌ ERROR")
+                reason = " ".join((result.stderr or "").split())
+                if reason:
+                    # the command is named: «Access is denied» alone did not say which setting Windows protects
+                    # (reports of 22.0.1.88)
+                    log(f"Команда Defender не выполнена (код {result.returncode}): {command} — {reason}", "❌ ERROR")
                 return False
         except Exception as e:
             log(f"Ошибка при выполнении команды реестра: {e}", "❌ ERROR")

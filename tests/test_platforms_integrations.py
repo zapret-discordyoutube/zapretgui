@@ -54,6 +54,19 @@ def test_defender_switch_still_reaches_the_manager_where_the_capability_exists()
     assert result.level == "success"
 
 
+def test_a_refused_defender_command_is_named_in_the_log() -> None:
+    from windows_features import defender_manager
+
+    refused = MagicMock(returncode=1, stderr="ERROR: Access is denied.\r\n\r\n")
+    with (
+        patch("platforms.current", return_value=MagicMock()),
+        patch.object(defender_manager.subprocess, "run", return_value=refused),
+        patch.object(defender_manager, "log") as log,
+    ):
+        assert defender_manager.WindowsDefenderManager()._run_reg_command("reg add X /v DisableAntiSpyware") is False
+    assert log.call_args.args[0] == "Команда Defender не выполнена (код 1): reg add X /v DisableAntiSpyware — ERROR: Access is denied."
+
+
 def test_without_the_antivirus_probe_nothing_is_detected_and_no_cooldown_is_added() -> None:
     from blockcheck.strategy_search import environment
     from diagnostics import system_state
