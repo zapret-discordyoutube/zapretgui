@@ -123,6 +123,7 @@ from winws_runtime.engine.startup import (
 _ENGINE_READY_MARKER = READY_MARKER.decode("ascii")
 _STARTUP_READY_TIMEOUT_SEC = DEFAULT_READY_TIMEOUT_SECONDS
 _PROCESS_STOP_TIMEOUT_SEC = 5.0
+_LATE_EXIT_WAIT_SEC = 25.0  # перезапуск ждёт движок, который закрывается дольше обычного
 _READER_JOIN_TIMEOUT_SEC = 2.0
 # Как часто читать новые события движка
 # the engine writes its events in batches every 250 ms; reading twice a second is enough
@@ -1023,6 +1024,8 @@ class OrchestraRunner:
         self.last_launch_config_path = ""
         self.last_launch_command = []
         self._startup_forwarded_signatures.clear()
+        # движок мог закрыться сам, а чтение его событий — остаться: два чтения дают двойные строки журнала
+        self._stop_readers()
 
         self._apply_pending_changes()
         # fallback addresses of sites whose address the provider closed live a day (orchestra.address_fallback)
@@ -1589,6 +1592,8 @@ class OrchestraRunner:
                 self._find_fallback(event)
         if event.get("ev") == "addr_blocked":
             self._find_fallback(event)
+        if event.get("ev") == "browser_refuses" and self._check_certificate(event):
+            return  # строка появится, когда программа посмотрит сертификат сама
         self._remember_event(event)
         kind = event.get("ev")
         host = str(event.get("host") or "")
@@ -1623,7 +1628,7 @@ class OrchestraRunner:
             return True
         seen[key] = moment
         if len(seen) > 4096:
-            for old in sorted(seen, key=seen.get)[:1024]:
+            for old in sorted(list(seen), key=lambda k: seen.get(k, 0.0))[:1024]:
                 seen.pop(old, None)
         return False
 
@@ -1633,7 +1638,8 @@ class OrchestraRunner:
         if not seen:
             return
         pool, host = str(event.get("pool") or ""), str(event.get("host") or "")
-        for key in [k for k in seen if k[0] == pool and k[1] == host]:
+        # list(): another thread may be reading events too (22.0.1.90: «dictionary changed size during iteration»)
+        for key in [k for k in list(seen) if k[0] == pool and k[1] == host]:
             seen.pop(key, None)
 
     def _find_fallback(self, event: dict) -> None:
@@ -1827,6 +1833,35 @@ class OrchestraRunner:
 
         threading.Thread(target=_flush, name="dns-cache-flush", daemon=True).start()
 
+    def _check_certificate(self, event: dict) -> bool:
+        """Почему браузер отверг ответ и без обхода: программа сама смотрит сертификат (orchestra.certificate_check).
+        True — смотрит в фоне и сама допишет событие. Один раз за запуск на имя и адрес."""
+        name, ip = str(event.get("sni") or ""), str(event.get("ip") or "")
+        if not name or not ip:
+            return False
+        known = self.__dict__.setdefault("_certificates", {})
+        if (name, ip) in known:
+            event.update(known[name, ip])
+            return False
+        known[name, ip] = {}
+
+        def _look() -> None:
+            try:
+                from hosts.commands import names_on_address
+                from orchestra.certificate_check import look
+
+                found = known[name, ip] = look(ip, name, port=int(event.get("port") or 443))
+                event.update(found)
+                if found.get("cert") not in ("", "ok") and name in names_on_address(ip):
+                    self._note_unreachable({"ip": ip})  # адрес вписала программа: его пора перепроверить
+            except Exception as e:
+                log(f"Оркестратор: сертификат {name} на {ip} посмотреть не удалось: {e}", "DEBUG")
+            self._remember_event(event)
+            self._emit(format_event(event))
+
+        threading.Thread(target=_look, name="certificate-check", daemon=True).start()
+        return True
+
     def _note_unreachable(self, event: dict) -> None:
         """Адрес не принимает соединение: журнал называет имена, которые ведёт туда hosts, а сами адреса
         hosts перепроверяются по этому сигналу (не чаще раза в полчаса на адрес)."""
@@ -1880,16 +1915,32 @@ class OrchestraRunner:
         finally:
             self._lifecycle.release()
 
+    def _stop_readers(self) -> None:
+        self.stop_event.set()
+        for reader in (self.output_thread, self.events_thread):
+            if reader is not None and reader is not threading.current_thread():
+                reader.join(timeout=_READER_JOIN_TIMEOUT_SEC)
+
+    def _stop_for_restart(self) -> bool:
+        """Остановка, после которой обход обязательно включится снова. 22.0.1.90, отчёт c702: движок не вышел за 5 с,
+        перезапуск на этом бросили, движок закрылся чуть позже — и человек 26 минут сидел без обхода."""
+        if self.stop():
+            return True
+        process = self.running_process
+        started = time.monotonic()
+        if process is None or wait_process_exit(process, _LATE_EXIT_WAIT_SEC):
+            log(f"winws2 закрылся с опозданием (ещё {time.monotonic() - started:.1f} с), перезапуск продолжается", "WARNING")
+            return self.stop()
+        self._stopping = False  # прежний движок работает дальше; закроется позже — его поднимет _engine_died
+        return False
+
     def _stop(self) -> bool:
         if getattr(self, "_site_apps_cache", None):
             self._save_site_apps()
         if not self.is_running():
             # движок уже закрыт (его закрыли снаружи): потоки чтения прошлого запуска останавливаются и здесь,
             # иначе после «Запустить» события читали два потока и каждая строка журнала шла дважды (2026-12-19)
-            self.stop_event.set()
-            for reader in (self.output_thread, self.events_thread):
-                if reader is not None and reader is not threading.current_thread():
-                    reader.join(timeout=_READER_JOIN_TIMEOUT_SEC)
+            self._stop_readers()
             self.running_process = None
             self._apply_pending_changes()
             return True
@@ -1904,10 +1955,7 @@ class OrchestraRunner:
                 )
                 return False
 
-            self.stop_event.set()
-            for reader in (self.output_thread, self.events_thread):
-                if reader is not None and reader is not threading.current_thread():
-                    reader.join(timeout=_READER_JOIN_TIMEOUT_SEC)
+            self._stop_readers()
 
             # движок сохранил знания при выходе : теперь база наша
             self._apply_pending_changes()
@@ -1958,8 +2006,8 @@ class OrchestraRunner:
         if was_running:
             log("Перезапуск оркестратора...", "INFO")
             self._emit("[INFO] Перезапуск оркестратора...")
-            if not self.stop():
-                log("Не удалось остановить оркестратор для перезапуска", "ERROR")
+            if not self._stop_for_restart():
+                log("Не удалось остановить оркестратор для перезапуска: прежний движок работает дальше", "ERROR")
                 return False
         if self._stops_waiting:
             log("Перезапуск отменён: оркестратор останавливают", "INFO")

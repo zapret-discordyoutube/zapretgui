@@ -128,8 +128,8 @@ def find_alternative(
     return Fallback(host, bad, "", tried, **counts)
 
 
-def _cert_names(ip: str, *, timeout: float = 4.0) -> list[str]:
-    """Имена из сертификата сервера (без имени в приветствии): кого этот адрес обслуживает."""
+def certificate_info(ip: str, name: str | None = None, *, port: int = 443, timeout: float = 4.0) -> dict:
+    """Поля сертификата сервера (как у ssl.getpeercert) без проверки доверия; {} — не узнать."""
     import os
     import socket
     import ssl
@@ -139,27 +139,31 @@ def _cert_names(ip: str, *, timeout: float = 4.0) -> list[str]:
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     try:
-        with socket.create_connection((ip, 443), timeout=timeout) as raw:
-            with context.wrap_socket(raw, server_hostname=None) as tls:
+        with socket.create_connection((ip, port), timeout=timeout) as raw:
+            with context.wrap_socket(raw, server_hostname=name) as tls:
                 der = tls.getpeercert(binary_form=True)
     except (OSError, ssl.SSLError):
-        return []
+        return {}
     decode = getattr(getattr(ssl, "_ssl", None), "_test_decode_cert", None)
     if not der or decode is None:
-        return []
+        return {}
     fd, path = tempfile.mkstemp(suffix=".pem")
     try:
         os.write(fd, ssl.DER_cert_to_PEM_cert(der).encode("ascii"))
         os.close(fd)
-        info = decode(path)
+        return dict(decode(path))
     except Exception:
-        return []
+        return {}
     finally:
         try:
             os.unlink(path)
         except OSError:
             pass
-    return [str(value) for kind, value in info.get("subjectAltName", ()) if kind == "DNS"]
+
+
+def _cert_names(ip: str, *, timeout: float = 4.0) -> list[str]:
+    """Имена из сертификата сервера (без имени в приветствии): кого этот адрес обслуживает."""
+    return [str(value) for kind, value in certificate_info(ip, timeout=timeout).get("subjectAltName", ()) if kind == "DNS"]
 
 
 def names_on_closed_address(

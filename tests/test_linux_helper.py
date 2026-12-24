@@ -273,6 +273,20 @@ def test_the_missing_library_is_named(world) -> None:
     assert "libluajit" not in world.service.start(GOOD_ARGS, world.user)["error"]
 
 
+def test_an_engine_that_closes_cleanly_at_the_start_is_started_once_more(world, monkeypatch) -> None:
+    """A report of 22.0.1.90: code 0 and only "LUA SHUTDOWN" at the first start, the same start worked 11 s later."""
+    spawn, runs = world.service._system.spawn, []
+
+    def first_run_closes(command):
+        process = spawn(command)
+        runs.append(command)
+        process.exit_code = 0 if len(runs) == 1 else None
+        return process
+
+    monkeypatch.setattr(world.service._system, "spawn", first_run_closes)
+    assert world.service.start(GOOD_ARGS, world.user)["ok"] and len(runs) == 2
+
+
 def test_the_loader_is_really_asked(tmp_path) -> None:
     script = tmp_path / "nfqws2"
     script.write_text("#!/bin/sh\necho 'error while loading shared libraries: libx.so.1: cannot open' >&2\nexit 127\n")
@@ -310,6 +324,7 @@ def test_a_missing_engine_is_a_clear_error(world) -> None:
 def test_starting_again_replaces_the_previous_run_and_never_stacks(world) -> None:
     world.service.start(GOOD_ARGS, world.user)
     world.recorder.events.clear()
+    world.recorder.process = FakeProcess(4243)  # a new run is a new process
     world.service.start(GOOD_ARGS, world.user)
     events = world.recorder.events
     assert events.index("engine-terminate") < events.index("spawn")

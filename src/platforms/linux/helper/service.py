@@ -221,6 +221,16 @@ class HelperService:
                 return answer_error(f"cannot start the engine: {exc}")
             self._system.sleep(START_CHECK_SECONDS)
             code = process.poll()
+            if code == 0:
+                # closed cleanly, as if asked to stop, with no error of its own (22.0.1.90, the first start after the
+                # login; the same start by hand 11 s later worked): once more
+                try:
+                    process = self._system.spawn(command)
+                except OSError as exc:
+                    self._restore_sysctls(old)
+                    return answer_error(f"cannot start the engine: {exc}")
+                self._system.sleep(START_CHECK_SECONDS)
+                code = process.poll()
             if code is not None:
                 self._restore_sysctls(old)
                 missing = self._system.loader_error(self._engine_path) if code == LOADER_FAILED_CODE else ""
