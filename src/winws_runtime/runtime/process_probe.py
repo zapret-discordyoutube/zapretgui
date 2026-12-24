@@ -185,6 +185,21 @@ def find_foreign_winws_processes() -> list[WinwsProcessRecord]:
     return foreign
 
 
+def other_zapret_programs() -> list[str]:
+    """Пути работающих программ Zapret и движков не из нашей папки: кто ещё мог остановить движок."""
+    own = os.path.dirname(_normalize_path(get_expected_winws_paths().get(EXE_NAME_WINWS2, "")))
+    root = os.path.dirname(own)
+    found: list[str] = []
+    for pid, raw_name in current_platform().processes.list_processes():
+        name = str(raw_name or "").strip().lower()
+        if pid == os.getpid() or (name != "zapret.exe" and name not in _WINWS_NAME_SET):
+            continue
+        path = _query_process_image_path(int(pid))
+        if path and not (root and path.startswith(root + os.sep)) and not is_moved_own_engine(path) and path not in found:
+            found.append(path)
+    return found
+
+
 def find_canonical_winws_processes() -> dict[str, list[WinwsProcessRecord]]:
     result: dict[str, list[WinwsProcessRecord]] = {}
     for process_name, expected_path in get_expected_winws_paths().items():

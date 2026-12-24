@@ -26,6 +26,7 @@ CPU_SHORT_PERCENT = 85.0
 # потоки при коротком интервале переключения крутятся в ожидании замка (ui.python_lock_crowd): Python-код столько не занимает
 CROWD_CORES = 1.5
 DISK_BUSY_PERCENT = 70.0
+MEMORY_SHORT_PERCENT = 90
 # возврат выгруженной программы — около 11 000 обращений (замер на win10, platforms.windows.working_set)
 PAGING_FAULTS = 5000
 _FRAMES_SHOWN = 3
@@ -105,16 +106,27 @@ def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
     return lines[:_THREADS_SHOWN] + ([f"  … и ещё потоков: {more}"] if more > 0 else [])
 
 
-def _stopped_from_outside(busy: float | None, faults: int | None, disk: float | None) -> tuple[str, str]:
+def _measured(busy: float | None, faults: int | None, disk: float | None, memory: int | None) -> tuple[str, str]:
+    """Что говорят сами замеры, без снимка потоков; пусто — ничего. До 22.0.1.97 рядом с «причина не видна» стояло
+    «компьютер занят на 100 %, память занята на 93 %»."""
+    if busy is not None and busy >= CPU_SHORT_PERCENT:
+        return "не хватало процессора", "процессор был занят другими программами"
+    if disk is not None and disk >= DISK_BUSY_PERCENT:
+        return "программа ждала диск", "диск был занят, и Windows не успевала прочитать с него нужное"
+    if faults is not None and faults >= PAGING_FAULTS:
+        return "память возвращалась с диска", "Windows убрала память программы на диск и возвращала её"
+    if memory is not None and memory >= MEMORY_SHORT_PERCENT:
+        return "не хватало памяти", "свободной памяти почти не было: скорее всего, Windows освобождала её для других программ"
+    return "", ""
+
+
+def _stopped_from_outside(busy: float | None, faults: int | None, disk: float | None, memory: int | None = None) -> tuple[str, str]:
     """Стоял даже нативный поток: что из этого подтверждают замеры. 2026-12-22, 30 с при занятом на 1 % процессоре:
     журнал всё равно называл первой причиной нехватку процессора."""
     stopped = "стоял даже сторож Windows внутри программы: "
-    if busy is not None and busy >= CPU_SHORT_PERCENT:
-        return "не хватало процессора", stopped + "процессор был занят другими программами"
-    if disk is not None and disk >= DISK_BUSY_PERCENT:
-        return "программа ждала диск", stopped + "диск был занят, и Windows не успевала прочитать с него нужное"
-    if faults is not None and faults >= PAGING_FAULTS:
-        return "память возвращалась с диска", stopped + "Windows убрала память программы на диск и возвращала её"
+    short, why = _measured(busy, faults, disk, memory)
+    if short:
+        return short, stopped + why
     if busy is not None and faults is not None:
         return "программу придержали снаружи", (
             stopped + "процессор был свободен, память с диска не возвращалась, значит, программу придержали антивирус, "
@@ -154,6 +166,13 @@ def disk_waits() -> int | None:
     return pages_read_from_disk()
 
 
+def _woke_first(dump: str) -> bool:
+    """Снимок снят в миг пробуждения: окно уже ожило и перевзводит сам сторожевой таймер (отчёты 22.0.1.95).
+
+    Стояла тогда вся программа вместе с таймером, а его поток опоздал с записью: виноватого потока в снимке нет."""
+    return bool(re.search(r"\(most recent call first\):\s+File \"[^\"]*thread_dump\.py\", line \d+ in arm\b", dump))
+
+
 def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int | None = None) -> tuple[str, str]:
     """(коротко для автоотчёта, фраза для журнала). ``waits`` — ответ disk_waits()."""
     facts, used, busy, faults = _load(before, after)
@@ -162,6 +181,8 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
     disk = _disk(before, after)[1]
     if used >= gap * CROWD_CORES:
         short, why = "потоки толпились у общего замка", "слишком много потоков работало сразу, и они мешали друг другу"
+    elif _woke_first(dump):
+        short, why = _stopped_from_outside(busy, faults, disk, after.memory_percent)
     elif dump.strip():
         if used >= gap * 0.5:
             short, why = "поток считал и не отдавал управление", "один поток считал без остановки и не давал работать остальным"
@@ -170,9 +191,10 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
         else:
             short, why = "поток ждал и не отдавал управление", "один поток чего-то ждал и не давал работать остальным"
     elif gap >= SNAPSHOT_EXPECTED_S:
-        short, why = _stopped_from_outside(busy, faults, disk)
+        short, why = _stopped_from_outside(busy, faults, disk, after.memory_percent)
     else:
-        short, why = "причина не видна", "остановка короткая, снимка потоков нет"
+        short, why = _measured(busy, faults, disk, after.memory_percent)
+        short, why = short or "причина не видна", f"остановка короткая, снимка потоков нет{', но ' + why if why else ''}"
     return short, f"{why} ({', '.join(facts)})"
 
 

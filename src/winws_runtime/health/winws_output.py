@@ -78,7 +78,8 @@ def iter_diagnostic_lines(output: str) -> Iterator[str]:
     """Непустые строки вывода без служебного баннера версии."""
     for raw_line in str(output or "").splitlines():
         line = raw_line.strip()
-        if line and not is_banner_line(line):
+        # запись движка о своём падении (адреса и регистры) нужна журналу, а причиной для человека не служит
+        if line and not is_banner_line(line) and not line.startswith("CRASH "):
             yield line
 
 

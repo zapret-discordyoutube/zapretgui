@@ -99,6 +99,31 @@ class DiagnoseUnexpectedExitTests(unittest.TestCase):
         self.assertEqual(result.kind, "closed_from_outside")
         self.assertNotIn("desync", result.message)
 
+    def test_a_stop_command_from_outside_is_named(self) -> None:
+        """Отчёты 22.0.1.86, .95: «неожиданно завершился (код 0): TERM received !» — и ни слова, кто его остановил."""
+        from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
+
+        with patch("winws_runtime.runtime.process_probe.other_zapret_programs", return_value=[r"d:\old\zapret.exe"]):
+            result = diagnose_unexpected_winws_exit(0, self._NORMAL_START + "TERM received !\n", exe_name="winws2.exe")
+        self.assertEqual(result.kind, "closed_from_outside")
+        self.assertIn("вторая копия Zapret", result.message)
+        self.assertIn(r"d:\old\zapret.exe", result.message)
+        asked = "stop asked by Windows: console event 5 (the user signs out)\nTERM received !\n"
+        result = diagnose_unexpected_winws_exit(0, self._NORMAL_START + asked, exe_name="winws2.exe")
+        self.assertIn("the user signs out", result.message)
+        self.assertNotIn("копия", result.message)
+
+    def test_the_crash_record_of_the_engine_goes_to_the_log_only(self) -> None:
+        from winws_runtime.health import post_mortem
+
+        lines = []
+        record = "CRASH 0xc0000005 at 00000211fe0e16a0 (no module)\nCRASH registers: ax 1\n"
+        with patch.object(post_mortem, "log", lambda text, level="INFO": lines.append(text)):
+            result = post_mortem.diagnose_unexpected_winws_exit(0xC0000005, record, exe_name="winws2.exe")
+        self.assertEqual(result.kind, "crash")
+        self.assertNotIn("registers", result.message)
+        self.assertEqual(len([x for x in lines if "CRASH" in x]), 2)
+
     def test_a_script_that_does_not_load_stays_the_reason(self) -> None:
         from winws_runtime.health.winws_output import relevant_error_line
 

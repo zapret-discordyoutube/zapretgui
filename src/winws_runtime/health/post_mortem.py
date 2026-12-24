@@ -9,6 +9,7 @@ streaming into the startup-output file until death.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from log.log import log
@@ -31,6 +32,8 @@ _STATUS_STACK_BUFFER_OVERRUN = 0xC0000409
 _DBG_TERMINATE_PROCESS = 0x40010004
 # с такими кодами процесс закрывают снаружи: диспетчер задач и команды Windows — 1, программы на .NET — -1
 _CLOSED_FROM_OUTSIDE_CODES = (1, 0xFFFFFFFF)
+
+_CONSOLE_EVENT_RE = re.compile(r"stop asked by Windows: console event \d+ \(([^)]*)\)")
 
 KIND_SESSION_END = "session_end"
 KIND_CLOSED_FROM_OUTSIDE = "closed_from_outside"
@@ -93,6 +96,33 @@ def _closed_from_outside(code: int, output: str, prefix: str) -> PostMortemDiagn
     )
 
 
+def _stopped_by_command(code: int, output: str, prefix: str) -> PostMortemDiagnosis | None:
+    """Движок вышел сам и без ошибки (код 0): его попросили остановиться, а наша программа этого не делала.
+
+    Отчёты 22.0.1.86 и .95: человек видел только «неожиданно завершился (код 0): TERM received !»."""
+    if code != 0 or "TERM received" not in output:
+        return None
+    asked = _CONSOLE_EVENT_RE.search(output)
+    if asked:
+        return PostMortemDiagnosis(
+            message=f"{prefix}: его попросила закрыться сама Windows ({asked.group(1)})", kind=KIND_CLOSED_FROM_OUTSIDE)
+    from winws_runtime.runtime.process_probe import other_zapret_programs
+
+    try:
+        others = other_zapret_programs()
+    except Exception as exc:
+        log(f"Не удалось посмотреть, какие ещё копии Zapret работают: {exc}", "DEBUG")
+        others = []
+    where = f" Сейчас работает ещё: {', '.join(others[:3])}." if others else ""
+    return PostMortemDiagnosis(
+        message=(
+            f"{prefix}: ему пришла команда остановиться, но не от этой программы. Чаще всего так делает вторая копия Zapret."
+            f"{where} Закройте лишнюю копию и включите обход снова"
+        ),
+        kind=KIND_CLOSED_FROM_OUTSIDE,
+    )
+
+
 def closed_at_start_message(exit_code, output: str) -> str:
     """Движок закрыли снаружи сразу после запуска; пусто — не этот случай.
 
@@ -131,7 +161,12 @@ def diagnose_unexpected_winws_exit(
     exe = str(exe_name or "winws").strip() or "winws"
     prefix = f"{exe} неожиданно завершился во время работы"
 
-    closed = _closed_from_outside(code, output_text, prefix)
+    # запись движка о своём падении: место, регистры, вызовы (движок из 22.0.1.97)
+    for line in output_text.splitlines():
+        if line.startswith("CRASH "):
+            log(f"{exe}: {line.strip()}", "WARNING")
+
+    closed = _closed_from_outside(code, output_text, prefix) or _stopped_by_command(code, output_text, prefix)
     if closed is not None:
         return closed
 

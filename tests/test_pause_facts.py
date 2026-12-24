@@ -82,6 +82,30 @@ def test_a_slow_disk_is_named_with_its_numbers(monkeypatch):
     assert pause_facts.verdict(10.0, before, calm, dump)[0] == "поток ждал и не отдавал управление"
 
 
+def test_a_snapshot_taken_on_waking_up_names_no_thread():
+    # отчёты 22.0.1.95: в снимке окно стоит в перевзводе самого сторожа, а журнал писал «один поток чего-то ждал»
+    R = pause_facts.Reading
+    before = R(10.0, 100.0, 400.0, 70, 1000)
+    dump = ('Thread 0x00001a2c [dpi] (most recent call first):\n  File "C:\\a\\b.py", line 7 in run\n\n'
+            'Thread 0x00000b10 (most recent call first):\n  File "C:\\Zapret\\log\\thread_dump.py", line 159 in arm\n'
+            '  File "C:\\Zapret\\ui\\ui_freeze_watchdog.py", line 519 in _arm_native_timer\n')
+    assert pause_facts.verdict(16.3, before, R(10.1, 180.0, 500.0, 61, 1100), dump)[0] == "программу придержали снаружи"
+    assert pause_facts.verdict(9.1, before, R(10.1, 100.5, 500.0, 95, 1100), dump)[0] == "не хватало процессора"
+    held = dump.replace("in arm", "in close")
+    assert pause_facts.verdict(16.3, before, R(10.1, 180.0, 500.0, 61, 1100), held)[0] == "поток ждал и не отдавал управление"
+
+
+def test_a_short_stop_is_explained_by_the_measurements_too():
+    # 22.0.1.95: «причина не видна», а рядом «компьютер занят на 100 %, память занята на 93 %»
+    R = pause_facts.Reading
+    before = R(10.0, 100.0, 400.0, 70, 1000)
+    assert pause_facts.verdict(5.6, before, R(10.0, 100.0, 500.0, 93, 1464), "")[0] == "не хватало процессора"
+    short, why = pause_facts.verdict(4.7, before, R(10.0, 127.0, 500.0, 96, 1075), "")
+    assert short == "не хватало памяти" and "остановка короткая" in why and "память занята на 96 %" in why
+    assert pause_facts.verdict(9.0, before, R(11.3, 162.0, 500.0, 55, 34613), "")[0] == "память возвращалась с диска"
+    assert pause_facts.verdict(5.0, before, R(10.0, 180.0, 500.0, 50, 1100), "")[0] == "причина не видна"
+
+
 def test_many_busy_cores_are_a_crowd_not_one_thread():
     R = pause_facts.Reading
     assert pause_facts.verdict(28.0, R(0.0), R(100.2), "")[0] == "потоки толпились у общего замка"
