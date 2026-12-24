@@ -49,7 +49,7 @@ class DiskUse:
             self._before[pid] = now
             if before is not None:
                 size, count = max(0, now[0] - before[0]), max(0, now[1] - before[1])
-                parts.append(f"{name} {size / _MB:.1f}".replace(".", ",") + f" МБ за {count} раз")
+                parts.append(f"{name} {size / _MB:.1f}".replace(".", ",") + f" МБ (записей: {count})")
         return f"[{datetime.now():%H:%M:%S}] 💾 {title}: записано на диск — {', '.join(parts)}" if parts else ""
 
 

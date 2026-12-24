@@ -10,9 +10,9 @@ def test_the_line_counts_from_the_previous_one_and_survives_a_closed_engine():
     use = DiskUse(ask=now.get, own_pid=9)
     use.start(5)
     now[5], now[9] = (6 << 20, 300), (51 << 20, 120)
-    assert use.line("ДИСК").endswith("💾 ДИСК: записано на диск — движок 6,0 МБ за 300 раз, программа 1,0 МБ за 20 раз")
+    assert use.line("ДИСК").endswith("💾 ДИСК: записано на диск — движок 6,0 МБ (записей: 300), программа 1,0 МБ (записей: 20)")
     now[5] = (7 << 20, 310)
-    assert "движок 1,0 МБ за 10 раз, программа 0,0 МБ за 0 раз" in use.line("ДИСК")
+    assert "движок 1,0 МБ (записей: 10), программа 0,0 МБ (записей: 0)" in use.line("ДИСК")
     now[5] = None
     assert "движок" not in use.line("ДИСК")
     now[9] = None
