@@ -339,7 +339,7 @@ class UiFreezeWatchdog(QObject):
             self._log(f"Windows приостановила программу на {self._format_pause(gap)} (режим ожидания)", "INFO")
             return
         dump = self._dump_since(dump_offset)
-        short, why = pause_facts.verdict(gap, before, self._last_reading, dump)
+        short, why = pause_facts.verdict(gap, before, self._last_reading, dump, pause_facts.disk_waits())
         from ui.ui_thread_guard import gui_thread_id
 
         window = gui_thread_id()

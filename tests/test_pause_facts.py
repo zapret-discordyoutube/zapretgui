@@ -67,6 +67,48 @@ def test_a_stop_from_outside_is_explained_by_the_measurements():
     assert why(5.0, 1040)[0] == "не хватало процессора"
 
 
+def test_a_slow_disk_is_named_with_its_numbers(monkeypatch):
+    # 2026-12-24: 896 остановок из 2296 были при свободном процессоре, а про диск журнал молчал
+    monkeypatch.setattr(pause_facts, "_disk_kind", lambda: "жёсткий диск")
+    R = pause_facts.Reading
+    before = R(10.0, 100.0, 400.0, 70, 1000, disk_clock=50.0, disk_idle=40.0, disk_reads=100, disk_read_time=1.0)
+    after = R(10.1, 199.0, 500.0, 77, 1450, disk_clock=60.0, disk_idle=40.5, disk_reads=900, disk_read_time=9.8)
+    dump = 'Thread 0x00001a2c [dpi] (most recent call first):\n  File "C:\\a\\b.py", line 7 in run\n'
+    short, why = pause_facts.verdict(10.0, before, after, dump, waits=2140)
+    assert short == "программа ждала диск"
+    assert "жёсткий диск программы занят на 95 %, чтений 800 по 11.0 мс" in why and "с диска 2140 раз" in why
+    assert pause_facts.verdict(10.0, before, after, "")[0] == "программа ждала диск"
+    calm = R(10.1, 199.0, 500.0, 77, 1450, disk_clock=60.0, disk_idle=49.9, disk_reads=100, disk_read_time=1.0)
+    assert pause_facts.verdict(10.0, before, calm, dump)[0] == "поток ждал и не отдавал управление"
+
+
+def test_many_busy_cores_are_a_crowd_not_one_thread():
+    R = pause_facts.Reading
+    assert pause_facts.verdict(28.0, R(0.0), R(100.2), "")[0] == "потоки толпились у общего замка"
+
+
+def test_the_disk_answers_are_read_by_their_windows_offsets():
+    from platforms.windows import disk_load
+
+    # ответ win10 2026-12-24: 88 байт DISK_PERFORMANCE
+    raw = b"".join(n.to_bytes(8, "little") for n in (1490056539648, 3773114948096, 1161562712827, 326673748184, 32933980158176))
+    raw += b"".join(n.to_bytes(4, "little") for n in (121930868, 96982874, 3, 0)) + (134425891424081).to_bytes(8, "little") + bytes(24)
+    assert disk_load._parse_performance(raw) == {
+        "disk_clock": 13442589.1424081, "disk_idle": 3293398.0158176, "disk_reads": 121930868, "disk_read_time": 116156.2712827}
+    assert disk_load._parse_performance(b"") == {}
+    head = bytes.fromhex("0c0000000c000000")
+    assert disk_load._parse_seek_penalty(head + b"\x01\0\0\0") == "жёсткий диск"
+    assert disk_load._parse_seek_penalty(head + b"\0\0\0\0") == "SSD" and disk_load._parse_seek_penalty(b"") == ""
+
+    def record(step, faults, pid):
+        body = bytearray(96)
+        body[0:4], body[16:20], body[80:88] = step.to_bytes(4, "little"), faults.to_bytes(4, "little"), pid.to_bytes(8, "little")
+        return bytes(body)
+
+    table = record(96, 5, 4) + record(0, 2140, 777)
+    assert disk_load._own_hard_faults(table, 777) == 2140 and disk_load._own_hard_faults(table, 9) is None
+
+
 def test_the_watchdog_writes_the_snapshot_into_the_log(monkeypatch):
     class Timer:
         text = ""
