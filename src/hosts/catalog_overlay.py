@@ -166,4 +166,5 @@ def apply_overlay(catalog: HostsCatalog, overlay: object) -> HostsCatalog:
     services = {
         name: {host: list(values) for host, values in items} for name, items in entries.items()
     }
-    return replace(catalog, service_entries=entries, services=services)
+    shipped = catalog.service_entries if catalog.shipped_entries is None else catalog.shipped_entries
+    return replace(catalog, service_entries=entries, services=services, shipped_entries=shipped)

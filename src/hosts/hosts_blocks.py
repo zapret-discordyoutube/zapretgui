@@ -137,6 +137,13 @@ def classify_hosts_line(line: str, state: int = STATE_NONE) -> tuple[str | None,
     return None, (ROLE_COMMENT if stripped else ROLE_BLANK), STATE_NONE
 
 
+def has_zapretgui_block(text: str) -> bool:
+    """Стоит ли в файле блок ZapretGUI. Он бывает и без строк: сервисы включены, но рабочих адресов сейчас нет."""
+    return any(
+        _BEGIN_END_MARKERS.get(line.strip(), ("", ""))[1] == BLOCK_ZAPRETGUI for line in str(text or "").splitlines()
+    )
+
+
 def parse_hosts_blocks(text: str) -> list[HostsBlock]:
     """Возвращает непустые блоки записей в порядке BLOCK_ORDER."""
     lines_by_kind: dict[str, list[str]] = {kind: [] for kind in BLOCK_ORDER}
@@ -168,6 +175,7 @@ __all__ = [
     "BLOCK_ZAPRETGUI",
     "HostsBlock",
     "classify_hosts_line",
+    "has_zapretgui_block",
     "is_mapping_line",
     "mapping_domains",
     "parse_hosts_blocks",

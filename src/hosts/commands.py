@@ -51,9 +51,8 @@ def hosts_write_lock() -> threading.Lock:
     записью, и запись возвращала бы файл к тексту до сверки.
     """
     return _WRITE_LOCK
-# Набор адресов до последней фоновой проверки. Страница узнаёт включённый сервис по тому,
-# что его адреса записаны в hosts; если новые адреса записать не удалось, набор возвращается
-# к прежнему — иначе включённые сервисы показались бы выключенными.
+# Набор адресов до последней фоновой проверки. Если новые адреса записать не удалось, набор
+# возвращается к прежнему: он должен описывать то, что на самом деле стоит в hosts.
 _OVERLAY_BEFORE_REFRESH: dict | None = None
 
 
@@ -213,60 +212,174 @@ def load_page_snapshot():
     return _load_page_snapshot()
 
 
-def apply_hosts_draft(selection: dict[str, str], adobe: bool | None = None) -> HostsApplyResult:
-    """Записывает черновик страницы одной операцией и возвращает свежий снимок.
+def apply_hosts_changes(
+    changes: dict[str, str | None],
+    adobe: bool | None = None,
+    *,
+    clear: bool = False,
+) -> HostsApplyResult:
+    """Записывает то, что человек переключил на странице, и возвращает свежий снимок.
 
-    selection — полный выбор «сервис → профиль»; adobe — None, если блок
-    Adobe не меняли.
+    changes — только переключённое: «сервис → профиль» или None («выключить»). Остальной выбор берётся здесь же,
+    под замком записи: страница его не присылает, поэтому щелчок по одной плитке не может выключить другую.
+    adobe — None, если блок Adobe не меняли. clear — «Выключить все»: прежний выбор забывается целиком.
+
+    Сервис, у которого не ответил ни один адрес, не отменяет запись остальных: он остаётся каким был и попадает
+    в ``refused`` вместе с причиной.
 
     Запись идёт сразу, с теми адресами, которые известны сейчас: нажатие тумблера
     не ждёт сеть. Проверку адресов только что включённых сервисов страница
     запускает следом (``recheck_applied``); найдёт лучший порядок — блок будет
     переписан ещё раз, уже без участия человека.
     """
-    from log.log import log
-    from utils.probe_gate import Why
+    import time
 
+    from log.log import log
+
+    started_at = time.monotonic()
     manager = create_hosts_manager(
         status_callback=lambda message: log(f"Hosts: {message}", "DEBUG")
     )
-    selection = dict(selection or {})
     with _WRITE_LOCK:
-        saved = load_user_selection()
-        touched = tuple(
-            name
-            for name, profile in selection.items()
-            if isinstance(name, str)
-            and isinstance(profile, str)
-            and profile.strip().lower() not in _OFF_PROFILES
-            and saved.get(name) != profile
-        )
-        success = bool(manager.apply_service_dns_selections(selection))
-        message = str(manager.last_status or "")
-        stranded = list(getattr(manager, "stranded_services", ()) or ())
-        if not success and stranded:
-            # Ни один посредник профиля не ответил: возможно, DNS-сервер профиля уже перевёл
-            # сервис на другие. Свежие посредники спрашиваются у него самого, и запись — ещё раз.
-            log(f"Hosts: посредники не отвечают ({', '.join(stranded)}) — спрашиваю свежие у DNS профиля", "INFO")
-            try:
-                check_addresses(selection, why=Why.USER, recheck=set(stranded))
-            except Exception as exc:
-                log(f"Hosts: свежие посредники не получены: {exc}", "WARNING")
+        before = dict(getattr(load_page_snapshot(), "selection", None) or {})
+        target = {} if clear else dict(before)
+        for name, profile in (changes or {}).items():
+            if _is_off(profile):
+                target.pop(name, None)
             else:
-                success = bool(manager.apply_service_dns_selections(selection))
-                message = str(manager.last_status or message)
-        if success:
-            save_user_selection(selection)
+                target[name] = str(profile).strip()
+        switched_on = tuple(name for name, profile in target.items() if before.get(name) != profile)
+        success, message, refused = _write_selection(manager, target, before, switched_on)
+        if success and not save_user_selection(target):
+            success, message = False, "Адреса записаны в hosts, но запомнить выбор не удалось: настройки программы не сохраняются."
         if success and adobe is not None:
             success = bool(manager.add_adobe_domains() if adobe else manager.remove_adobe_domains())
             message = str(manager.last_status or message)
+        snapshot = None
+        try:
+            snapshot = load_page_snapshot()
+        except Exception as exc:
+            log(f"Hosts: не удалось перечитать состояние после записи: {exc}", "WARNING")
+    if success and snapshot is not None and target and snapshot.readable and not snapshot.managed:
+        # Запись прошла, а блока в файле уже нет: hosts тут же вернули назад.
+        success = False
+        message = (
+            "Запись в hosts прошла, но другая программа тут же вернула файл к прежнему виду. Обычно это защита hosts "
+            "в антивирусе: добавьте Zapret в исключения и попробуйте снова."
+        )
+    _report_switch(
+        manager,
+        before=before,
+        target=target,
+        asked=dict(changes or {}),
+        adobe=adobe,
+        refused=refused,
+        success=success,
+        message=message,
+        shown=None if snapshot is None else snapshot.selection,
+        seconds=time.monotonic() - started_at,
+    )
+    return HostsApplyResult(
+        success=success,
+        message=message,
+        snapshot=snapshot,
+        touched=tuple(name for name in switched_on if name not in refused) if success else (),
+        refused=refused,
+    )
 
-    snapshot = None
-    try:
-        snapshot = load_page_snapshot()
-    except Exception as exc:
-        log(f"Hosts: не удалось перечитать состояние после записи: {exc}", "WARNING")
-    return HostsApplyResult(success=success, message=message, snapshot=snapshot, touched=touched if success else ())
+
+def _is_off(profile: object) -> bool:
+    return not isinstance(profile, str) or profile.strip().lower() in _OFF_PROFILES
+
+
+def _write_selection(manager, target: dict[str, str], before: dict[str, str], switched_on) -> tuple[bool, str, tuple[str, ...]]:
+    """Пишет выбор ``target`` в hosts. Возвращает (записано ли, что сказать, кого включить не вышло).
+
+    Сервисам, которых не удалось включить, в ``target`` возвращается прежнее значение: он и есть то, что записано.
+    """
+    from log.log import log
+    from utils.probe_gate import Why
+
+    success = bool(manager.apply_service_dns_selections(target, required=switched_on))
+    stranded = [] if success else list(manager.stranded_services)
+    if stranded:
+        # Ни один посредник профиля не ответил: возможно, DNS-сервер профиля уже перевёл
+        # сервис на другие. Свежие посредники спрашиваются у него самого, и запись — ещё раз.
+        log(f"Hosts: посредники не отвечают ({', '.join(stranded)}) — спрашиваю свежие у DNS профиля", "INFO")
+        try:
+            check_addresses(target, why=Why.USER, recheck=set(stranded))
+        except Exception as exc:
+            log(f"Hosts: свежие посредники не получены: {exc}", "WARNING")
+        else:
+            success = bool(manager.apply_service_dns_selections(target, required=switched_on))
+            stranded = [] if success else list(manager.stranded_services)
+    message = str(manager.last_status or "")
+    if not stranded:
+        return success, message, ()
+
+    refused = tuple(stranded)
+    for name in refused:
+        if name in before:
+            target[name] = before[name]
+        else:
+            target.pop(name, None)
+    if target == before:
+        return False, message, refused
+    rest = tuple(name for name in switched_on if name not in refused)
+    success = bool(manager.apply_service_dns_selections(target, required=rest))
+    if not success:
+        return False, str(manager.last_status or message), refused
+    names = ", ".join(_short(name) for name in refused)
+    return (
+        True,
+        f"Не включено: {names}. Ни один сервер-посредник профиля не отвечает из вашей сети — выберите для этих "
+        "сервисов другой профиль. Остальное записано.",
+        refused,
+    )
+
+
+# Сколько сервисов называть в строке журнала и сколько событий слать в автоотчёт: «DNS для всех» меняет их десятками.
+_NAMED_SWITCHES = 6
+
+
+def _report_switch(manager, *, before, target, asked, adobe, refused, success, message, shown, seconds) -> None:
+    """Строка журнала и событие автоотчёта о каждом переключении человеком.
+
+    Раньше щелчок в журнал не попадал вовсе, и жалобу «плитка отскочила» нельзя было проверить по отчётам.
+    """
+    from log.log import log
+    from reports import features
+
+    wanted = {name: None if _is_off(profile) else str(profile).strip() for name, profile in asked.items()}
+    for name in before:
+        if name not in wanted and name not in target:
+            wanted[name] = None  # «Выключить все»
+    moves = [f"{_short(name)}: {before.get(name) or 'выкл.'} → {profile or 'выкл.'}" for name, profile in wanted.items()]
+    if adobe is not None:
+        moves.insert(0, f"блокировка Adobe: {'вкл.' if adobe else 'выкл.'}")
+    listed = "; ".join(moves[:_NAMED_SWITCHES]) or "без смены сервисов"
+    if len(moves) > _NAMED_SWITCHES:
+        listed += f"; ещё {len(moves) - _NAMED_SWITCHES}"
+    outcome = ("записано частично" if refused else "записано") if success else f"НЕ записано: {message}"
+    notes = []
+    if refused:
+        notes.append(f"не включено, нет рабочих адресов: {', '.join(_short(name) for name in refused)}")
+    skipped = list(getattr(manager, "skipped_relays", ()) or ())
+    if skipped:
+        notes.append(f"молчащие посредники пропущены: {', '.join(skipped)}")
+    tail = "".join(f" · {note}" for note in notes)
+    log(f"Hosts, переключение: {listed} — {outcome}{tail} · {seconds:.1f} с", "INFO" if success else "WARNING")
+
+    if success and shown is not None:
+        # Плитка обязана показать ровно то, что записано. Расхождение — ошибка программы, её видно сразу.
+        wrong = [name for name in wanted if name not in refused and shown.get(name) != wanted[name]]
+        if wrong:
+            log(f"Hosts, переключение: страница показывает не то, что записано: {', '.join(wrong[:_NAMED_SWITCHES])}", "ERROR")
+            features.hosts_switch("mismatch", services=wrong[:_NAMED_SWITCHES], wanted=wanted)
+    result = ("partial" if skipped else "ok") if success else "fail"
+    done = [name for name in wanted if name not in refused]
+    features.hosts_switch(result, services=done[:_NAMED_SWITCHES], wanted=wanted, reason="" if success else message, seconds=seconds)
+    features.hosts_switch("refused", services=refused[:_NAMED_SWITCHES], wanted=wanted)
 
 
 def recheck_applied(names) -> HostsCommandResult:

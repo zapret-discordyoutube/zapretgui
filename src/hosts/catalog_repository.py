@@ -41,6 +41,14 @@ class HostsCatalog:
     service_name_by_id: dict[str, str]
     catalog_version: str
     content_sha256: str
+    # Строки, как они поставлены, — когда поверх каталога лежат проверенные адреса (hosts.catalog_overlay).
+    # По ним решается, предлагает ли профиль сервис: мёртвый адрес убирает строку, а не выбор человека.
+    shipped_entries: dict[str, list[tuple[str, list[str]]]] | None = None
+
+    def offered_entries(self, service_name: str) -> list[tuple[str, list[str]]]:
+        """Строки сервиса из поставленного каталога, без проверенных адресов поверх."""
+        source = self.service_entries if self.shipped_entries is None else self.shipped_entries
+        return source.get(service_name, []) or []
 
 
 def empty_catalog() -> HostsCatalog:

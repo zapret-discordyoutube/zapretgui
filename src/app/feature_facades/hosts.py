@@ -60,11 +60,11 @@ def build_hosts_feature() -> HostsFeature:
             parent=parent,
         )
 
-    def _create_apply_worker(request_id: int, selection: dict[str, str], adobe: bool | None, parent=None):
-        selection = dict(selection or {})
+    def _create_apply_worker(request_id: int, changes: dict[str, str | None], adobe: bool | None, clear: bool, parent=None):
+        changes = dict(changes or {})
         return _call_worker(
             request_id,
-            lambda: _public().apply_hosts_draft(selection, adobe),
+            lambda: _public().apply_hosts_changes(changes, adobe, clear=clear),
             name="apply",
             parent=parent,
         )

@@ -1,8 +1,9 @@
-"""Выбор страницы Hosts, который ещё не записан в файл.
+"""Щелчки страницы Hosts, которые ещё не записаны в файл.
 
 Каждый щелчок сразу уходит в запись, но запись идёт в фоне: пока она не
-закончилась, выбор живёт здесь, поверх последнего снимка файла. Когда
-приходит свежий снимок, то, что уже записано, из черновика уходит само.
+закончилась, щелчок живёт здесь, поверх последнего снимка. Запись закончилась,
+чем бы она ни кончилась, — её щелчки из черновика уходят (``settle``), и плитку
+рисует снимок. Остаётся только то, что человек успел нажать, пока она шла.
 """
 
 from __future__ import annotations
@@ -93,28 +94,14 @@ class HostsDraft:
     def has_user_changes(self) -> bool:
         return bool(self._overrides) or self._adobe is not None
 
-    def selection(self) -> dict[str, str]:
-        """Полный итоговый выбор «сервис → профиль» в порядке каталога."""
-        result: dict[str, str] = {}
-        for entry in self._snapshot.services:
-            profile_id = self.value(entry.name)
-            if profile_id:
-                result[entry.name] = profile_id
-        return result
-
-    def reset(self) -> None:
-        self._overrides.clear()
-        self._adobe = None
-
     def pending_changes(self) -> tuple[dict[str, str | None], bool | None]:
-        """Что сейчас отличается от файла: (сервис → профиль, Adobe). Копия."""
+        """Что человек переключил и что ещё не записано: (сервис → профиль, Adobe). Копия."""
         return dict(self._overrides), self._adobe
 
-    def drop_failed(self, changes: tuple[dict[str, str | None], bool | None]) -> None:
-        """Запись этих изменений не удалась: убрать их, кроме тех, что человек успел поменять снова.
+    def settle(self, changes: tuple[dict[str, str | None], bool | None]) -> None:
+        """Запись этих щелчков закончилась: убрать их, кроме тех, что человек успел поменять снова.
 
-        Щелчок, сделанный во время неудачной записи, остаётся в черновике и
-        уходит следующей записью, а не пропадает вместе с неудачной.
+        Щелчок, сделанный, пока запись шла, остаётся в черновике и уходит следующей записью.
         """
         overrides, adobe = changes
         for service_name, profile_id in overrides.items():

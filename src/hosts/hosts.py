@@ -1,4 +1,5 @@
 import os
+from collections.abc import Collection
 from pathlib import Path
 from .proxy_domains import (
     get_dns_profiles,
@@ -188,9 +189,19 @@ def _iter_managed_hosts_block_rows(lines: list[str]) -> list[tuple[str, str]]:
     return rows
 
 
-def _insert_managed_hosts_block(new_lines: list[str], rows: list[tuple[str, str]], insert_at: int | None = None) -> None:
-    """Добавляет блок ZapretGUI перед обычными строками hosts."""
-    if not rows:
+def _insert_managed_hosts_block(
+    new_lines: list[str],
+    rows: list[tuple[str, str]],
+    insert_at: int | None = None,
+    *,
+    keep_empty: bool = False,
+) -> None:
+    """Добавляет блок ZapretGUI перед обычными строками hosts.
+
+    ``keep_empty`` — поставить блок и без строк: сервисы включены, но рабочих адресов сейчас нет. По блоку
+    программа узнаёт, что включённое — её забота: адреса ответят, и строки вернутся сами.
+    """
+    if not rows and not keep_empty:
         return
 
     if insert_at is None:
@@ -380,22 +391,44 @@ def _filter_desired_hosts_rows(domain_ip_rows, *, allow_ipv6: bool) -> tuple[lis
     return desired_rows, had_requested_rows
 
 
-def _services_left_without_relay(service_dns: dict[str, str], dead_keys: set[str]) -> list[str]:
-    """Сервисы, у которых хоть одно имя ведёт только на молчащие адреса."""
-    stranded: list[str] = []
-    for service_name, profile_name in (service_dns or {}).items():
-        if not isinstance(service_name, str) or not isinstance(profile_name, str):
-            continue
-        if not profile_name.strip() or profile_name.strip().lower() in ("off", "откл", "откл.", "0", "false"):
-            continue
+def _enabled_services(service_dns: dict[str, str]) -> list[str]:
+    """Сервисы выбора, у которых стоит профиль, а не «выключено»."""
+    return [
+        name
+        for name, profile in (service_dns or {}).items()
+        if isinstance(name, str)
+        and isinstance(profile, str)
+        and profile.strip()
+        and profile.strip().lower() not in ("off", "откл", "откл.", "0", "false")
+    ]
+
+
+def _has_rows(service_dns: dict[str, str], service_name: str) -> bool:
+    return bool(get_service_domain_ip_rows(service_name, service_dns[service_name].strip()))
+
+
+def _services_losing_names(
+    service_dns: dict[str, str], dead_keys: set[str], relay_keys: set[str]
+) -> tuple[list[str], list[str]]:
+    """Что молчащие посредники отнимают у сервисов: (не открыть вовсе, часть имён останется без адреса).
+
+    Судят только имена, которые профиль ведёт через посредника: остальные его строки — обычные адреса сайта,
+    и сервис они не открывают. Не открыть вовсе — когда живого посредника нет ни у одного такого имени.
+    """
+    lost_all: list[str] = []
+    lost_some: list[str] = []
+    for service_name in _enabled_services(service_dns):
         alive_by_domain: dict[str, bool] = {}
-        for domain, ip in get_service_domain_ip_rows(service_name, profile_name.strip()):
+        for domain, ip in get_service_domain_ip_rows(service_name, service_dns[service_name].strip()):
+            address = str(ip or "").strip().casefold()
+            if address not in relay_keys:
+                continue
             key = str(domain or "").strip().casefold()
-            alive = str(ip or "").strip().casefold() not in dead_keys
-            alive_by_domain[key] = alive_by_domain.get(key, False) or alive
-        if alive_by_domain and not all(alive_by_domain.values()):
-            stranded.append(service_name)
-    return stranded
+            alive_by_domain[key] = alive_by_domain.get(key, False) or address not in dead_keys
+        if not alive_by_domain or all(alive_by_domain.values()):
+            continue
+        (lost_some if any(alive_by_domain.values()) else lost_all).append(service_name)
+    return lost_all, lost_some
 
 
 def _build_service_selection_rows(
@@ -495,13 +528,15 @@ def decide_applied_selection_refresh(
     has_saved_selection: bool,
     ipv6_available: bool,
     build_desired_rows,
+    block_present: bool | None = None,
 ) -> tuple[bool, str]:
     """Решает, нужно ли при запуске переписать блок ZapretGUI в hosts.
 
     Блок переписывается, только если пользователь уже применял выбор (блок
     есть и выбор сохранён) и адреса в блоке отличаются от текущего каталога.
+    ``block_present`` — стоит ли блок в файле, пусть и без строк (None — судить по строкам).
     """
-    if not block_rows:
+    if not (bool(block_rows) if block_present is None else block_present):
         return False, "блока ZapretGUI в hosts нет"
     if not has_saved_selection:
         return False, "выбор сервисов не сохранён"
@@ -520,6 +555,9 @@ class HostsManager:
         self._last_status: str | None = None
         # Сверка при запуске хотела переписать блок и не смогла (нет прав, файл занят).
         self.refresh_write_failed = False
+        # Итог последней записи: кого остановило отсутствие рабочих адресов и какие посредники не записаны.
+        self.stranded_services: list[str] = []
+        self.skipped_relays: list[str] = []
 
     def restore_permissions(self):
         """Восстанавливает права доступа к файлу hosts"""
@@ -587,7 +625,7 @@ class HostsManager:
         service_dns: dict[str, str],
         static_enabled: set[str] | None = None,
         *,
-        leave_out_stranded: bool = False,
+        required: Collection[str] | None = None,
     ) -> bool:
         """
         Применяет выбор DNS-профилей по сервисам.
@@ -595,30 +633,34 @@ class HostsManager:
         Args:
             service_dns: {service_name: profile_name or 'off'}
             static_enabled: set(service_name) для сервисов, которые включаются без выбора профиля
-            leave_out_stranded: сервис без единого живого посредника не останавливает запись, а его имена
-                не пишутся (сайт идёт обычным путём через обход). Для проверки без участия человека: при
-                запуске одна такая служба (WorkOS у владельца 2026-12-18) отменяла запись всего файла, и
-                найденные мёртвые посредники GeoHide у десятков сайтов оставались в hosts.
+            required: сервисы, ради которых идёт запись (их только что включил человек). Нет у такого ни одного
+                живого адреса — запись не делается, а имя сервиса попадает в ``stranded_services``. У остальных
+                имена без живого адреса просто не пишутся, сайт идёт обычным путём через обход: одна молчащая
+                служба (WorkOS у владельца 2026-12-18) не должна отменять запись всего файла. None — все,
+                пустой набор — проверка без участия человека.
         """
         log("🟡 apply_service_dns_selections начат", "DEBUG")
-        # Сервисы, у которых не ответил ни один посредник: запись по ним можно повторить со свежими.
-        self.stranded_services: list[str] = []
+        self.stranded_services = []
+        self.skipped_relays = []
 
         selected_rows, requested_any_profile = _build_service_selection_rows(service_dns, static_enabled)
-
-        if requested_any_profile and not selected_rows:
-            self.set_status("Не найдено записей hosts для выбранных сервисов")
-            log("apply_service_dns_selections: выбранные сервисы не дали записей hosts", "WARNING")
-            return False
+        wanted = {name for name in (service_dns or {}) if required is None or name in required}
 
         # Посредник, заблокированный провайдером, не открыл бы сервис, а сломал его.
-        dead = unreachable_relays(self._new_relay_rows(service_dns), get_relay_addresses(), ipv6=is_ipv6_available())
-        # Проверка без человека (leave_out_stranded) связь не спрашивает: молчащие новые посредники просто не
-        # пишутся, а строки, что уже в файле, остаются. Без связи это лишь откладывает новые строки до следующей
-        # проверки. Ложное «нет связи» (контрольные адреса не ответили сразу после 500 проб) отменяло запись,
-        # и посредник GeoHide у controlplane.tailscale.com оставался в hosts: Tailscale висел на «Starting…»
-        # (владелец 2026-12-19)
-        if dead and not leave_out_stranded and not internet_reachable():
+        relays = get_relay_addresses()
+        dead = unreachable_relays(self._new_relay_rows(service_dns), relays, ipv6=is_ipv6_available())
+        dead_keys = {str(address).strip().casefold() for address in dead}
+        # У сервиса обычно несколько посредников: молчащий просто не пишется, сервис идёт через остальные.
+        # Отказ — только если живого посредника не осталось ни у одного имени.
+        relay_keys = {str(address).strip().casefold() for address in relays}
+        stranded, thinned = _services_losing_names(service_dns, dead_keys, relay_keys) if dead else ([], [])
+        without_rows = [name for name in _enabled_services(service_dns) if name in wanted and not _has_rows(service_dns, name)]
+        blocked = [name for name in service_dns if name in wanted and (name in stranded or name in without_rows)]
+        # Связь спрашивается, только когда отказ грозит тому, что включил человек. Проверка без человека её не
+        # спрашивает: молчащие новые посредники просто не пишутся, а строки, что уже в файле, остаются.
+        # Ложное «нет связи» (контрольные адреса не ответили сразу после 500 проб) отменяло запись, и посредник
+        # GeoHide у controlplane.tailscale.com оставался в hosts: Tailscale висел на «Starting…» (владелец 2026-12-19)
+        if blocked and dead and not internet_reachable():
             # Молчат и контрольные адреса: дело в связи, а не в провайдере и не в посреднике.
             self.set_status(
                 "Нет связи с интернетом: не отвечают ни сервер-посредник, ни контрольные адреса. "
@@ -626,30 +668,37 @@ class HostsManager:
             )
             log(f"apply_service_dns_selections: нет связи, посредник не проверен: {', '.join(dead)}", "WARNING")
             return False
+        if blocked:
+            self.stranded_services = blocked
+            cause = (
+                f"ни один сервер-посредник профиля не отвечает из вашей сети ({', '.join(dead)}) — похоже, их "
+                "блокирует провайдер"
+                if dead
+                else "у выбранного профиля сейчас нет рабочих адресов"
+            )
+            self.set_status(
+                f"{', '.join(blocked)}: {cause}. Файл hosts не изменён. Выберите для этих сервисов другой профиль."
+            )
+            log(
+                f"apply_service_dns_selections: у сервисов {', '.join(blocked)} не отвечает ни один посредник: "
+                f"{', '.join(dead) or 'рабочих адресов не осталось после прошлой проверки'}",
+                "WARNING",
+            )
+            return False
         if dead:
-            # У сервиса обычно несколько посредников: молчащий просто не пишется,
-            # сервис идёт через остальные. Отказ — только если у имени не осталось ни одного.
-            dead_keys = {str(address).strip().casefold() for address in dead}
-            stranded = _services_left_without_relay(service_dns, dead_keys)
-            self.stranded_services = list(stranded)
-            if stranded and leave_out_stranded:
+            self.skipped_relays = list(dead)
+            if thinned:
+                log(
+                    f"Hosts: у сервисов {', '.join(thinned)} часть имён осталась без посредника ({', '.join(dead)}) — "
+                    "эти имена не записаны, остальные идут через живых",
+                    "WARNING",
+                )
+            if stranded:
                 log(
                     f"Hosts: у сервисов {', '.join(stranded)} не отвечает ни один посредник ({', '.join(dead)}) — "
                     "их имена не записаны, сайты идут обычным путём через обход",
                     "WARNING",
                 )
-            elif stranded:
-                self.set_status(
-                    f"{', '.join(stranded)}: ни один сервер-посредник профиля не отвечает из вашей сети "
-                    f"({', '.join(dead)}) — похоже, их блокирует провайдер. Файл hosts не изменён. "
-                    "Выберите для этих сервисов другой профиль."
-                )
-                log(
-                    f"apply_service_dns_selections: у сервисов {', '.join(stranded)} не отвечает ни один посредник: "
-                    f"{', '.join(dead)}",
-                    "WARNING",
-                )
-                return False
             selected_rows = [
                 (domain, ip) for domain, ip in selected_rows if str(ip).strip().casefold() not in dead_keys
             ]
@@ -659,7 +708,7 @@ class HostsManager:
                 "WARNING",
             )
 
-        return self.apply_domain_ip_rows(selected_rows)
+        return self.apply_domain_ip_rows(selected_rows, keep_block=requested_any_profile)
 
     def _new_relay_rows(self, service_dns: dict[str, str]) -> list[tuple[str, str]]:
         """Строки, по которым стоит проверить посредник перед записью.
@@ -697,8 +746,10 @@ class HostsManager:
         нет, выбор не сохранён или адреса и так совпадают.
         """
         content = safe_read_hosts_file()
-        block_rows = _iter_managed_hosts_block_rows((content or "").splitlines(keepends=True))
-        allow_ipv6 = is_ipv6_available() if block_rows else True
+        file_lines = (content or "").splitlines(keepends=True)
+        block_rows = _iter_managed_hosts_block_rows(file_lines)
+        block_present = bool(_managed_hosts_block_ranges(file_lines))
+        allow_ipv6 = is_ipv6_available() if block_present else True
 
         def _desired_rows() -> list[tuple[str, str]]:
             rows, _requested = _build_service_selection_rows(service_dns)
@@ -710,6 +761,7 @@ class HostsManager:
             has_saved_selection=has_saved_selection,
             ipv6_available=allow_ipv6,
             build_desired_rows=_desired_rows,
+            block_present=block_present,
         )
         if not should_apply and block_rows and has_saved_selection:
             # Блок верен, но рядом появилась чужая строка с другим адресом для того же имени.
@@ -719,7 +771,7 @@ class HostsManager:
         if not should_apply:
             log(f"Hosts при запуске: обновление не нужно ({reason})", "DEBUG")
             return False, reason
-        if not self.apply_service_dns_selections(service_dns, leave_out_stranded=True):
+        if not self.apply_service_dns_selections(service_dns, required=()):
             self.refresh_write_failed = True
             reason = self.last_status or "не удалось переписать hosts"
             log(f"Hosts при запуске: не удалось обновить адреса: {reason}", "WARNING")
@@ -736,8 +788,11 @@ class HostsManager:
             rows.append((domain, ip))
         return self.apply_domain_ip_rows(rows)
 
-    def apply_domain_ip_rows(self, domain_ip_rows: list[tuple[str, str]]) -> bool:
-        """Применяет домены в системный hosts через один управляемый блок ZapretGUI."""
+    def apply_domain_ip_rows(self, domain_ip_rows: list[tuple[str, str]], *, keep_block: bool = False) -> bool:
+        """Применяет домены в системный hosts через один управляемый блок ZapretGUI.
+
+        ``keep_block`` — сервисы включены: блок остаётся в файле, даже если писать сейчас нечего.
+        """
         log(f"🟡 apply_domain_ip_rows начат: {len(domain_ip_rows)} записей", "DEBUG")
 
         if not self.is_hosts_file_accessible():
@@ -762,13 +817,13 @@ class HostsManager:
                 allow_ipv6=is_ipv6_available(),
             )
 
-            if had_requested_rows and not desired_rows:
+            if had_requested_rows and not desired_rows and not keep_block:
                 self.set_status("Нет подходящих hosts-записей для применения")
                 log("apply_domain_ip_rows: все выбранные записи отфильтрованы перед записью", "WARNING")
                 return False
 
             # Ничего не добавляем — просто очищаем блок ZapretGUI
-            if not desired_rows:
+            if not desired_rows and not keep_block:
                 if new_lines and not new_lines[-1].endswith("\n"):
                     new_lines[-1] += "\n"
                 updated_content = "".join(new_lines)
@@ -787,7 +842,7 @@ class HostsManager:
             new_lines, conflicts = _drop_conflicting_foreign_rows(new_lines, desired_rows)
             if conflicts:
                 log(f"Hosts: убраны чужие строки, мешавшие включённым сервисам: {'; '.join(conflicts)}", "WARNING")
-            _insert_managed_hosts_block(new_lines, desired_rows)
+            _insert_managed_hosts_block(new_lines, desired_rows, keep_empty=keep_block)
 
             updated_content = "".join(new_lines)
             if updated_content == content:

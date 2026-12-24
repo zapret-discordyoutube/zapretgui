@@ -259,12 +259,15 @@ def _manual_snapshot(block_lines: tuple[str, ...] = (), user_lines: tuple[str, .
     text_lines: list[str] = list(user_lines)
     if block_lines:
         text_lines = [BEGIN, *block_lines, END, *user_lines]
+    chosen = {name: kwargs.pop(name.lower(), None) for name in ("Direct", "Alpha", "Beta")}
+    kwargs.setdefault("managed", bool(block_lines) or any(chosen.values()))
     return HostsPageSnapshot(
         services=(
-            HostsServiceEntry("Direct", CATEGORY_DIRECT, "fa5s.globe", None, ("hosts",), kwargs.pop("direct", None)),
-            HostsServiceEntry("Alpha", CATEGORY_OTHER, "fa5s.globe", None, ("p1", "p2"), kwargs.pop("alpha", None)),
-            HostsServiceEntry("Beta", CATEGORY_OTHER, "fa5s.globe", None, ("p1",), kwargs.pop("beta", None)),
+            HostsServiceEntry("Direct", CATEGORY_DIRECT, "fa5s.globe", None, ("hosts",), chosen["Direct"]),
+            HostsServiceEntry("Alpha", CATEGORY_OTHER, "fa5s.globe", None, ("p1", "p2"), chosen["Alpha"]),
+            HostsServiceEntry("Beta", CATEGORY_OTHER, "fa5s.globe", None, ("p1",), chosen["Beta"]),
         ),
+        selection={name: profile for name, profile in chosen.items() if profile},
         dns_profiles=(("p1", "Профиль 1"), ("p2", "Профиль 2")),
         direct_profile="hosts",
         rows={key: tuple(value) for key, value in _ROWS.items()},
@@ -282,7 +285,7 @@ class HostsDraftTests(unittest.TestCase):
         self.assertTrue(draft.has_user_changes())
         self.assertTrue(draft.is_changed("Alpha"))
         self.assertTrue(draft.has_user_changes())
-        self.assertEqual(draft.selection(), {"Alpha": "p1"})
+        self.assertEqual(draft.pending_changes(), ({"Alpha": "p1"}, None))
 
         self.assertTrue(draft.set("Alpha", None))
         self.assertFalse(draft.has_user_changes())
@@ -300,7 +303,7 @@ class HostsDraftTests(unittest.TestCase):
 
         self.assertEqual((changed, skipped), (1, ["Beta"]))
         self.assertEqual(draft.value("Direct"), None)
-        self.assertEqual(draft.selection(), {"Alpha": "p2"})
+        self.assertEqual(draft.pending_changes(), ({"Alpha": "p2"}, None))
 
     def test_rebase_keeps_only_changes_not_yet_written(self) -> None:
         draft = HostsDraft(_manual_snapshot())
@@ -333,7 +336,7 @@ class HostsPageTests(unittest.TestCase):
         feature = SimpleNamespace(
             peek_page_snapshot=lambda: snapshot,
             create_snapshot_worker=lambda request_id, parent=None: None,
-            create_apply_worker=lambda request_id, selection, adobe, parent=None: None,
+            create_apply_worker=lambda request_id, changes, adobe, clear, parent=None: None,
         )
         self.opened_file_page: list[bool] = []
         page = HostsPage(
@@ -348,8 +351,8 @@ class HostsPageTests(unittest.TestCase):
             self.write_callbacks.append(kwargs)
             worker_factory = kwargs["worker_factory"]
             captured = {}
-            page._hosts.create_apply_worker = lambda request_id, selection, adobe, parent=None: captured.update(
-                selection=dict(selection), adobe=adobe
+            page._hosts.create_apply_worker = lambda request_id, changes, adobe, clear, parent=None: captured.update(
+                changes=dict(changes), adobe=adobe, clear=clear
             )
             worker_factory(len(self.write_callbacks))
             self.writes.append(captured)
@@ -372,9 +375,14 @@ class HostsPageTests(unittest.TestCase):
         page.tiles.finish_float_in()
         return page
 
-    def _finish_write(self, page, *, success: bool = True, snapshot=None, message: str = "") -> None:
+    def _finish_write(self, page, *, success: bool = True, snapshot=None, message: str = "", refused=()) -> None:
+        from hosts.state import HostsApplyResult
+
         callback = self.write_callbacks[-1]["on_loaded"]
-        callback(len(self.write_callbacks), SimpleNamespace(success=success, snapshot=snapshot, message=message))
+        callback(
+            len(self.write_callbacks),
+            HostsApplyResult(success=success, snapshot=snapshot, message=message, refused=tuple(refused)),
+        )
 
     def test_tour_points_at_the_first_tile_of_each_group(self) -> None:
         from dataclasses import replace
@@ -422,7 +430,7 @@ class HostsPageTests(unittest.TestCase):
 
         page._on_tile_activated("Direct")
 
-        self.assertEqual(self.writes, [{"selection": {"Direct": "hosts"}, "adobe": None}])
+        self.assertEqual(self.writes, [{"changes": {"Direct": "hosts"}, "adobe": None, "clear": False}])
         self.assertTrue(page._applying)
         self._finish_write(page, snapshot=_manual_snapshot(block_lines=("4.4.4.4 direct.example",), direct="hosts"))
         self.assertFalse(page._applying)
@@ -474,7 +482,7 @@ class HostsPageTests(unittest.TestCase):
         page._on_tile_activated("Direct")
         self.assertEqual(checks, [])
         self.write_callbacks[-1]["on_loaded"](
-            len(self.write_callbacks), SimpleNamespace(success=True, snapshot=written, message="", touched=("Direct",))
+            len(self.write_callbacks), SimpleNamespace(success=True, snapshot=written, message="", touched=("Direct",), refused=())
         )
         # Запись закончена, страница свободна — и только теперь адреса ушли на проверку.
         self.assertFalse(page._applying)
@@ -484,7 +492,7 @@ class HostsPageTests(unittest.TestCase):
         page._set_service_profile("Alpha", "p1")
         self.assertTrue(page._applying)
         self.write_callbacks[-1]["on_loaded"](
-            len(self.write_callbacks), SimpleNamespace(success=True, snapshot=written, message="", touched=("Alpha",))
+            len(self.write_callbacks), SimpleNamespace(success=True, snapshot=written, message="", touched=("Alpha",), refused=())
         )
         self.assertEqual(checks, [("Direct",)])
 
@@ -511,7 +519,8 @@ class HostsPageTests(unittest.TestCase):
         self.assertEqual(len(self.writes), 1)
         self._finish_write(page, snapshot=_manual_snapshot(block_lines=("4.4.4.4 direct.example",), direct="hosts"))
         self.assertEqual(len(self.writes), 2)
-        self.assertEqual(self.writes[1]["selection"], {"Direct": "hosts", "Alpha": "p1", "Beta": "p1"})
+        # Уходит только новое: Direct уже записан, и страница его не повторяет.
+        self.assertEqual(self.writes[1]["changes"], {"Alpha": "p1", "Beta": "p1"})
 
     def test_failed_write_returns_tiles_to_file_state(self) -> None:
         page = self._page(_manual_snapshot())
@@ -536,7 +545,7 @@ class HostsPageTests(unittest.TestCase):
         self.assertFalse(page._draft.value("Direct"))
         self.assertEqual(page._draft.value("Alpha"), "p1")
         self.assertEqual(len(self.writes), 2)
-        self.assertEqual(self.writes[1]["selection"], {"Alpha": "p1"})
+        self.assertEqual(self.writes[1]["changes"], {"Alpha": "p1"})
 
     def test_failed_write_without_a_reason_points_to_the_log(self) -> None:
         page = self._page(_manual_snapshot())
@@ -547,12 +556,63 @@ class HostsPageTests(unittest.TestCase):
 
         self.assertIn("журнале программы", info_bar.error.call_args.kwargs["content"])
 
+    def test_refused_service_goes_back_with_a_reason_and_the_rest_stays_on(self) -> None:
+        page = self._page(_manual_snapshot())
+        page._on_tile_activated("Direct")
+
+        with patch("hosts.ui.page.InfoBar") as info_bar:
+            self._finish_write(
+                page,
+                snapshot=_manual_snapshot(block_lines=("4.4.4.4 direct.example",), direct="hosts"),
+                message="Не включено: Alpha.",
+                refused=("Alpha",),
+            )
+
+        self.assertEqual(info_bar.error.call_args.kwargs["content"], "Не включено: Alpha.")
+        self.assertTrue(page.tiles.tiles()[1].is_on)
+
+    def test_written_click_stays_on_the_tile_until_the_file_is_read(self) -> None:
+        """Записано, но снимок после записи не прочитался: плитка не гаснет в ожидании следующего чтения."""
+        page = self._page(_manual_snapshot())
+        page._on_tile_activated("Direct")
+        self._finish_write(page, snapshot=None)
+        self.assertTrue(page.tiles.tiles()[1].is_on)
+        page._request_snapshot.assert_called()
+
+        page._snapshot_epoch = page._write_epoch
+        with patch.object(page._snapshot_runtime, "is_current", return_value=True):
+            page._on_snapshot_loaded(1, _manual_snapshot(block_lines=("4.4.4.4 direct.example",), direct="hosts"))
+        self.assertTrue(page.tiles.tiles()[1].is_on)
+        self.assertFalse(page._draft.has_user_changes())
+
+    def test_block_removed_by_another_program_is_named(self) -> None:
+        page = self._page(_manual_snapshot(block_lines=("4.4.4.4 direct.example",), direct="hosts"))
+        page._snapshot_epoch = page._write_epoch
+        with (
+            patch.object(page._snapshot_runtime, "is_current", return_value=True),
+            patch("hosts.ui.page.InfoBar") as info_bar,
+            patch("hosts.ui.page.log") as journal,
+        ):
+            page._on_snapshot_loaded(1, _manual_snapshot())
+        self.assertIn("другая программа", info_bar.error.call_args.kwargs["title"])
+        self.assertIn("Direct", journal.call_args.args[0])
+
+    def test_service_without_answering_addresses_stays_on_and_says_so(self) -> None:
+        from dataclasses import replace
+
+        snapshot = _manual_snapshot(block_lines=("4.4.4.4 direct.example",), beta="p1")
+        page = self._page(replace(snapshot, services=(*snapshot.services[:2], replace(snapshot.services[2], idle=True))))
+        tile = next(tile for tile in page.tiles.tiles() if tile.key == "Beta")
+        self.assertTrue(tile.is_on)
+        self.assertEqual(tile.state_text, "нет ответа")
+        self.assertIn("обычным путём", tile.note)
+
     def test_turn_all_off_removes_extra_block_lines_too(self) -> None:
         page = self._page(_manual_snapshot(block_lines=("5.5.5.5 gone.example",)))
 
         page._turn_all_off()
 
-        self.assertEqual(self.writes, [{"selection": {}, "adobe": None}])
+        self.assertEqual(self.writes, [{"changes": {}, "adobe": None, "clear": True}])
 
     def test_adobe_tile_writes_the_block(self) -> None:
         from hosts.ui.page import ADOBE_TILE_KEY
@@ -643,11 +703,11 @@ class HostsPageTests(unittest.TestCase):
         self.assertFalse(icon.isNull())
 
         self._click(page, icon.center())
-        self.assertEqual(self.writes[-1]["selection"], {"Alpha": "p2"})
+        self.assertEqual(self.writes[-1]["changes"], {"Alpha": "p2"})
 
         self._finish_write(page, snapshot=_manual_snapshot(block_lines=("1.1.1.1 alpha.example", "2.2.2.2 alpha.example"), alpha="p2"))
         self._click(page, page.tiles.choice_rect("Alpha", "p2").center())
-        self.assertEqual(self.writes[-1]["selection"], {})
+        self.assertEqual(self.writes[-1]["changes"], {"Alpha": None})
 
     def test_click_on_tile_body_or_missing_profile_does_nothing(self) -> None:
         page = self._page(_manual_snapshot())
@@ -860,7 +920,7 @@ class HostsHelpLinkTests(unittest.TestCase):
         feature = SimpleNamespace(
             peek_page_snapshot=lambda: snapshot,
             create_snapshot_worker=lambda request_id, parent=None: None,
-            create_apply_worker=lambda request_id, selection, adobe, parent=None: None,
+            create_apply_worker=lambda request_id, changes, adobe, clear, parent=None: None,
         )
         page = HostsPage(deps=SimpleNamespace(hosts_feature=feature, open_file_page=lambda: None))
         self.addCleanup(page.deleteLater)

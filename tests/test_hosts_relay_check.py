@@ -123,7 +123,7 @@ class HostsRelayCheckTests(unittest.TestCase):
         ("i.instagram.com", "157.240.245.174"),
     ]
 
-    def _apply(self, selection, *, proxy_services, rows_by_service, written="", leave_out=False, internet=lambda: True):
+    def _apply(self, selection, *, proxy_services, rows_by_service, written="", required=None, internet=lambda: True):
         from hosts import hosts as hosts_module
 
         manager = hosts_module.HostsManager.__new__(hosts_module.HostsManager)
@@ -150,7 +150,7 @@ class HostsRelayCheckTests(unittest.TestCase):
             patch.object(hosts_module, "is_ipv6_available", return_value=True),
             patch.object(hosts_module.HostsManager, "apply_domain_ip_rows", return_value=True) as write,
         ):
-            ok = manager.apply_service_dns_selections(selection, leave_out_stranded=leave_out)
+            ok = manager.apply_service_dns_selections(selection, required=required)
         return ok, write, probed
 
     def test_direct_service_address_is_not_a_relay(self) -> None:
@@ -215,7 +215,7 @@ class HostsRelayCheckTests(unittest.TestCase):
             {"Instagram": "direct", "ChatGPT": "zapret_dns"},
             proxy_services={"ChatGPT"},
             rows_by_service={"Instagram": self.DIRECT_ROWS, "ChatGPT": self.ROWS},
-            leave_out=True,
+            required=(),
         )
         self.assertTrue(ok)
         written = write.call_args.args[0]
@@ -231,7 +231,7 @@ class HostsRelayCheckTests(unittest.TestCase):
             {"Instagram": "direct", "ChatGPT": "zapret_dns"},
             proxy_services={"ChatGPT"},
             rows_by_service={"Instagram": self.DIRECT_ROWS, "ChatGPT": self.ROWS},
-            leave_out=True,
+            required=(),
             internet=asked,
         )
         self.assertTrue(ok)

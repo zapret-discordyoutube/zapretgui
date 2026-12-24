@@ -2,6 +2,14 @@
 
 Снимок только читает: каталог сервисов, текст системного hosts и признаки
 доступа. Файл hosts при этом не создаётся и не меняется.
+
+**Что включено, решает выбор человека** (``chosen_services``), а не адреса в файле.
+Блок ZapretGUI в hosts говорит лишь, что выбор действует: пока блок стоит, программа
+сама держит в нём адреса включённых сервисов. Раньше плитка каждый раз угадывалась по
+адресам, и стоило записи пропустить молчащего посредника или проверке заменить адрес,
+как включённая плитка молча отскакивала в «выключено» (отчёты людей, декабрь 2026: на
+каталоге 2026.12.24.1 так вёл себя каждый из 88 сервисов GeoHide при одном молчащем
+посреднике). По адресам выбор узнаётся только там, где он не сохранён.
 """
 
 from __future__ import annotations
@@ -9,7 +17,7 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass, field
 
-from hosts.hosts_blocks import BLOCK_ZAPRETGUI, HostsBlock, mapping_domains, parse_hosts_blocks
+from hosts.hosts_blocks import BLOCK_ZAPRETGUI, HostsBlock, has_zapretgui_block, mapping_domains, parse_hosts_blocks
 
 
 CATEGORY_DIRECT = "direct"
@@ -25,9 +33,11 @@ class HostsServiceEntry:
     icon_color: str | None
     # Профили, которые можно выбрать. У сервисов «напрямую» это один профиль hosts.
     profiles: tuple[str, ...]
-    # Что сейчас записано в блоке ZapretGUI (None — сервис выключен).
+    # Какой профиль выбран (None — сервис выключен).
     current: str | None
     unavailable_reason: str = ""
+    # Сервис включён, но в hosts сейчас нет ни одного его имени: рабочих адресов не нашлось.
+    idle: bool = False
 
     @property
     def is_direct(self) -> bool:
@@ -43,6 +53,10 @@ class HostsPageSnapshot:
     # (сервис, профиль) -> строки (домен, адрес), ровно как их запишет HostsManager.
     rows: dict[tuple[str, str], tuple[tuple[str, str], ...]] = field(default_factory=dict)
     blocks: tuple[HostsBlock, ...] = ()
+    # Весь действующий выбор «сервис → профиль», включая сервисы, недоступные прямо сейчас (нет IPv6).
+    selection: dict[str, str] = field(default_factory=dict)
+    # Стоит ли в файле блок ZapretGUI, пусть даже без строк.
+    managed: bool = False
     ipv6_available: bool = True
     hosts_path: str = ""
     hosts_exists: bool = True
@@ -100,27 +114,46 @@ def _written_profile(
     *,
     rows: dict[tuple[str, str], tuple[tuple[str, str], ...]],
     block_keys: set[tuple[str, str]],
-    saved: str | None,
     ipv6_available: bool,
 ) -> str:
-    """Какой профиль сервиса на самом деле записан в блок.
+    """Какой профиль сервиса записан в блок, когда выбор не сохранён и судить можно только по адресам.
 
     Общее определение берёт первый профиль, все строки которого есть в блоке.
     Но у одного профиля адреса бывают частью другого (comss_dns у Truth Social
-    = адреса xbox_dns и ещё два), а у разных профилей — совпадать целиком.
-    Поэтому из профилей, все строки которых записаны, берётся самый полный,
-    а при равенстве — тот, что пользователь сам выбрал при записи.
+    = адреса xbox_dns и ещё два). Поэтому из профилей, все строки которых
+    записаны, берётся самый полный.
     """
     best = inferred
-    best_rank: tuple[int, bool, bool] | None = None
+    best_rank: tuple[int, bool] | None = None
     for profile_id in profiles:
         keys = _row_keys(rows.get((service_name, profile_id), ()), ipv6_available=ipv6_available)
         if not keys or not keys <= block_keys:
             continue
-        rank = (len(keys), profile_id == saved, profile_id == inferred)
+        rank = (len(keys), profile_id == inferred)
         if best_rank is None or rank > best_rank:
             best, best_rank = profile_id, rank
     return best
+
+
+def chosen_services(
+    *,
+    saved: dict[str, str],
+    inferred: dict[str, str],
+    managed: bool,
+    readable: bool,
+) -> dict[str, str]:
+    """Единственное место, где решается, какие сервисы включены.
+
+    - Файл не читается (его держит антивирус) — верим сохранённому выбору: ничто не говорит, что он снят.
+    - Блока ZapretGUI в файле нет — всё выключено: hosts очистили, и сама программа блок не вернёт.
+    - Блок есть — включено то, что выбрал человек, какие бы адреса в блоке ни стояли.
+    - Блок есть, а выбор не сохранён (настройки сброшены) — выбор узнаётся по адресам блока.
+    """
+    if not readable:
+        return dict(saved)
+    if not managed:
+        return {}
+    return dict(saved or inferred)
 
 
 def _is_adobe_active(blocks: list[HostsBlock]) -> bool:
@@ -142,6 +175,8 @@ class _CatalogPart:
     dns_profiles: tuple[tuple[str, str], ...]
     direct_profile: str | None
     rows: dict[tuple[str, str], tuple[tuple[str, str], ...]]
+    # Сервис → все его имена из каталога.
+    domains: dict[str, tuple[str, ...]]
 
 
 _LOCK = threading.Lock()
@@ -173,7 +208,11 @@ def _build_catalog_part() -> _CatalogPart:
                 (str(domain), str(ip))
                 for domain, ip in (get_service_domain_ip_rows(service_name, profile_id) or [])
             )
-    return _CatalogPart(dns_profiles=dns_profiles, direct_profile=direct_profile, rows=rows)
+    domains = {
+        str(name): tuple(str(domain) for domain in names)
+        for name, names in (profile_index.get("domain_names_by_service") or {}).items()
+    }
+    return _CatalogPart(dns_profiles=dns_profiles, direct_profile=direct_profile, rows=rows, domains=domains)
 
 
 def _catalog_part(catalog_key: object) -> _CatalogPart:
@@ -201,8 +240,7 @@ def build_page_snapshot(
 ) -> HostsPageSnapshot:
     """Собирает снимок из уже прочитанного текста hosts и каталога.
 
-    saved_selection — выбор, сохранённый при последней записи; нужен только
-    чтобы различить профили с одинаковыми адресами.
+    saved_selection — выбор человека, сохранённый при последней записи.
     """
     from hosts.page_plans import build_services_catalog_plan
 
@@ -216,8 +254,6 @@ def build_page_snapshot(
         for ip in ips
     }
 
-    # Выбор выводится только из блока ZapretGUI: сохранённый, но не записанный
-    # выбор не показывается включённым.
     plan = build_services_catalog_plan(
         current_selection={},
         active_domains_map=_managed_domain_ip_map(blocks),
@@ -227,37 +263,55 @@ def build_page_snapshot(
         ipv6_available=ipv6_available,
     )
 
-    services: list[HostsServiceEntry] = []
-    for group in plan.groups:
-        category = str(group.title)
-        for row in group.rows:
-            if row.direct_only:
-                profiles = (direct_profile,) if direct_profile else ()
-                current = direct_profile if row.toggle_checked else None
-            else:
-                profiles = tuple(row.available_profiles)
-                current = row.selected_profile if row.selected_profile in profiles else None
-                if current is not None:
-                    current = _written_profile(
-                        row.service_name,
-                        current,
-                        profiles,
-                        rows=catalog.rows,
-                        block_keys=block_keys,
-                        saved=saved_selection.get(row.service_name),
-                        ipv6_available=ipv6_available,
-                    )
-            services.append(
-                HostsServiceEntry(
-                    name=row.service_name,
-                    category=category,
-                    icon_name=row.icon_name,
-                    icon_color=row.icon_color,
-                    profiles=profiles,
-                    current=current,
-                    unavailable_reason="ipv6" if row.unavailable_reason else "",
+    rows_by_category = [(str(group.title), row) for group in plan.groups for row in group.rows]
+    profiles_of: dict[str, tuple[str, ...]] = {}
+    inferred: dict[str, str] = {}
+    for _category, row in rows_by_category:
+        if row.direct_only:
+            profiles = (direct_profile,) if direct_profile else ()
+            written = direct_profile if row.toggle_checked else None
+        else:
+            profiles = tuple(row.available_profiles)
+            written = row.selected_profile if row.selected_profile in profiles else None
+            if written is not None:
+                written = _written_profile(
+                    row.service_name,
+                    written,
+                    profiles,
+                    rows=catalog.rows,
+                    block_keys=block_keys,
+                    ipv6_available=ipv6_available,
                 )
+        profiles_of[row.service_name] = profiles
+        if written is not None:
+            inferred[row.service_name] = written
+    managed = has_zapretgui_block(hosts_text)
+    selection = {
+        name: profile
+        for name, profile in chosen_services(
+            saved=saved_selection, inferred=inferred, managed=managed, readable=readable
+        ).items()
+        if profile in profiles_of.get(name, ())
+    }
+    written_domains = {domain for domain, _ip in block_keys}
+
+    services: list[HostsServiceEntry] = []
+    for category, row in rows_by_category:
+        profiles = profiles_of[row.service_name]
+        current = None if row.unavailable_reason else selection.get(row.service_name)
+        names = {domain.casefold() for domain in catalog.domains.get(row.service_name, ())}
+        services.append(
+            HostsServiceEntry(
+                name=row.service_name,
+                category=category,
+                icon_name=row.icon_name,
+                icon_color=row.icon_color,
+                profiles=profiles,
+                current=current,
+                unavailable_reason="ipv6" if row.unavailable_reason else "",
+                idle=bool(current is not None and readable and names and not names & written_domains),
             )
+        )
 
     return HostsPageSnapshot(
         services=tuple(services),
@@ -265,6 +319,8 @@ def build_page_snapshot(
         direct_profile=direct_profile,
         rows=catalog.rows,
         blocks=tuple(blocks),
+        selection=selection,
+        managed=managed,
         ipv6_available=bool(ipv6_available),
         hosts_path=str(hosts_path),
         hosts_exists=bool(hosts_exists),
@@ -332,6 +388,7 @@ __all__ = [
     "HostsPageSnapshot",
     "HostsServiceEntry",
     "build_page_snapshot",
+    "chosen_services",
     "load_page_snapshot",
     "peek_page_snapshot",
 ]

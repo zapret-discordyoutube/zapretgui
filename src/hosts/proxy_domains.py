@@ -235,33 +235,45 @@ def get_service_domains(service_name: str) -> dict[str, str]:
     return result
 
 
-def _get_complete_profile_rows(
+def _profile_is_offered(catalog: HostsCatalog, service_name: str, profile_id: str) -> bool:
+    """Предлагает ли профиль этот сервис: в поставленном каталоге у профиля есть адрес для каждого имени.
+
+    Проверенные на компьютере адреса сюда не входят. Раньше имя, убранное из-за мёртвого посредника, делало
+    профиль «неполным»: он пропадал с плитки, а сохранённый выбор молча переезжал на другой профиль
+    (84 случая из 134 на каталоге 2026.12.24.1).
+    """
+    if profile_id not in catalog.dns_profiles:
+        return False
+    profile_index = catalog.dns_profiles.index(profile_id)
+    required: set[str] = set()
+    covered: set[str] = set()
+    for domain, ips in catalog.offered_entries(service_name):
+        if not domain:
+            continue
+        required.add(domain.casefold())
+        if ips and profile_index < len(ips) and ips[profile_index]:
+            covered.add(domain.casefold())
+    return bool(required) and covered == required
+
+
+def _get_profile_rows(
     catalog: HostsCatalog,
     service_name: str,
     profile_id: str,
 ) -> list[tuple[str, str]]:
-    if profile_id not in catalog.dns_profiles:
+    """Строки (имя, адрес), которые профиль пишет для сервиса сейчас: без имён, оставшихся без живого адреса."""
+    if not _profile_is_offered(catalog, service_name, profile_id):
         return []
     profile_index = catalog.dns_profiles.index(profile_id)
-    entries = catalog.service_entries.get(service_name, []) or []
-    if not entries:
-        return []
-
-    required_domains = {domain.casefold() for domain, _ips in entries if domain}
-    result: list[tuple[str, str]] = []
-    covered_domains: set[str] = set()
-    for domain, ips in entries:
-        if not ips or profile_index >= len(ips) or not ips[profile_index]:
-            continue
-        result.append((domain, ips[profile_index]))
-        covered_domains.add(domain.casefold())
-    if not required_domains or covered_domains != required_domains:
-        return []
-    return result
+    return [
+        (domain, ips[profile_index])
+        for domain, ips in catalog.service_entries.get(service_name, []) or []
+        if ips and profile_index < len(ips) and ips[profile_index]
+    ]
 
 
 def get_service_domain_ip_rows(service_name: str, profile_name: str) -> list[tuple[str, str]]:
-    return _get_complete_profile_rows(
+    return _get_profile_rows(
         _load_catalog(),
         service_name,
         _clean_str(profile_name),
@@ -272,12 +284,10 @@ def _get_service_available_dns_profiles_from_catalog(
     catalog: HostsCatalog,
     service_name: str,
 ) -> list[str]:
-    if not catalog.service_entries.get(service_name):
-        return []
     return [
         profile_id
         for profile_id in catalog.dns_profiles
-        if _get_complete_profile_rows(catalog, service_name, profile_id)
+        if _profile_is_offered(catalog, service_name, profile_id)
     ]
 
 
@@ -363,41 +373,23 @@ def _build_services_profile_index(catalog: HostsCatalog) -> dict[str, object]:
     direct_profile = profiles[direct_index] if direct_index is not None else None
 
     for service_name in services:
-        entries = catalog.service_entries.get(service_name, []) or []
         domain_names: list[str] = []
         seen_domains: set[str] = set()
-        rows_by_profile: dict[str, list[tuple[str, str]]] = {profile_id: [] for profile_id in profiles}
-        covered_by_profile: dict[str, set[str]] = {profile_id: set() for profile_id in profiles}
-
-        for domain, ips in entries:
+        for domain, _ips in catalog.offered_entries(service_name):
             domain_key = _clean_str(domain).casefold()
-            if not domain_key:
-                continue
-            if domain_key not in seen_domains:
+            if domain_key and domain_key not in seen_domains:
                 seen_domains.add(domain_key)
                 domain_names.append(domain)
-            for profile_index, profile_id in enumerate(profiles):
-                if not ips or profile_index >= len(ips):
-                    continue
-                ip_value = _clean_str(ips[profile_index])
-                if not ip_value:
-                    continue
-                rows_by_profile[profile_id].append((domain_key, ip_value))
-                covered_by_profile[profile_id].add(domain_key)
-
         domain_names_by_service[service_name] = domain_names
-        required_domains = set(seen_domains)
+
+        available = _get_service_available_dns_profiles_from_catalog(catalog, service_name)
         service_candidates: dict[str, dict[str, list[str]]] = {}
-        available: list[str] = []
-        for profile_id in profiles:
-            rows = rows_by_profile[profile_id]
-            if not required_domains or covered_by_profile[profile_id] != required_domains:
-                continue
-            available.append(profile_id)
+        for profile_id in available:
             candidates: dict[str, list[str]] = {}
-            for domain_key, ip_value in rows:
-                values = candidates.setdefault(domain_key, [])
-                if ip_value not in values:
+            for domain, ip_address in _get_profile_rows(catalog, service_name, profile_id):
+                ip_value = _clean_str(ip_address)
+                values = candidates.setdefault(_clean_str(domain).casefold(), [])
+                if ip_value and ip_value not in values:
                     values.append(ip_value)
             service_candidates[profile_id] = candidates
         available_by_service[service_name] = available

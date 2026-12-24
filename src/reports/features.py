@@ -121,10 +121,25 @@ def hosts_check(report, *, why: str = "") -> None:
         _submit("hosts", "released", "", service=str(service))
 
 
+def hosts_switch(result: str, *, services, wanted: dict, reason: str = "", seconds: float = 0.0) -> None:
+    """Человек переключил плитку hosts: «ok», «partial» (часть адресов молчит), «refused» (рабочих адресов нет), «fail» или
+    «mismatch» — записано, а плитка показывает другое (hosts.commands.apply_hosts_changes)."""
+    for service in services or ():
+        fields = {"service": str(service), "profile": str(wanted.get(service) or "off")}
+        if reason:
+            fields["reason"] = reason_of(reason)
+        _submit("hosts", "switch", result, ms=max(0.0, seconds) * 1000, **fields)
+
+
+def hosts_block_lost(count: int) -> None:
+    """Включённые плитки выключились без участия человека: блок ZapretGUI из hosts убрала другая программа."""
+    _submit("hosts", "block_lost", "", services=str(min(int(count), 10)))
+
+
 def dead_hosts_address(names, ip: str) -> None:
     """Адрес, на который ведёт hosts, не отвечает на соединение (оркестратор, orchestra.address_guard)."""
     names = [str(n) for n in (names or ()) if str(n)]
     _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
 
 
-__all__ = ["dead_hosts_address", "hosts_check", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
+__all__ = ["dead_hosts_address", "hosts_block_lost", "hosts_check", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]

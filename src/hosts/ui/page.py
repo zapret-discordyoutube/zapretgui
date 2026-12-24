@@ -42,8 +42,11 @@ from hosts.draft import MIXED, HostsDraft
 from hosts.hosts_blocks import BLOCK_ZAPRETGUI
 from hosts.page_plans import describe_checked_at
 from hosts.page_snapshot import CATEGORY_AI, CATEGORY_DIRECT, CATEGORY_OTHER, HostsPageSnapshot
+from hosts.state import HostsApplyResult
 from hosts.ui.profile_icons import profile_icon
 from hosts.ui.services_tiles import HostsChoice, HostsTile, HostsTilesGrid, split_service_title
+from log.log import log
+from reports import features
 from ui.widgets.title_help_link import make_help_link
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.animation_policy import are_live_animations_enabled
@@ -194,9 +197,11 @@ class HostsPage(BasePage):
         self._applying = False
         # Пока шла запись, пользователь успел ещё что-то поменять.
         self._apply_pending = False
-        # Изменения, ушедшие текущей записью (HostsDraft.pending_changes).
+        self._apply_clear_pending = False
+        # Щелчки, ушедшие текущей записью (HostsDraft.pending_changes): уйдут из черновика с её концом.
         self._inflight_changes: tuple[dict, bool | None] = ({}, None)
-        self._apply_force_pending = False
+        # Запись прошла, а снимок после неё не пришёл: щелчки ждут следующего чтения файла.
+        self._unconfirmed_changes: tuple[dict, bool | None] | None = None
         self._just_written = False
         # Проверка адресов идёт следом за записью и её не задерживает: тумблер щёлкает сразу.
         self._check_runtime = OneShotWorkerRuntime()
@@ -417,7 +422,12 @@ class HostsPage(BasePage):
             # Файл читали до записи: такой снимок старее результата записи.
             self._snapshot_pending = True
             return
-        if snapshot is not self._snapshot:
+        if self._draft is not None and self._unconfirmed_changes is not None:
+            self._draft.settle(self._unconfirmed_changes)
+            self._unconfirmed_changes = None
+            self._set_snapshot(snapshot)
+        elif snapshot is not self._snapshot:
+            self._notice_lost_block(snapshot)
             self._set_snapshot(snapshot)
 
     def _on_snapshot_failed(self, request_id: int, error: str) -> None:
@@ -444,68 +454,110 @@ class HostsPage(BasePage):
 
     # ── запись: каждое изменение сразу ───────────────────────
 
-    def _commit(self, *, force: bool = False) -> None:
-        """Записывает текущий выбор. Во время записи — ставит в очередь.
+    def _commit(self, *, clear: bool = False) -> None:
+        """Отправляет на запись то, что человек переключил. Пока идёт другая запись — ставит в очередь.
 
-        force — записать, даже если выбор не менялся («Выключить все» убирает
-        и лишние строки блока ZapretGUI).
+        clear — «Выключить все»: прежний выбор и лишние строки блока ZapretGUI убираются целиком.
         """
         draft = self._draft
         if draft is None or self._cleanup_in_progress:
             return
         if self._applying:
             self._apply_pending = True
-            self._apply_force_pending = self._apply_force_pending or force
+            self._apply_clear_pending = self._apply_clear_pending or clear
             return
-        if not force and not draft.has_user_changes():
+        if not clear and not draft.has_user_changes():
             return
         self._applying = True
         self._just_written = False
         self._write_epoch += 1
-        # Что уходит этой записью: при отказе убирается только оно.
         self._inflight_changes = draft.pending_changes()
-        selection = draft.selection()
-        adobe = draft.adobe if draft.adobe_changed else None
+        changes, adobe = self._inflight_changes
         self._render_changes()
         self._apply_runtime.start_qthread_worker(
-            worker_factory=lambda request_id: self._hosts.create_apply_worker(request_id, selection, adobe, self),
+            worker_factory=lambda request_id: self._hosts.create_apply_worker(request_id, changes, adobe, clear, self),
             on_loaded=self._on_apply_finished,
             on_failed=self._on_apply_failed,
         )
 
-    def _take_pending(self) -> tuple[bool, bool]:
-        pending, force = self._apply_pending, self._apply_force_pending
-        self._apply_pending = False
-        self._apply_force_pending = False
-        return pending, force
-
     def _on_apply_finished(self, request_id: int, result) -> None:
-        if not self._apply_runtime.is_current(request_id, cleanup_in_progress=self._cleanup_in_progress):
-            return
+        if self._apply_runtime.is_current(request_id, cleanup_in_progress=self._cleanup_in_progress):
+            self._finish_write(result)
+
+    def _on_apply_failed(self, request_id: int, error: str) -> None:
+        if self._apply_runtime.is_current(request_id, cleanup_in_progress=self._cleanup_in_progress):
+            self._finish_write(HostsApplyResult(success=False, message=str(error or "")))
+
+    def _finish_write(self, result) -> None:
+        """Конец записи — один путь для удачи, отказа и сбоя.
+
+        1. Щелчки этой записи уходят из черновика, плитки рисует снимок файла и выбора.
+        2. Плитка вернулась назад — человеку сказано почему.
+        3. То, что он успел нажать за это время, уходит следующей записью.
+        """
         self._applying = False
-        pending, force = self._take_pending()
-        snapshot = getattr(result, "snapshot", None)
-        if not getattr(result, "success", False):
-            self._fail_write(str(getattr(result, "message", "") or ""), snapshot, pending=pending, force=force)
-            return
-        self._just_written = True
-        self._unchecked.update(getattr(result, "touched", ()) or ())
+        self._just_written = bool(result.success)
+        self._unchecked.update(result.touched)
+        snapshot = result.snapshot
+        if snapshot is not None or not result.success:
+            self._unconfirmed_changes = None
+            if self._draft is not None:
+                self._draft.settle(self._inflight_changes)
+        else:
+            # Записано, но показать нечего: щелчок остаётся на плитке до следующего чтения файла.
+            self._unconfirmed_changes = self._inflight_changes
         if snapshot is not None:
-            # Записанное уходит из черновика само; остаётся только то, что
-            # пользователь поменял во время записи.
             self._set_snapshot(snapshot)
-        if pending and (force or (self._draft is not None and self._draft.has_user_changes())):
-            self._commit(force=force)
-        elif snapshot is None:
-            self._request_snapshot()
-        elif self._draft is not None and self._draft.has_user_changes():
-            # Снимок не совпал с записанным — правду показывает файл.
-            self._draft.reset()
+        else:
             self._render()
-        if self._snapshot_pending and not self._applying:
+        self._explain_write(result)
+
+        pending, clear = self._apply_pending, self._apply_clear_pending
+        self._apply_pending = self._apply_clear_pending = False
+        if pending and (clear or (self._draft is not None and self._draft.has_user_changes())):
+            self._commit(clear=clear)
+        elif snapshot is None or not result.success or self._snapshot_pending:
             self._request_snapshot()
-        self._render_changes()
         self._start_address_check()
+
+    def _explain_write(self, result) -> None:
+        """Говорит, почему плитка вернулась назад. Всё записано — молчит."""
+        if result.success and not result.refused:
+            return
+        title = (
+            self._tr("page.hosts.refused.title", "Включено не всё")
+            if result.success
+            else self._tr("page.hosts.apply_failed.title", "Не удалось записать hosts")
+        )
+        self._show_error(
+            title,
+            result.message
+            or self._tr(
+                "page.hosts.apply_failed.unknown",
+                "Причина не сообщена — подробности в журнале программы (папка logs).",
+            ),
+        )
+
+    def _notice_lost_block(self, snapshot: HostsPageSnapshot) -> None:
+        """Плитки выключились без щелчка: блок ZapretGUI из hosts убрала другая программа."""
+        before = self._snapshot
+        if before is None or not (before.managed and before.selection) or snapshot.managed or not snapshot.readable:
+            return
+        names = ", ".join(list(before.selection)[:6])
+        log(
+            f"Hosts: плитки выключились не по щелчку ({len(before.selection)}: {names}) — блока ZapretGUI в файле больше "
+            "нет, его убрала другая программа",
+            "WARNING",
+        )
+        features.hosts_block_lost(len(before.selection))
+        self._show_error(
+            self._tr("page.hosts.block_lost.title", "Файл hosts изменила другая программа"),
+            self._tr(
+                "page.hosts.block_lost.content",
+                "Строк ZapretGUI в нём больше нет, поэтому сервисы выключены. Обычно это защита hosts в антивирусе: "
+                "добавьте Zapret в исключения и включите сервисы снова.",
+            ),
+        )
 
     def _start_address_check(self) -> None:
         """Отдаёт только что включённые сервисы на проверку адресов. Запись уже сделана."""
@@ -537,36 +589,6 @@ class HostsPage(BasePage):
             )
         # Время проверки и, возможно, строки в файле стали другими.
         self._request_snapshot()
-
-    def _on_apply_failed(self, request_id: int, error: str) -> None:
-        if not self._apply_runtime.is_current(request_id, cleanup_in_progress=self._cleanup_in_progress):
-            return
-        self._applying = False
-        pending, force = self._take_pending()
-        self._fail_write(error, None, pending=pending, force=force)
-
-    def _fail_write(self, message: str, snapshot, *, pending: bool = False, force: bool = False) -> None:
-        """Запись не удалась: плитки этой записи возвращаются к тому, что реально в файле.
-
-        Выбор, сделанный во время записи, не теряется: он уходит следующей записью.
-        """
-        if self._draft is not None:
-            self._draft.drop_failed(self._inflight_changes)
-        if snapshot is not None:
-            self._set_snapshot(snapshot)
-        self._render()
-        self._show_error(
-            self._tr("page.hosts.apply_failed.title", "Не удалось записать hosts"),
-            message
-            or self._tr(
-                "page.hosts.apply_failed.unknown",
-                "Причина не сообщена — подробности в журнале программы (папка logs).",
-            ),
-        )
-        if pending and (force or (self._draft is not None and self._draft.has_user_changes())):
-            self._commit(force=force)
-        else:
-            self._request_snapshot()
 
     def _restore_permissions(self) -> None:
         # Повторное нажатие гасит занятая дорожка; кнопку не отключаем — у нажатой
@@ -657,10 +679,9 @@ class HostsPage(BasePage):
             return
         for entry in draft.snapshot.services:
             draft.set(entry.name, None)
-        block = draft.snapshot.block(BLOCK_ZAPRETGUI)
         self._render_changes()
         # Запись и тогда, когда всё уже выключено: уберутся лишние строки блока.
-        self._commit(force=block is not None)
+        self._commit(clear=draft.snapshot.managed or draft.has_user_changes())
 
     # ── отрисовка ────────────────────────────────────────────
 
@@ -824,6 +845,13 @@ class HostsPage(BasePage):
                 state = on_state if value else off_state
             else:
                 state = labels.get(value, value) if value else off_label
+            if entry.idle and value == entry.current:
+                # Включено, но писать нечего: ни один адрес не отвечает. Плитка остаётся включённой.
+                state = self._tr("page.hosts.state.idle", "нет ответа")
+                note = self._tr(
+                    "page.hosts.hint.idle",
+                    "Адреса сейчас не отвечают, сайт идёт обычным путём. Ответят — программа впишет их сама",
+                )
             accessible = f"{entry.name}: {state}" + (f", {writing_text}" if pending else "")
             grouped.setdefault(entry.category, []).append(
                 HostsTile(

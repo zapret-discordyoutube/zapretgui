@@ -1950,6 +1950,26 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "записывается",
         "en": "being written",
     },
+    "page.hosts.state.idle": {
+        "ru": "нет ответа",
+        "en": "no answer",
+    },
+    "page.hosts.hint.idle": {
+        "ru": "Адреса сейчас не отвечают, сайт идёт обычным путём. Ответят — программа впишет их сама",
+        "en": "The addresses do not answer right now, the site opens the usual way. The app will add them back once they answer",
+    },
+    "page.hosts.refused.title": {
+        "ru": "Включено не всё",
+        "en": "Not everything was turned on",
+    },
+    "page.hosts.block_lost.title": {
+        "ru": "Файл hosts изменила другая программа",
+        "en": "Another program changed the hosts file",
+    },
+    "page.hosts.block_lost.content": {
+        "ru": "Строк ZapretGUI в нём больше нет, поэтому сервисы выключены. Обычно это защита hosts в антивирусе: добавьте Zapret в исключения и включите сервисы снова.",
+        "en": "The ZapretGUI lines are gone, so the services are off. Usually this is the hosts protection of an antivirus: add Zapret to its exclusions and turn the services on again.",
+    },
     "page.hosts.apply_failed.unknown": {
         "ru": "Причина не сообщена — подробности в журнале программы (папка logs).",
         "en": "No reason was given; see the program log (the logs folder) for details.",

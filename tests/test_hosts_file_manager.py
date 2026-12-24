@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -34,7 +35,7 @@ class HostsFileManagerTests(unittest.TestCase):
             def apply_hosts_bootstrap_if_needed(self) -> None:
                 raise AssertionError("legacy bootstrap must not run")
 
-            def apply_service_dns_selections(self, service_dns) -> bool:
+            def apply_service_dns_selections(self, service_dns, *, required=None) -> bool:
                 calls.append(f"apply:{service_dns.get('ChatGPT')}")
                 return True
 
@@ -46,23 +47,20 @@ class HostsFileManagerTests(unittest.TestCase):
                 calls.append("adobe:off")
                 return True
 
-        snapshot = object()
+        snapshot = SimpleNamespace(selection={"Discord": "hosts", "Rutor": "hosts"}, managed=True, readable=True)
         with (
             patch.object(hosts_commands, "create_hosts_manager", return_value=FakeHostsManager()),
             patch.object(hosts_commands, "save_user_selection", side_effect=lambda sel: calls.append(f"save:{sel}") or True),
             patch.object(hosts_commands, "load_page_snapshot", return_value=snapshot),
-            patch.object(hosts_commands, "load_user_selection", return_value={"Discord": "hosts", "Rutor": "hosts"}),
             patch.object(hosts_commands, "check_addresses", side_effect=AssertionError("запись не ждёт проверку адресов")),
         ):
-            result = hosts_commands.apply_hosts_draft(
-                {"ChatGPT": "xbox_dns", "Discord": "hosts", "Rutor": "off"}, adobe=True
-            )
+            result = hosts_commands.apply_hosts_changes({"ChatGPT": "xbox_dns", "Rutor": None}, adobe=True)
 
         self.assertTrue(result.success)
         self.assertIs(result.snapshot, snapshot)
         self.assertEqual(
             calls,
-            ["apply:xbox_dns", "save:{'ChatGPT': 'xbox_dns', 'Discord': 'hosts', 'Rutor': 'off'}", "adobe:on"],
+            ["apply:xbox_dns", "save:{'Discord': 'hosts', 'ChatGPT': 'xbox_dns'}", "adobe:on"],
         )
         # На проверку адресов уходит только то, что эта запись включила: Discord был включён и раньше,
         # Rutor выключен — проверять у них нечего.
@@ -73,8 +71,9 @@ class HostsFileManagerTests(unittest.TestCase):
 
         class FakeHostsManager:
             last_status = "Файл hosts недоступен для изменения"
+            stranded_services: list[str] = []
 
-            def apply_service_dns_selections(self, service_dns) -> bool:
+            def apply_service_dns_selections(self, service_dns, *, required=None) -> bool:
                 return False
 
             def add_adobe_domains(self) -> bool:
@@ -84,9 +83,8 @@ class HostsFileManagerTests(unittest.TestCase):
             patch.object(hosts_commands, "create_hosts_manager", return_value=FakeHostsManager()),
             patch.object(hosts_commands, "save_user_selection") as save,
             patch.object(hosts_commands, "load_page_snapshot", return_value=None),
-            patch.object(hosts_commands, "load_user_selection", return_value={}),
         ):
-            result = hosts_commands.apply_hosts_draft({"ChatGPT": "xbox_dns"}, adobe=True)
+            result = hosts_commands.apply_hosts_changes({"ChatGPT": "xbox_dns"}, adobe=True)
 
         self.assertFalse(result.success)
         self.assertEqual(result.message, "Файл hosts недоступен для изменения")
@@ -105,7 +103,7 @@ class HostsFileManagerTests(unittest.TestCase):
             last_status = ""
             stranded_services: list[str] = []
 
-            def apply_service_dns_selections(self, service_dns) -> bool:
+            def apply_service_dns_selections(self, service_dns, *, required=None) -> bool:
                 calls.append("apply")
                 if len(calls) == 1:
                     self.stranded_services = ["Gemini AI"]
@@ -120,12 +118,11 @@ class HostsFileManagerTests(unittest.TestCase):
 
         with (
             patch.object(hosts_commands, "create_hosts_manager", return_value=FakeHostsManager()),
-            patch.object(hosts_commands, "save_user_selection", side_effect=lambda sel: calls.append("save")),
+            patch.object(hosts_commands, "save_user_selection", side_effect=lambda sel: calls.append("save") or True),
             patch.object(hosts_commands, "load_page_snapshot", return_value=None),
-            patch.object(hosts_commands, "load_user_selection", return_value={}),
             patch.object(hosts_commands, "check_addresses", side_effect=check),
         ):
-            result = hosts_commands.apply_hosts_draft({"Gemini AI": "comss_dns"})
+            result = hosts_commands.apply_hosts_changes({"Gemini AI": "comss_dns"})
 
         self.assertTrue(result.success)
         self.assertEqual(calls, ["apply", f"check:{Why.USER.name}:['Gemini AI']", "apply", "save"])
@@ -138,17 +135,16 @@ class HostsFileManagerTests(unittest.TestCase):
             last_status = "Файл hosts недоступен для изменения"
             stranded_services: list[str] = []
 
-            def apply_service_dns_selections(self, service_dns) -> bool:
+            def apply_service_dns_selections(self, service_dns, *, required=None) -> bool:
                 return False
 
         with (
             patch.object(hosts_commands, "create_hosts_manager", return_value=FakeHostsManager()),
             patch.object(hosts_commands, "save_user_selection"),
             patch.object(hosts_commands, "load_page_snapshot", return_value=None),
-            patch.object(hosts_commands, "load_user_selection", return_value={}),
             patch.object(hosts_commands, "check_addresses", side_effect=AssertionError("повторять нечего")),
         ):
-            self.assertFalse(hosts_commands.apply_hosts_draft({"ChatGPT": "comss_dns"}).success)
+            self.assertFalse(hosts_commands.apply_hosts_changes({"ChatGPT": "comss_dns"}).success)
 
     def test_check_after_the_write_rewrites_hosts_only_when_it_found_something_better(self) -> None:
         from hosts import commands as hosts_commands
@@ -491,7 +487,8 @@ class HostsFileManagerTests(unittest.TestCase):
             self.assertFalse(manager.apply_service_dns_selections({"Missing": "zapret_dns"}))
 
         self.assertEqual(written, [])
-        self.assertEqual(manager.last_status, "Не найдено записей hosts для выбранных сервисов")
+        self.assertIn("нет рабочих адресов", manager.last_status)
+        self.assertIn("Файл hosts не изменён", manager.last_status)
 
     def test_reading_missing_hosts_file_does_not_create_it(self) -> None:
         import tempfile

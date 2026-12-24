@@ -20,6 +20,9 @@ class HostsApplyResult:
     # Сервисы, которые эта запись включила или перевела на другой профиль: их адреса
     # страница сразу после записи отдаёт на проверку (hosts.commands.recheck_applied).
     touched: tuple[str, ...] = ()
+    # Сервисы, которые включить не вышло: ни одного рабочего адреса. Остальное из этой записи записано;
+    # почему — в ``message``.
+    refused: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from hosts.commands import (
-    apply_hosts_draft,
+    apply_hosts_changes,
     check_addresses,
     recheck_applied,
     get_hosts_path_str,
@@ -29,7 +29,7 @@ __all__ = [
     "HostsApplyResult",
     "HostsCommandResult",
     "HostsFileText",
-    "apply_hosts_draft",
+    "apply_hosts_changes",
     "check_addresses",
     "recheck_applied",
     "get_hosts_path_str",
