@@ -13,7 +13,7 @@ from settings.mode import (
     ZAPRET2_MODE,
     exe_path_for_launch_method,
 )
-from winws_runtime.engine.process_control import normalize_image_path as _normalize_path
+from winws_runtime.engine.process_control import normalize_image_path as _normalize_path, process_is_leaving
 
 _WINWS_NAMES = ALL_WINWS_EXE_NAMES
 _WINWS_NAME_SET = frozenset(_WINWS_NAMES)
@@ -76,12 +76,32 @@ def get_expected_winws_paths() -> dict[str, str]:
     return {name: path for name, path in paths.items() if path}
 
 
-def _iter_winws_process_entries() -> list[tuple[int, str]]:
+def _listed_winws_entries() -> list[tuple[int, str]]:
     return [
         (int(pid), name)
         for pid, raw_name in current_platform().processes.list_processes()
         if (name := str(raw_name or "").strip().lower()) in _WINWS_NAME_SET
     ]
+
+
+def _iter_winws_process_entries() -> list[tuple[int, str]]:
+    """Работающие winws. Завершённый, которого Windows ещё закрывает, работающим не считается."""
+    return [(pid, name) for pid, name in _listed_winws_entries() if not process_is_leaving(pid)]
+
+
+def leaving_engine_pids() -> list[int]:
+    """Свои движки (и отодвинутые обновлением): уже завершены, но Windows их ещё не закрыла."""
+    if not current_platform().has(Cap.DIRECT_ENGINE_PROCESS):
+        return []
+    expected = get_expected_winws_paths()
+    found: list[int] = []
+    for pid, name in _listed_winws_entries():
+        if not process_is_leaving(pid):
+            continue
+        path = _query_process_image_path(pid)
+        if path and (path == expected.get(name, "") or is_moved_own_engine(path)):
+            found.append(pid)
+    return found
 
 
 def _query_process_image_path(pid: int) -> str:

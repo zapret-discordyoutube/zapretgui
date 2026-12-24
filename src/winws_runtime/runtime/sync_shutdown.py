@@ -11,6 +11,7 @@ class RuntimeShutdownResult:
     stop_ok: bool
     cleanup_ok: bool
     still_running: bool
+    leaving: tuple[int, ...] = ()  # завершены, но Windows их так и не закрыла: файлы движка ещё заняты
 
 
 def _resolve_launch_method(runtime_feature) -> str:
@@ -72,11 +73,15 @@ def shutdown_runtime_sync(
     cleanup_services: bool = True,
     update_runtime_state: bool = True,
     keep_runner: bool = False,
+    late_exit_wait: float = 0.0,
 ) -> RuntimeShutdownResult:
     """Синхронно останавливает DPI.
 
     `keep_runner=True` — для остановки прямо перед новым запуском: runner
     остаётся тем же, и следующий запуск берёт уже собранный им @config.
+
+    `late_exit_wait` — сколько секунд ждать движок, который уже завершён, но
+    которого Windows ещё закрывает. Только для фоновых потоков.
     """
     launch_method = _resolve_launch_method(runtime_feature)
     runtime_api = _resolve_runtime_api(runtime_feature, launch_method)
@@ -126,9 +131,19 @@ def shutdown_runtime_sync(
         # только если что-то осталось (или runner-а не было вовсе).
         if runtime_api.has_residual_processes(silent=True):
             stop_ok = bool(runtime_api.stop_all_processes()) and stop_ok
+        # Прежний движок после обновления (.update): перед запуском он держит обход до нового, а при полной
+        # остановке его больше никто не остановит (22.0.1.93: «Стоп» четыре раза подряд отвечал ошибкой).
+        if not keep_runner and runtime_api.has_residual_processes(silent=True):
+            stop_ok = bool(runtime_api.stop_moved_engines()) and stop_ok
     except Exception as e:
         stop_ok = False
         log(f"Ошибка stop_all_processes в sync shutdown: {e}", "DEBUG")
+
+    leaving: tuple[int, ...] = ()
+    try:
+        leaving = tuple(runtime_api.wait_leaving_engines(late_exit_wait))
+    except Exception as e:
+        log(f"Ошибка ожидания закрытия движка в sync shutdown: {e}", "DEBUG")
 
     if include_cleanup:
         try:
@@ -151,4 +166,5 @@ def shutdown_runtime_sync(
         stop_ok=stop_ok,
         cleanup_ok=cleanup_ok,
         still_running=still_running,
+        leaving=leaving,
     )

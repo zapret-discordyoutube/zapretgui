@@ -119,6 +119,35 @@ def test_an_engine_that_never_closes_works_on_and_is_watched(monkeypatch):
     assert runner._stopping is False  # its later exit counts as a failure and starts it again (_engine_died)
 
 
+def _stuck_engine(monkeypatch, *, left):
+    """winws2 is finished, but Windows keeps closing it (reports of 2026-12-24)."""
+    from types import SimpleNamespace
+
+    runner = _runner(monkeypatch)
+    del runner._stop  # the real one
+    runner.running_process = SimpleNamespace(pid=7764, poll=lambda: None)
+    runner.handoff = False
+    runner.current_log_id = None
+    runner.is_running = lambda: runner.running_process is not None
+    for name in ("_stop_readers", "_apply_pending_changes", "_save_site_apps"):
+        setattr(runner, name, lambda: None)
+    monkeypatch.setattr(module, "stop_process", lambda process, timeout: False)
+    monkeypatch.setattr(module, "process_is_leaving", lambda pid: True)
+    monkeypatch.setattr(module, "wait_leaving_processes", lambda pids, timeout: pids if left else ())
+    return runner
+
+
+def test_an_engine_windows_never_closes_does_not_block_the_stop(monkeypatch):
+    runner = _stuck_engine(monkeypatch, left=True)
+    assert runner.stop() is True and runner.running_process is None
+    assert runner.handoff is True  # the next engine starts beside it: the old one still counts as a copy
+
+
+def test_an_engine_that_closed_late_needs_no_side_by_side_start(monkeypatch):
+    runner = _stuck_engine(monkeypatch, left=False)
+    assert runner.stop() is True and runner.handoff is False
+
+
 def test_two_readers_do_not_trip_over_the_same_table():
     runner = OrchestraRunner.__new__(OrchestraRunner)
 

@@ -13,6 +13,8 @@ class _RuntimeApi:
     def __init__(self, *, residual: bool) -> None:
         self.residual = bool(residual)
         self.stop_all_processes = Mock(side_effect=self._stop_all)
+        self.stop_moved_engines = Mock(return_value=True)
+        self.wait_leaving_engines = Mock(return_value=())
 
     def has_residual_processes(self, silent: bool = False) -> bool:
         return self.residual
@@ -72,6 +74,43 @@ class SyncShutdownPrelaunchTests(unittest.TestCase):
         result, _invalidate = self._shutdown(runtime_api, runner=None)
 
         runtime_api.stop_all_processes.assert_called_once_with()
+        self.assertFalse(result.still_running)
+
+    def _api_with_moved_engine(self):
+        """Работает только движок, отодвинутый обновлением: stop_all_processes его не трогает."""
+        runtime_api = _RuntimeApi(residual=True)
+        runtime_api.stop_all_processes = Mock(return_value=True)
+
+        def stop_moved() -> bool:
+            runtime_api.residual = False
+            return True
+
+        runtime_api.stop_moved_engines = Mock(side_effect=stop_moved)
+        return runtime_api
+
+    def test_full_stop_also_stops_the_engine_moved_by_an_update(self) -> None:
+        """22.0.1.93, ZAP-6A11: «Все процессы остановлены» и сразу «Не удалось полностью остановить процесс»."""
+        runtime_api = self._api_with_moved_engine()
+
+        result, _invalidate = self._shutdown(runtime_api, runner=None)
+
+        self.assertFalse(result.still_running)
+
+    def test_stop_before_a_start_leaves_the_moved_engine_working(self) -> None:
+        runtime_api = self._api_with_moved_engine()
+
+        self._shutdown(runtime_api, runner=None, keep_runner=True)
+
+        runtime_api.stop_moved_engines.assert_not_called()
+
+    def test_late_engine_is_waited_for_and_reported(self) -> None:
+        runtime_api = _RuntimeApi(residual=False)
+        runtime_api.wait_leaving_engines = Mock(return_value=(7764,))
+
+        result, _invalidate = self._shutdown(runtime_api, runner=None, late_exit_wait=25.0)
+
+        runtime_api.wait_leaving_engines.assert_called_once_with(25.0)
+        self.assertEqual(result.leaving, (7764,))
         self.assertFalse(result.still_running)
 
     def test_runner_is_dropped_by_default(self) -> None:

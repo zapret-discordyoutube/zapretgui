@@ -112,7 +112,13 @@ def _drop_expired_fallbacks(home_path: str = "") -> None:
 
 
 from orchestra.native_store import OrchestraStore
-from winws_runtime.engine.process_control import stop_process, wait_process_exit
+from winws_runtime.engine.process_control import (
+    LATE_EXIT_WAIT_SECONDS,
+    process_is_leaving,
+    stop_process,
+    wait_leaving_processes,
+    wait_process_exit,
+)
 from winws_runtime.engine.startup import (
     DEFAULT_READY_TIMEOUT_SECONDS,
     DEFAULT_SETTLE_SECONDS,
@@ -123,7 +129,7 @@ from winws_runtime.engine.startup import (
 _ENGINE_READY_MARKER = READY_MARKER.decode("ascii")
 _STARTUP_READY_TIMEOUT_SEC = DEFAULT_READY_TIMEOUT_SECONDS
 _PROCESS_STOP_TIMEOUT_SEC = 5.0
-_LATE_EXIT_WAIT_SEC = 25.0  # перезапуск ждёт движок, который закрывается дольше обычного
+_LATE_EXIT_WAIT_SEC = LATE_EXIT_WAIT_SECONDS  # перезапуск ждёт движок, который закрывается дольше обычного
 _READER_JOIN_TIMEOUT_SEC = 2.0
 # Как часто читать новые события движка
 # the engine writes its events in batches every 250 ms; reading twice a second is enough
@@ -1934,6 +1940,16 @@ class OrchestraRunner:
         self._stopping = False  # прежний движок работает дальше; закроется позже — его поднимет _engine_died
         return False
 
+    def _engine_leaves(self, process) -> bool:
+        """Движок уже завершён, но Windows его ещё закрывает: дождаться. True — работать он больше не будет."""
+        pid = int(getattr(process, "pid", 0) or 0)
+        if not process_is_leaving(pid):
+            return process.poll() is not None
+        if wait_leaving_processes((pid,), _LATE_EXIT_WAIT_SEC):
+            # он числится копией с тем же фильтром: следующий движок запускается рядом (--wf-dup-check=0)
+            self.handoff = True
+        return True
+
     def _stop(self) -> bool:
         if getattr(self, "_site_apps_cache", None):
             self._save_site_apps()
@@ -1947,7 +1963,7 @@ class OrchestraRunner:
 
         try:
             process = self.running_process
-            if not stop_process(process, timeout=_PROCESS_STOP_TIMEOUT_SEC):
+            if not stop_process(process, timeout=_PROCESS_STOP_TIMEOUT_SEC) and not self._engine_leaves(process):
                 log(
                     f"winws2 оркестратора не завершился за {_PROCESS_STOP_TIMEOUT_SEC:g} с "
                     f"(PID: {getattr(process, 'pid', '?')})",
@@ -2012,7 +2028,9 @@ class OrchestraRunner:
         if self._stops_waiting:
             log("Перезапуск отменён: оркестратор останавливают", "INFO")
             return False
-        if not self.start():
+        started = self.start()
+        self.handoff = False
+        if not started:
             if self._stopping:
                 return False
             log("Не удалось запустить оркестратор после остановки", "ERROR")

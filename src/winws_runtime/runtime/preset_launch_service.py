@@ -12,6 +12,7 @@ from winws_runtime.health.process_health_check import (
     diagnose_startup_error,
     publish_startup_diagnosis,
 )
+from winws_runtime.engine.process_control import LATE_EXIT_WAIT_SECONDS
 from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
 from utils.atomic_text import read_preset_file_text
 
@@ -293,6 +294,7 @@ class PresetLaunchService:
             cleanup_services=False,
             update_runtime_state=False,
             keep_runner=True,
+            late_exit_wait=LATE_EXIT_WAIT_SECONDS,
         )
         if shutdown_result.still_running:
             log("⚠️ Предыдущий процесс winws не остановился", "WARNING")
@@ -459,11 +461,13 @@ class PresetLaunchService:
                     if "уже работает другой" in start_reason:
                         # прежний движок не остановлен (22.0.1.7 после обновления движка, 2026-12-19): он
                         # останавливается — свой и отодвинутый обновлением, — и запуск повторяется
+                        from winws_runtime.runtime.process_probe import leaving_engine_pids
                         from winws_runtime.runtime.system_ops import stop_previous_engines_runtime
 
                         log("Прежний движок мешает запуску — останавливаем его и пробуем снова", "WARNING")
                         stop_previous_engines_runtime(0)
-                        runner.handoff = False
+                        # завершённый движок, которого Windows не закрывает, не остановить: новый запускается рядом
+                        runner.handoff = bool(leaving_engine_pids())
                     if start_reason:
                         log(
                             f"Оркестратор не стартовал (попытка {attempt}/{attempts}): {start_reason}. Повторяем...",

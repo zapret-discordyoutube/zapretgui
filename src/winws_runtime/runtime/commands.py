@@ -244,6 +244,7 @@ def shutdown_runtime_sync(
     include_cleanup: bool = True,
     cleanup_services: bool = True,
     update_runtime_state: bool = True,
+    late_exit_wait: float = 0.0,
 ):
     from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync as _shutdown_runtime_sync
     if runtime_feature is None:
@@ -255,6 +256,7 @@ def shutdown_runtime_sync(
         include_cleanup=bool(include_cleanup),
         cleanup_services=bool(cleanup_services),
         update_runtime_state=bool(update_runtime_state),
+        late_exit_wait=float(late_exit_wait),
     )
 
 

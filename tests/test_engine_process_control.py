@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from platforms.base import ProcessSnapshotError
@@ -122,6 +123,19 @@ class StopProcessTests(unittest.TestCase):
         self.assertFalse(process.terminated)
         self.assertEqual(self.signals, [])
 
+    def test_leaving_process_is_not_reported_as_stopped(self) -> None:
+        """22.0.1.92: на «отказано» код звал Popen.terminate(), тот записывал себе код выхода — и движок, который
+        ещё закрывался, числился остановленным."""
+        process = FakeProcess()
+        process._handle = 77
+
+        def denied(_handle, _code):
+            raise winapi.WinApiError("TerminateProcess", winapi.ERROR_ACCESS_DENIED)
+
+        with patch.object(winapi, "terminate_process", denied):
+            self.assertFalse(process_control.stop_process(process, timeout=0.5))
+        self.assertFalse(process.terminated)
+
     def test_none_process_is_already_stopped(self) -> None:
         self.assertTrue(process_control.stop_process(None))
 
@@ -145,6 +159,8 @@ class _FakeEngineWorld(unittest.TestCase):
         self.no_event: set[int] = set()  # старая сборка: события нет
         self.deaf: set[int] = set()  # событие есть, но процесс его игнорирует
         self.open_errors: dict[int, int] = {}
+        self.stuck: set[int] = set()  # завершается, но Windows его не закрывает: код выхода есть, сигнала нет
+        process_control._never_closed.clear()
 
         patches = {
             "is_available": lambda: True,
@@ -154,6 +170,7 @@ class _FakeEngineWorld(unittest.TestCase):
             "signal_named_event": self._signal_named_event,
             "wait_for_all_handles": self._wait_for_all_handles,
             "wait_for_handle": self._wait_for_handle,
+            "get_exit_code": self._get_exit_code,
             "close_handle": self.closed.append,
         }
         for name, replacement in patches.items():
@@ -203,6 +220,86 @@ class _FakeEngineWorld(unittest.TestCase):
 
     def _wait_for_handle(self, handle, _timeout):
         return (handle - 100000) in self.exited
+
+    def _get_exit_code(self, handle):
+        pid = handle - 100000
+        return process_control.ENGINE_KILL_EXIT_CODE if pid in self.exited or pid in self.stuck else 259
+
+
+class LeavingEngineTests(_FakeEngineWorld):
+    """Отчёты 22.0.1.92/.93 (2026-12-24): движок завершён, но Windows закрывала его десятки секунд."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.processes = {10: ("winws2.exe", OWN_EXE)}
+        self.deaf = {10}
+        self.unkillable = {10}
+        self.lines: list[tuple[str, str]] = []
+        patcher = patch.object(process_control, "log", lambda text, level="INFO": self.lines.append((level, text)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_finished_but_not_closed_process_is_leaving(self) -> None:
+        self.assertFalse(process_control.process_is_leaving(10))  # работает
+        self.stuck = {10}
+        self.assertTrue(process_control.process_is_leaving(10))
+        self.exited = {10}
+        self.assertFalse(process_control.process_is_leaving(10))  # закрылся совсем
+
+    def test_leaving_engine_is_a_warning_and_a_living_one_is_an_error(self) -> None:
+        self.assertFalse(process_control.stop_engine_processes([OWN_EXE]).ok)
+        self.assertEqual([level for level, _text in self.lines], ["ERROR"])
+        self.lines.clear()
+        self.stuck = {10}
+        self.assertFalse(process_control.stop_engine_processes([OWN_EXE]).ok)
+        self.assertEqual([level for level, _text in self.lines], ["WARNING"])
+
+    def test_late_exit_is_waited_for_and_logged(self) -> None:
+        self.stuck = {10}
+
+        with patch.object(process_control.time, "sleep", lambda _s: self.exited.add(10)):
+            self.assertEqual(process_control.wait_leaving_processes([10], 5.0), ())
+
+        self.assertTrue(any("закрылся с опозданием" in text for _level, text in self.lines))
+
+    def test_engine_windows_never_closes_is_waited_for_once(self) -> None:
+        self.stuck = {10}
+        self.assertEqual(process_control.wait_leaving_processes([10], 0.05), (10,))
+        self.lines.clear()
+        self.waits.clear()
+
+        with patch.object(process_control.time, "sleep", side_effect=AssertionError("второй раз не ждём")):
+            self.assertEqual(process_control.wait_leaving_processes([10], 25.0), (10,))
+        # и остановка больше не стоит на нём полный срок
+        self.assertTrue(process_control.stop_engine_processes([OWN_EXE]).ok)
+        self.assertEqual(self.waits, [])
+
+    def test_zero_wait_neither_waits_nor_gives_up(self) -> None:
+        self.stuck = {10}
+        self.assertEqual(process_control.wait_leaving_processes([10], 0.0), (10,))
+        self.assertEqual(process_control._never_closed, set())
+
+    def test_leaving_engine_is_not_running(self) -> None:
+        from winws_runtime.runtime import process_probe
+
+        records = lambda: [(pid, name) for pid, (name, _path) in self.processes.items()]
+        platform = SimpleNamespace(
+            has=lambda _cap: True,
+            processes=SimpleNamespace(list_processes=records, exe_path=lambda pid: self.processes[pid][1]),
+        )
+        with (
+            patch.object(process_probe, "current_platform", lambda: platform),
+            patch.object(process_probe, "get_expected_winws_paths", lambda: {"winws2.exe": OWN_EXE}),
+            patch.object(process_probe, "_normalize_path", lambda path: str(path or "")),
+            patch.object(process_probe.os.path, "exists", lambda _path: True),
+            patch.object(process_probe.os.path, "basename", lambda path: path.rsplit("\\", 1)[-1]),
+        ):
+            self.assertTrue(process_probe.is_any_canonical_winws_running())
+            self.assertEqual(process_probe.leaving_engine_pids(), [])
+            self.stuck = {10}
+            self.assertFalse(process_probe.is_any_canonical_winws_running())
+            self.assertEqual(process_probe.scan_winws_processes().canonical_pids, {})
+            self.assertEqual(process_probe.leaving_engine_pids(), [10])
 
 
 class StopEngineProcessesTests(_FakeEngineWorld):

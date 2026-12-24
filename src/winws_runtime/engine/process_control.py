@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -47,6 +48,11 @@ ENGINE_SIGNAL_HUP = "hup"
 
 # Сколько ждём выхода движка после сигнала «term», прежде чем убить его.
 ENGINE_GRACEFUL_STOP_SECONDS = 2.0
+
+# Сколько ждём движок, который уже завершён, но которого Windows ещё закрывает (process_is_leaving).
+LATE_EXIT_WAIT_SECONDS = 25.0
+
+_STILL_ACTIVE = 259  # GetExitCodeProcess: процесс ещё работает
 
 _PROBE_ACCESS = winapi.PROCESS_QUERY_LIMITED_INFORMATION
 
@@ -119,6 +125,57 @@ def send_engine_signal(pid: int, kind: str) -> bool:
     return False
 
 
+# Движки, которых Windows не закрыла за весь срок ожидания: второй раз их никто не ждёт.
+_never_closed: set[int] = set()
+
+
+def process_is_leaving(pid: int) -> bool:
+    """Процесс уже завершён (код выхода есть), но Windows его ещё не закрыла.
+
+    Отчёты 22.0.1.92 и .93: движок застревал при закрытии на десятки секунд. Он виден в списке процессов, путь
+    читается, повторное завершение отвечает «отказано». Работать он больше не может, поэтому работающим не
+    считается: иначе «Стоп» и смена режима отказывали бы, пока Windows его не закроет.
+    """
+    if not winapi.is_available():
+        return False
+    try:
+        handle = winapi.open_process(int(pid), winapi.SYNCHRONIZE | winapi.PROCESS_QUERY_LIMITED_INFORMATION)
+    except winapi.WinApiError:
+        return False
+    try:
+        return winapi.get_exit_code(handle) != _STILL_ACTIVE and not winapi.wait_for_handle(handle, 0.0)
+    except winapi.WinApiError:
+        return False
+    finally:
+        winapi.close_handle(handle)
+
+
+def wait_leaving_processes(pids: Iterable[int], timeout: float) -> tuple[int, ...]:
+    """Дождаться завершённых, но ещё не закрытых процессов. Возвращает тех, кого Windows так и не закрыла."""
+    leaving = [int(pid) for pid in pids if process_is_leaving(pid)]
+    waited = [pid for pid in leaving if pid not in _never_closed]
+    if not waited or timeout <= 0:
+        return tuple(leaving)
+    log(f"Движок завершён, но Windows ещё закрывает его: PID={waited}, ждём до {timeout:g} с", "INFO")
+    started = time.monotonic()
+    while True:
+        left = [pid for pid in waited if process_is_leaving(pid)]
+        spent = time.monotonic() - started
+        if not left:
+            log(f"Движок закрылся с опозданием (ещё {spent:.1f} с): PID={waited}", "WARNING")
+            break
+        if spent >= timeout:
+            log(
+                f"Windows не закрыла завершённый движок за {timeout:g} с: PID={left}. "
+                "Он уже не работает, продолжаем без него",
+                "WARNING",
+            )
+            _never_closed.update(left)
+            break
+        time.sleep(0.1)
+    return tuple(pid for pid in leaving if pid in _never_closed)
+
+
 def _terminate(process) -> None:
     handle = getattr(process, "_handle", None)
     if handle is not None and winapi.is_available():
@@ -127,8 +184,11 @@ def _terminate(process) -> None:
             return
         except winapi.WinApiError as exc:
             # 5 здесь означает, что процесс уже завершается сам.
-            if exc.code != winapi.ERROR_ACCESS_DENIED:
-                log(f"TerminateProcess для PID={getattr(process, 'pid', '?')}: {exc}", "DEBUG")
+            # Popen.terminate() здесь звать нельзя: он запишет себе код выхода, и незакрытый процесс
+            # станет «вышедшим» (22.0.1.92: «Оркестратор остановлен», а PID 7764 ещё закрывался).
+            if exc.code == winapi.ERROR_ACCESS_DENIED:
+                return
+            log(f"TerminateProcess для PID={getattr(process, 'pid', '?')}: {exc}", "DEBUG")
     process.terminate()
 
 
@@ -334,6 +394,9 @@ def stop_engine_processes(
         for pid, name in candidates:
             if int(pid) in keep:
                 continue  # движок, который только что принял работу (передача без перерыва обхода)
+            if int(pid) in _never_closed and process_is_leaving(pid):
+                log(f"Завершённый движок PID={pid} Windows всё ещё не закрыла, его больше не ждём", "DEBUG")
+                continue
             try:
                 handle = winapi.open_process(pid, _STOP_ACCESS)
             except winapi.WinApiError as exc:
@@ -402,7 +465,12 @@ def stop_engine_processes(
     if stopped:
         log(f"Процессы движка завершены, выход подтверждён: PID={stopped}", "INFO")
     if failed:
-        log(f"Процессы движка не завершились за {timeout:g} с: PID={failed}", "ERROR")
+        leaving = [pid for pid in failed if process_is_leaving(pid)]
+        alive = [pid for pid in failed if pid not in leaving]
+        if leaving:
+            log(f"Движок завершён, но Windows не закрыла его за {timeout:g} с: PID={leaving}", "WARNING")
+        if alive:
+            log(f"Процессы движка не завершились за {timeout:g} с: PID={alive}", "ERROR")
     for record in foreign:
         log(
             f"Чужой процесс {record.name} (PID {record.pid}, {record.exe_path or 'путь неизвестен'}) "

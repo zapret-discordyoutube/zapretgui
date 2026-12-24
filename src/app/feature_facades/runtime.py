@@ -171,12 +171,14 @@ class RuntimeFeature:
         include_cleanup: bool = True,
         cleanup_services: bool = True,
         update_runtime_state: bool = True,
+        late_exit_wait: float = 0.0,
     ):
         return self.commands.shutdown_sync(
             reason=reason,
             include_cleanup=include_cleanup,
             cleanup_services=cleanup_services,
             update_runtime_state=update_runtime_state,
+            late_exit_wait=late_exit_wait,
         )
 
     def shutdown_sync_from_worker(
@@ -186,6 +188,7 @@ class RuntimeFeature:
         include_cleanup: bool = True,
         cleanup_services: bool = True,
         update_runtime_state: bool = True,
+        late_exit_wait: float = 0.0,
     ):
         """Остановка из фонового потока: runtime-state применяется в GUI-потоке."""
         return self.commands.shutdown_sync_from_worker(
@@ -193,6 +196,7 @@ class RuntimeFeature:
             include_cleanup=include_cleanup,
             cleanup_services=cleanup_services,
             update_runtime_state=update_runtime_state,
+            late_exit_wait=late_exit_wait,
         )
 
     def start_autostart(self, launch_method: str | None = None) -> bool:

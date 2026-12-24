@@ -666,6 +666,7 @@ class RuntimeCommandPort:
         include_cleanup: bool = True,
         cleanup_services: bool = True,
         update_runtime_state: bool = True,
+        late_exit_wait: float = 0.0,
     ):
         runtime_commands = self._runtime_commands()
         return runtime_commands.shutdown_runtime_sync(
@@ -674,6 +675,7 @@ class RuntimeCommandPort:
             include_cleanup=include_cleanup,
             cleanup_services=cleanup_services,
             update_runtime_state=update_runtime_state,
+            late_exit_wait=late_exit_wait,
         )
 
     def shutdown_sync_from_worker(
@@ -683,6 +685,7 @@ class RuntimeCommandPort:
         include_cleanup: bool = True,
         cleanup_services: bool = True,
         update_runtime_state: bool = True,
+        late_exit_wait: float = 0.0,
     ):
         """Синхронная остановка для вызывающих из фоновых потоков.
 
@@ -697,6 +700,7 @@ class RuntimeCommandPort:
             include_cleanup=include_cleanup,
             cleanup_services=cleanup_services,
             update_runtime_state=False,
+            late_exit_wait=late_exit_wait,
         )
         if update_runtime_state:
             self.owner.events.post_runtime_state_sync_after_shutdown(

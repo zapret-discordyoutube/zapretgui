@@ -28,6 +28,7 @@ from winws_runtime.engine.process_control import (
     list_engine_processes,
     reload_engine_lists,
     stop_engine_processes,
+    wait_leaving_processes,
 )
 
 # Канонические Win32-коды ошибок WinDivert живут в едином центре диагностики.
@@ -93,6 +94,17 @@ def stop_moved_engines_runtime(*, timeout: float = 5.0) -> bool:
     except Exception as e:
         log(f"Ошибка остановки прежнего движка: {e}", "WARNING")
         return False
+
+
+def wait_leaving_engines_runtime(timeout: float) -> tuple[int, ...]:
+    """Дождаться своих движков, которые уже завершены, но которых Windows ещё закрывает. Возвращает оставшихся."""
+    try:
+        from winws_runtime.runtime.process_probe import leaving_engine_pids
+
+        return wait_leaving_processes(leaving_engine_pids(), timeout)
+    except Exception as e:
+        log(f"Ошибка ожидания закрытия движка: {e}", "WARNING")
+        return ()
 
 
 def stop_previous_engines_runtime(keep_pid: int, *, timeout: float = 5.0) -> bool:

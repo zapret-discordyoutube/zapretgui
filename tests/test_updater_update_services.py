@@ -119,6 +119,25 @@ class DpiGuardTests(unittest.TestCase):
 
         self.assertEqual(dpi.restarts, 1)
 
+    def test_engine_windows_still_closes_postpones_the_update(self) -> None:
+        """ZAP-ECB0 (22.0.1.88 -> .92): движок закрывался дольше 10 с. Ждём 25 с, а потом говорим причину."""
+        dpi = _Dpi()
+
+        def shutdown(**kwargs):
+            dpi.stops.append(kwargs)
+            dpi.running = False
+            return SimpleNamespace(still_running=False, leaving=(7764,))
+
+        dpi.shutdown_sync = shutdown
+        guard = dpi.guard()
+
+        with self.assertRaisesRegex(DpiStopError, "ещё закрывает прежний движок"):
+            guard.stop(reason="test")
+        guard.restore()
+
+        self.assertGreaterEqual(dpi.stops[0]["late_exit_wait"], 20)
+        self.assertEqual(dpi.restarts, 1)
+
     def test_stop_that_raised_halfway_is_still_restored(self) -> None:
         dpi = _Dpi()
 

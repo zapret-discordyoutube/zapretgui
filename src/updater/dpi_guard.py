@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from log.log import log
+from winws_runtime.engine.process_control import LATE_EXIT_WAIT_SECONDS
 
 
 UPDATE_LOG_LEVEL = "🔁 UPDATE"
@@ -70,6 +71,7 @@ class DpiGuard:
                 reason=str(reason),
                 include_cleanup=True,
                 update_runtime_state=bool(update_runtime_state),
+                late_exit_wait=LATE_EXIT_WAIT_SECONDS,
             )
         finally:
             # Даже частичная остановка — повод потом запустить DPI обратно, в том
@@ -77,6 +79,8 @@ class DpiGuard:
             self._stopped_by_us = True
         if bool(getattr(result, "still_running", False)):
             raise DpiStopError("DPI не остановился")
+        if getattr(result, "leaving", ()):
+            raise DpiStopError("Windows ещё закрывает прежний движок, его файлы заняты — обновление поставится чуть позже")
         if self._on_stopped is not None:
             self._on_stopped()
         return True

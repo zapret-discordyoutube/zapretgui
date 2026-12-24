@@ -6,6 +6,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from log.log import log
 from settings.mode import is_orchestra_launch_method, is_preset_launch_method
+from winws_runtime.engine.process_control import LATE_EXIT_WAIT_SECONDS
 from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
 from app.performance_metrics import log_ui_timing_since
 
@@ -104,6 +105,7 @@ class PresetLaunchStopWorker(QObject):
             include_cleanup=self.cleanup_services,
             cleanup_services=self.cleanup_services,
             update_runtime_state=False,
+            late_exit_wait=LATE_EXIT_WAIT_SECONDS,
         )
         return not result.still_running
 

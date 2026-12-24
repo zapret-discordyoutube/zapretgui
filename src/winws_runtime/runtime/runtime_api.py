@@ -10,7 +10,9 @@ from .process_probe import (
 )
 from .system_ops import (
     release_windivert_driver_runtime,
+    stop_moved_engines_runtime,
     stop_own_winws_processes_runtime,
+    wait_leaving_engines_runtime,
 )
 
 
@@ -116,6 +118,14 @@ class PresetLaunchRuntimeApi:
         if result.stuck and result.message:
             log(result.message, "WARNING")
         return not result.stuck
+
+    def stop_moved_engines(self) -> bool:
+        """Останавливает движки, отодвинутые обновлением: при полной остановке обхода не нужны и они."""
+        return bool(stop_moved_engines_runtime())
+
+    def wait_leaving_engines(self, timeout: float) -> tuple[int, ...]:
+        """Ждёт свои завершённые движки, которых Windows ещё закрывает. Возвращает оставшихся."""
+        return wait_leaving_engines_runtime(timeout)
 
     def stop_all_processes(self) -> bool:
         """Останавливает свои процессы DPI. True — выход всех подтверждён."""
