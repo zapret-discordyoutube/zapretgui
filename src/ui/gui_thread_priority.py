@@ -35,6 +35,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 
 
 # Меньше миллисекунды: на Windows ожидание замка тогда равно нулю (см. выше).
@@ -42,9 +43,33 @@ GUI_GIL_SWITCH_INTERVAL_SEC = 0.0005
 # Значение Python по умолчанию: для окна, которого нет на экране.
 BACKGROUND_GIL_SWITCH_INTERVAL_SEC = 0.005
 
+_guard = threading.Lock()
+_crowded = False
+# Поднят, пока окну нужен короткий интервал: по нему спит и просыпается ui.python_lock_crowd.
+window_wants_priority = threading.Event()
+
+
 def set_gui_gil_priority(enabled: bool) -> None:
     """Даёт GUI-потоку перехватывать замок Python у фоновых потоков без ожидания."""
-    target = GUI_GIL_SWITCH_INTERVAL_SEC if enabled else BACKGROUND_GIL_SWITCH_INTERVAL_SEC
+    with _guard:
+        if enabled:
+            window_wants_priority.set()
+        else:
+            window_wants_priority.clear()
+        _apply()
+
+
+def set_lock_crowded(crowded: bool) -> None:
+    """У замка толпа потоков: пока она не разойдётся, интервал обычный и при видимом окне (ui.python_lock_crowd)."""
+    global _crowded
+    with _guard:
+        _crowded = bool(crowded)
+        _apply()
+
+
+def _apply() -> None:
+    short = window_wants_priority.is_set() and not _crowded
+    target = GUI_GIL_SWITCH_INTERVAL_SEC if short else BACKGROUND_GIL_SWITCH_INTERVAL_SEC
     try:
         if sys.getswitchinterval() != target:
             sys.setswitchinterval(target)
@@ -56,4 +81,6 @@ __all__ = [
     "BACKGROUND_GIL_SWITCH_INTERVAL_SEC",
     "GUI_GIL_SWITCH_INTERVAL_SEC",
     "set_gui_gil_priority",
+    "set_lock_crowded",
+    "window_wants_priority",
 ]

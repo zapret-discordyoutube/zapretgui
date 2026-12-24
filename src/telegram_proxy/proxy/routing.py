@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import socket as _socket
-import ssl
 import time
 from dataclasses import dataclass
+
+from utils.tls_context import client_context
 
 
 @dataclass(frozen=True)
@@ -43,9 +44,7 @@ def check_relay_reachable(
     try:
         sock = _socket.create_connection((relay_ip, 443), timeout=timeout)
         try:
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
+            ctx = client_context(verify=False)
             tls_sock = ctx.wrap_socket(sock, server_hostname="kws2.web.telegram.org")
             tls_sock.close()
         except Exception:

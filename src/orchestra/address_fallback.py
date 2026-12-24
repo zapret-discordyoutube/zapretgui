@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from utils.tls_context import client_context
+
 __all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "has_spare_servers", "names_on_closed_address",
            "probe_address"]
 
@@ -135,9 +137,7 @@ def certificate_info(ip: str, name: str | None = None, *, port: int = 443, timeo
     import ssl
     import tempfile
 
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    context = client_context(verify=False)
     try:
         with socket.create_connection((ip, port), timeout=timeout) as raw:
             with context.wrap_socket(raw, server_hostname=name) as tls:
@@ -273,9 +273,7 @@ def _neutral_tls(ip: str, port: int, timeout: float, connect) -> str:
     import socket
     import ssl
 
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    context = client_context(verify=False)
     try:
         with connect((ip, port), timeout) as raw:
             raw.settimeout(timeout)

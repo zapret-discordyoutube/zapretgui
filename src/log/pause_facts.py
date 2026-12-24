@@ -26,7 +26,7 @@ PAGING_FAULTS = 5000
 _FRAMES_SHOWN = 3
 _THREADS_SHOWN = 14
 # вершина стека потока, который просто ждёт своей очереди
-_WAITING = frozenset({"wait", "get", "sleep", "select", "_worker", "run_forever", "_run_once", "wait_fn", "_readerthread"})
+WAITING_FUNCTIONS = frozenset({"wait", "get", "sleep", "select", "_worker", "run_forever", "_run_once", "wait_fn", "_readerthread"})
 _THREAD_RE = re.compile(r"^(?:Current thread|Thread) (0x[0-9a-fA-F]+)(?: \[([^\]]*)\])? \(most recent call first\)")
 _FRAME_RE = re.compile(r'^\s+File "([^"]*)", line (\d+) in (.+)$')
 
@@ -66,7 +66,7 @@ def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
                 file = "/".join(frame[1].replace("\\", "/").split("/")[-2:])
                 places.append(f"{file}:{frame[2]} {frame[3]}")
             threads[-1] = (name, places, top or frame[3].strip())
-    lines = [f"  {name}: {' ← '.join(places)}" for name, places, top in threads if places and top not in _WAITING]
+    lines = [f"  {name}: {' ← '.join(places)}" for name, places, top in threads if places and top not in WAITING_FUNCTIONS]
     more = len(lines) - _THREADS_SHOWN
     return lines[:_THREADS_SHOWN] + ([f"  … и ещё потоков: {more}"] if more > 0 else [])
 
@@ -123,4 +123,4 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str) -> tuple[str
     return short, f"{why} ({', '.join(facts)})"
 
 
-__all__ = ["Reading", "SNAPSHOT_EXPECTED_S", "load_text", "read", "thread_lines", "verdict"]
+__all__ = ["Reading", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "load_text", "read", "thread_lines", "verdict"]

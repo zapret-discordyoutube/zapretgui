@@ -24,9 +24,10 @@ from __future__ import annotations
 import socket
 import ssl
 import statistics
-import threading
 import time
 from dataclasses import dataclass
+
+from utils.tls_context import client_context
 
 __all__ = ["ALIVE", "DEAD", "UNKNOWN", "Probe", "check_address", "sweep"]
 
@@ -64,19 +65,6 @@ class Probe:
     # Адрес с потерями работает, но хуже: страницы грузятся рывками.
     lost: int = 0
     samples: int = 0
-
-
-_context_lock = threading.Lock()
-_context: ssl.SSLContext | None = None
-
-
-def _verified_context() -> ssl.SSLContext:
-    """Один на всех клиент с проверкой сертификата: в Windows его создание читает хранилище сертификатов."""
-    global _context
-    with _context_lock:
-        if _context is None:
-            _context = ssl.create_default_context()
-        return _context
 
 
 def _connect(ip: str, timeout_s: float = CONNECT_TIMEOUT_S) -> tuple[socket.socket | None, str]:
@@ -187,7 +175,7 @@ def check_address(ip: str, host: str, *, front: str = "") -> Probe:
     hello_name = front or host
     try:
         sock.settimeout(HELLO_TIMEOUT_S)
-        with _verified_context().wrap_socket(sock, server_hostname=hello_name) as tls:
+        with client_context().wrap_socket(sock, server_hostname=hello_name) as tls:
             if not front:
                 # Сертификат проверен для самого имени сервиса: адрес его и отдаёт.
                 return _alive(ip, (time.perf_counter() - started) * 1000.0, connect_ms)

@@ -22,6 +22,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+from utils.tls_context import client_context
+
 
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 TCP_CONNECT_TIMEOUT = 2.5
@@ -48,15 +50,10 @@ OP_CLOSE = 0x8
 OP_PING = 0x9
 OP_PONG = 0xA
 
-_SSL_CONTEXT: ssl.SSLContext | None = None
-
 
 def default_ssl_context() -> ssl.SSLContext:
     """Системное хранилище сертификатов: имя сервера проверяется по-настоящему."""
-    global _SSL_CONTEXT
-    if _SSL_CONTEXT is None:
-        _SSL_CONTEXT = ssl.create_default_context()
-    return _SSL_CONTEXT
+    return client_context()
 
 
 class WsConnectError(Exception):

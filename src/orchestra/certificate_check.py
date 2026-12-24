@@ -11,6 +11,8 @@ import socket
 import ssl
 from collections.abc import Callable
 
+from utils.tls_context import client_context
+
 __all__ = ["hosts_line_ip", "look"]
 
 _MISMATCH, _EXPIRED = 62, 10  # коды проверки OpenSSL
@@ -34,7 +36,7 @@ def _verify(ip: str, name: str, port: int, timeout: float) -> int | None:
     """0 — сертификат подходит, код OpenSSL — не подходит, None — соединение не дошло до проверки."""
     try:
         with socket.create_connection((ip, port), timeout=timeout) as raw:
-            with ssl.create_default_context().wrap_socket(raw, server_hostname=name):
+            with client_context().wrap_socket(raw, server_hostname=name):
                 return 0
     except ssl.SSLCertVerificationError as exc:
         return int(exc.verify_code or -1)

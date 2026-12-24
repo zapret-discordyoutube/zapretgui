@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import http.client
 import os
-import ssl
 import threading
 import time
 import urllib.error
@@ -25,6 +24,8 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+
+from utils.tls_context import client_context
 
 from . import store
 from .manifest import file_sha256, safe_relative_path
@@ -116,10 +117,7 @@ class _Ranking:
 
 
 def _opener(source: Source) -> urllib.request.OpenerDirector:
-    context = ssl.create_default_context()
-    if not source.verify_ssl:
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
+    context = client_context(bool(source.verify_ssl))
     proxies = {"http": source.proxy, "https": source.proxy} if source.proxy else {}
     return urllib.request.build_opener(urllib.request.ProxyHandler(proxies), urllib.request.HTTPSHandler(context=context))
 

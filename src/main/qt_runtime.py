@@ -43,6 +43,9 @@ def apply_gui_gil_switch_interval() -> None:
     from ui.gui_thread_priority import set_gui_gil_priority
 
     set_gui_gil_priority(True)
+    from ui.python_lock_crowd import start_crowd_guard
+
+    start_crowd_guard()
 
 
 def preload_darkdetect_without_wmi() -> None:

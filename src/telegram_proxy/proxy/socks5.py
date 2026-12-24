@@ -10,10 +10,11 @@ import asyncio
 import inspect
 import struct
 import logging
-import ssl
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Callable, Optional
+
+from utils.tls_context import client_context
 
 log = logging.getLogger("tg_proxy.socks5")
 
@@ -286,10 +287,7 @@ async def _open_socks5_control_connection(
     ssl_context = None
     server_hostname = None
     if tls:
-        ssl_context = ssl.create_default_context()
-        if not tls_verify:
-            ssl_context.check_hostname = False
-            ssl_context.verify_mode = ssl.CERT_NONE
+        ssl_context = client_context(bool(tls_verify))
         server_hostname = str(tls_server_name or proxy_host or "").strip() or None
 
     reader, writer = await asyncio.wait_for(

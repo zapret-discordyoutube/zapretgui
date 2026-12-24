@@ -96,7 +96,7 @@ def start_registry() -> Callable[[float, SocketCancel], registry.Index]:
 def _dns_provider(ip: str) -> tuple[str, str, str]:
     """(название сервера из списка программы, его раздел, пометка состояния) или пустые строки."""
     try:
-        from dns.dns_providers import find_provider_by_address
+        from dns.dns_providers import OUTDATED_DNS_ADDRESS_REPLACEMENTS, find_provider_by_address
     except Exception:
         return "", "", ""
     if ip in ("127.0.0.1", "::1"):
@@ -113,7 +113,9 @@ def _dns_provider(ip: str) -> tuple[str, str, str]:
         return (f"шифрованный DNS программы, режим {mode}" if mode else "локальный DNS на этом компьютере"), "", ""
     found = find_provider_by_address(ip)
     if found is None:
-        return "", "", ""
+        # Прежний адрес мог остаться в роутере: программа меняет его только в адаптерах Windows.
+        successor = find_provider_by_address(OUTDATED_DNS_ADDRESS_REPLACEMENTS.get(ip, ""))
+        return (f"{successor[1]}, прежний адрес, больше не отвечает" if successor else ""), "", ""
     category, name, info = found
     return str(name), str(category), str(info.get("status", ""))
 
