@@ -134,6 +134,27 @@ class FramelessWindowsVersionProbeTests(unittest.TestCase):
 
         self.assertIs(win32_utils.isWin7(), False)
 
+    def test_a_dead_window_handle_is_not_an_error(self) -> None:
+        # report of 22.0.1.98: «GetWindowPlacement: Недопустимый дескриптор окна» while the window came back from the tray
+        from main import qt_runtime
+
+        def _is_maximized(hwnd):
+            if hwnd == 1:
+                return True
+            raise OSError(1400, "GetWindowPlacement")
+
+        win32_utils = types.ModuleType("qframelesswindow.utils.win32_utils")
+        win32_utils.isMaximized = _is_maximized
+        utils = types.ModuleType("qframelesswindow.utils")
+        utils.win32_utils = win32_utils
+        package = types.ModuleType("qframelesswindow")
+        package.utils = utils
+        names = {"qframelesswindow": package, "qframelesswindow.utils": utils, "qframelesswindow.utils.win32_utils": win32_utils}
+        with patch.dict(sys.modules, names):
+            qt_runtime.skip_frameless_wmi_version_probe()
+        self.assertIs(win32_utils.isMaximized(1), True)
+        self.assertIs(win32_utils.isMaximized(2), False)
+
     def test_runtime_installs_both_before_first_fluent_import(self) -> None:
         from main import qt_runtime
 

@@ -171,6 +171,19 @@ class GlobalSmoothScrollPolicyTests(unittest.TestCase):
         apply_window_editor_smooth_scroll_policy(dummy_window, True)
         self.assertEqual(_smooth_modes(editor), {SmoothMode.NO_SMOOTH})
 
+    def test_a_scroll_bar_of_a_closed_page_hides_without_an_error(self) -> None:
+        # report of 22.0.1.98: the delayed collapse() met a deleted animation and the user saw an error
+        from PyQt6 import sip
+
+        area = self._track(ScrollArea())
+        bar = area.scrollDelagate.vScrollBar
+        bar._isExpanded, bar._isEnter = True, False
+        bar.collapse()
+        self.assertFalse(bar._isExpanded)
+        bar._isExpanded = True
+        sip.delete(bar.groove.opacityAni)
+        bar.collapse()
+
     # --- AC4: idempotent install ---
 
     def test_install_is_idempotent(self) -> None:

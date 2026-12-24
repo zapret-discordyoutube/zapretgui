@@ -165,6 +165,9 @@ def diagnose_unexpected_winws_exit(
     for line in output_text.splitlines():
         if line.startswith("CRASH "):
             log(f"{exe}: {line.strip()}", "WARNING")
+    if code & 0xFFFFFFFF in (_STATUS_ACCESS_VIOLATION, _STATUS_STACK_BUFFER_OVERRUN) and "CRASH " not in output_text:
+        last = next((x.strip() for x in reversed(output_text.splitlines()) if x.strip()), "")
+        log(f"{exe}: записи о падении движок не оставил (его вывод: {len(output_text)} символов, последняя строка: {last[:200]})", "WARNING")
 
     closed = _closed_from_outside(code, output_text, prefix) or _stopped_by_command(code, output_text, prefix)
     if closed is not None:

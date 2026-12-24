@@ -421,3 +421,20 @@ def test_log_error_with_a_traceback_keeps_the_exception_line():
     assert len(rows) == 1
     assert rows[0]["message"].endswith("ConnectionAbortedError: [WinError 10053] connection aborted")
     assert rows[0]["frames"][-1] == "ConnectionAbortedError: [WinError #] connection aborted"
+
+
+def test_an_old_orchestrator_log_is_not_sent(tmp_path, monkeypatch):
+    # reports of 2026-12-24: every second orchestrator log in them was days or months old
+    import os
+    from types import SimpleNamespace
+
+    import config.runtime_layout as layout
+    from reports.logs import default_sources
+
+    log = tmp_path / "orchestra_20261224_180000.log"
+    log.write_text("[18:00:00] → TRY: x\n", encoding="utf-8")
+    monkeypatch.setattr(layout, "APPLICATION_PATHS", SimpleNamespace(logs_dir=tmp_path))
+    assert log in default_sources()
+    old = log.stat().st_mtime - 2 * 86400
+    os.utime(log, (old, old))
+    assert log not in default_sources()

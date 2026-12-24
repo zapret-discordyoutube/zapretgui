@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import re
 import secrets
 import time
@@ -114,8 +115,23 @@ def _tail(path: Path, limit: int) -> str:
         return ""
 
 
+# оркестратор мог не работать неделями, а его последний журнал уходил с каждым отчётом: в отчётах 23-24.12.2026
+# больше половины таких журналов были за прошлые дни, до октября, и старые события принимались за новые
+ORCHESTRA_LOG_FRESH_S = 24 * 3600
+
+
+def _written_within(path: Path, seconds: float, *, now: float | None = None) -> bool:
+    """Время берётся у открытого файла: в папке Windows оно отстаёт, пока файл держит открытым сама программа."""
+    try:
+        with open(path, "rb") as handle:
+            written = os.fstat(handle.fileno()).st_mtime
+    except OSError:
+        return False
+    return (time.time() if now is None else now) - written <= seconds
+
+
 def default_sources() -> list[Path]:
-    """Журнал программы этого запуска и самый свежий журнал оркестратора."""
+    """Журнал программы этого запуска и журнал оркестратора, если он писался в последние сутки."""
     paths: list[Path] = []
     try:
         from log.log import global_logger
@@ -128,7 +144,7 @@ def default_sources() -> list[Path]:
         from config.runtime_layout import APPLICATION_PATHS
 
         orchestra = sorted(Path(APPLICATION_PATHS.logs_dir).glob("orchestra_*.log"), key=lambda p: p.stat().st_mtime)
-        if orchestra:
+        if orchestra and _written_within(orchestra[-1], ORCHESTRA_LOG_FRESH_S):
             paths.append(orchestra[-1])
     except Exception:
         pass

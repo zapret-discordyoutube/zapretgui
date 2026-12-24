@@ -72,3 +72,17 @@ def test_events_before_since_are_left_out():
 
 def test_details_name_the_full_server_name():
     assert details_text({"sni": "ei.phncdn.com", "ip": "1.2.3.4", "port": 443}).startswith("ei.phncdn.com · 1.2.3.4:443")
+
+
+def test_a_site_that_answers_slowly_is_not_called_blocked():
+    # discord.com in a report of 22.0.1.98: «0✓/0✗ · обрыв по объёму ×1 · ни одна не сработала», the server answered after 9.8 s
+    fail = {"t": 1, "ev": "fail", "pool": "tls", "host": "discord.com", "strategy": "alt9", "why": "stalled"}
+    late = {"t": 2, "ev": "late", "pool": "tls", "host": "discord.com", "strategy": "alt9"}
+    text = "\n".join(summary_lines([fail, late], now=10))
+    assert "сайты с блокировкой" not in text and "ни одна не сработала" not in text
+    assert "отвечают медленно, но не заблокированы: discord.com ×1" in text
+    # a real cut of another strategy stays a block, the taken back failure is only mentioned
+    cut = dict(fail, strategy="alt5", why="retrans")
+    text = "\n".join(summary_lines([fail, late, cut, dict(cut, t=3)], now=10))
+    assert "запрос не доходит (по имени) ×2" in text and "обрыв по объёму" not in text
+    assert "медленных ответов: 1" in text and "отвечают медленно" not in text

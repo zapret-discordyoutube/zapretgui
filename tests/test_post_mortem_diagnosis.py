@@ -124,6 +124,14 @@ class DiagnoseUnexpectedExitTests(unittest.TestCase):
         self.assertNotIn("registers", result.message)
         self.assertEqual(len([x for x in lines if "CRASH" in x]), 2)
 
+    def test_a_crash_without_a_record_says_so_in_the_log(self) -> None:
+        from winws_runtime.health import post_mortem
+
+        lines = []
+        with patch.object(post_mortem, "log", lambda text, level="INFO": lines.append(text)):
+            post_mortem.diagnose_unexpected_winws_exit(0xC0000005, self._NORMAL_START, exe_name="winws2.exe")
+        self.assertEqual(len([x for x in lines if "записи о падении движок не оставил" in x]), 1)
+
     def test_a_script_that_does_not_load_stays_the_reason(self) -> None:
         from winws_runtime.health.winws_output import relevant_error_line
 
@@ -266,6 +274,21 @@ class RunnerPostMortemAccessorTests(unittest.TestCase):
 
         runner._last_startup_output_path = ""
         self.assertEqual(runner.read_post_mortem_output(), "")
+
+    def test_the_end_of_a_long_output_is_read_too(self) -> None:
+        # report of 22.0.1.98: the engine died after half an hour, its CRASH lines stood behind the first 64 KB
+        from winws_runtime.runners.zapret2_runner import Winws2StrategyRunner
+
+        runner = object.__new__(Winws2StrategyRunner)
+        with tempfile.TemporaryDirectory() as tmp:
+            output_path = Path(tmp) / "winws2_startup_x.log"
+            output_path.write_text("github version v1\n" + "some line of a long session\n" * 20000 + "CRASH 0xc0000005 at 1\n", encoding="utf-8")
+            runner._last_startup_output_path = str(output_path)
+            output = runner.read_post_mortem_output()
+        self.assertTrue(output.startswith("github version v1"))
+        self.assertTrue(output.endswith("CRASH 0xc0000005 at 1"))
+        self.assertLess(len(output), 140_000)
+        self.assertEqual({line for line in output.splitlines()[1:-1]}, {"some line of a long session"})
 
     def test_zapret1_has_no_post_mortem_output(self) -> None:
         from winws_runtime.runners.zapret1_runner import Winws1StrategyRunner

@@ -155,6 +155,26 @@ def install_frame_skipping(engine_cls) -> None:
     engine_cls._zapret_frame_skipping = True
 
 
+def install_dead_scroll_bar_guard(scroll_bar_cls) -> None:
+    """Полоса прокрутки прячется через 0,2 с после ухода мыши; страницу за это время могли закрыть.
+
+    Тогда её части уже удалены, и отложенный вызов падал с «wrapped C/C++ object of type QPropertyAnimation has been
+    deleted» (отчёт 22.0.1.98): человек видел сообщение об ошибке."""
+    from PyQt6 import sip
+
+    def guarded(original):
+        def call(self):
+            parts = (self, self.groove, self.handle)
+            if any(sip.isdeleted(part) for part in parts) or any(sip.isdeleted(part.opacityAni) for part in parts[1:]):
+                return None
+            return original(self)
+
+        return call
+
+    for name in ("expand", "collapse"):
+        setattr(scroll_bar_cls, name, guarded(getattr(scroll_bar_cls, name)))
+
+
 def install_global_smooth_scroll_policy() -> None:
     """Глобально патчит qfluentwidgets: каждый виджет с плавной прокруткой при
     создании регистрируется в реестре и сразу получает текущую настройку.
@@ -168,10 +188,11 @@ def install_global_smooth_scroll_policy() -> None:
 
     try:
         from qfluentwidgets.common.smooth_scroll import FixedStepSmoothScrollEngine, SmoothScroll
-        from qfluentwidgets.components.widgets.scroll_bar import SmoothScrollDelegate
+        from qfluentwidgets.components.widgets.scroll_bar import ScrollBar, SmoothScrollDelegate
     except Exception:
         return
 
+    install_dead_scroll_bar_guard(ScrollBar)
     install_frame_skipping(FixedStepSmoothScrollEngine)
 
     original_smooth_scroll_init = SmoothScroll.__init__

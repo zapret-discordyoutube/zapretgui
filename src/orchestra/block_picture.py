@@ -86,6 +86,8 @@ class SitePicture:
     locked: str = ""
     alerts: int = 0  # «браузер отверг ответ» among the failures
     refused: bool = False
+    slow: int = 0  # неудачи, снятые поздним ответом сервера
+    failed: dict[str, list[str]] = field(default_factory=dict)  # стратегия -> виды её неудач, последняя в конце
 
     @property
     def main_kind(self) -> str:
@@ -120,11 +122,18 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
             why = str(event.get("why") or "")
             site.alerts += why == "client_alert"
             # «браузер уйдёт на TCP» верно только для QUIC: у звонка или игры другого пути нет
-            site.kinds["UDP не отвечает" if why == "udp_no_answer" and pool != "quic" else KINDS.get(why, "другое")] += 1
+            name = "UDP не отвечает" if why == "udp_no_answer" and pool != "quic" else KINDS.get(why, "другое")
+            site.kinds[name] += 1
+            site.failed.setdefault(strategy, []).append(name)
         elif kind == "late":
             # the server answered after the «no answer» verdict: that failure is taken back (a slow server, not a block)
             site.fail = max(0, site.fail - 1)
-            site.kinds["медленный ответ (неудача снята)"] += 1
+            # вместе с её видом: discord.com в отчёте 22.0.1.98 получал «обрыв по объёму, ни одна не сработала», хотя
+            # сервер каждый раз отвечал, просто через 10 секунд
+            if site.failed.get(strategy):
+                site.kinds[site.failed[strategy].pop()] -= 1
+                site.kinds = +site.kinds
+            site.slow += 1
         elif kind == "unreach":
             site.kinds["адрес не принимает соединение"] += 1
         elif kind == "addr_fallback" and event.get("probe"):
@@ -153,6 +162,8 @@ def _line(site: SitePicture) -> str:
     parts = [f"{site.ok}✓/{site.fail}✗"]
     if site.kinds:
         parts.append("блокировка: " + ", ".join(f"{kind} ×{n}" for kind, n in site.kinds.most_common(3)))
+    if site.slow:
+        parts.append(f"медленных ответов: {site.slow} (не блокировка, неудачи сняты)")
     if site.tried:
         parts.append(f"перепробовано стратегий: {len(site.tried)}")
     if site.locked:
@@ -192,11 +203,15 @@ def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", 
     sites = [site for site in found if "/" not in site.host and (site.fail >= 2 or (site.kinds and not site.ok))]
     stamp = datetime.fromtimestamp(now).strftime("%H:%M:%S") if now else datetime.now().strftime("%H:%M:%S")
     ok, fail = sum(site.ok for site in found), sum(site.fail for site in found)
-    if ok + fail == 0 and not sites:
+    slow = sorted((site for site in found if site.slow and site not in sites), key=lambda s: -s.slow)
+    if ok + fail == 0 and not sites and not slow:
         return []
     lines = [f"[{stamp}] 📊 {title}: соединений с итогом {ok + fail}, удач {ok} ({round(100 * ok / max(1, ok + fail))} %), "
              f"сайтов {sum('/' not in site.host for site in found)}"]
     lines += [f"[{stamp}] 📊   {text}" for text in _nameless(found)]
+    if slow:
+        names = ", ".join(f"{site_label(site.host)} ×{site.slow}" for site in slow[:6])
+        lines.append(f"[{stamp}] 📊   отвечают медленно, но не заблокированы: {names}")
     if not sites:
         return lines
     sites.sort(key=lambda s: (s.ok > 0, -(s.fail - s.ok), s.host))

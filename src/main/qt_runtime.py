@@ -90,6 +90,30 @@ def skip_frameless_wmi_version_probe() -> None:
     except Exception:
         return
     win32_utils.isWin7 = lambda: False
+    _tolerate_a_dead_window_handle(win32_utils)
+
+
+def _tolerate_a_dead_window_handle(win32_utils) -> None:
+    """«Развёрнуто ли окно» у окна, которое Windows уже закрыла, — это «нет», а не ошибка.
+
+    Отчёт 22.0.1.98: программу вызвали из трея, Qt менял окно Windows под своим окном, и вопрос библиотеки
+    пришёлся на старое («GetWindowPlacement: недопустимый дескриптор окна»). Ошибка обрывала обработку события
+    и показывалась человеку.
+    """
+    original = getattr(win32_utils, "isMaximized", None)
+    if original is None:
+        return
+
+    def is_maximized(hwnd) -> bool:
+        try:
+            return original(hwnd)
+        except Exception as exc:
+            from log.log import log
+
+            log(f"Windows не ответила, развёрнуто ли окно ({exc}): считаем, что нет", "DEBUG")
+            return False
+
+    win32_utils.isMaximized = is_maximized
 
 
 def apply_high_dpi_policy() -> bool:

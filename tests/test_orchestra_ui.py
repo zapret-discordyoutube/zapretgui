@@ -319,7 +319,7 @@ def test_log_shows_a_failure_taken_back_by_a_late_answer():
 
     fail = {"t": 1, "ev": "fail", "pool": "http", "host": "t-ru.org", "strategy": "mgts_http_v1", "why": "silent"}
     [site] = pictures([fail, dict(late, t=2)])
-    assert site.fail == 0 and site.kinds["медленный ответ (неудача снята)"] == 1
+    assert site.fail == 0 and site.slow == 1 and not site.kinds
 
 
 def test_a_syndata_strategy_silence_is_not_a_closed_address(tmp_path, monkeypatch):
