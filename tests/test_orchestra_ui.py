@@ -869,6 +869,21 @@ def test_torrent_peers_without_bypass_are_one_line_that_reads_back_from_the_log(
     assert "torrent" in FEED_KINDS and "torrent" not in IMPORTANT_KINDS
 
 
+def test_silent_strangers_are_one_line_and_not_failures_of_sites():
+    """2026-12-24: half of all «не сработала» lines were switched-off computers a game, Windows or ZeroTier had asked."""
+    from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, feed_line, parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "peers", "pool": "unknown", "host": "88.214.56.0/24", "n": 285, "ip": "88.214.56.133", "port": 27015,
+             "app": "barotrauma.exe"}
+    line = format_event(event)
+    assert "PEERS: 88.214.56.0/24" in line and "‹barotrauma.exe›" in line and "285" in line and "не блокировка" in line
+    parsed = parse_log_line(line)
+    assert parsed["ev"] == "peers" and parsed["app"] == "barotrauma.exe"
+    assert "peers" in FEED_KINDS and "peers" not in IMPORTANT_KINDS
+    assert feed_line(event, {name: "#000" for name in ("good", "bad", "warn", "muted")}) is not None
+
+
 def test_a_server_of_its_own_and_a_refused_server_read_back_from_the_log():
     """2026-12-22: googlevideo.com is one site on thousands of servers, the provider closes them one by one."""
     from orchestra.event_view import FEED_KINDS, parse_log_line

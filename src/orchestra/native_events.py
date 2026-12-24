@@ -663,6 +663,15 @@ def storm_text(event: dict) -> str:
             "соединения идут без обхода; первый же ответ сервера вернёт обычный подбор")
 
 
+def peers_text(event: dict) -> str:
+    """Программа опрашивает много чужих компьютеров, и часть выключена (движок, orch_peer_silent): в отчётах 23-24.12.2026
+    это была половина всех строк «не сработала» — люди читали их как «ошибки по всем сайтам»."""
+    n = _count(event.get("n"))
+    more = f" (таких молчаний с прошлой строки: {n})" if n > 1 else ""
+    return (f"программа опрашивает много чужих компьютеров, одни отвечают, другие выключены{more}. Это не блокировка и не сайты: "
+            "неудачей не считается, стратегиям ничего не записано")
+
+
 def torrent_text(event: dict) -> str:
     """Соединения участников раздач идут без обхода (движок, torrent_flow): у каждого десятого пользователя они забивали
     журнал, а молчание выключенных участников записывалось стратегиям (автоотчёты 2026-12-22)."""
@@ -829,6 +838,9 @@ def format_event(event: dict) -> str | None:
     if kind == "storm":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🌊 STORM: {host} [{pool}]{app_tag(event)} — {storm_text(event)}" + (f" | {where}" if where else "")
+    if kind == "peers":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 👥 PEERS: {host} [{pool}]{app_tag(event)} — {peers_text(event)}" + (f" | {where}" if where else "")
     if kind == "torrent":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🧲 TORRENT: {host} [{pool}]{app_tag(event)} — {torrent_text(event)}" + (f" | {where}" if where else "")

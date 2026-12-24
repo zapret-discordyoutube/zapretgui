@@ -399,6 +399,20 @@ class BasePage(_FluentScrollArea):
         except Exception:
             self._page_open_metric_started_at = _time.perf_counter()
         self._page_open_metric_first_show = bool(first_show)
+        self._page_open_metric_stages = set()
+
+    def _end_page_open_metric(self) -> None:
+        """Страницу скрыли (ушли на другую, свернули окно в трей): отсчёт её открытия окончен. Без этого возврат из трея
+        считался от давнего открытия: в отчётах 24.12.2026 «content.ready 1166346ms» у страниц, открытых мгновенно."""
+        self._page_open_metric_started_at = 0.0
+        self._page_open_metric_first_show = False
+
+    def _resume_page_open_metric(self) -> None:
+        """Страницу снова видно, хотя её не открывали (окно вернулось из трея): считаем от этого мига."""
+        if float(self.__dict__.get("_page_open_metric_started_at", 0.0) or 0.0) > 0:
+            return
+        self._page_open_metric_started_at = _time.perf_counter()
+        self._page_open_metric_stages = set()
 
     def _auto_mark_content_ready_after_activation(self) -> bool:
         return True
@@ -418,6 +432,11 @@ class BasePage(_FluentScrollArea):
                 return
         except Exception:
             return
+        # Один замер на открытие: обновление списка на уже открытой странице — не её открытие («profiles_list.visible 125051ms»)
+        stages = self.__dict__.setdefault("_page_open_metric_stages", set())
+        if stage in stages:
+            return
+        stages.add(stage)
         if started_at is None:
             started_at = float(self.__dict__.get("_page_open_metric_started_at", 0.0) or 0.0)
         if started_at <= 0:
@@ -941,6 +960,7 @@ class BasePage(_FluentScrollArea):
 
     def showEvent(self, event):  # noqa: N802 (Qt override)
         super().showEvent(event)
+        self._resume_page_open_metric()
         step_started_at = _time.perf_counter()
         self._sync_content_width_to_viewport()
         self._log_show_step_timing("qt_show.sync_width", step_started_at)
@@ -1057,6 +1077,7 @@ class BasePage(_FluentScrollArea):
         self._sync_content_width_to_viewport()
 
     def hideEvent(self, event):  # noqa: N802 (Qt override)
+        self._end_page_open_metric()
         self._cancel_page_lifecycle(reason="hidden")
         self.cancel_page_loads(reason="hidden")
         try:

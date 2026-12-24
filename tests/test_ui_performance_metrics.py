@@ -93,6 +93,34 @@ class UiPerformanceMetricsTests(unittest.TestCase):
 
         metric.assert_not_called()
 
+    def test_return_from_tray_and_list_refresh_are_not_page_openings(self) -> None:
+        """Отчёты 24.12.2026: «content.ready 1166346ms» — окно вернулось из трея, а отсчёт шёл от давнего открытия;
+        «profiles_list.visible 125051ms» — список обновился на давно открытой странице."""
+        from ui.pages.base_page import BasePage
+
+        page = BasePage.__new__(BasePage)
+        page._page_registry_name = PageName.ZAPRET2_PRESET_SETUP
+        page._resolve_page_budget = Mock(return_value=200)
+        page.isVisible = Mock(return_value=True)
+        clock = Mock(return_value=10.0)
+
+        with patch("ui.pages.base_page._time.perf_counter", clock), patch("ui.pages.base_page.log_page_timing") as metric:
+            BasePage._begin_page_open_metric(page, PageName.ZAPRET2_PRESET_SETUP, started_at=10.0, first_show=True)
+            BasePage._resume_page_open_metric(page)
+            clock.return_value = 10.1
+            BasePage.mark_content_ready(page)
+            clock.return_value = 135.0
+            BasePage.mark_content_ready(page)
+            self.assertEqual(metric.call_count, 1)
+            BasePage._end_page_open_metric(page)
+            clock.return_value = 1176.0
+            BasePage._resume_page_open_metric(page)
+            clock.return_value = 1176.05
+            BasePage.mark_content_ready(page)
+
+        self.assertEqual([call.args[1] for call in metric.call_args_list], ["content.ready.first", "content.ready.repeat"])
+        self.assertAlmostEqual(metric.call_args_list[1].args[2], 50.0)
+
     def test_base_page_marks_content_ready_after_target_paint_event(self) -> None:
         from ui.pages.base_page import BasePage
 

@@ -61,7 +61,12 @@ class ReadAhead:
         while self.clock() - last < QUIET_S and self.clock() - began < LONGEST_S:
             if self.step():
                 last = self.clock()
-            self.sleep(POLL_S)
+            self.wait()
+
+    def wait(self) -> None:
+        # своё имя нужно журналу: по нему видно, что поток ждёт (log.pause_facts.WAITING_FUNCTIONS). В 22.0.1.96 спящий
+        # поток стоял первым среди виновников каждой толпы на запуске
+        self.sleep(POLL_S)
 
 
 def is_own_file(name: str, folder: str, full_name: Callable[[str], str]) -> bool:

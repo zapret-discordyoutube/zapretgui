@@ -46,6 +46,9 @@ HARD_FREEZE_DUMP_SECONDS = 8.0
 FREEZE_REPORT_S = 8.0
 # Наблюдатель просыпается каждые полсекунды. Если он сам молчал дольше этого, стояло не окно, а вся программа.
 SELF_GAP_SECONDS = 4.0
+# Таблица всех программ обновляется раз в столько секунд (около 7 мс в фоновом потоке): после остановки она говорит, кто
+# занял процессор и диск.
+PROGRAMS_EVERY_SECONDS = 20.0
 # Столько загрузчик библиотек Windows должен быть занят подряд, чтобы об этом была строка в журнале.
 LOADER_PAUSE_SECONDS = 2.0
 # Сон без отметки в часах Windows (современный режим ожидания приостанавливает программы, а не компьютер)
@@ -185,6 +188,8 @@ class UiFreezeWatchdog(QObject):
         # счётчики процессора и длина файла снимков на прошлом шаге: по ним видно, что было за время остановки
         self._last_reading = None
         self._last_dump_size = 0
+        self._programs = None  # таблица всех программ: по ней видно, кто занимал компьютер во время остановки
+        self._programs_at = 0.0
         self._freeze_reading = None
         # Замеры «где стоит поток окна» за текущую заморозку: место → сколько раз.
         self._samples: dict[str, int] = {}
@@ -303,6 +308,8 @@ class UiFreezeWatchdog(QObject):
         reading, dump_size = self._last_reading, self._last_dump_size
         self._last_reading, self._last_dump_size = pause_facts.read(), self._dump_written()
         if gap < SELF_GAP_SECONDS or self._is_jitter_mode():
+            if self._programs is None or moment - self._programs_at >= PROGRAMS_EVERY_SECONDS and self._freeze_started_at is None:
+                self._programs, self._programs_at = pause_facts.program_table(), moment
             self.check_once(moment)
             return
         self._report_pause(
@@ -339,7 +346,7 @@ class UiFreezeWatchdog(QObject):
             self._log(f"Windows приостановила программу на {self._format_pause(gap)} (режим ожидания)", "INFO")
             return
         dump = self._dump_since(dump_offset)
-        short, why = pause_facts.verdict(gap, before, self._last_reading, dump, pause_facts.disk_waits())
+        short, why = pause_facts.verdict(gap, before, self._last_reading, dump, pause_facts.disk_waits(), self._busy_programs())
         from ui.ui_thread_guard import gui_thread_id
 
         window = gui_thread_id()
@@ -348,6 +355,15 @@ class UiFreezeWatchdog(QObject):
         self._log(f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: {why}.{tail}", "⚠ WARNING")
         if gap >= FREEZE_REPORT_S:
             self._request_upload(gap, ["вся программа стояла", short])
+
+    def _busy_programs(self) -> str:
+        """Кто занимал процессор и диск. До 22.0.1.98 журнал писал «процессор был занят другими программами», а какими —
+        оставалось гадать."""
+        try:
+            before, self._programs = self._programs, pause_facts.program_table()
+            return pause_facts.busiest_programs(before, self._programs)
+        except Exception:
+            return ""
 
     @staticmethod
     def _format_pause(seconds: float) -> str:
@@ -475,7 +491,8 @@ class UiFreezeWatchdog(QObject):
         before, after = self._freeze_reading, self._last_reading
         if before is None or after is None or before is after:
             return ""
-        return f" ({pause_facts.load_text(before, after)})"
+        others = self._busy_programs()
+        return f" ({pause_facts.load_text(before, after)}{', ' + others if others else ''})"
 
     # ------------------------------------------------------------------
     # Дампы всех потоков

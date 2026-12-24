@@ -256,7 +256,10 @@ class WindowPageHost:
         self._log_step_timing(page_name, "open.ensure_page", step_started_at)
         if page is None:
             return False
-        self._begin_page_open_metric(page, page_name, started_at=started_at, first_show=first_show)
+        # окно в трее: страницу увидят потом, отсчёт начнёт её показ (BasePage._resume_page_open_metric)
+        self._begin_page_open_metric(
+            page, page_name, started_at=started_at if self._window_is_visible() else 0.0, first_show=first_show
+        )
 
         step_started_at = _time.perf_counter()
         self.ensure_page_in_stacked_widget(page)
@@ -297,6 +300,12 @@ class WindowPageHost:
             threshold_ms=0,
         )
         return True
+
+    def _window_is_visible(self) -> bool:
+        try:
+            return bool(self._window.isVisible())
+        except Exception:
+            return True
 
     @staticmethod
     def _begin_page_open_metric(

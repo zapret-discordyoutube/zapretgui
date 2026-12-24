@@ -6,8 +6,11 @@
 
 from __future__ import annotations
 
+import collections
 import os
 import sys
+import time
+from dataclasses import dataclass
 
 _IOCTL_DISK_PERFORMANCE = 0x00070020
 _IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400
@@ -54,7 +57,7 @@ def _ask(path: str, code: int, question: bytes, answer_size: int) -> bytes:
 
 
 def disk_counters(path: str) -> dict:
-    """Поля для log.pause_facts.Reading: часы диска, его простой, число чтений и время на них (секунды)."""
+    """Поля для log.pause_facts.Reading: часы диска, его простой, чтения и записи: сколько раз и время на них (секунды)."""
     return _parse_performance(_ask(path, _IOCTL_DISK_PERFORMANCE, b"", 256))
 
 
@@ -68,7 +71,8 @@ def _parse_performance(raw: bytes) -> dict:
         return int.from_bytes(raw[offset : offset + size], "little")
 
     return {"disk_clock": number(56, 8) / 1e7, "disk_idle": number(32, 8) / 1e7,
-            "disk_reads": number(40, 4), "disk_read_time": number(16, 8) / 1e7}
+            "disk_reads": number(40, 4), "disk_read_time": number(16, 8) / 1e7,
+            "disk_writes": number(44, 4), "disk_write_time": number(24, 8) / 1e7, "disk_written": number(8, 8)}
 
 
 def disk_kind(path: str) -> str:
@@ -85,6 +89,22 @@ def _parse_seek_penalty(raw: bytes) -> str:
 
 def pages_read_from_disk() -> int | None:
     """Сколько раз с запуска программа ждала чтения своей памяти с диска. Около 7 мс: спрашивать только при остановке."""
+    table = process_table()
+    return _own_hard_faults(table.raw, os.getpid()) if table is not None else None
+
+
+@dataclass(frozen=True)
+class ProcessTable:
+    """Ответ Windows обо всех процессах как есть; разбирается, только когда понадобился. base — адрес, от которого
+    отсчитаны указатели на имена внутри него."""
+
+    raw: bytes
+    base: int
+    at: float
+
+
+def process_table() -> ProcessTable | None:
+    """Около 7 мс, и почти всё это время общий замок Python свободен."""
     if sys.platform != "win32":
         return None
     try:
@@ -99,9 +119,57 @@ def pages_read_from_disk() -> int | None:
             if status != _STATUS_INFO_LENGTH_MISMATCH:
                 break
             size = max(size * 2, needed.value + (1 << 16))
-        return _own_hard_faults(buffer.raw, os.getpid()) if status == 0 else None
+        if status != 0:
+            return None
+        return ProcessTable(ctypes.string_at(buffer, min(size, needed.value or size)), ctypes.addressof(buffer), time.monotonic())
     except (AttributeError, OSError):
         return None
+
+
+def _processes(table: ProcessTable) -> dict[tuple[int, int], tuple[str, float, int]]:
+    """(номер, время запуска) → (имя, занято процессора в секундах, прочитано и записано байт)."""
+    # SYSTEM_PROCESS_INFORMATION: +32 время запуска, +40 и +48 время процессора, +56 длина имени, +64 указатель на него,
+    # +80 номер, +232 и +240 прочитано и записано
+    raw, offset, found = table.raw, 0, {}
+
+    def number(at: int, size: int = 8) -> int:
+        return int.from_bytes(raw[offset + at : offset + at + size], "little")
+
+    while offset + 256 <= len(raw):
+        start, length = number(64) - table.base, number(56, 2)
+        name = raw[start : start + length].decode("utf-16-le", "replace") if 0 <= start < len(raw) else ""
+        if number(80):  # 0 — простой процессора
+            found[number(80), number(32)] = (name or "System", (number(40) + number(48)) / 1e7, number(232) + number(240))
+        step = number(0, 4)
+        if not step:
+            break
+        offset += step
+    return found
+
+
+def busiest(before: ProcessTable | None, after: ProcessTable | None, own_pid: int | None = None) -> str:
+    """Какие программы между двумя таблицами заняли процессор и диск; пусто — никто заметно. Сама программа не
+    называется: про неё замеры идут отдельно."""
+    if before is None or after is None or after.at <= before.at:
+        return ""
+    seconds, was = after.at - before.at, _processes(before)
+    own = os.getpid() if own_pid is None else own_pid
+    cpu: collections.Counter = collections.Counter()
+    moved: collections.Counter = collections.Counter()
+    for key, (name, used, moved_bytes) in _processes(after).items():
+        if key[0] == own:
+            continue
+        _name, used_before, bytes_before = was.get(key, (name, 0.0, 0))
+        cpu[name] += max(0.0, used - used_before)
+        moved[name] += max(0, moved_bytes - bytes_before)
+    parts = []
+    top = [f"{name} {used:.0f} с" for name, used in cpu.most_common(3) if used >= max(1.0, seconds * 0.25)]
+    if top:
+        parts.append("процессор — " + ", ".join(top))
+    top = [f"{name} {size / (1 << 20):.0f} МБ" for name, size in moved.most_common(3) if size >= 20 << 20]
+    if top:
+        parts.append("чтение и запись — " + ", ".join(top))
+    return f"за последние {seconds:.0f} с больше всех заняли: " + "; ".join(parts) if parts else ""
 
 
 def _own_hard_faults(raw: bytes, pid: int) -> int | None:
@@ -117,4 +185,4 @@ def _own_hard_faults(raw: bytes, pid: int) -> int | None:
     return None
 
 
-__all__ = ["disk_counters", "disk_kind", "pages_read_from_disk"]
+__all__ = ["ProcessTable", "busiest", "disk_counters", "disk_kind", "pages_read_from_disk", "process_table"]

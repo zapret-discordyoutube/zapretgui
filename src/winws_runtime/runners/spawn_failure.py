@@ -156,6 +156,18 @@ def is_silent_exit(exit_code, stderr: str = "") -> bool:
     return not has_diagnostic_output(stderr)
 
 
+# Аварии, которые случаются изредка с тем же движком и тем же пресетом: по одному человеку на версию, 22.0.1.55…96. На
+# win10 10 400 таких проверок подряд прошли без единой. Человек оставался без обхода, хотя второй раз движок запускается.
+_RANDOM_CRASH_CODES = frozenset({0xC0000005, 0xC0000374, 0xC0000409})
+
+
+def is_random_crash(exit_code) -> bool:
+    try:
+        return (int(exit_code) & 0xFFFFFFFF) in _RANDOM_CRASH_CODES
+    except (TypeError, ValueError):
+        return False
+
+
 def classify_spawn_failure(exit_code, stderr: str = "") -> SpawnFailureClassification:
     code = _normalize_exit_code(exit_code)
     stderr_text = str(stderr or "")

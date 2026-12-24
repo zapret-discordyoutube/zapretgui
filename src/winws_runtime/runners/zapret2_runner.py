@@ -23,6 +23,7 @@ from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
 from .spawn_failure import (
     STATUS_DLL_INIT_FAILED,
     classify_spawn_failure,
+    is_random_crash,
     is_silent_exit,
 )
 from .preset_runner_support import (
@@ -831,6 +832,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
 
         cmd = [self.winws_exe, *dry_run_artifact.launch_args]
         attempts = _TRANSIENT_DRY_RUN_RETRIES + 1
+        crashed = 0
         for attempt in range(attempts):
             try:
                 result = subprocess.run(
@@ -868,7 +870,18 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             self._last_spawn_exit_code = int(getattr(result, "returncode", -1))
             self._last_spawn_stderr = output
             if self._last_spawn_exit_code == 0:
+                if crashed:
+                    log(f"Проверка пресета прошла со второй попытки: падение {ENGINE_WINWS2} было случайным", "INFO")
                 return True
+            if is_random_crash(self._last_spawn_exit_code):
+                crashed += 1
+                if crashed == 1:
+                    report_check_crash(EXE_NAME_WINWS2, self._last_spawn_exit_code)
+                    said = f"его последние слова: {output[-300:]}" if output else "до своей первой строки"
+                    log(f"{ENGINE_WINWS2} упал на проверке пресета (0x{self._last_spawn_exit_code & 0xFFFFFFFF:08X}), {said} — "
+                        "проверяем ещё раз", "WARNING")
+                    continue
+                break
             if (
                 attempt < attempts - 1
                 and self._should_retry_dry_run_exit_code(self._last_spawn_exit_code)
@@ -882,7 +895,8 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 continue
             break
 
-        report_check_crash(EXE_NAME_WINWS2, self._last_spawn_exit_code)
+        if not crashed:
+            report_check_crash(EXE_NAME_WINWS2, self._last_spawn_exit_code)
         output_summary = self._summarize_startup_output(output)
         log(
             f"Preset dry-run failed before winws2 start (code: {self._last_spawn_exit_code})"

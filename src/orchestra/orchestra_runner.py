@@ -38,6 +38,7 @@ from settings.store import (
     set_orchestra_whitelist_user_domains,
 )
 from orchestra.defaults import TORRENT_APPS
+from orchestra.disk_use import DiskUse
 from orchestra.ignored_targets import get_orchestra_ignored_exact_domains
 from orchestra.native_events import EventTail, format_event
 
@@ -1318,6 +1319,8 @@ class OrchestraRunner:
     def _read_events(self):
         tail = EventTail(self.events_path)
         started = last_picture = time.time()
+        disk_use = DiskUse()
+        disk_use.start(int(getattr(self.running_process, "pid", 0) or 0))
         while True:
             stopping = self.stop_event.wait(_EVENTS_POLL_SEC)
             for event in tail.read():
@@ -1326,6 +1329,9 @@ class OrchestraRunner:
             if stopping or now - last_picture >= self._PICTURE_EVERY_S:
                 # сводка по сайтам с бедой: как их блокируют и что сработало (владелец 2026-12-19: «улучши логи»)
                 self._write_picture(since=started if stopping else last_picture, final=stopping)
+                disk_line = disk_use.line("ДИСК после прошлой сводки" if stopping else "ДИСК за 5 минут")
+                if disk_line:
+                    self._write_session_log(disk_line)
                 last_picture = now
             self._flush_session_log(close=stopping)
             if stopping:

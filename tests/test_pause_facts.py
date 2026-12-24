@@ -106,6 +106,57 @@ def test_a_short_stop_is_explained_by_the_measurements_too():
     assert pause_facts.verdict(5.0, before, R(10.0, 180.0, 500.0, 50, 1100), "")[0] == "причина не видна"
 
 
+def test_a_disk_busy_with_writing_is_not_called_reading(monkeypatch):
+    # 22.0.1.96, 837b: 28 с, диск занят на 100 %, чтений ноль — а журнал писал «не успевала прочитать с него нужное»
+    monkeypatch.setattr(pause_facts, "_disk_kind", lambda: "SSD")
+    R = pause_facts.Reading
+    before = R(10.0, 100.0, 400.0, 32, 1000, 50.0, 40.0, 100, 1.0, 500, 2.0, 0)
+    after = R(10.0, 172.0, 500.0, 32, 1281, 60.0, 40.0, 100, 1.0, 900, 11.9, 340 << 20)
+    short, why = pause_facts.verdict(28.2, before, after, "", 11313, "за последние 40 с больше всех заняли: чтение и запись — x.exe 340 МБ")
+    assert short == "диск был занят записью" and "записей 400 по 24.8 мс (340 МБ)" in why and "x.exe 340 МБ" in why
+    reading = R(10.0, 172.0, 500.0, 32, 1281, 60.0, 40.0, 900, 10.0, 501, 2.1, 1 << 20)
+    assert pause_facts.verdict(28.2, before, reading, "")[0] == "программа ждала диск"
+
+
+def test_page_requests_without_disk_reads_are_not_memory_coming_back():
+    # 22.0.1.96, 395e: 10049 обращений и 21 чтение, диск занят на 5 %
+    R = pause_facts.Reading
+    before = R(10.0, 100.0, 400.0, 26, 1000, 50.0, 40.0, 100, 1.0)
+    assert pause_facts.verdict(17.8, before, R(10.9, 182.0, 500.0, 26, 11049, 60.0, 49.5, 121, 1.02), "")[0] == "программу придержали снаружи"
+    assert pause_facts.verdict(17.8, before, R(10.9, 182.0, 500.0, 26, 11049, 60.0, 49.5, 900, 3.0), "")[0] == "память возвращалась с диска"
+
+
+def _process_record(pid, name, cpu, moved, *, base, offset, last=False, started=7):
+    text = name.encode("utf-16-le")
+    body = bytearray(256 + len(text))
+    for at, value, size in ((0, 0 if last else len(body), 4), (32, started, 8), (40, int(cpu * 1e7), 8), (56, len(text), 2),
+                            (64, base + offset + 256 if name else 0, 8), (80, pid, 8), (240, moved, 8)):
+        body[at : at + size] = value.to_bytes(size, "little")
+    body[256:] = text
+    return bytes(body)
+
+
+def _process_table(at, rows, base=0x10000):
+    from platforms.windows.disk_load import ProcessTable
+
+    raw = b""
+    for number, row in enumerate(rows):
+        raw += _process_record(*row, base=base, offset=len(raw), last=number == len(rows) - 1)
+    return ProcessTable(raw, base, at)
+
+
+def test_the_programs_that_took_the_computer_are_named():
+    from platforms.windows.disk_load import busiest
+
+    before = _process_table(100.0, [(0, "", 900, 0), (4, "", 50, 0), (77, "Zapret.exe", 5, 0), (80, "game.exe", 10, 5 << 20)])
+    after = _process_table(130.0, [(0, "", 990, 0), (4, "", 51, 400 << 20), (77, "Zapret.exe", 65, 90 << 20), (80, "game.exe", 55, 9 << 20),
+                                   (91, "MsMpEng.exe", 20, 60 << 20)])
+    text = busiest(before, after, own_pid=77)
+    assert text == ("за последние 30 с больше всех заняли: процессор — game.exe 45 с, MsMpEng.exe 20 с; "
+                    "чтение и запись — System 400 МБ, MsMpEng.exe 60 МБ")
+    assert busiest(before, before) == busiest(None, after) == ""
+
+
 def test_many_busy_cores_are_a_crowd_not_one_thread():
     R = pause_facts.Reading
     assert pause_facts.verdict(28.0, R(0.0), R(100.2), "")[0] == "потоки толпились у общего замка"
@@ -118,7 +169,8 @@ def test_the_disk_answers_are_read_by_their_windows_offsets():
     raw = b"".join(n.to_bytes(8, "little") for n in (1490056539648, 3773114948096, 1161562712827, 326673748184, 32933980158176))
     raw += b"".join(n.to_bytes(4, "little") for n in (121930868, 96982874, 3, 0)) + (134425891424081).to_bytes(8, "little") + bytes(24)
     assert disk_load._parse_performance(raw) == {
-        "disk_clock": 13442589.1424081, "disk_idle": 3293398.0158176, "disk_reads": 121930868, "disk_read_time": 116156.2712827}
+        "disk_clock": 13442589.1424081, "disk_idle": 3293398.0158176, "disk_reads": 121930868, "disk_read_time": 116156.2712827,
+        "disk_writes": 96982874, "disk_write_time": 32667.3748184, "disk_written": 3773114948096}
     assert disk_load._parse_performance(b"") == {}
     head = bytes.fromhex("0c0000000c000000")
     assert disk_load._parse_seek_penalty(head + b"\x01\0\0\0") == "жёсткий диск"

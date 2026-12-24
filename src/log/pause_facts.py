@@ -29,6 +29,9 @@ DISK_BUSY_PERCENT = 70.0
 MEMORY_SHORT_PERCENT = 90
 # возврат выгруженной программы — около 11 000 обращений (замер на win10, platforms.windows.working_set)
 PAGING_FAULTS = 5000
+# одно чтение возвращает до 256 КБ. Обращений много, а чтений почти нет — память не возвращалась, а выдавалась заново:
+# отчёт 22.0.1.96, 10049 обращений и 21 чтение, а журнал писал «Windows убрала память программы на диск»
+PAGES_PER_READ = 64
 _FRAMES_SHOWN = 3
 _THREADS_SHOWN = 14
 # вершина стека потока, который просто ждёт своей очереди
@@ -51,6 +54,9 @@ class Reading:
     disk_idle: float | None = None
     disk_reads: int | None = None
     disk_read_time: float | None = None
+    disk_writes: int | None = None
+    disk_write_time: float | None = None
+    disk_written: int | None = None
 
 
 def read() -> Reading:
@@ -80,7 +86,21 @@ def _disk(before: Reading, after: Reading) -> tuple[str, float | None]:
     if reads > 0:
         spent = max(0.0, (after.disk_read_time or 0.0) - (before.disk_read_time or 0.0))
         text += f", чтений {reads} по {spent * 1000 / reads:.1f} мс"
+    writes = (after.disk_writes or 0) - (before.disk_writes or 0)
+    if writes > 0:
+        spent = max(0.0, (after.disk_write_time or 0.0) - (before.disk_write_time or 0.0))
+        size = max(0, (after.disk_written or 0) - (before.disk_written or 0)) / (1 << 20)
+        text += f", записей {writes} по {spent * 1000 / writes:.1f} мс ({size:.0f} МБ)"
     return text, busy
+
+
+def _disk_work(before: Reading, after: Reading) -> tuple[int | None, bool]:
+    """(сколько было чтений, занят ли диск больше записью, чем чтением)."""
+    if None in (before.disk_reads, after.disk_reads):
+        return None, False
+    read_time = (after.disk_read_time or 0.0) - (before.disk_read_time or 0.0)
+    write_time = (after.disk_write_time or 0.0) - (before.disk_write_time or 0.0)
+    return max(0, after.disk_reads - before.disk_reads), write_time > read_time
 
 
 def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
@@ -106,25 +126,28 @@ def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
     return lines[:_THREADS_SHOWN] + ([f"  … и ещё потоков: {more}"] if more > 0 else [])
 
 
-def _measured(busy: float | None, faults: int | None, disk: float | None, memory: int | None) -> tuple[str, str]:
+def _measured(busy: float | None, faults: int | None, disk: float | None, memory: int | None,
+              reads: int | None = None, writing: bool = False) -> tuple[str, str]:
     """Что говорят сами замеры, без снимка потоков; пусто — ничего. До 22.0.1.97 рядом с «причина не видна» стояло
     «компьютер занят на 100 %, память занята на 93 %»."""
     if busy is not None and busy >= CPU_SHORT_PERCENT:
         return "не хватало процессора", "процессор был занят другими программами"
     if disk is not None and disk >= DISK_BUSY_PERCENT:
+        if writing:
+            return "диск был занят записью", "диск был занят записью, и всё остальное ждало очереди к нему"
         return "программа ждала диск", "диск был занят, и Windows не успевала прочитать с него нужное"
-    if faults is not None and faults >= PAGING_FAULTS:
+    if faults is not None and faults >= PAGING_FAULTS and (reads is None or reads * PAGES_PER_READ >= faults):
         return "память возвращалась с диска", "Windows убрала память программы на диск и возвращала её"
     if memory is not None and memory >= MEMORY_SHORT_PERCENT:
         return "не хватало памяти", "свободной памяти почти не было: скорее всего, Windows освобождала её для других программ"
     return "", ""
 
 
-def _stopped_from_outside(busy: float | None, faults: int | None, disk: float | None, memory: int | None = None) -> tuple[str, str]:
+def _stopped_from_outside(busy: float | None, faults: int | None, *measured) -> tuple[str, str]:
     """Стоял даже нативный поток: что из этого подтверждают замеры. 2026-12-22, 30 с при занятом на 1 % процессоре:
     журнал всё равно называл первой причиной нехватку процессора."""
     stopped = "стоял даже сторож Windows внутри программы: "
-    short, why = _measured(busy, faults, disk, memory)
+    short, why = _measured(busy, faults, *measured)
     if short:
         return short, stopped + why
     if busy is not None and faults is not None:
@@ -166,6 +189,20 @@ def disk_waits() -> int | None:
     return pages_read_from_disk()
 
 
+def program_table():
+    """Все программы компьютера сейчас; None — не Windows. Имена заняли бы лишнее: разбор только при остановке."""
+    from platforms.windows.disk_load import process_table
+
+    return process_table()
+
+
+def busiest_programs(before, after) -> str:
+    """Кто между двумя program_table() занял процессор и диск."""
+    from platforms.windows.disk_load import busiest
+
+    return busiest(before, after)
+
+
 def _woke_first(dump: str) -> bool:
     """Снимок снят в миг пробуждения: окно уже ожило и перевзводит сам сторожевой таймер (отчёты 22.0.1.95).
 
@@ -173,29 +210,34 @@ def _woke_first(dump: str) -> bool:
     return bool(re.search(r"\(most recent call first\):\s+File \"[^\"]*thread_dump\.py\", line \d+ in arm\b", dump))
 
 
-def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int | None = None) -> tuple[str, str]:
-    """(коротко для автоотчёта, фраза для журнала). ``waits`` — ответ disk_waits()."""
+def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int | None = None, others: str = "") -> tuple[str, str]:
+    """(коротко для автоотчёта, фраза для журнала). ``waits`` — ответ disk_waits(), ``others`` — кто занимал компьютер."""
     facts, used, busy, faults = _load(before, after)
     if waits is not None:
         facts.append(f"с запуска программа поднимала свои страницы из файлов (с диска или из кэша Windows) {waits} раз")
+    if others:
+        facts.append(others)
     disk = _disk(before, after)[1]
+    measured = (disk, after.memory_percent, *_disk_work(before, after))
     if used >= gap * CROWD_CORES:
         short, why = "потоки толпились у общего замка", "слишком много потоков работало сразу, и они мешали друг другу"
     elif _woke_first(dump):
-        short, why = _stopped_from_outside(busy, faults, disk, after.memory_percent)
+        short, why = _stopped_from_outside(busy, faults, *measured)
     elif dump.strip():
         if used >= gap * 0.5:
             short, why = "поток считал и не отдавал управление", "один поток считал без остановки и не давал работать остальным"
         elif disk is not None and disk >= DISK_BUSY_PERCENT:
-            short, why = "программа ждала диск", "поток ждал чтения с диска и не давал работать остальным"
+            what = "очереди к диску, занятому записью," if measured[3] else "чтения с диска"
+            short, why = "программа ждала диск", f"поток ждал {what} и не давал работать остальным"
         else:
             short, why = "поток ждал и не отдавал управление", "один поток чего-то ждал и не давал работать остальным"
     elif gap >= SNAPSHOT_EXPECTED_S:
-        short, why = _stopped_from_outside(busy, faults, disk, after.memory_percent)
+        short, why = _stopped_from_outside(busy, faults, *measured)
     else:
-        short, why = _measured(busy, faults, disk, after.memory_percent)
+        short, why = _measured(busy, faults, *measured)
         short, why = short or "причина не видна", f"остановка короткая, снимка потоков нет{', но ' + why if why else ''}"
     return short, f"{why} ({', '.join(facts)})"
 
 
-__all__ = ["Reading", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "disk_waits", "load_text", "read", "thread_lines", "verdict"]
+__all__ = ["Reading", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "disk_waits", "load_text", "program_table",
+           "read", "thread_lines", "verdict"]

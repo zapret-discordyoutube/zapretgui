@@ -18,7 +18,7 @@ from settings.mode import ENGINE_WINWS1, EXE_NAME_WINWS1, ZAPRET1_MODE
 
 from .constants import ENGINE_CREATION_FLAGS
 from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
-from .spawn_failure import is_silent_exit
+from .spawn_failure import is_random_crash, is_silent_exit
 from .preset_runner_support import (
     DRY_RUN_TIMEOUT_S,
     PreparedPresetArtifact,
@@ -337,16 +337,22 @@ class Winws1StrategyRunner(StrategyRunnerBase):
 
         try:
             dry_run_config_path = self._write_winws1_dry_run_at_config(artifact)
-            completed = subprocess.run(
-                [self.winws_exe, f"@{dry_run_config_path}"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                stdin=subprocess.DEVNULL,
-                startupinfo=self._create_startup_info(),
-                creationflags=ENGINE_CREATION_FLAGS,
-                cwd=self.work_dir,
-                timeout=DRY_RUN_TIMEOUT_S,
-            )
+            for attempt in (1, 2):
+                completed = subprocess.run(
+                    [self.winws_exe, f"@{dry_run_config_path}"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    stdin=subprocess.DEVNULL,
+                    startupinfo=self._create_startup_info(),
+                    creationflags=ENGINE_CREATION_FLAGS,
+                    cwd=self.work_dir,
+                    timeout=DRY_RUN_TIMEOUT_S,
+                )
+                if attempt == 1 and is_random_crash(completed.returncode):
+                    log(f"{ENGINE_WINWS1} упал на проверке пресета (0x{completed.returncode & 0xFFFFFFFF:08X}) — проверяем ещё раз",
+                        "WARNING")
+                    continue
+                break
         except subprocess.TimeoutExpired:
             log(dry_run_timeout_text(ENGINE_WINWS1), "WARNING")
             return True
