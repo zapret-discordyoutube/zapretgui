@@ -48,13 +48,16 @@ def read() -> Reading:
     return Reading(time.process_time(), **system_load())
 
 
-def thread_lines(dump: str) -> list[str]:
-    """Снимок faulthandler — по строке на поток: где он стоял. Ждущие своей очереди потоки пропущены."""
+def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
+    """Снимок faulthandler — по строке на поток: где он стоял. Ждущие своей очереди потоки пропущены.
+
+    ``names`` — номер потока → имя: у потока окна имени в снимке нет, и в журнале он стоял как «0x00003034»."""
+    known = {f"0x{ident:08x}": name for ident, name in (names or {}).items()}
     threads: list[tuple[str, list[str], str]] = []
     for line in dump.splitlines():
         head = _THREAD_RE.match(line)
         if head:
-            threads.append(((head[2] or "").strip() or head[1], [], ""))
+            threads.append((known.get(f"0x{int(head[1], 16):08x}") or (head[2] or "").strip() or head[1], [], ""))
             continue
         frame = _FRAME_RE.match(line)
         if frame and threads:

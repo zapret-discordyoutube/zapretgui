@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import _thread
 import datetime
 import os
 import sys
@@ -28,10 +29,10 @@ import time
 from pathlib import Path
 
 from log.live_stack import format_places, places_from
-from platforms.windows.loader_lock import loader_is_free
 
 DISABLE_ENV_VAR = "ZAPRET_DISABLE_HANG_DUMPS"
 FAULTHANDLER_DUMP_NAME = "hangs_faulthandler.log"
+DISARM_WAIT_S = 1.0
 
 
 def is_thread_dump_disabled(environ: dict[str, str] | None = None) -> bool:
@@ -116,17 +117,21 @@ class FaulthandlerHangTimer:
     Каждое `arm()` перевзводит таймер, поэтому пока GUI-поток жив и бьётся,
     дампов не будет. Молчание дольше таймаута — файл со стеками всех потоков.
 
-    Перевзвод ждёт конца прежнего потока-таймера, не отпуская общий замок Python, а тот поток не начнёт работать,
-    пока занят загрузчик библиотек Windows. До 22.0.1.90 сторож так сам останавливал программу: в отчётах 2026-12-23
-    поток окна стоял здесь в 32 остановках из 89. Поэтому при занятом загрузчике удар пропускается: прежний таймер
-    остаётся взведённым.
+    Каждый взвод запускает новый поток-таймер, а перевзвод ждёт конца прежнего, не отпуская общий замок Python. Прежний
+    поток не начнёт работать, пока Windows загружает какую-нибудь библиотеку (её файл проверяет антивирус), и сторож
+    сам останавливал программу: поток окна стоял здесь в 28 снимках из 89 (отчёты 22.0.1.90–93). Спросить, свободен ли
+    замок загрузчика, мало: пока файл ещё только открывается, замок свободен, а новые потоки уже ждут (замер на win10
+    2026-12-24: 2,41 с с такой проверкой, 0,03 с — с нынешней). Поэтому следом за таймером запускается поток-метка:
+    пока она не отметилась, прежний таймер, возможно, не начал работать, и удар пропускается — он остаётся взведённым.
     """
 
-    def __init__(self, path: Path | str, *, loader_free_fn=loader_is_free) -> None:
+    def __init__(self, path: Path | str, *, start_thread_fn=_thread.start_new_thread) -> None:
         self._path = Path(path)
         self._file = None
         self._armed = False
-        self._loader_free_fn = loader_free_fn
+        self._start_thread_fn = start_thread_fn
+        self._armed_at = 0.0
+        self._thread_started = threading.Event()
         self._loader_busy_since: float | None = None
         self._loader_pause = 0.0
 
@@ -147,28 +152,30 @@ class FaulthandlerHangTimer:
         return handle
 
     def take_loader_pause(self) -> float:
-        """Сколько секунд загрузчик библиотек был занят подряд; отдаётся один раз, когда он освободился."""
+        """Сколько секунд Windows не давала начать новый поток (загружала библиотеку); отдаётся один раз."""
         pause, self._loader_pause = self._loader_pause, 0.0
         return pause
 
     def arm(self, timeout_seconds: float) -> None:
         import faulthandler
 
-        now = time.monotonic()
-        if self._armed and not self._loader_free_fn():
+        now, timeout = time.monotonic(), max(float(timeout_seconds), 0.1)
+        # Чаще четверти срока перевзводить незачем: каждый взвод — это новый поток.
+        if self._armed and now - self._armed_at < timeout / 4:
+            return
+        if self._armed and not self._thread_started.is_set():
+            # Окно живо, а новый поток начаться не может: его не пускает Windows, а не остановка самой программы.
             if self._loader_busy_since is None:
                 self._loader_busy_since = now
             return
         if self._loader_busy_since is not None:
             self._loader_pause, self._loader_busy_since = now - self._loader_busy_since, None
-        handle = self._ensure_file()
-        faulthandler.dump_traceback_later(
-            max(float(timeout_seconds), 0.1),
-            repeat=False,
-            file=handle,
-            exit=False,
-        )
-        self._armed = True
+        faulthandler.dump_traceback_later(timeout, repeat=False, file=self._ensure_file(), exit=False)
+        self._armed, self._armed_at, self._thread_started = True, now, threading.Event()
+        try:
+            self._start_thread_fn(self._thread_started.set, ())
+        except RuntimeError:  # программа завершается, новых потоков не будет
+            self._thread_started.set()
 
     def written(self) -> int:
         """Сколько байт уже в файле. Спрашивается у открытого файла: размер в папке Windows обновляет только при закрытии."""
@@ -191,11 +198,15 @@ class FaulthandlerHangTimer:
 
         if not self._armed:
             return
-        faulthandler.cancel_dump_traceback_later()
-        self._armed = False
+        # Отмена тоже ждёт поток-таймер с замком Python: если он так и не начал работать, отменять нечего.
+        if self._thread_started.wait(DISARM_WAIT_S):
+            faulthandler.cancel_dump_traceback_later()
+            self._armed = False
 
     def close(self) -> None:
         self.disarm()
+        if self._armed:  # поток-таймер ещё может начать работать и писать в этот файл
+            return
         handle = self._file
         self._file = None
         if handle is not None:

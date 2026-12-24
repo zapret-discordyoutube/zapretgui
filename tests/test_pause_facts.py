@@ -48,6 +48,10 @@ def test_three_reasons_are_told_apart():
     assert pause_facts.verdict(20.0, before, R(10.2), "")[0] == "программу остановила Windows"
     assert pause_facts.verdict(5.0, before, R(10.2), "")[0] == "причина не видна"
     assert pause_facts.thread_lines(dump) == ["  dpi: a/b.py:7 run"]
+    # У потока окна имени в снимке нет: в отчётах он стоял как «0x00003034», и его приходилось узнавать по местам.
+    window = dump.replace(" [dpi]", "")
+    assert pause_facts.thread_lines(window) == ["  0x00001a2c: a/b.py:7 run"]
+    assert pause_facts.thread_lines(window, {0x1A2C: "поток окна"}) == ["  поток окна: a/b.py:7 run"]
 
 
 def test_a_stop_from_outside_is_explained_by_the_measurements():

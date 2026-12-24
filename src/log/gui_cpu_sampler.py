@@ -27,14 +27,17 @@ TOP = 10
 _IDLE_FUNCS = {"exec", "exec_", "_exec", "run_event_loop", "_run_app"}
 
 
-def _main_thread_cpu(proc, native_id: int) -> float | None:
+def main_thread_cpu() -> float | None:
+    """Процессорное время главного потока, секунды; None — система не сказала."""
+    main = threading.main_thread()
     try:
-        for thread in proc.threads():
-            if int(thread.id) == int(native_id):
-                return float(thread.user_time) + float(thread.system_time)
+        if sys.platform == "win32":
+            from platforms.windows.thread_time import thread_cpu_seconds
+
+            return thread_cpu_seconds(main.native_id)
+        return time.clock_gettime(time.pthread_getcpuclockid(main.ident))
     except Exception:
         return None
-    return None
 
 
 def _site(place) -> str:
@@ -88,20 +91,14 @@ def _state() -> str:
 
 
 def _loop() -> None:
-    try:
-        import psutil
-    except Exception:
-        return
     from log.log import log
 
-    proc = psutil.Process()
-    native_id = threading.main_thread().native_id
-    last_cpu = _main_thread_cpu(proc, native_id)
+    last_cpu = main_thread_cpu()
     last_t = time.monotonic()
     last_report = -1e9
     while True:
         time.sleep(CHECK_S)
-        cpu = _main_thread_cpu(proc, native_id)
+        cpu = main_thread_cpu()
         now = time.monotonic()
         if cpu is None or last_cpu is None:
             last_cpu, last_t = cpu, now
@@ -116,7 +113,7 @@ def _loop() -> None:
             log(report_text(share, _state(), total, counts), "INFO")
         except Exception as exc:
             log(f"[GUI CPU] замер не удался: {exc}", "DEBUG")
-        last_cpu, last_t = _main_thread_cpu(proc, native_id), time.monotonic()
+        last_cpu, last_t = main_thread_cpu(), time.monotonic()
 
 
 def start_gui_cpu_sampler() -> bool:

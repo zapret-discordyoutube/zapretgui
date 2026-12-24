@@ -340,7 +340,10 @@ class UiFreezeWatchdog(QObject):
             return
         dump = self._dump_since(dump_offset)
         short, why = pause_facts.verdict(gap, before, self._last_reading, dump)
-        places = pause_facts.thread_lines(dump)
+        from ui.ui_thread_guard import gui_thread_id
+
+        window = gui_thread_id()
+        places = pause_facts.thread_lines(dump, {window: "поток окна"} if window is not None else None)
         tail = "\nГде стояли потоки во время остановки:\n" + "\n".join(places) if places else self._busy_threads_tail()
         self._log(f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: {why}.{tail}", "⚠ WARNING")
         if gap >= FREEZE_REPORT_S:

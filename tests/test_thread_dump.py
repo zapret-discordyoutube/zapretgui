@@ -142,27 +142,51 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
 
         self.assertNotIn("Timeout", self.path.read_text(encoding="utf-8"))
 
-    def test_busy_loader_skips_the_beat_and_keeps_the_old_timer(self) -> None:
-        """Перевзвод при занятом загрузчике Windows ждёт с замком Python: стоит вся программа (отчёты 2026-12-23)."""
+    def test_timer_is_left_alone_until_a_thread_started_after_it(self) -> None:
+        """Пока Windows не даёт начать новый поток, перевзвод ждал бы с замком Python: стояла вся программа."""
         import faulthandler
         from unittest import mock
 
-        free = [True, False, False, True]
-        timer = FaulthandlerHangTimer(self.path, loader_free_fn=lambda: free.pop(0))
-        self.addCleanup(timer.close)
+        waiting: list = []
+        timer = FaulthandlerHangTimer(self.path, start_thread_fn=lambda fn, args: waiting.append((fn, args)))
         with mock.patch.object(faulthandler, "dump_traceback_later") as later:
-            timer.arm(5.0)  # первый взвод: прежнего потока нет, спрашивать не о чем
-            timer.arm(5.0)
-            self.assertEqual(later.call_count, 2)
-            timer.arm(5.0)
+            timer.arm(0.1)
+            time.sleep(0.03)
+            timer.arm(0.1)
             time.sleep(0.05)
-            timer.arm(5.0)
-            self.assertEqual(later.call_count, 2)
+            timer.arm(0.1)
+            self.assertEqual(later.call_count, 1)
             self.assertEqual(timer.take_loader_pause(), 0.0)
-            timer.arm(5.0)
-            self.assertEqual(later.call_count, 3)
+            fn, args = waiting.pop()
+            fn(*args)  # Windows освободилась: поток-метка начал работать
+            timer.arm(0.1)
+            self.assertEqual(later.call_count, 2)
         self.assertGreater(timer.take_loader_pause(), 0.04)
         self.assertEqual(timer.take_loader_pause(), 0.0)
+        # Отмена ждала бы так же: поток, который не начал работать, не отменяется, и файл под ним не закрывается.
+        with mock.patch("log.thread_dump.DISARM_WAIT_S", 0.01), \
+                mock.patch.object(faulthandler, "cancel_dump_traceback_later") as cancel:
+            timer.close()
+            cancel.assert_not_called()
+            self.assertGreater(timer.written(), 0)
+            fn, args = waiting.pop()
+            fn(*args)
+            timer.close()
+            cancel.assert_called_once()
+            self.assertEqual(timer.written(), 0)
+
+    def test_timer_is_not_rearmed_on_every_beat(self) -> None:
+        """Каждый взвод — новый поток Windows: удар окна раз в полсекунды при сроке 8 с взводит раз в две секунды."""
+        import faulthandler
+        from unittest import mock
+
+        timer = FaulthandlerHangTimer(self.path)
+        self.addCleanup(timer.close)
+        with mock.patch.object(faulthandler, "dump_traceback_later") as later:
+            for _ in range(10):
+                timer.arm(8.0)
+                time.sleep(0.01)
+            self.assertEqual(later.call_count, 1)
 
     def test_disarm_before_timeout_prevents_dump(self) -> None:
         timer = FaulthandlerHangTimer(self.path)
