@@ -79,3 +79,16 @@ def test_the_program_starts_it_before_anything_else(monkeypatch):
     gate = (Path(__file__).resolve().parents[1] / "src" / "main" / "launch_gate.py").read_text(encoding="utf-8")
     body = gate.split("def pass_launch_gate", 1)[1]
     assert body.index("prepare_process()") < body.index("_check_launch()")
+
+
+def test_both_spellings_of_the_program_folder_are_ours():
+    # win10 2026-12-24, 22.0.1.96: Zapret.exe стоял в «_internal», а Qt для Python — в «_INTER~1»: 127 МБ из 151 пропущены
+    def own(name: str) -> bool:
+        return read_ahead.is_own_file(name, "c:\\program files\\zapret\\_internal\\", lambda path: path.replace(
+            "PROGRA~1", "Program Files").replace("_INTER~1", "_internal"))
+
+    assert own("C:\\Program Files\\Zapret\\_internal\\Zapret.exe")
+    assert own("C:\\PROGRA~1\\Zapret\\_INTER~1\\libcrypto-3.dll")
+    assert own("C:\\Program Files\\Zapret\\_INTER~1\\PyQt6\\QtCore.pyd")
+    assert not own("C:\\Windows\\System32\\ntdll.dll")
+    assert not own("C:\\PROGRA~1\\Other\\x.dll")

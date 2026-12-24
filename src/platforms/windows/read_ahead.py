@@ -2,7 +2,8 @@
 
 После включения компьютера файлов программы в памяти нет. Windows читает их, когда главный поток спотыкается о каждую
 страницу: около 4700 отдельных походов на диск, и на обычном жёстком диске это десятки секунд без окна. Замер на win10
-2026-12-24 с очищенным кэшем диска, по два раза: окно через 17,3 и 17,4 с, с чтением заранее через 6,7 и 8,1 с.
+2026-12-24 с очищенным кэшем диска, по два раза: окно через 17,3 и 17,4 с, с чтением заранее (опытная программа со
+стороны) через 6,7 и 8,1 с.
 
 Фоновый поток смотрит, какие файлы программы уже подключены к процессу, и просит Windows прочитать каждый целиком
 (PrefetchVirtualMemory). Память за программой это не закрепляет: страницы ложатся в общий кэш, система вправе их забрать.
@@ -63,6 +64,13 @@ class ReadAhead:
             self.sleep(POLL_S)
 
 
+def is_own_file(name: str, folder: str, full_name: Callable[[str], str]) -> bool:
+    """Файл программы? Windows называет одну папку то «_internal», то «_INTER~1»: файлы, подключённые вместе с Zapret.exe,
+    и файлы, подключённые из Python, приходят с разными именами. 22.0.1.96 сравнивала буквы, узнавала 24 МБ из 151 и
+    пропускала сам Zapret.exe."""
+    return (full_name(name) if "~" in name else name).lower().startswith(folder)
+
+
 def _windows_calls():
     """Обе функции для ReadAhead или None (Windows 7: чтения заранее нет)."""
     import ctypes
@@ -87,24 +95,35 @@ def _windows_calls():
     name_of.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
     info_of.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD]
     process = kernel32.GetCurrentProcess()
-    folder = os.path.dirname(os.path.abspath(sys.executable)).lower() + os.sep
+
+    def full_name(path: str) -> str:
+        text = ctypes.create_unicode_buffer(1024)
+        return text.value if 0 < kernel32.GetLongPathNameW(ctypes.c_wchar_p(path), text, len(text)) < len(text) else path
+
+    folder = full_name(os.path.dirname(os.path.abspath(sys.executable))).lower() + os.sep
     handles, needed, name = (ctypes.c_void_p * 2048)(), wintypes.DWORD(), ctypes.create_unicode_buffer(1024)
     foreign: set[int] = set()   # файлы самой Windows: она держит их в памяти и без нас
     known: dict[int, int] = {}
+    counted = 0
 
     def modules() -> list[tuple[int, int]]:
-        if not enum(process, handles, ctypes.sizeof(handles), ctypes.byref(needed)):
-            return []
+        nonlocal counted
+        if not enum(process, handles, ctypes.sizeof(handles), ctypes.byref(needed)) or needed.value == counted:
+            return []  # ничего не подключилось: список не перебирается, и окну этот поток не мешает
+        counted, unnamed = needed.value, False
         for handle in handles[: min(len(handles), needed.value // ctypes.sizeof(ctypes.c_void_p))]:
             if not handle or handle in known or handle in foreign:
                 continue
             info = ModuleInfo()
             if not name_of(process, handle, name, len(name)) or not info_of(process, handle, ctypes.byref(info), ctypes.sizeof(info)):
+                unnamed = True
                 continue  # файл как раз подключается: в следующий раз
-            if name.value.lower().startswith(folder):
+            if is_own_file(name.value, folder, full_name):
                 known[handle] = int(info.size)
             else:
                 foreign.add(handle)
+        if unnamed:
+            counted = 0
         return list(known.items())
 
     def prefetch(start: int, size: int) -> bool:
@@ -123,7 +142,7 @@ def _report(reader: ReadAhead) -> None:
         text += f"; Windows отказала для {reader.refused}"
     if waits is not None:
         text += f". Своих страниц поднято из файлов по одной: {waits}"
-    log(text + (f". Диск: {kind}" if kind else ""), "DEBUG")
+    log(text + (f". Диск: {kind}" if kind else ""), "INFO")
 
 
 def _work() -> None:
