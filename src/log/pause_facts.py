@@ -158,7 +158,7 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
     """(коротко для автоотчёта, фраза для журнала). ``waits`` — ответ disk_waits()."""
     facts, used, busy, faults = _load(before, after)
     if waits is not None:
-        facts.append(f"с запуска программа ждала свою память с диска {waits} раз")
+        facts.append(f"с запуска программа поднимала свои страницы из файлов (с диска или из кэша Windows) {waits} раз")
     disk = _disk(before, after)[1]
     if used >= gap * CROWD_CORES:
         short, why = "потоки толпились у общего замка", "слишком много потоков работало сразу, и они мешали друг другу"

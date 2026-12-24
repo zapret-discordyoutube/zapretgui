@@ -310,6 +310,21 @@ def line_text(event: dict) -> str:
             f"всегда открывались без обхода. Неудачи этих секунд стратегиям не записываются{more}")
 
 
+def tunnel_text(event: dict) -> str:
+    """Соединения уходят в VPN-туннель этого компьютера (движок: orch_tunnels). Провайдер видит там только шифр, обход не
+    нужен. ПК владельца 2026-12-24: чужой тестовый туннель оборвал IPv6, а журнал пять раз сказал «провайдер сменил
+    блокировку» и сбросил 37 закреплений."""
+    name, driver = str(event.get("name") or "").strip(), str(event.get("driver") or "").strip()
+    what = f"«{name}»" if name else "без имени"
+    if driver and driver.lower() != name.lower():
+        what += f" ({driver})"
+    if str(event.get("ev") or "") == "tunnel_over":
+        return (f"через VPN-туннель {what} больше ничего не идёт; за {_count(event.get('sec'))} с через него прошло без обхода "
+                f"соединений: {_count(event.get('n'))}. Соединения идут напрямую, обход для них работает")
+    return (f"соединения идут через VPN-туннель {what}. Провайдер их не видит: обход для них не включается, а удачи и "
+            "неудачи не записываются, пока туннель работает")
+
+
 def relock_text(event: dict) -> str:
     """Закрепление вернулось: n 1 — сервер всё же ответил, 0 — стояла сама линия."""
     why = "сервер всё же ответил" if _count(event.get("n")) == 1 else "молчала сама линия, а не сайт"
@@ -339,6 +354,7 @@ _UNJUDGED = {
     "left": "программа закрыла соединение посреди ответа",
     "unused": "соединение открыто про запас: программа поздоровалась с сервером и ничего не спросила",
     "short": "ответ слишком короткий, чтобы судить по нему об обходе",
+    "tunnel": "соединение открыто до включения VPN и оборвалось вместе с этим",
     "refused": "сервер отказал до первого слова программы: закрыт порт или адрес, стратегия тут ни при чём",
 }
 
@@ -791,6 +807,8 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] 🚪 REFUSED: {host} [{pool}]{app_tag(event)} — {refused_text(event)}" + (f" | {where}" if where else "")
     if kind in ("line_down", "line_up"):
         return f"[{stamp}] 📶 LINE: {line_text(event)}"
+    if kind in ("tunnel", "tunnel_over"):
+        return f"[{stamp}] 🔐 VPN TUNNEL: {tunnel_text(event)}"
     if kind == "relock":
         return f"[{stamp}] 🔒 RELOCKED: {host} [{pool}] = strategy {strategy} — {relock_text(event)}"
     if kind == "part":

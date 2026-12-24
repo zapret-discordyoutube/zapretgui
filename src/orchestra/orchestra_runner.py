@@ -1050,6 +1050,7 @@ class OrchestraRunner:
         with self._events_lock:
             self.session_counts = {}
             self.last_dpi_change_at = self.last_unlock_at = 0.0
+            self.vpn_tunnels = {}
             self.session_started_at = time.time()
             self.last_event_at = 0.0
 
@@ -1540,6 +1541,12 @@ class OrchestraRunner:
             from reports.public import submit_feature
 
             submit_feature("orchestra", kind, str(event.get("pool") or ""), ms=float(event.get("sec") or 0) * 1000)
+        if kind in ("tunnel", "tunnel_over"):
+            from reports.public import submit_feature
+
+            # имя туннеля человек придумывает сам, в отчёт идёт только драйвер
+            submit_feature("orchestra", kind, str(event.get("driver") or ""), ms=float(event.get("sec") or 0) * 1000)
+            self._note_tunnel(event, kind == "tunnel")
         if event.get("app"):
             self._note_site_app(event)
         with self._events_lock:
@@ -1553,6 +1560,15 @@ class OrchestraRunner:
                 self.last_dpi_change_at = max(getattr(self, "last_dpi_change_at", 0.0), stamp)
             elif kind == "unlock":
                 self.last_unlock_at = max(getattr(self, "last_unlock_at", 0.0), stamp)
+
+    def _note_tunnel(self, event: dict, begins: bool) -> None:
+        name = str(event.get("name") or event.get("driver") or "без имени")
+        with self._events_lock:
+            tunnels = dict(getattr(self, "vpn_tunnels", {}) or {})
+            tunnels.pop(name, None)
+            if begins:
+                tunnels[name] = name
+            self.vpn_tunnels = tunnels
 
     def _start_unanswered_watch(self, process) -> None:
         """Соединения, оставшиеся без ответа на SYN (бан по IP): движок их не видит, видит таблица TCP Windows

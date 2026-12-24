@@ -37,6 +37,7 @@ class Facts:
     locked_sites: int = 0            # закреплено в базе (в том числе с прошлых запусков)
     last_dpi_change_at: float = 0.0
     last_unlock_at: float = 0.0
+    tunnel: str = ""                 # VPN-туннель, через который сейчас идут сайты
     now: float = 0.0
 
 
@@ -52,6 +53,8 @@ def status_of(facts: Facts) -> StatusView:
         if facts.start_error:
             return StatusView(Status.FAILED, "Не запустился", facts.start_error)
         return StatusView(Status.STOPPED, "Остановлен", "Нажмите «Запустить»: оркестратор начнёт подбирать стратегии для сайтов, которые вы открываете")
+    if facts.tunnel:
+        return StatusView(Status.WORKING, "Работает", f"Включён VPN «{facts.tunnel}»: что идёт через него, обхода не требует. Для остальных соединений обход работает как обычно")
     recent = lambda t: t > 0 and facts.now - t <= RELEARN_WINDOW_S  # noqa: E731
     if recent(facts.last_dpi_change_at):
         return StatusView(Status.RELEARNING, "Переобучается", "Провайдер сменил блокировку: закрепления сброшены, стратегии подбираются заново")
@@ -83,5 +86,6 @@ def facts_from(runner, *, locked_sites: int, now: float) -> Facts:
         locked_sites=int(locked_sites),
         last_dpi_change_at=last_dpi,
         last_unlock_at=last_unlock,
+        tunnel=next(iter(dict(getattr(runner, "vpn_tunnels", {}) or {}).values()), ""),
         now=now,
     )

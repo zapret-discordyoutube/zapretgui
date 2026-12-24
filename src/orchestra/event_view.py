@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import V6_TAG, block_kind, ping_text, site_name, speed_text, choose_reason, details_text, faster_text, hang_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, srv_refuses_text, browser_refuses_text, unlock_reason, server_text, storm_text, torrent_text, unlock_facts, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text, line_text, part_text, relock_text
+from orchestra.native_events import V6_TAG, block_kind, ping_text, site_name, speed_text, choose_reason, details_text, faster_text, hang_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, srv_refuses_text, browser_refuses_text, unlock_reason, server_text, storm_text, torrent_text, unlock_facts, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text, line_text, tunnel_text, part_text, relock_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -34,6 +34,8 @@ _KINDS = {
     "browser_refuses": ("📜", "браузер не принял сертификат", "warn"),
     "line_down": ("📶", "линия стоит", "warn"),
     "line_up": ("📶", "линия отвечает", "good"),
+    "tunnel": ("🔐", "идёт через VPN, без обхода", "warn"),
+    "tunnel_over": ("🔐", "VPN отключился", "good"),
     "relock": ("🔒", "закрепление возвращено", "good"),
     "part": ("🧩", "свой подбор для части сайта", "warn"),
     "hung": ("✂", "мёртвое соединение закрыто", "warn"),
@@ -44,8 +46,8 @@ _KINDS = {
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
 # (syn_broken остаётся в журнале: в ленте та же неудача уже стоит строкой «не сработала», а две строки об одном мешали)
-FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late", "storm", "torrent", "server", "refused", "srv_refuses", "browser_refuses", "line_down", "line_up", "relock", "part", "hung", "resumed"})
-IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach", "storm", "server", "refused", "srv_refuses", "browser_refuses", "line_down", "line_up", "relock", "part", "hung", "resumed"})
+FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late", "storm", "torrent", "server", "refused", "srv_refuses", "browser_refuses", "line_down", "line_up", "tunnel", "tunnel_over", "relock", "part", "hung", "resumed"})
+IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach", "storm", "server", "refused", "srv_refuses", "browser_refuses", "line_down", "line_up", "tunnel", "tunnel_over", "relock", "part", "hung", "resumed"})
 
 
 # два-три слова в конце строки: без них жёлтая строка «rr1---sn-u14g55-5c… TLS» ничего не говорила (владелец 2026-12-22)
@@ -53,7 +55,7 @@ _KIND_SHORT = {
     "lock": "закреплена", "reset": "сайт забыт", "dpi_changed": "сменил блокировку", "unreach": "не принимает",
     "dns_forged": "подмена DNS", "addr_blocked": "адрес молчит", "addr_fallback": "другой адрес", "faster": "быстрее",
     "late": "всё же ответил", "storm": "поток без ответа", "torrent": "без обхода", "server": "свой подбор",
-    "refused": "взят запасной", "srv_refuses": "сервер отказал", "browser_refuses": "сертификат", "line_down": "линия стоит", "line_up": "линия ожила",
+    "refused": "взят запасной", "srv_refuses": "сервер отказал", "browser_refuses": "сертификат", "line_down": "линия стоит", "line_up": "линия ожила", "tunnel": "через VPN", "tunnel_over": "VPN отключился",
     "relock": "вернулась", "part": "свой подбор", "hung": "замер, закрыт", "resumed": "продолжился",
     "chat_end": "закрыт рано", "unjudged": "без оценки",
 }
@@ -174,6 +176,8 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
         reason = str(event.get("reason") or "") or late_text(event)
     elif kind in ("line_down", "line_up"):
         reason = line_text(event)
+    elif kind in ("tunnel", "tunnel_over"):
+        reason = tunnel_text(event)
     elif kind == "relock":
         reason = str(event.get("reason") or "") or relock_text(event)
     elif kind in ("hung", "resumed"):

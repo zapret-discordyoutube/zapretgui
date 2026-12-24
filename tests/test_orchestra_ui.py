@@ -976,6 +976,38 @@ def test_part_of_a_site_learned_apart_is_said_in_words():
     assert line.word == "свой подбор для части сайта" and "elementagames.com" in line.reason and "13.33.235.41" in line.details
 
 
+def test_vpn_tunnel_is_named_and_is_no_new_block():
+    # owner's PC 2026-12-24: a test VPN refused IPv6, and the page said «Провайдер сменил блокировку»
+    from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, feed_line
+    from orchestra.native_events import format_event
+
+    begin = {"t": 0, "ev": "tunnel", "pool": "", "host": "", "strategy": "", "n": 0, "sec": 0, "name": "xftun283008", "driver": "sing-tun Tunnel"}
+    text = format_event(begin)
+    assert "🔐 VPN TUNNEL:" in text and "«xftun283008» (sing-tun Tunnel)" in text and "не записываются" in text
+    over = dict(begin, ev="tunnel_over", n=412, sec=480)
+    assert "за 480 с" in format_event(over) and "соединений: 412" in format_event(over)
+    assert {"tunnel", "tunnel_over"} <= FEED_KINDS & IMPORTANT_KINDS
+    line = feed_line(begin, COLORS, FEED_KINDS)
+    assert line.word == "идёт через VPN, без обхода" and "xftun283008" in line.reason and line.short == "через VPN"
+
+    view = status_of(Facts(running=True, events_total=9, locked_sites=2, last_dpi_change_at=100, now=101, tunnel="xftun283008"))
+    assert view.status == Status.WORKING and "xftun283008" in view.detail and "Провайдер" not in view.detail
+
+
+def test_runner_remembers_the_tunnel_until_it_is_over(monkeypatch):
+    import threading
+
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner._events_lock = threading.Lock()
+    runner._note_tunnel({"name": "xftun1"}, True)
+    runner._note_tunnel({"name": "xftun1"}, True)
+    assert runner.vpn_tunnels == {"xftun1": "xftun1"}
+    runner._note_tunnel({"name": "xftun1"}, False)
+    assert runner.vpn_tunnels == {}
+
+
 def test_line_that_stands_still_is_said_in_words():
     from orchestra.event_view import FEED_KINDS, feed_line, parse_log_line
     from orchestra.native_events import format_event

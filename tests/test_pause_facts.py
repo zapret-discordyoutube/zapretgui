@@ -76,7 +76,7 @@ def test_a_slow_disk_is_named_with_its_numbers(monkeypatch):
     dump = 'Thread 0x00001a2c [dpi] (most recent call first):\n  File "C:\\a\\b.py", line 7 in run\n'
     short, why = pause_facts.verdict(10.0, before, after, dump, waits=2140)
     assert short == "программа ждала диск"
-    assert "жёсткий диск программы занят на 95 %, чтений 800 по 11.0 мс" in why and "с диска 2140 раз" in why
+    assert "жёсткий диск программы занят на 95 %, чтений 800 по 11.0 мс" in why and "из кэша Windows) 2140 раз" in why
     assert pause_facts.verdict(10.0, before, after, "")[0] == "программа ждала диск"
     calm = R(10.1, 199.0, 500.0, 77, 1450, disk_clock=60.0, disk_idle=49.9, disk_reads=100, disk_read_time=1.0)
     assert pause_facts.verdict(10.0, before, calm, dump)[0] == "поток ждал и не отдавал управление"

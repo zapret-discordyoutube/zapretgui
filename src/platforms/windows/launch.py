@@ -68,4 +68,6 @@ class WindowsLaunch:
         return "Запуск приложения из исходников запрещён. Используйте установленный _internal\\Zapret.exe."
 
     def prepare_process(self) -> None:
-        return None
+        from platforms.windows.read_ahead import start_read_ahead
+
+        start_read_ahead()
