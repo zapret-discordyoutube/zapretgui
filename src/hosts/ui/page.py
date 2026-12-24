@@ -230,17 +230,10 @@ class HostsPage(BasePage):
         # вверх вместе с плитками.
         self._build_header()
 
-        # Описание и сводка.
-        self.top_panel = QWidget(self.content)
-        top_layout = QVBoxLayout(self.top_panel)
-        top_layout.setContentsMargins(0, 0, 0, 0)
-        top_layout.setSpacing(12)
-        if self.subtitle_label is not None:
-            self.vBoxLayout.removeWidget(self.subtitle_label)
-            self.subtitle_label.setParent(self.top_panel)
-            top_layout.addWidget(self.subtitle_label)
+        # Описание остаётся в раскладке страницы: внутри общей со сводкой панели Qt считал ему одну строку
+        # вместо двух, и карточка сводки сплющивалась (снимок 22.0.1.99 после «Выключить все»).
         # Сводка: крупная цифра включённых сервисов, строки и статус записи.
-        self.summary_card = SettingsCard(parent=self.top_panel)
+        self.summary_card = SettingsCard(parent=self.content)
         summary_row = QHBoxLayout()
         summary_row.setSpacing(14)
         self.summary_count = QLabel(self.summary_card)
@@ -268,8 +261,7 @@ class HostsPage(BasePage):
         )
         summary_row.addWidget(self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.summary_card.main_layout.addLayout(summary_row)
-        top_layout.addWidget(self.summary_card)
-        self.add_widget(self.top_panel)
+        self.add_widget(self.summary_card)
 
         # Предупреждение о защите файла или нет доступа (скрыто, пока всё хорошо).
         self.access_card = SettingsCard(parent=self.content)
@@ -524,11 +516,13 @@ class HostsPage(BasePage):
         """Говорит, почему плитка вернулась назад. Всё записано — молчит."""
         if result.success and not result.refused:
             return
-        title = (
-            self._tr("page.hosts.refused.title", "Включено не всё")
-            if result.success
-            else self._tr("page.hosts.apply_failed.title", "Не удалось записать hosts")
-        )
+        if result.success:
+            title = self._tr("page.hosts.refused.title", "Включено не всё")
+        elif result.refused:
+            # С файлом всё в порядке: у выбранного сервиса нет ни одного рабочего адреса.
+            title = self._tr("page.hosts.refused_all.title", "Сервис не включён")
+        else:
+            title = self._tr("page.hosts.apply_failed.title", "Не удалось записать hosts")
         self._show_error(
             title,
             result.message
@@ -757,7 +751,7 @@ class HostsPage(BasePage):
         elif self._just_written:
             status = self._tr(
                 "page.hosts.summary.written",
-                "Записано — перезапустите браузер, чтобы изменения заработали",
+                "Записано — перезапустите браузер",
             )
             color, icon = semantic.success, "fa5s.check-circle"
         else:

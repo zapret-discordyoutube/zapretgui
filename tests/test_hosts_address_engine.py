@@ -1149,6 +1149,15 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(probe_module._serves("youtube.com", to_www))
         self.assertFalse(probe_module._serves("www.youtube.com", to_dns))
         self.assertFalse(probe_module._serves("www.youtube.com", b"HTTP/1.1 403 Forbidden\r\n\r\n"))
+
+    def test_picture_server_without_a_front_page_is_recognised_by_its_own_name(self) -> None:
+        """«Превью YouTube»: на «/» серверы картинок отвечают 404 или 400, и рабочий адрес считался чужим."""
+        # Ответы сняты с 142.250.74.46 25.12.2026: приветствие с www.google.com, имя сервиса внутри.
+        self.assertTrue(probe_module._serves("i.ytimg.com", b"HTTP/1.1 404 Not Found\r\nServer: sffe\r\n\r\n"))
+        self.assertTrue(probe_module._serves("yt3.ggpht.com", b"HTTP/1.1 400 Bad Request\r\nServer: fife\r\n\r\n"))
+        # Чужое имя на том же адресе: 404 без подписи сервера картинок.
+        self.assertFalse(probe_module._serves("example.com", b"HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\n\r\n"))
+        self.assertFalse(probe_module._serves("i.ytimg.com", b"HTTP/1.1 404 Not Found\r\nServer: nginx\r\n\r\n"))
         self.assertFalse(probe_module._serves("www.youtube.com", b""))
 
     def test_silent_port_is_dead_only_after_a_second_try(self) -> None:

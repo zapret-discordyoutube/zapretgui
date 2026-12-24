@@ -1703,8 +1703,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Writing…",
     },
     "page.hosts.summary.written": {
-        "ru": "Записано — перезапустите браузер, чтобы изменения заработали",
-        "en": "Written — restart the browser for the changes to take effect",
+        "ru": "Записано — перезапустите браузер",
+        "en": "Written — restart the browser",
     },
     "page.hosts.button.file": {
         "ru": "Файл hosts",
@@ -1961,6 +1961,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "page.hosts.refused.title": {
         "ru": "Включено не всё",
         "en": "Not everything was turned on",
+    },
+    "page.hosts.refused_all.title": {
+        "ru": "Сервис не включён",
+        "en": "The service was not turned on",
     },
     "page.hosts.block_lost.title": {
         "ru": "Файл hosts изменила другая программа",

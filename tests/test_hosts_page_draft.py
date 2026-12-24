@@ -571,6 +571,12 @@ class HostsPageTests(unittest.TestCase):
         self.assertEqual(info_bar.error.call_args.kwargs["content"], "Не включено: Alpha.")
         self.assertTrue(page.tiles.tiles()[1].is_on)
 
+        # Отказан единственный сервис: hosts исправен, поэтому и заголовок не про запись файла.
+        page._set_service_profile("Alpha", "p1")
+        with patch("hosts.ui.page.InfoBar") as info_bar:
+            self._finish_write(page, success=False, message="нет рабочих адресов", refused=("Alpha",))
+        self.assertEqual(info_bar.error.call_args.kwargs["title"], "Сервис не включён")
+
     def test_written_click_stays_on_the_tile_until_the_file_is_read(self) -> None:
         """Записано, но снимок после записи не прочитался: плитка не гаснет в ожидании следующего чтения."""
         page = self._page(_manual_snapshot())
@@ -646,8 +652,23 @@ class HostsPageTests(unittest.TestCase):
             page.verticalScrollBar().setValue(200)
             QApplication.processEvents()
         # Сводка не прячется анимацией: уезжает вверх вместе со страницей.
-        self.assertFalse(page.top_panel.isHidden())
-        self.assertEqual(page.top_panel.maximumHeight(), 16777215)
+        self.assertFalse(page.summary_card.isHidden())
+        self.assertEqual(page.summary_card.maximumHeight(), 16777215)
+
+    def test_summary_keeps_its_height_after_everything_is_turned_off(self) -> None:
+        """22.0.1.99 на win10: после «Выключить все» карточка сводки сплющилась, текст и надпись о записи обрезались."""
+        page = self._page(_manual_snapshot(block_lines=("4.4.4.4 direct.example",), direct="hosts", addresses_checked_at="2026-01-02T03:04:05"))
+        for width in (760, 950, 1300):
+            page.resize(width, 712)
+            QApplication.processEvents()
+            page._just_written = True
+            page._set_snapshot(_manual_snapshot())
+            for _ in range(5):
+                QApplication.processEvents()
+            self.assertGreaterEqual(page.summary_card.height(), page.summary_card.minimumSizeHint().height(), width)
+            self.assertGreaterEqual(page.subtitle_label.height(), page.subtitle_label.heightForWidth(page.subtitle_label.width()), width)
+            page._set_snapshot(_manual_snapshot(block_lines=("4.4.4.4 direct.example",), direct="hosts", addresses_checked_at="2026-01-02T03:04:05"))
+            QApplication.processEvents()
 
     def test_write_status_is_one_line_pill_that_stays(self) -> None:
         page = self._page(_manual_snapshot())

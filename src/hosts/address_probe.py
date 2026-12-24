@@ -113,8 +113,16 @@ def _base(name: str) -> str:
     return ".".join(name.strip(".").lower().split(".")[-2:])
 
 
+# Серверы картинок Google: главной страницы у них нет, на «/» они отвечают 404 или 400, но называют себя сами.
+# На чужое имя тот же адрес отвечает 404 без этой подписи. Пока подписи не учитывались, рабочий адрес «Превью
+# YouTube» всегда считался занятым другим сервисом: «Ни один адрес не ответил» у 740 человек за неделю
+# (отчёты, декабрь 2026).
+_PICTURE_SERVERS = ("sffe", "fife")
+
+
 def _serves(host: str, head: bytes) -> bool:
-    """Ответ сервера на запрос с именем сервиса: страница или переход внутри того же семейства имён."""
+    """Ответ сервера на запрос с именем сервиса: страница, переход внутри того же семейства имён или
+    ответ сервера картинок, который главной страницы не имеет."""
     lines = head.decode("latin-1", "replace").split("\r\n")
     parts = lines[0].split(" ")
     if len(parts) < 2 or not parts[0].startswith("HTTP/") or not parts[1].isdigit():
@@ -122,6 +130,9 @@ def _serves(host: str, head: bytes) -> bool:
     status = int(parts[1])
     if 200 <= status < 300:
         return True
+    if status in (400, 404):
+        server = next((line.split(":", 1)[1].strip() for line in lines[1:] if line.lower().startswith("server:")), "")
+        return server.lower() in _PICTURE_SERVERS
     if not 300 <= status < 400:
         return False
     location = next((line.split(":", 1)[1].strip() for line in lines[1:] if line.lower().startswith("location:")), "")
