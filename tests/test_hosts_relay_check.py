@@ -48,8 +48,11 @@ class HostsRelayCheckTests(unittest.TestCase):
             relays = proxy_domains.get_relay_addresses()
         proxy_domains.invalidate_hosts_catalog_cache()
         # Свой Zapret DNS — адрес посредника на месте метки каталога (узнан у самого сервера).
-        for address in ("5.6.7.8", "91.132.224.167", "103.137.248.145", "80.74.30.162", "217.60.179.6", "159.194.200.33"):
+        for address in ("5.6.7.8", "193.233.112.67", "48.102.233.174", "217.60.179.6", "159.194.200.33"):
             self.assertIn(address, relays)
+        # Прежних посредников Comss DNS в каталоге нет (профиль выключен 2026-12-24).
+        for address in ("91.132.224.167", "103.137.248.145", "80.74.30.162"):
+            self.assertNotIn(address, relays)
         # Обычные адреса сайтов из профилей Comss и GeoHide: на них ссылались отказы у пользователя.
         for address in ("108.156.22.111", "65.9.46.4", "65.9.46.49", "40.180.22.93", "52.50.163.132", "52.208.113.195", "35.228.34.253"):
             self.assertNotIn(address, relays)

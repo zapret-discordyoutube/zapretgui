@@ -147,7 +147,9 @@ class DnsProvidersCatalogTests(unittest.TestCase):
         for old, new in dns_providers.OUTDATED_DNS_ADDRESS_REPLACEMENTS.items():
             with self.subTest(old=old):
                 self.assertIsNone(find_provider_by_address(old))
-                self.assertIn(find_provider_by_address(new)[1], {"DNS-AI", "Zapret DNS"})
+                # Умерший адрес Comss DNS ведёт на его же живой; остальные — на серверы для ИИ.
+                expected = {"Comss DNS"} if old == "83.220.169.155" else {"DNS-AI", "Zapret DNS"}
+                self.assertIn(find_provider_by_address(new)[1], expected)
                 # Адрес IPv4 меняется на IPv4, IPv6 — на IPv6: они лежат в разных списках адаптера.
                 self.assertEqual(":" in old, ":" in new)
         self.assertNotIn("87.228.47.200", doh_templates())
@@ -157,6 +159,12 @@ class DnsProvidersCatalogTests(unittest.TestCase):
         for former in zapret_dns.FORMER_IPV4 + zapret_dns.FORMER_IPV6:
             self.assertIsNone(find_provider_by_address(former), former)
             self.assertNotIn(former, dns_providers.OUTDATED_DNS_ADDRESS_REPLACEMENTS)
+
+    def test_comss_no_longer_promises_ai_sites(self) -> None:
+        """Comss DNS с декабря 2026 года не открывает сайты ИИ (так пишет он сам): остался фильтр рекламы."""
+        self.assertNotIn("Comss DNS", DNS_PROVIDERS["Для ИИ"])
+        self.assertEqual(DNS_PROVIDERS["Безопасные"]["Comss DNS"]["desc"], "Без рекламы")
+        self.assertNotIn("83.220.169.155", DNS_PROVIDERS["Безопасные"]["Comss DNS"]["ipv4"])
 
     def test_dns_sb_is_not_among_popular_servers(self) -> None:
         self.assertNotIn("Dns.SB", DNS_PROVIDERS["Популярные"])

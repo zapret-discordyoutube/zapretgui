@@ -90,7 +90,9 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         self.assertFalse(
             (PROJECT_ROOT / "private_zapretgui" / "resources" / "json" / "hosts_catalog").exists()
         )
-        self.assertEqual(catalog.catalog_version, "2026.12.16.1")
+        # Не точное число: перед выпуском каталог обновляется сам (hosts_catalog_refresh) и поднимает версию.
+        self.assertRegex(catalog.catalog_version, r"^\d{4}\.\d{2}\.\d{2}\.\d+$")
+        self.assertGreaterEqual([int(part) for part in catalog.catalog_version.split(".")], [2026, 12, 24, 1])
         # У каждого сервиса свой значок, а не запасной глобус.
         self.assertEqual(
             [name for name, (icon, _color) in catalog.service_icons.items() if icon == "fa5s.globe"],
@@ -122,8 +124,9 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         self.assertEqual(catalog.service_icons["Grok"], ("own:grok:GR", None))
         self.assertEqual(len(catalog.content_sha256), 64)
         self.assertEqual(len(catalog.service_order), 108)
-        self.assertEqual(len(catalog.dns_profiles), 8)
-        for removed in ("xbox_dns_old", "malw_dns", "malw_dns_v2"):
+        self.assertEqual(len(catalog.dns_profiles), 7)
+        # Comss DNS 2026-12-24 перестал вести сайты через посредников (ни одного из 637 имён).
+        for removed in ("xbox_dns_old", "malw_dns", "malw_dns_v2", "comss_dns"):
             self.assertNotIn(removed, catalog.dns_profiles)
         self.assertNotIn("fin_dns", catalog.dns_profiles)
         self.assertNotIn("play2go_cloud_dns", catalog.dns_profiles)
@@ -140,7 +143,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
             self.assertEqual(connection.execute("PRAGMA application_id").fetchone()[0], CATALOG_APPLICATION_ID)
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], CATALOG_SCHEMA_VERSION)
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM domains").fetchone()[0], 954)
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM dns_answers").fetchone()[0], 6808)  # +718: профиль Malw.link (2026.11.21.1); до него 6090
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM dns_answers WHERE profile_id != 'xbox_dns'").fetchone()[0], 5408)  # XBOX DNS обновляется сам перед выпуском; Comss DNS (1367 строк) выключен 2026-12-24
             self.assertIsNone(
                 connection.execute(
                     "SELECT 1 FROM dns_profiles WHERE profile_id = 'fin_dns'"
@@ -201,7 +204,6 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         после этого не осталось рабочего профиля, выключены, а не удалены.
         """
         relays = {
-            "comss_dns": ("91.132.224.167", "103.137.248.145", "80.74.30.162"),
             "geohide": ("159.194.200.33", "193.233.112.67", "193.233.112.68", "193.233.112.88"),
             "astracat": ("217.60.179.6",),
         }
@@ -218,15 +220,14 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                     [],
                     profile_id,
                 )
-            for service_id in ("dns.spotify", "dns.deezer", "dns.badoo", "dns.amd", "dns.web_archive"):
-                self.assertIsNone(
-                    connection.execute(
-                        "SELECT 1 FROM dns_answers a JOIN domains d USING(domain_id)"
-                        " WHERE d.service_id = ? AND a.profile_id = 'comss_dns'",
-                        (service_id,),
-                    ).fetchone(),
-                    service_id,
-                )
+            # У Comss DNS посредников не осталось ни у одного сервиса (2026-12-24): нет ни строк, ни его прежних адресов.
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM dns_answers WHERE profile_id = 'comss_dns'"
+                    " OR ip_address IN ('91.132.224.167', '103.137.248.145', '80.74.30.162')"
+                ).fetchone()[0],
+                0,
+            )
             disabled = [row[0] for row in connection.execute("SELECT name FROM services WHERE enabled = 0 ORDER BY name")]
             self.assertEqual(disabled, ["Dell", "FMHY", "Patreon", "TikTok", "Tuta"])
             # У включённого сервиса с DNS-профилями есть хотя бы один профиль.
@@ -321,7 +322,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         напрямую.
         """
         self.assertEqual(
-            self.proxy_domains.get_service_available_dns_profiles("Gemini AI"), ["zapret_dns", "comss_dns", "geohide", "malw_link"]
+            self.proxy_domains.get_service_available_dns_profiles("Gemini AI"), ["zapret_dns", "geohide", "malw_link"]
         )
         self.assertEqual(
             self.proxy_domains.get_service_available_dns_profiles("Fitbit"), ["zapret_dns", "astracat", "geohide", "malw_link"]
@@ -333,17 +334,9 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                 " WHERE d.service_id IN ('dns.gemini_ai', 'dns.fitbit')"
                 " AND a.ip_address IN ('83.217.211.149', '157.22.177.90')"  # прежний сервер и Comss — RU у Google
             ).fetchone()[0]
-            gemini = [
-                row[0]
-                for row in connection.execute(
-                    "SELECT a.ip_address FROM dns_answers a JOIN domains d USING(domain_id)"
-                    " WHERE d.hostname = 'gemini.google.com' AND a.profile_id = 'comss_dns' ORDER BY a.priority"
-                )
-            ]
         finally:
             connection.close()
         self.assertEqual(russian, 0)
-        self.assertEqual(gemini, ["91.132.224.167", "103.137.248.145"])
 
     def test_geohide_opens_spotify_through_its_relays(self) -> None:
         """Имена Spotify с гео-ограничением идут через посредников GeoHide, раздача — напрямую."""
@@ -739,8 +732,8 @@ class HostsCatalogSqliteTests(unittest.TestCase):
 
     def test_runtime_reads_dns_and_direct_rows_from_sqlite(self) -> None:
         self.assertEqual(
-            len(self.proxy_domains.get_service_domain_ip_rows("ChatGPT & Sora (OpenAI)", "comss_dns")),
-            147,
+            len(self.proxy_domains.get_service_domain_ip_rows("ChatGPT & Sora (OpenAI)", "geohide")),
+            165,
         )
         self.assertEqual(
             self.proxy_domains.get_service_domain_ip_rows("Discord", "hosts")[:2],
@@ -850,7 +843,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                     """
                 ).fetchone()[0]
                 connection.execute(
-                    "DELETE FROM dns_answers WHERE domain_id = ? AND profile_id = 'comss_dns'",
+                    "DELETE FROM dns_answers WHERE domain_id = ? AND profile_id = 'zapret_dns'",
                     (domain_id,),
                 )
                 connection.commit()
@@ -863,7 +856,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                 available = self.proxy_domains.get_service_available_dns_profiles(
                     "ChatGPT & Sora (OpenAI)"
                 )
-            self.assertNotIn("comss_dns", available)
+            self.assertNotIn("zapret_dns", available)
             self.assertIn("geohide", available)
 
     def test_multiple_answers_preserve_priority_and_top_ip_map(self) -> None:
@@ -925,7 +918,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
 
     def test_user_selection_is_stored_by_stable_id_and_orphans_are_retained(self) -> None:
         stored = {
-            "dns.chatgpt_and_sora_openai": "comss_dns",
+            "dns.chatgpt_and_sora_openai": "malw_link",
             "removed.future_service": "future_dns",
         }
         written: list[dict[str, str]] = []
@@ -939,7 +932,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         ):
             self.assertEqual(
                 self.proxy_domains.load_user_hosts_selection(),
-                {"ChatGPT & Sora (OpenAI)": "comss_dns"},
+                {"ChatGPT & Sora (OpenAI)": "malw_link"},
             )
             self.assertTrue(
                 self.proxy_domains.save_user_hosts_selection(
@@ -959,13 +952,15 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         """Профиль убрали у сервиса — сервис не выключается молча, а берёт первый доступный.
 
         Случай 2026-10-15: у Gemini AI убирали Zapret DNS (Google считал прежний сервер
-        российским); у кого он был выбран, Gemini должен был остаться в hosts. Здесь —
-        Comss DNS у Fitbit: профиль в каталоге есть, а у этого сервиса его нет.
+        российским); у кого он был выбран, Gemini должен был остаться в hosts. Здесь — и
+        Comss DNS, выключенный целиком 2026-12-24, и DNS-AI у Fitbit: профиль в каталоге
+        есть, а у этого сервиса его нет.
         """
         stored = {
             "dns.chatgpt_and_sora_openai": "malw_dns",  # профиль убран из каталога целиком
-            "dns.fitbit": "comss_dns",  # профиль есть, но у этого сервиса его нет
-            "dns.claude": "comss_dns",
+            "dns.fitbit": "dns_ai",  # профиль есть, но у этого сервиса его нет
+            "dns.gemini_ai": "comss_dns",  # профиль выключен: сервис перестал вести через посредников
+            "dns.claude": "geohide",
         }
         available = self.proxy_domains.get_service_available_dns_profiles
         with patch.object(self.proxy_domains.settings_store, "get_hosts_selection", return_value=stored):
@@ -974,7 +969,8 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                 {
                     "ChatGPT & Sora (OpenAI)": available("ChatGPT & Sora (OpenAI)")[0],
                     "Fitbit": available("Fitbit")[0],
-                    "Claude": "comss_dns",
+                    "Gemini AI": "zapret_dns",
+                    "Claude": "geohide",
                 },
             )
 
