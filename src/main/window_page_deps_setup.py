@@ -2,6 +2,7 @@ from __future__ import annotations
 
 
 def build_window_page_deps_sources(*, features, state, page_actions, launch_control=None, commands=None) -> PageDepsSources:
+    from ui.feature_commands import PresetsCommands, ProfileCommands
     from ui.page_deps.common import PageDepsSources
 
     return PageDepsSources(
@@ -13,8 +14,8 @@ def build_window_page_deps_sources(*, features, state, page_actions, launch_cont
             "logs": features.logs,
             "orchestra": features.orchestra,
             "premium": features.premium,
-            "presets": features.presets,
-            "profile": features.profile,
+            "presets": PresetsCommands(commands, features.presets),
+            "profile": ProfileCommands(commands, features.profile),
             "runtime": features.runtime,
             "telegram_proxy": features.telegram_proxy,
             "updater": features.updater,

@@ -45,6 +45,9 @@ src/presets/ui/control/...            кнопка
 
 Без команды остаётся только то, что меняет вид самого окна: открыть вкладку, развернуть карточку, прокрутить.
 
+Пресеты и профили страницы получают как `ui.feature_commands.PresetsCommands` / `ProfileCommands`: фоновый поток собирает тот же
+код, но каждая правка внутри него идёт командой (`cli.commands.edits`). В списке ниже от них остались строки чтения.
+
 Что ещё ходит мимо команд, записано поимённо и может только убывать: `src/app/window_core_calls.txt` (окно -> ядро) и
 `src/app/core_ui_imports.txt` (ядро -> интерфейс). Границу держат `check_layers` и `check_window_gives_commands`.
 После переноса: `PYTHONPATH=src python -m app.architecture_checks --refresh-layer-lists` (рост списка она не запишет).

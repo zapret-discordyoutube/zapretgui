@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from functools import partial
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -708,6 +709,9 @@ class ProfileFeature:
     def move_preset_profile_to_end(self, launch_method: str, profile_key: str) -> PresetProfileMoveResult | None:
         return self._commands().move_preset_profile_to_end(self, launch_method, profile_key)
 
+    def set_preset_program_rule(self, launch_method: str, mode: str, programs):
+        return self._commands()._profile_preset_service(self, launch_method).set_preset_program_rule(mode, programs)
+
     def create_user_profile(self, *, name: str, protocol: str, ports: str) -> str:
         return self._commands().create_user_profile(
             self,
@@ -805,16 +809,14 @@ class ProfileFeature:
     ):
         from profile.program_rule_worker import PresetProgramRuleWorker
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return PresetProgramRuleWorker(
-            request_id, lambda: service.set_preset_program_rule(mode, programs), parent
+            request_id, lambda: self.set_preset_program_rule(launch_method, mode, programs), parent
         )
 
     def create_profile_order_load_worker(self, request_id: int, launch_method: str, parent=None):
         from profile.profile_order_loader import ProfileOrderListLoadWorker
         from profile.order_view_state import build_profile_order_list_view_state
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfileOrderListLoadWorker(
             request_id,
             service.list_preset_order_profiles,
@@ -834,12 +836,11 @@ class ProfileFeature:
     ):
         from profile.profile_order_loader import ProfilePresetOrderMoveWorker
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfilePresetOrderMoveWorker(
             request_id,
-            service.move_preset_profile_before,
-            service.move_preset_profile_after,
-            service.move_preset_profile_to_end,
+            partial(self.move_preset_profile_before, launch_method),
+            partial(self.move_preset_profile_after, launch_method),
+            partial(self.move_preset_profile_to_end, launch_method),
             action=action,
             source_profile_key=source_profile_key,
             destination_profile_key=destination_profile_key,
@@ -857,7 +858,6 @@ class ProfileFeature:
     ):
         from profile.profile_setup_loader import ProfileItemRefreshWorker, load_profile_item_from_payload
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfileItemRefreshWorker(
             request_id,
             lambda profile_key: load_profile_item_from_payload(service.list_profiles, profile_key),
@@ -888,13 +888,12 @@ class ProfileFeature:
     ):
         from profile.profile_setup_loader import ProfilePresetProfileMoveWorker
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfilePresetProfileMoveWorker(
             request_id,
-            service.move_profile_before,
-            service.move_profile_after,
-            service.move_profile_to_end,
-            service.move_profile_to_folder,
+            partial(self.move_profile_before, launch_method),
+            partial(self.move_profile_after, launch_method),
+            partial(self.move_profile_to_end, launch_method),
+            partial(self.move_profile_to_folder, launch_method),
             action=action,
             source_profile_key=source_profile_key,
             destination_profile_key=destination_profile_key,
@@ -914,11 +913,10 @@ class ProfileFeature:
     ):
         from profile.profile_setup_loader import ProfileUserProfileCreateWorker, load_user_profile_items_from_payload
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfileUserProfileCreateWorker(
             request_id,
-            service.create_user_profile,
-            lambda profile_id: load_user_profile_items_from_payload(service.list_profiles, profile_id),
+            self.create_user_profile,
+            lambda profile_id: load_user_profile_items_from_payload(partial(self.list_profiles, launch_method), profile_id),
             name=name,
             protocol=protocol,
             ports=ports,
@@ -938,11 +936,10 @@ class ProfileFeature:
     ):
         from profile.profile_setup_loader import ProfileUserProfileUpdateWorker, load_user_profile_items_from_payload
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfileUserProfileUpdateWorker(
             request_id,
-            service.update_user_profile,
-            lambda profile_id: load_user_profile_items_from_payload(service.list_profiles, profile_id),
+            self.update_user_profile,
+            lambda profile_id: load_user_profile_items_from_payload(partial(self.list_profiles, launch_method), profile_id),
             profile_id=profile_id,
             name=name,
             protocol=protocol,
@@ -953,10 +950,9 @@ class ProfileFeature:
     def create_user_profile_delete_worker(self, request_id: int, launch_method: str, *, profile_id: str, parent=None):
         from profile.profile_setup_loader import ProfileUserProfileDeleteWorker
 
-        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfileUserProfileDeleteWorker(
             request_id,
-            service.delete_user_profile,
+            self.delete_user_profile,
             profile_id=profile_id,
             parent=parent,
         )

@@ -232,6 +232,41 @@ def test_the_premium_page_gets_the_same_answers_and_a_reset_from_outside_asks_fi
     assert "12" in bus.dispatcher.execute(["premium", "status"])[1]
 
 
+# ---- edits of presets and profiles
+
+
+def test_an_edit_of_a_page_goes_through_the_command_and_a_read_does_not() -> None:
+    from app.feature_facades.presets import PresetsFeature
+    from app.feature_facades.profile import ProfileFeature
+    from cli.commands.edits import PRESET_EDITS, PROFILE_EDITS
+    from ui.feature_commands import ProfileCommands
+
+    assert all(callable(getattr(ProfileFeature, name)) for name in PROFILE_EDITS)
+    assert all(callable(getattr(PresetsFeature, name)) for name in PRESET_EDITS)
+
+    class Profiles(ProfileFeature):
+        create_profile_raw_text_save_worker = ProfileFeature.create_profile_raw_text_save_worker
+
+        def update_profile_raw_text(self, *args):
+            seen.append(("core", *args))
+            return "новый ключ"
+
+        def get_profile_setup(self, *args):
+            seen.append(("read", *args))
+
+    seen: list[tuple] = []
+    core = Profiles(_presets_feature=None, _app_paths=None)
+    ui_state = SimpleNamespace(post_to_ui_thread=lambda action: action())
+    dispatcher = Dispatcher(CliCore(presets=None, profile=core, runtime=None, ui_state=ui_state))
+    given = []
+    real = dispatcher.dispatch
+    bus = CommandBus(SimpleNamespace(dispatch=lambda args, **kwargs: (given.append(args), real(args, **kwargs))[1]))
+    page = ProfileCommands(bus, core)
+    page.create_profile_raw_text_save_worker(1, "zapret2_mode", profile_key="ключ", raw_text="текст").run()
+    assert seen[0] == ("core", "zapret2_mode", "ключ", "текст") and {item[0] for item in seen[1:]} == {"read"}, seen
+    assert given == [["profile", "edit", "update-profile-raw-text"]]
+
+
 # ---- hosts
 
 
