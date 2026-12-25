@@ -3324,6 +3324,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "● Офлайн",
         "en": "● Offline",
     },
+    "page.servers.table.status.checking": {
+        "ru": "● Проверяется…",
+        "en": "● Checking…",
+    },
     "page.servers.table.time.ms_template": {
         "ru": "{ms}мс",
         "en": "{ms}ms",
@@ -3359,6 +3363,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "page.servers.error.blocked_until_template": {
         "ru": "Заблокирован до {time}",
         "en": "Blocked until {time}",
+    },
+    "page.servers.error.no_answer": {
+        "ru": "Нет ответа",
+        "en": "No answer",
     },
     "page.servers.error.connect_failed": {
         "ru": "Не удалось подключиться",

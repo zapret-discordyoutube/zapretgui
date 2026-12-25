@@ -2,8 +2,10 @@ from __future__ import annotations
 
 """Строки диагностической таблицы: Forgejo, каждое зеркало и Telegram.
 
-Все источники опрашиваются одновременно и свежо, строки приходят по мере
-ответов. Таблица только показывает, кто отвечает, — она никогда не создаёт
+Все источники опрашиваются одновременно и свежо. Каждый виден сразу с пометкой
+«Проверяется…», ответ заменяет её; кто не ответил за срок, получает «Нет ответа».
+Раньше молчащего зеркала на странице не было до 24 секунд (владелец 2026-12-25:
+«почему тут не все сервера?»). Таблица только показывает, кто отвечает, — она никогда не создаёт
 предложение обновиться. Telegram опрашивается отдельно и никого не ждёт и
 никого не задерживает.
 """
@@ -32,6 +34,10 @@ EmitRow = Callable[[str, dict], None]
 
 def _tr(language: str, key: str, default: str) -> str:
     return tr_catalog(key, language=language, default=default)
+
+
+def _pending(*, update_source: bool) -> dict:
+    return {"status": "checking", "is_current": False, "update_source": update_source}
 
 
 def _forgejo_row(language: str) -> tuple[str, dict]:
@@ -112,6 +118,7 @@ def start_telegram_probe(*, language: str, emit_row: EmitRow) -> threading.Threa
         name, status = _telegram_row(language)
         emit_row(name, status)
 
+    emit_row(TELEGRAM_ROW_NAME, _pending(update_source=False))
     thread = threading.Thread(target=run, name="update-status-telegram", daemon=True)
     thread.start()
     return thread
@@ -134,13 +141,19 @@ def probe_update_sources(
     for server in selected:
         jobs.append((str(server.get("id") or server.get("host")), lambda server=server: _mirror_row(server)))
 
+    names = {"forgejo": FORGEJO_ROW_NAME}
+    names.update({str(server.get("id") or server.get("host")): str(server.get("name") or server.get("host")) for server in selected})
+    waiting = dict(names)
+    for name in names.values():
+        emit_row(name, _pending(update_source=True))
+
     results: queue.Queue[tuple[str, str, dict]] = queue.Queue()
 
     def runner(job_id: str, job: Callable[[], tuple[str, dict]]) -> None:
         try:
             name, status = job()
         except Exception as exc:
-            name, status = job_id, {"status": "error", "error": str(exc)[:80], "update_source": True}
+            name, status = names[job_id], {"status": "error", "error": str(exc)[:80], "update_source": True}
         results.put((job_id, name, status))
 
     for job_id, job in jobs:
@@ -178,6 +191,7 @@ def probe_update_sources(
             job_id, name, status = results.get(timeout=remaining)
         except queue.Empty:
             break
+        waiting.pop(job_id, None)
         emit_row(name, status)
         if status.get("status") == "online":
             any_online = True
@@ -186,6 +200,13 @@ def probe_update_sources(
             mark_current(final=False)
 
     mark_current(final=True)
+    for name in waiting.values():
+        emit_row(name, {
+            "status": "error",
+            "error": _tr(language, "page.servers.error.no_answer", "Нет ответа"),
+            "is_current": False,
+            "update_source": True,
+        })
     return any_online
 
 

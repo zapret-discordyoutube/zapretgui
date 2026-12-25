@@ -437,6 +437,9 @@ def build_server_row_plan(
     elif state == "blocked":
         status_text = tr("page.servers.table.status.blocked", "● Блок")
         status_color = (230, 180, 100)
+    elif state == "checking":
+        status_text = tr("page.servers.table.status.checking", "● Проверяется…")
+        status_color = (160, 160, 160)
     elif state == "skipped":
         status_text = tr("page.servers.table.status.waiting", "● Ожидание")
         status_color = (160, 160, 160)

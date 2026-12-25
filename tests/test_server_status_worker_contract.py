@@ -49,6 +49,38 @@ class SourceRowsTests(unittest.TestCase):
         self.assertEqual(rows["Primary"]["status"], "error")
         self.assertIn("тайм-аут", rows["Primary"]["error"])
 
+    def test_every_source_is_shown_at_once_and_a_silent_one_says_so(self) -> None:
+        """Скриншот владельца 2026-12-25: были видны только Telegram и Forgejo, три зеркала молчали и пропали со страницы."""
+        rows: list[tuple[str, dict]] = []
+        released = Event()
+        self.addCleanup(released.set)
+
+        def fetch(_server):
+            released.wait(10)
+            raise MirrorReleaseError("нет ответа")
+
+        with (
+            patch("updater.release.forgejo.probe_forgejo", return_value=0.01),
+            patch("updater.release.mirrors.fetch_versions", side_effect=fetch),
+        ):
+            self.assertTrue(sources.probe_update_sources(
+                language="ru", emit_row=lambda *row: rows.append(row), servers=[SERVER], deadline=0.3))
+
+        self.assertEqual([(name, status["status"]) for name, status in rows[:2]], [("Forgejo API", "checking"), ("Primary", "checking")])
+        self.assertEqual(rows[-1][0], "Primary")
+        self.assertEqual((rows[-1][1]["status"], rows[-1][1]["error"]), ("error", "Нет ответа"))
+
+        from updater.ui.plans import build_server_row_plan
+
+        plan = build_server_row_plan(row_server_name="Primary", status=rows[1][1], channel="dev", language="ru")
+        self.assertEqual((plan.status_text, plan.extra_text), ("● Проверяется…", ""))
+
+    def test_a_broken_answer_does_not_leave_the_row_checking(self) -> None:
+        _online, rows = self._probe(mirror={"return_value": (None, "HTTPS", "https://x", False, 0.02)})
+
+        self.assertEqual(set(rows), {"Forgejo API", "Primary"})
+        self.assertEqual(rows["Primary"]["status"], "error")
+
     def test_forgejo_row_reflects_current_failure(self) -> None:
         """Раньше старый ответ из памяти показывал «online» при недоступном Forgejo."""
         online, rows = self._probe(
@@ -117,7 +149,8 @@ class SourceRowsTests(unittest.TestCase):
         with patch("updater.release.telegram.get_telegram_version_info", return_value={"version": "99.1.2.3"}):
             sources.start_telegram_probe(language="ru", emit_row=lambda *row: rows.append(row)).join(5)
 
-        name, status = rows[0]
+        self.assertEqual([status["status"] for _name, status in rows], ["checking", "online"])
+        name, status = rows[-1]
         self.assertEqual(name, "Telegram")
         self.assertEqual(status["status"], "online")
         self.assertFalse(status["is_current"])
