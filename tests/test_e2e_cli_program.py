@@ -119,6 +119,17 @@ def test_the_program_lives_through_a_whole_session_of_commands(program) -> None:
     assert program.preset_text() == text
 
 
+def test_an_agent_finds_the_guide_in_the_folder_and_every_command_in_it_is_real(program) -> None:
+    guide = (program.root / "AGENTS.md").read_text(encoding="utf-8")
+    known = {row["command"] for row in program.call("help")["data"]["commands"]}
+    given = [line.split(maxsplit=1)[1] for line in guide.splitlines() if line.startswith("exe\\zapret-cli.exe ")]
+    assert len(given) > 5
+    for line in given:
+        assert any(line == name or line.startswith(name + " ") for name in known), line
+    preset = next(line.split('"')[1] for line in given if line.startswith("preset select"))
+    assert program.call("preset", "select", preset)["ok"], "the preset of the example must exist"
+
+
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:
         answers = list(pool.map(lambda _index: program.call("status"), range(10)))

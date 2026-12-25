@@ -98,6 +98,7 @@ def prepare(root: Path, private: Path | None) -> list[str]:
     public_src = PUBLIC_ROOT / "src"
     report: list[str] = []
 
+    _copy_file(public_src / "cli" / "agent_guide.md", root / "AGENTS.md", report, "guide for AI agents (AGENTS.md)")
     _copy_tree(public_src / "system" / "strategy_catalogs", paths.strategy_catalogs_dir, report, "strategy catalogs", "*.txt")
     _copy_tree(public_src / "system" / "ico", paths.ico_dir, report, "icons (sidebar)")
     for engine in ("winws2", "winws1"):
