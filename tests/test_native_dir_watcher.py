@@ -86,6 +86,16 @@ class NativePresetsDirWatcherTests(unittest.TestCase):
 
         self.assertFalse(watcher.start_watching())
 
+    def test_the_request_of_the_exit_wakes_the_sleeping_thread(self) -> None:
+        """22.0.1.104: the exit asks every Qt thread to stop, and this one slept on and held the exit for 2 s."""
+        from unittest.mock import Mock
+
+        watcher = NativePresetsDirWatcher("presets")
+        watcher._kernel32 = Mock()
+        watcher._stop_event = 77
+        watcher.requestInterruption()
+        watcher._kernel32.SetEvent.assert_called_once_with(77)
+
     def test_watcher_declares_qt_signals(self) -> None:
         for signal_name in ("events", "overflowed", "failed"):
             self.assertTrue(hasattr(NativePresetsDirWatcher, signal_name))

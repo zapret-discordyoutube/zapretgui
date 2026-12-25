@@ -202,7 +202,8 @@ def _settle_overlay_after_refresh(*, write_failed: bool) -> None:
         before, _OVERLAY_BEFORE_REFRESH = _OVERLAY_BEFORE_REFRESH, None
         if write_failed and before is not None:
             proxy_domains.set_engine_overlay(before)
-            log("Hosts: проверенные адреса записать не удалось — оставлены те, что уже в файле", "WARNING")
+            # почему файл не записался, уже сказал сам запрет на запись (hosts.safe_write_hosts_file)
+            log("Hosts: проверенные адреса записать не удалось — оставлены те, что уже в файле", "INFO")
 
 
 def load_page_snapshot():

@@ -37,6 +37,31 @@ GUID_TEXT = "{553DA581-A1E2-4F9E-BDEF-E3DC2C1CE39F}"
 
 
 class DnsWinApiTests(unittest.TestCase):
+    def test_an_adapter_without_ipv6_still_tells_its_ipv4_dns(self) -> None:
+        """Windows answers 2 for the IPv6 half when IPv6 is switched off on the adapter (checked on Windows 10)."""
+
+        class _Helper:
+            answers = {0: 0, winapi.DNS_SETTING_IPV6: 2}
+            freed = 0
+
+            def GetInterfaceDnsSettings(self, _guid, settings_ptr):  # noqa: N802
+                settings = ctypes.cast(settings_ptr, ctypes.POINTER(winapi.DNS_INTERFACE_SETTINGS)).contents
+                result = self.answers[settings.Flags]
+                if result == 0:
+                    settings.NameServer = "9.9.9.9"
+                return result
+
+            def FreeInterfaceDnsSettings(self, _settings_ptr):  # noqa: N802
+                self.freed += 1
+
+        helper = _Helper()
+        with patch.object(winapi, "_iphlpapi", return_value=helper):
+            found = winapi.read_static_dns(GUID_TEXT)
+            self.assertEqual((found.ipv4, found.ipv6, helper.freed), (("9.9.9.9",), (), 1))
+            helper.answers = {0: 2, winapi.DNS_SETTING_IPV6: 2}  # the adapter itself is gone
+            with self.assertRaises(winapi.DnsWinApiError):
+                winapi.read_static_dns(GUID_TEXT)
+
     def test_structures_match_windows_sdk_sizes(self) -> None:
         # Проверено на Windows x64: sizeof(MIB_IF_ROW2) == 1352 (wchar_t там 2 байта).
         if sys.platform == "win32" and ctypes.sizeof(ctypes.c_void_p) == 8:

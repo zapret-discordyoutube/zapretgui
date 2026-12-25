@@ -38,6 +38,7 @@ from platforms.dns_types import (
 )
 
 ERROR_SUCCESS = 0
+ERROR_FILE_NOT_FOUND = 2
 ERROR_BUFFER_OVERFLOW = 111
 
 AF_UNSPEC = 0
@@ -365,6 +366,10 @@ def read_static_dns(guid: str) -> StaticDns:
         settings.Version = DNS_INTERFACE_SETTINGS_VERSION1
         settings.Flags = flags
         result = int(_iphlpapi().GetInterfaceDnsSettings(guid_from_string(guid), byref(settings)))
+        if result == ERROR_FILE_NOT_FOUND and flags & DNS_SETTING_IPV6:
+            # IPv6 у адаптера отключён: настроек IPv6 у него просто нет, а прочитанный DNS для IPv4 остаётся.
+            values.append(())
+            continue
         if result != ERROR_SUCCESS:
             raise DnsWinApiError(_error_text("GetInterfaceDnsSettings", result))
         try:

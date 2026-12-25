@@ -173,7 +173,7 @@ class NativePresetsDirWatcher(QThread):
         self.start()
         return True
 
-    def stop_watching(self, wait_ms: int = 2000) -> None:
+    def _signal_stop(self) -> None:
         kernel32 = self._kernel32
         stop_event = self._stop_event
         if kernel32 is not None and stop_event:
@@ -181,10 +181,19 @@ class NativePresetsDirWatcher(QThread):
                 kernel32.SetEvent(stop_event)
             except Exception:
                 pass
+
+    def stop_watching(self, wait_ms: int = 2000) -> None:
+        self._signal_stop()
         try:
             self.wait(int(wait_ms))
         except Exception:
             pass
+
+    def requestInterruption(self) -> None:
+        """Выход из программы просит остановиться все потоки Qt этим вызовом. Поток спит в ожидании Windows и сам просьбу
+        не заметит: без события остановки выход ждал его две секунды с замершим окном (25 человек за день, 22.0.1.104)."""
+        super().requestInterruption()
+        self._signal_stop()
 
     def run(self) -> None:  # pragma: no cover - системный цикл, крутится в потоке
         kernel32 = self._kernel32
