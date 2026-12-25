@@ -141,6 +141,17 @@ def write_file(core, call: CommandCall) -> CommandResult:
     return _simple(core.hosts.save_hosts_text(text), "Файл hosts записан.")
 
 
+def spare(_core, call: CommandCall) -> CommandResult:
+    from blockcheck.hosts_suggestion import write_working_address
+
+    host, address = call.text, call.option("--address")
+    if not host or not address:
+        raise CommandFailed("Нужны сайт и его рабочий адрес: hosts spare example.org --address 1.2.3.4.")
+    if not write_working_address(host, address, call.option("--closed")):
+        raise CommandFailed("Файл hosts не удалось изменить: нужны права администратора.")
+    return CommandResult(f"{address} {host}: записано в hosts на сутки, в блок «Запасные адреса».", {"host": host, "address": address})
+
+
 def unlock(core, _call: CommandCall) -> CommandResult:
     return _simple(core.hosts.restore_hosts_permissions(), "Права на файл hosts восстановлены.")
 
@@ -159,6 +170,8 @@ COMMANDS = (
     Command(("hosts", "check"), "проверить адреса включённых сервисов", check, usage="[сервис]", takes_words=True, options=("--services",), changes=True),
     Command(("hosts", "file"), "текст файла hosts", show_file),
     Command(("hosts", "write"), "записать весь файл hosts из файла", write_file, options=("--from",), changes=True),
+    Command(("hosts", "spare"), "запасной адрес сайта на сутки, когда обычный закрыт (--closed: какой закрыт)", spare, usage="<сайт>",
+            takes_words=True, options=("--address", "--closed"), changes=True),
     Command(("hosts", "unlock"), "восстановить права на файл hosts", unlock, changes=True),
     Command(("hosts", "open"), "открыть файл hosts в Блокноте", open_file, changes=True),
     Command(("hosts", "peek"), "снимок страницы из памяти", peek, hidden=True),

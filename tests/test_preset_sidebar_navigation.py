@@ -219,6 +219,37 @@ class PresetSidebarNavigationTests(unittest.TestCase):
             PageName.ZAPRET2_MODE_CONTROL,
         )
 
+    def test_a_mode_changed_from_outside_leaves_no_page_of_the_old_mode_on_the_screen(self) -> None:
+        """zapret-cli mode set zapret2 while the page of the orchestrator is open (win10, 22.0.1.105)."""
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from app.page_names import PageName
+        from settings.mode import ZAPRET2_MODE
+        from ui.navigation.schema import is_page_allowed_for_method
+        from ui.workflows import mode
+
+        page_host = SimpleNamespace(
+            is_page_allowed=lambda name: is_page_allowed_for_method(name, ZAPRET2_MODE), page_name_of=lambda _page: opened["page"]
+        )
+        opened: dict = {}
+        shown: dict = {}
+        with (
+            patch.object(mode, "get_loaded_page", lambda *_a: None),
+            patch.object(mode, "show_page", lambda _window, page, **_kw: shown.setdefault("page", page)),
+            patch("ui.window_ui_session.get_window_ui_session", lambda _window: SimpleNamespace(page_host=page_host)),
+        ):
+            for current, expected in (
+                (PageName.ORCHESTRA, PageName.ZAPRET2_MODE_CONTROL),
+                (PageName.ORCHESTRA_SITES, PageName.ZAPRET2_MODE_CONTROL),
+                (PageName.HOSTS, None),
+            ):
+                shown.clear()
+                opened["page"] = current
+                with patch.object(mode, "get_current_page", lambda _window, page=Mock(): page):
+                    mode.redirect_to_preset_setup_page_for_method(object(), ZAPRET2_MODE)
+                self.assertEqual(shown.get("page"), expected, current)
+
     def test_sidebar_plan_keeps_other_mode_items_created_but_hidden(self) -> None:
         from app.page_names import PageName
         from settings.mode import ZAPRET2_MODE

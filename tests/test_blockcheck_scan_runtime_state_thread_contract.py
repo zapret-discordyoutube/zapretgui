@@ -13,7 +13,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 
 def _process_events_until(app, predicate, timeout: float = 5.0) -> bool:
@@ -118,6 +118,7 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
         blockcheck_feature.create_strategy_scan_worker.assert_called_once_with(
             target="discord.com",
             shutdown_sync=runtime_feature.shutdown_sync_from_worker,
+            run_by_command=ANY,  # the search itself is the command «check find»
         )
         # Подбор выключает Zapret: окно вернёт его, если он работал до подбора.
         worker.set_runtime_restore.assert_called_once_with(was_running=True, restore=runtime_feature.start)

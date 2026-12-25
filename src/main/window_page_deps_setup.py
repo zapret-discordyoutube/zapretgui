@@ -111,9 +111,11 @@ def _build_window_launch_control(window, *, features, state, page_actions, comma
     from winws_runtime.launch_control import build_launch_control
 
     def _stop_conflicting_checks() -> bool:
+        from blockcheck.running_checks import stop_given_from_outside
         from ui.window_adapter import send_page_command
 
-        return bool(
+        outside = stop_given_from_outside()
+        return outside | bool(
             send_page_command(
                 window,
                 PageName.BLOCKCHECK,

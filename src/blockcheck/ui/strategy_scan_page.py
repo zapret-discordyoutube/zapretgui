@@ -935,9 +935,7 @@ class StrategyScanPage(BasePage):
         panel.write_hosts_btn.setEnabled(False)
 
         def write() -> bool:
-            from blockcheck.hosts_suggestion import write_working_address
-
-            return write_working_address(host, ip, bad)
+            return self._blockcheck.write_working_address(host, ip, bad)
 
         def done(ok) -> None:
             if ok:

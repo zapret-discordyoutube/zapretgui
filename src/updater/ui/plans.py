@@ -174,7 +174,7 @@ def format_release_date(published_at: str, language: str) -> str:
 
 
 def release_notes_body_html(notes: str, *, accent_hex: str) -> str:
-    """Текст одного выпуска: строки «- …» / «• …» — список, «# …» — подзаголовок."""
+    """Текст одного выпуска: строки «- …» / «• …» — список, «# …» — подзаголовок, между ``` — код как есть."""
     import html
 
     blocks: list[str] = []
@@ -185,8 +185,29 @@ def release_notes_body_html(notes: str, *, accent_hex: str) -> str:
             blocks.append("<ul style='margin: 2px 0 6px 0;'>" + "".join(items) + "</ul>")
             items.clear()
 
+    code: list[str] | None = None
+
+    def flush_code() -> None:
+        nonlocal code
+        if code:
+            blocks.append(
+                "<pre style=\"margin: 4px 0 8px 12px; font-family: 'Cascadia Mono', 'DejaVu Sans Mono', monospace;\">"
+                + html.escape("\n".join(code)) + "</pre>"
+            )
+        code = None
+
     for raw_line in str(notes or "").replace("\r\n", "\n").split("\n"):
         line = raw_line.strip()
+        if line.startswith("```"):
+            flush_items()
+            if code is None:
+                code = []
+            else:
+                flush_code()
+            continue
+        if code is not None:
+            code.append(raw_line.rstrip())
+            continue
         if not line:
             flush_items()
             continue
@@ -205,6 +226,7 @@ def release_notes_body_html(notes: str, *, accent_hex: str) -> str:
         else:
             blocks.append(f"<p style='margin: 2px 0 4px 0;'>{_inline_html(html.escape(line), accent_hex)}</p>")
     flush_items()
+    flush_code()
     return "".join(blocks)
 
 

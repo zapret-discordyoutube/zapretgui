@@ -48,10 +48,10 @@ class BlockcheckFeature:
             **kwargs,
         )
 
-    def create_strategy_apply_worker(self, request_id: int, **kwargs):
+    def create_strategy_apply_worker(self, request_id: int, *, apply_strategy=None, **kwargs):
         from blockcheck.strategy_apply_worker import StrategyApplyWorker
 
-        return StrategyApplyWorker(request_id, apply_strategy=self.apply_strategy, **kwargs)
+        return StrategyApplyWorker(request_id, apply_strategy=apply_strategy or self.apply_strategy, **kwargs)
 
     def create_page_initial_state_worker(self, request_id: int, *, parent=None):
         from blockcheck.workers import BlockcheckInitialStateWorker
@@ -81,12 +81,12 @@ class BlockcheckFeature:
             **kwargs,
         )
 
-    def create_user_domain_action_worker(self, request_id: int, **kwargs):
+    def create_user_domain_action_worker(self, request_id: int, *, run_user_domain_action=None, **kwargs):
         from blockcheck.workers import BlockcheckUserDomainActionWorker
 
         return BlockcheckUserDomainActionWorker(
             request_id,
-            run_user_domain_action=self.run_user_domain_action,
+            run_user_domain_action=run_user_domain_action or self.run_user_domain_action,
             **kwargs,
         )
 

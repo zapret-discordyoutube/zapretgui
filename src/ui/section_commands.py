@@ -75,10 +75,34 @@ class BlockcheckCommands(_Adapter):
     def create_blockcheck_worker(self, **request):
         def _run(worker) -> None:
             outcome = self._commands.run("check run", attachment=worker)
-            if not outcome.ok and outcome.name == "check run" and not outcome.data.get("stopped") and "уже идёт" in outcome.text:
+            if outcome.data.get("busy"):
                 worker.finished.emit({"failed": True, "error": outcome.text})  # an agent's check is running
 
         return self._core.create_blockcheck_worker(run_by_command=_run, **request)
+
+    def create_strategy_scan_worker(self, **request):
+        def _run(worker) -> None:
+            outcome = self._commands.run("check find", attachment=worker)
+            if outcome.data.get("busy"):  # an agent's check is running
+                worker.refuse(outcome.text)
+
+        return self._core.create_strategy_scan_worker(run_by_command=_run, **request)
+
+    def create_strategy_apply_worker(self, request_id: int, **request):
+        return self._core.create_strategy_apply_worker(
+            request_id, apply_strategy=lambda **row: payload_of(self._commands.run("check apply", attachment=row)), **request
+        )
+
+    def create_user_domain_action_worker(self, request_id: int, **request):
+        return self._core.create_user_domain_action_worker(
+            request_id,
+            run_user_domain_action=lambda action, domain: payload_of(self._commands.run("check sites", attachment=(action, domain))),
+            **request,
+        )
+
+    def write_working_address(self, host: str, ip: str, closed: str = "") -> bool:
+        """«Записать в hosts» in the outcome of the search. Called in the background."""
+        return self._commands.run("hosts spare", host, options={"--address": ip, "--closed": closed}).ok
 
 
 class FakesCommands:

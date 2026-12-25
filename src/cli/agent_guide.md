@@ -27,6 +27,8 @@ exe\zapret-cli.exe profile strategy "Twitch" --set "General ALT9" --json
 exe\zapret-cli.exe dns domain rutracker.org
 exe\zapret-cli.exe hosts list --json
 exe\zapret-cli.exe check run --json
+exe\zapret-cli.exe check find rutracker.org --json
+exe\zapret-cli.exe check apply --json
 exe\zapret-cli.exe telegram status --json
 exe\zapret-cli.exe settings list --json
 exe\zapret-cli.exe orchestra sites youtube --json
@@ -53,6 +55,8 @@ exe\zapret-cli.exe log 100
 - `stop` выключает обход блокировок, `exit` закрывает программу: без просьбы человека их не давайте.
 - `profile delete`, `preset delete` и `preset reset` нельзя отменить. Перед опытами сделайте копию: `preset copy <имя>`.
 - `orchestra clear-learned` стирает всё, что оркестратор подобрал сам: только по просьбе человека.
-- `check run` идёт несколько минут, остановить его: `check stop` из другой консоли.
+- `check run` (что блокирует провайдер) и `check find <сайт>` (подбор стратегии) идут минутами. Ход виден в `check status`,
+  остановить их: `check stop` из другой консоли. На время подбора обход выключается, потом включается снова, если работал.
+- `check find` ничего не записывает. Найденное записывает в пресет `check apply`, или сразу `check find <сайт> --apply`.
 - `hosts write` заменяет файл hosts целиком, `settings set defender-off on` выключает защиту Windows: только по просьбе человека.
 - Чего в списке команд нет, то пока делается только в окне.

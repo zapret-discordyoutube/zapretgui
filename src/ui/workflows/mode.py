@@ -77,15 +77,18 @@ def resolve_mode_context_page_for_method(current_page_name: PageName | None, met
 
 
 def redirect_to_preset_setup_page_for_method(window, method: str) -> None:
+    from ui.window_ui_session import get_window_ui_session
+
     current = get_current_page(window)
 
     mode_context_pages = get_mode_context_pages(window)
 
+    page_host = getattr(get_window_ui_session(window), "page_host", None)
+    current_page_name = page_host.page_name_of(current) if page_host is not None and current is not None else None
     if current is not None and current not in mode_context_pages:
-        return
-    current_page_name = getattr(current, "_page_registry_name", None)
-    if not isinstance(current_page_name, PageName):
-        current_page_name = None
+        # Режим меняют и снаружи (zapret-cli), пока открыта любая страница: страница прежнего режима не остаётся.
+        if page_host is None or current_page_name is None or page_host.is_page_allowed(current_page_name):
+            return
 
     show_page(
         window,

@@ -79,7 +79,7 @@ class BlockcheckWorkerArchitectureTests(unittest.TestCase):
         self.assertTrue(hasattr(strategy_scan_worker.StrategyScanWorker, "finished"))
         self.assertIn("finished = pyqtSignal(object)", worker_source)
         self.assertIn("self.finished.emit(report)", worker_source)
-        run_source = inspect.getsource(strategy_scan_worker.StrategyScanWorker.run)
+        run_source = inspect.getsource(strategy_scan_worker.StrategyScanWorker.run_scan)
         self.assertLess(run_source.index("_close_run_log_action"), run_source.index("self.finished.emit(report)"))
 
     def test_blockcheck_run_workers_leave_thread_ownership_to_shared_runtime(self) -> None:

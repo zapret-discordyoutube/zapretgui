@@ -53,9 +53,12 @@ class StrategyScanWorker(QObject):
         close_run_log: Callable[[object], None],
         load_fakes_catalog: Callable[[], object] | None = None,
         environment_factory: Callable[..., object] | None = None,
+        run_by_command: Callable[["StrategyScanWorker"], object] | None = None,
         parent=None,
     ):
         super().__init__(parent)
+        # Со страницы подбор ведёт команда «check find»: она зовёт run_scan() в этом же потоке.
+        self._run_by_command = run_by_command
         self._target = target
         self._mode = mode
         self._scan_protocol = scan_protocol
@@ -81,6 +84,21 @@ class StrategyScanWorker(QObject):
     # --- Поток подбора -----------------------------------------------------------
 
     def run(self):
+        if self._run_by_command is None:
+            self.run_scan()
+        else:
+            self._run_by_command(self)
+
+    def refuse(self, reason: str) -> None:
+        """Подбор не начнётся (уже идёт чужая проверка): странице нужен обычный конец с причиной."""
+        from blockcheck.scan_models import StrategyScanReport
+
+        self.cancel_runtime_restore()  # Zapret этот подбор не выключал
+        report = StrategyScanReport(target=self._target, total_tested=0, cancelled=True, scan_protocol=self._scan_protocol, fatal_error=str(reason))
+        self.scan_finished.emit(report)
+        self.finished.emit(report)
+
+    def run_scan(self):
         # Флаг остановки не сбрасывается: «Остановить», нажатое, пока подбор ждал
         # очереди, должно сработать, а не потеряться при старте потока.
         self._running = True

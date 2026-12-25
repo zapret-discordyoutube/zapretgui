@@ -1,13 +1,37 @@
-"""check run / stop: BlockCheck, what the provider blocks and how."""
+"""check run / find / apply / stop: what the provider blocks, and which strategy opens a site."""
 
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
+from typing import Any
 
-from cli.model import Command, CommandCall, CommandFailed, CommandResult
+from blockcheck import running_checks
+from cli.commands import launch
+from cli.model import EXIT_USAGE, Command, CommandCall, CommandFailed, CommandResult
+from cli.names import pick_one
 
-_lock = threading.Lock()
-_running: list = []
+BUSY = "Проверка уже идёт. Остановить её: check stop."
+SHOWN_STRATEGIES = 10
+MODES = ("quick", "standard", "full")
+
+_last_lock = threading.Lock()
+_last_found: list[Any] = []  # strategies of the last search that opened the site: «check apply» takes them from here
+
+
+@contextmanager
+def _registered(kind: str, worker, call: CommandCall, target: str = ""):
+    try:
+        check = running_checks.begin(kind, worker, from_window=call.from_window, target=target)
+    except running_checks.CheckBusy:
+        raise CommandFailed(BUSY, data={"busy": True}) from None
+    try:
+        yield check
+    finally:
+        running_checks.end(check)
+
+
+# ---- BlockCheck
 
 
 def run(core, call: CommandCall) -> CommandResult:
@@ -18,17 +42,12 @@ def run(core, call: CommandCall) -> CommandResult:
         worker = core.blockcheck.create_blockcheck_worker(
             scope=SCOPE_FULL if call.has("--full") else SCOPE_ALL, user_domains=list(call.words), ask_outside=call.has("--ask-outside"),
         )
-    with _lock:
-        if _running:
-            raise CommandFailed("Проверка уже идёт. Остановить её: check stop.")
-        _running.append(worker)
     box: list = []
     worker.finished.connect(box.append)
-    try:
+    with _registered(running_checks.SITES, worker, call, call.text) as check:
+        if not call.from_window:
+            worker.progress.connect(lambda step, done, total: check.progress.update(step=str(step), done=int(done), total=int(total)))
         worker.run_check()
-    finally:
-        with _lock:
-            _running.remove(worker)
     report = box[0] if box else None
     if report is None:
         raise CommandFailed("Проверка остановлена.", data={"stopped": True})
@@ -40,16 +59,231 @@ def run(core, call: CommandCall) -> CommandResult:
     return CommandResult(text, {} if call.from_window else {"report": to_plain(report)}, payload=report)
 
 
+# ---- the search for a strategy
+
+
+def _protocols() -> dict[str, str]:
+    from blockcheck.strategy_search.probe_profile import PROTOCOL_STUN_VOICE, PROTOCOL_TCP_HTTPS, PROTOCOL_UDP_GAMES
+
+    return {"site": PROTOCOL_TCP_HTTPS, "voice": PROTOCOL_STUN_VOICE, "games": PROTOCOL_UDP_GAMES}
+
+
+def _one_of(call: CommandCall, option: str, values, default: str) -> str:
+    value = call.option(option).lower() or default
+    if value not in values:
+        raise CommandFailed(f"{option} бывает: {', '.join(values)}.", code=EXIT_USAGE)
+    return value
+
+
+def _strategy_data(result) -> dict:
+    return {
+        "id": result.strategy_id,
+        "name": result.strategy_name,
+        "protocol": result.scan_protocol,
+        "time_ms": round(float(result.time_ms or 0)),
+        "lines": list(result.apply_lines),
+    }
+
+
+def _rows(results) -> list[dict]:
+    return [
+        {"name": item.strategy_name, "success": bool(item.success), "time_ms": item.time_ms, "protocol": item.scan_protocol}
+        for item in results
+    ]
+
+
+def _best(results) -> list:
+    """What the button «Применить лучшую» writes: the fastest for the site and, when found, the fastest for its QUIC."""
+    from blockcheck.strategy_scan_page_plans import best_per_protocol
+
+    return [results[index] for index in best_per_protocol(_rows(results))]
+
+
+def _found_text(found, target: str) -> str:
+    lines = [f"Нашлось надёжных стратегий для {target}: {len(found)}."]
+    ordered = sorted(found, key=lambda item: float(item.time_ms or 0) or 1e12)
+    lines += [f"  {item.strategy_name}: ответ за {float(item.time_ms or 0):.0f} мс" for item in ordered[:SHOWN_STRATEGIES]]
+    if len(ordered) > SHOWN_STRATEGIES:
+        lines.append(f"  … и ещё {len(ordered) - SHOWN_STRATEGIES}")
+    return "\n".join(lines)
+
+
+def _was_running(core) -> bool:
+    return core.launch_control.phase() in {"starting", "running"}
+
+
+def _start_again(core) -> str:
+    """The search switches Zapret off for its measurements; whoever had it on gets it back."""
+    try:
+        core.in_window_thread(core.launch_control.phase)  # the stop made by the search reaches the state in the window thread
+        return launch.start(core, CommandCall()).text
+    except CommandFailed as exc:
+        return f"Вернуть обход не удалось: {exc}"
+
+
+def find(core, call: CommandCall) -> CommandResult:
+    if call.attachment is not None:  # the button «Начать подбор»: the page listens to the worker itself
+        with _registered(running_checks.STRATEGY, call.attachment, call):
+            call.attachment.run_scan()
+        return CommandResult("Подбор закончен.")
+
+    protocols = _protocols()
+    protocol = protocols[_one_of(call, "--protocol", tuple(protocols), "site")]
+    plan = core.blockcheck.plan_scan_start(
+        raw_target_input=call.text, scan_protocol=protocol, udp_games_scope="all",
+        mode=_one_of(call, "--mode", MODES, "quick"), starting_status_text="",
+    )
+    if not call.words and protocol == protocols["site"]:
+        raise CommandFailed("Назовите сайт: check find rutracker.org.", code=EXIT_USAGE)
+    was_running = _was_running(core)
+    worker = core.blockcheck.create_strategy_scan_worker(
+        target=plan.target, mode=plan.mode, scan_protocol=plan.scan_protocol, udp_games_scope=plan.udp_games_scope,
+        from_start=call.has("--from-start"), shutdown_sync=core.runtime.shutdown_sync_from_worker,
+    )
+    box: list = []
+    worker.scan_finished.connect(box.append)
+    worker.continue_question.connect(lambda _reason: worker.answer_continue(call.has("--even-if-open")))
+    with _registered(running_checks.STRATEGY, worker, call, plan.target) as check:
+        worker.phase_changed.connect(lambda text: check.progress.update(phase=str(text)))
+        worker.strategy_started.connect(lambda name, index, total: check.progress.update(strategy=str(name), done=int(index), total=int(total)))
+        worker.run_scan()
+    report = box[0] if box else None
+    if report is None:
+        failure = CommandFailed("Подбор упал: причина в журнале (log).")
+        return _finish(core, call, failure, start=was_running and not check.keep_runtime)
+    return _finish(core, call, _search_result(core, call, report), start=was_running and not check.keep_runtime)
+
+
+def _search_result(core, call: CommandCall, report) -> CommandResult | CommandFailed:
+    from blockcheck.strategy_scan_page_plans import build_panel_outcome
+
+    tried = [*report.working_strategies, *report.failed_strategies]
+    outcome = build_panel_outcome(report, _rows(tried))
+    # a site that opens without a bypass "works" with every strategy: there is nothing to write
+    found = [] if report.baseline_accessible else [item for item in report.working_strategies if item.success and item.apply_lines]
+    with _last_lock:
+        _last_found[:] = found
+    data = {
+        "target": report.target,
+        "outcome": outcome.kind,
+        "tested": report.total_tested,
+        "available": report.total_available,
+        "seconds": round(report.elapsed_seconds, 1),
+        "strategies": [_strategy_data(item) for item in found],
+        "quic": report.quic_state,
+        "hosts_suggestion": list(report.hosts_suggestion),
+        "applied": [],
+    }
+    if found:
+        text = _found_text(found, report.target)
+        if call.has("--apply"):
+            applied = [_write(core, item) for item in _best(found)]
+            data["applied"] = [item.data for item in applied]
+            text = "\n".join([text, *(item.text for item in applied)])
+        else:
+            text += "\nЗаписать лучшую в пресет: check apply. Другую: check apply <имя>."
+        return CommandResult(text, data)
+    text = f"{report.target}: {outcome.detail}"
+    if len(report.hosts_suggestion) >= 2:
+        address, host = report.hosts_suggestion[:2]
+        text += f"\nУ сайта отвечает другой адрес. Записать его в hosts: hosts spare {host} --address {address}"
+    return CommandResult(text, data) if outcome.kind == "open" else CommandFailed(text, data=data)
+
+
+def _finish(core, _call: CommandCall, result: CommandResult | CommandFailed, *, start: bool) -> CommandResult:
+    tail = _start_again(core) if start else ""
+    if isinstance(result, CommandFailed):
+        raise CommandFailed("\n".join(part for part in (str(result), tail) if part), code=result.code, data=result.data)
+    return CommandResult("\n".join(part for part in (result.text, tail) if part), result.data)
+
+
+# ---- «Применить»
+
+
+def _write(core, item) -> CommandResult:
+    from settings.mode import ZAPRET2_MODE
+
+    result = core.blockcheck.apply_strategy(
+        strategy_args=item.strategy_args, strategy_name=item.strategy_name, scan_target=item.target,
+        scan_protocol=item.scan_protocol, apply_lines=tuple(item.apply_lines),
+    )
+    verb = "обновлён профиль" if result.operation == "updated" else "создан профиль"
+    lines = [f"«{result.strategy_name}» записана в пресет {result.selected_file_name}, {verb}: {result.applied_profile}."]
+    lines += [str(warning) for warning in result.blob_warnings]
+    right_mode = core.launch_method() == ZAPRET2_MODE
+    if not right_mode:
+        lines.append("Это пресет режима Zapret 2, а сейчас включён другой режим: стратегия заработает после mode set zapret2.")
+    return CommandResult(
+        "\n".join(lines),
+        {
+            "strategy": result.strategy_name, "preset": result.selected_file_name, "profile": result.applied_profile,
+            "operation": result.operation, "works_in_current_mode": right_mode,
+        },
+        payload=result,
+    )
+
+
+def apply(core, call: CommandCall) -> CommandResult:
+    if call.attachment is not None:  # the button «Применить»: the page hands over the row that was pressed
+        result = core.blockcheck.apply_strategy(**call.attachment)
+        return CommandResult("Стратегия записана в пресет.", payload=result)
+    with _last_lock:
+        found = list(_last_found)
+    if not found:
+        raise CommandFailed("Применять нечего: сначала найдите стратегию, check find <сайт>.")
+    chosen = [pick_one(call.text, found, names=lambda item: (item.strategy_name, item.strategy_id), what="Стратегия")] if call.words else _best(found)
+    written = [_write(core, item) for item in chosen]
+    return CommandResult("\n".join(item.text for item in written), {"applied": [item.data for item in written]})
+
+
+# ---- both
+
+
+def status(_core, _call: CommandCall) -> CommandResult:
+    checks = running_checks.active()
+    if not checks:
+        return CommandResult("Проверка не идёт.", {"running": []})
+    lines, data = [], []
+    for check in checks:
+        progress = dict(check.progress)
+        name = "Подбор стратегии" if check.kind == running_checks.STRATEGY else "Проверка сайтов"
+        steps = f"{progress['done']} из {progress['total']}" if progress.get("total") else ""
+        lines.append(", ".join(part for part in (f"{name} {check.target}".strip(), steps, str(progress.get("phase") or "")) if part))
+        data.append({"kind": check.kind, "target": check.target, "from_window": check.from_window, **progress})
+    return CommandResult("\n".join(lines), {"running": data})
+
+
 def stop(_core, _call: CommandCall) -> CommandResult:
-    with _lock:
-        workers = list(_running)
-    for worker in workers:
-        worker.stop()
-    return CommandResult("Проверка останавливается." if workers else "Проверка не идёт.", {"stopped": len(workers)})
+    stopped = running_checks.stop_all()
+    return CommandResult("Проверка останавливается." if stopped else "Проверка не идёт.", {"stopped": stopped})
+
+
+def sites(core, call: CommandCall) -> CommandResult:
+    """The own sites of a person on the tab «Проверка сайтов»."""
+    if call.attachment is not None:
+        action, domain = call.attachment
+        return CommandResult("Готово.", payload=core.blockcheck.run_user_domain_action(action, domain))
+    add, remove = call.option("--add"), call.option("--remove")
+    if add:
+        added = core.blockcheck.run_user_domain_action("add", add)
+        if not added:
+            raise CommandFailed(f"«{add}» не добавлен: это не адрес сайта или он уже в списке.")
+        if not isinstance(added, str):
+            raise CommandFailed(f"«{add}» не добавлен: это не видеосервер, проверять его незачем. Добавьте youtube.com.")
+    if remove:
+        core.blockcheck.run_user_domain_action("remove", remove)
+    names = [str(name) for name in core.blockcheck.load_page_initial_state().user_domains]
+    return CommandResult("\n".join(names) or "Своих сайтов в проверке нет.", {"sites": names})
 
 
 COMMANDS = (
     Command(("check", "run"), "BlockCheck: что блокирует провайдер (это несколько минут)", run, usage="[сайты]", takes_words=True,
             flags=("--full", "--ask-outside"), changes=True),
-    Command(("check", "stop"), "остановить BlockCheck", stop, changes=True),
+    Command(("check", "find"), "подобрать стратегию для сайта (минуты; обход на это время выключается)", find, usage="<сайт>",
+            takes_words=True, flags=("--apply", "--from-start", "--even-if-open"), options=("--protocol", "--mode"), changes=True),
+    Command(("check", "apply"), "записать найденную стратегию в пресет Zapret 2 (без имени: лучшую)", apply, usage="[стратегия]",
+            takes_words=True, changes=True, writes=True),
+    Command(("check", "status"), "идёт ли проверка и на каком она шаге", status),
+    Command(("check", "stop"), "остановить проверку или подбор", stop, changes=True),
+    Command(("check", "sites"), "свои сайты для проверки", sites, options=("--add", "--remove"), changes=True),
 )

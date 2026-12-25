@@ -475,6 +475,17 @@ def test_release_notes_show_bold_code_and_links_instead_of_the_markdown_marks() 
     assert 'href="https://a.b/c"' in html
 
 
+def test_release_notes_show_a_block_of_commands_as_typed() -> None:
+    """22.0.1.105: the window printed the ```text marks and glued the commands to the ordinary text."""
+    from updater.ui.plans import release_notes_body_html
+
+    html = release_notes_body_html("Команды:\n\n```text\nexe\\zapret-cli.exe status\n  - <имя> **x**\n```\n\n- дальше\n", accent_hex="#000")
+    assert "`" not in html and ">text" not in html
+    assert "exe\\zapret-cli.exe status\n  - &lt;имя&gt; **x**</pre>" in html
+    assert html.count("<li") == 1
+    assert "status</pre>" in release_notes_body_html("```\nstatus", accent_hex="#000")  # a block left open is still shown
+
+
 def test_release_notes_markup_does_not_leak_into_code_or_let_html_through() -> None:
     from updater.ui.plans import release_notes_body_html
 
