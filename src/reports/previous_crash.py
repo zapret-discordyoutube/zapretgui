@@ -206,9 +206,13 @@ def find(path: Path, *, alive=_alive, fault=_windows_fault, dumped=_dumped) -> d
     code, module = found.get("code", ""), found.get("module", "")
     # ошибку доступа внутри ctypes Python переживает, а след остаётся (проверено на win10): без записи Windows это не
     # доказанное падение, программу могли и закрыть
+    from platforms.windows.strangers import text as strangers
+
+    around = strangers()
     log(f"Прошлый запуск (PID {session.pid}, начат {session.started}) {'упал' if found else 'закрылся без отметки, возможно упал'}: "
         + (f"код {code} в {module}+{found.get('offset', '')}" if found else f"{session.trace[0]}; {missing}".rstrip("; "))
         + (f"\n  снимок Windows, модули в стеке упавшего потока: {' < '.join(dump['stack'])}" if dump else "")
+        + (f"\n  {around}" if around else "")
         + "".join(f"\n  {line.strip()}" for line in session.trace[1:9]), "WARNING")
     return {"error": "native", "code": code, "module": module, "offset": found.get("offset", ""), "started": session.started,
             "event": missing, "trace": session.trace, "dump": bool(dump), "stack": dump.get("stack") or []}

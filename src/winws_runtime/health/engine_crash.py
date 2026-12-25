@@ -43,7 +43,9 @@ def report_engine_crash(process_name: str, code: int, summary: dict) -> threadin
     def work() -> None:
         record = crash_record(process_name)
         hex_code = f"0x{int(code) & 0xFFFFFFFF:08X}"
-        log(f"Падение {process_name} ({hex_code}), запись Windows: {record or 'не появилась'}", "WARNING")
+        from platforms.windows.strangers import text as strangers
+
+        log("; ".join(filter(None, (f"Падение {process_name} ({hex_code}), запись Windows: {record or 'не появилась'}", strangers()))), "WARNING")
         from reports.public import request_log_upload
 
         request_log_upload("engine", summary)
