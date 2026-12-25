@@ -51,6 +51,7 @@ from winws_runtime.health.silent_exit_probe import (
     probe_silent_exit,
 )
 from winws_runtime.health.winws_output import explain_list_registration_failure, relevant_error_line
+from winws_runtime.engine.driver import wait_leaving_drivers
 from winws_runtime.engine.process_control import adopt_engine_process, stop_process
 from winws_runtime.engine.startup import (
     DEFAULT_SETTLE_SECONDS,
@@ -1435,6 +1436,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         log("Драйвер обхода выгружается, и держит его только прежний движок: останавливаем его и запускаем новый", "INFO")
         if not self._stop_process_only_locked():
             return False
+        wait_leaving_drivers()
         return self._start_from_preset_file_locked(preset_path, strategy_name, force_cleanup=True, retry_count=1)
 
     def _fast_switch_process_init_retry_allowed(self, exit_code: int) -> bool:

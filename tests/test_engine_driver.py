@@ -388,5 +388,33 @@ class NoRegistryTamperingTests(unittest.TestCase):
             self.assertNotIn("sc.exe", source, module.__name__)
 
 
+class WaitLeavingDriversTests(unittest.TestCase):
+    """win10 2026-12-26: an engine started while a foreign driver was still leaving met its filters and closed."""
+
+    def _wait(self, leaves_after: int | None) -> tuple[bool, FakeClock]:
+        clock, asked = FakeClock(), []
+
+        def query(name: str):
+            if name != "WinDivert":
+                return None
+            asked.append(name)
+            leaving = leaves_after is None or len(asked) <= leaves_after
+            return winapi.ServiceInfo(name, winapi.SERVICE_STOP_PENDING, 4, FOREIGN_DRIVER) if leaving else None
+
+        with patch.object(winapi, "query_service", side_effect=query):
+            return driver.wait_leaving_drivers(clock=clock.clock, sleep=clock.sleep), clock
+
+    def test_waits_until_windows_has_removed_it(self) -> None:
+        gone, clock = self._wait(5)
+        self.assertTrue(gone)
+        self.assertEqual(len(clock.sleeps), 5)
+
+    def test_does_not_wait_for_ever_and_not_at_all_without_a_leaving_driver(self) -> None:
+        gone, clock = self._wait(None)
+        self.assertFalse(gone)
+        self.assertLessEqual(clock.now, driver.DEFAULT_WAIT_SECONDS + 0.1)
+        self.assertEqual(self._wait(0)[1].sleeps, [])
+
+
 if __name__ == "__main__":
     unittest.main()

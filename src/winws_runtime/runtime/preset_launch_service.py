@@ -471,10 +471,12 @@ class PresetLaunchService:
                         runner.handoff = bool(leaving_engine_pids())
                     elif handoff and is_leaving_driver((getattr(runner, "last_exit_info", None) or {}).get("exit_code")):
                         # драйвер выгружают, а держит его прежний движок: рядом с ним новый не запустится
+                        from winws_runtime.engine.driver import wait_leaving_drivers
                         from winws_runtime.runtime.system_ops import stop_previous_engines_runtime
 
                         log("Драйвер обхода выгружается, его держит прежний движок — останавливаем его", "INFO")
                         stop_previous_engines_runtime(0)
+                        wait_leaving_drivers()
                         handoff = runner.handoff = False
                     if start_reason:
                         log(

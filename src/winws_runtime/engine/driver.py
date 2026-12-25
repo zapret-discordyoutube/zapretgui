@@ -257,6 +257,32 @@ def _wait_until(
         sleep(_POLL_INTERVAL_SECONDS)
 
 
+def wait_leaving_drivers(
+    wait_seconds: float = DEFAULT_WAIT_SECONDS,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Дождаться, пока Windows уберёт драйверы, которые уже выгружаются, свои и чужие. True — таких не осталось.
+
+    Движок, запущенный в этот миг, натыкается на фильтры уходящего драйвера и закрывается: win10 2026-12-26, смена
+    пресета после чужой сборки заняла 6 секунд вместо одной.
+    """
+
+    def gone() -> bool:
+        for name in DRIVER_SERVICE_NAMES:
+            info = winapi.query_service(name)
+            if info is not None and info.state == winapi.SERVICE_STOP_PENDING:
+                return False
+        return True
+
+    try:
+        return _wait_until(gone, wait_seconds=wait_seconds, clock=clock, sleep=sleep)
+    except winapi.WinApiError as exc:
+        log(f"Не удалось дождаться выгрузки драйвера: {exc}", "INFO")
+        return False
+
+
 def ensure_driver_startable(
     *,
     own_roots: Iterable[str] = (),
