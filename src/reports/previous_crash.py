@@ -163,7 +163,16 @@ def _program_started(session: Session) -> bool:
         return False
 
 
-def find(path: Path, *, alive=_alive, fault=_windows_fault) -> dict | None:
+def _dumped(pid: int) -> dict:
+    """Снимок падения от Windows (platforms.windows.crash_dumps): он есть, только если процесс действительно упал."""
+    if sys.platform != "win32":
+        return {}
+    from platforms.windows import crash_dumps
+
+    return crash_dumps.take(crash_dumps.find(Path(sys.executable).name, pid=pid))
+
+
+def find(path: Path, *, alive=_alive, fault=_windows_fault, dumped=_dumped) -> dict | None:
     """Сводка для отчёта о падении прошлого запуска; найденный сеанс отмечается, второй раз о нём не сообщают.
 
     Без следа и без записи Windows процесс закрыли снаружи (диспетчер задач, выключение компьютера, обновление): это не
@@ -187,6 +196,10 @@ def find(path: Path, *, alive=_alive, fault=_windows_fault) -> dict | None:
         return None
     found = dict(fault(session.pid))
     missing = found.pop("missing", "")
+    dump = dumped(session.pid)
+    if dump:
+        found = {**found, **{key: dump[key] for key in ("code", "module", "offset")}}
+        missing = ""
     if not found and not session.trace:
         log(f"Прошлый запуск (PID {session.pid}) закрыли снаружи: следов падения нет", "INFO")
         return None
@@ -195,6 +208,7 @@ def find(path: Path, *, alive=_alive, fault=_windows_fault) -> dict | None:
     # доказанное падение, программу могли и закрыть
     log(f"Прошлый запуск (PID {session.pid}, начат {session.started}) {'упал' if found else 'закрылся без отметки, возможно упал'}: "
         + (f"код {code} в {module}+{found.get('offset', '')}" if found else f"{session.trace[0]}; {missing}".rstrip("; "))
+        + (f"\n  снимок Windows, модули в стеке упавшего потока: {' < '.join(dump['stack'])}" if dump else "")
         + "".join(f"\n  {line.strip()}" for line in session.trace[1:9]), "WARNING")
     return {"error": "native", "code": code, "module": module, "offset": found.get("offset", ""), "started": session.started,
-            "event": missing, "trace": session.trace}
+            "event": missing, "trace": session.trace, "dump": bool(dump), "stack": dump.get("stack") or []}

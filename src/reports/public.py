@@ -42,6 +42,7 @@ def set_enabled(value: bool) -> None:
         start()
     else:
         stop()
+        _ask_windows_for_dumps(False)
 
 
 def _may_run() -> bool:
@@ -117,6 +118,7 @@ class Service:
         from config.runtime_layout import APPLICATION_PATHS
         from reports.previous_crash import find, frames
 
+        _ask_windows_for_dumps()
         summary = find(Path(APPLICATION_PATHS.crash_logs_dir) / "faulthandler.log")
         if summary:
             what = f"{summary['code']} {summary['module']}".strip() or str(summary["trace"][0])
@@ -225,6 +227,25 @@ class Service:
 
     def _payload(self, events: list[dict]) -> dict:
         return {"schema": 1, "install_id": self.install_id, "app": self.app, "sent_at": int(self.clock()), "events": events}
+
+
+def _ask_windows_for_dumps(wanted: bool = True) -> None:
+    """Со следующего падения Windows оставит снимок: по нему видно, какой модуль виноват (reports.minidump).
+
+    Только для собранной программы: из исходников это был бы python.exe, то есть все программы на Python сразу.
+    """
+    import sys
+
+    from config.runtime_layout import is_packaged_runtime
+
+    if sys.platform != "win32" or not is_packaged_runtime():
+        return
+    try:
+        from platforms.windows import crash_dumps
+
+        (crash_dumps.enable if wanted else crash_dumps.disable)((Path(sys.executable).name,))
+    except Exception as e:
+        log(f"Снимки падений не {'включены' if wanted else 'выключены'}: {type(e).__name__}: {e}", "DEBUG")
 
 
 def _app_info() -> dict:
