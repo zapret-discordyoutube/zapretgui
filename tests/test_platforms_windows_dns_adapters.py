@@ -36,6 +36,38 @@ class _FakeIpHelper:
 GUID_TEXT = "{553DA581-A1E2-4F9E-BDEF-E3DC2C1CE39F}"
 
 
+class OldWindowsTests(unittest.TestCase):
+    """Windows 10 до 2004 (сборки 17763…18363): вызовов для DNS адаптера нет, страница «Настройка DNS» не работала совсем."""
+
+    def test_reading_goes_to_the_registry_and_writing_to_netsh(self) -> None:
+        from types import SimpleNamespace
+
+        from platforms.windows import dns_adapters_old as old
+
+        stored, sent = {False: "9.9.9.9,149.112.112.112", True: ""}, []
+        adapter = SimpleNamespace(guid=GUID_TEXT, index=12, ipv6_index=7)
+        with patch.object(winapi, "_iphlpapi", return_value=object()), \
+                patch.object(winapi, "list_interfaces", return_value=[adapter]), \
+                patch.object(old, "read_name_server", lambda guid, ipv6: stored[ipv6]), \
+                patch.object(old.write_dns, "__kwdefaults__", {"run": sent.append}):
+            found = winapi.read_static_dns(GUID_TEXT.lower())
+            winapi.write_dns(GUID_TEXT, ["1.1.1.1", "1.0.0.1"], ipv6=False)
+            winapi.write_dns(GUID_TEXT, [], ipv6=True)
+        self.assertEqual((found.ipv4, found.ipv6), (("9.9.9.9", "149.112.112.112"), ()))
+        self.assertEqual([" ".join(command) for command in sent], [
+            "interface ipv4 set dnsservers name=12 source=static address=1.1.1.1 register=primary validate=no",
+            "interface ipv4 add dnsservers name=12 address=1.0.0.1 index=2 validate=no",
+            "interface ipv6 set dnsservers name=7 source=dhcp",
+        ])
+
+    def test_an_adapter_without_ipv6_is_no_failure_and_a_lost_adapter_is(self) -> None:
+        from platforms.windows import dns_adapters_old as old
+
+        old.write_dns(0, ("2606:4700::1111",), ipv6=True, run=self.fail)
+        with self.assertRaises(winapi.DnsBackendError):
+            old.write_dns(0, ("1.1.1.1",), ipv6=False, run=self.fail)
+
+
 class DnsWinApiTests(unittest.TestCase):
     def test_an_adapter_without_ipv6_still_tells_its_ipv4_dns(self) -> None:
         """Windows answers 2 for the IPv6 half when IPv6 is switched off on the adapter (checked on Windows 10)."""

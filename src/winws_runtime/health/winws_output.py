@@ -79,7 +79,8 @@ def iter_diagnostic_lines(output: str) -> Iterator[str]:
     for raw_line in str(output or "").splitlines():
         line = raw_line.strip()
         # запись движка о своём падении (адреса и регистры) нужна журналу, а причиной для человека не служит
-        if line and not is_banner_line(line) and not line.startswith("CRASH "):
+        # «load: 10 s, 81 Mbit/s…» — замер нагрузки: журнал называл его причиной остановки winws.exe (22.0.1.106)
+        if line and not is_banner_line(line) and not line.startswith(("CRASH ", "load: ")):
             yield line
 
 

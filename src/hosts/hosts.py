@@ -682,7 +682,8 @@ class HostsManager:
             log(
                 f"apply_service_dns_selections: у сервисов {', '.join(blocked)} не отвечает ни один посредник: "
                 f"{', '.join(dead) or 'рабочих адресов не осталось после прошлой проверки'}",
-                "WARNING",
+                # не беда программы: следом спрашиваются свежие адреса, а итог видит человек
+                "INFO",
             )
             return False
         if dead:
@@ -691,13 +692,13 @@ class HostsManager:
                 log(
                     f"Hosts: у сервисов {', '.join(thinned)} часть имён осталась без посредника ({', '.join(dead)}) — "
                     "эти имена не записаны, остальные идут через живых",
-                    "WARNING",
+                    "INFO",
                 )
             if stranded:
                 log(
                     f"Hosts: у сервисов {', '.join(stranded)} не отвечает ни один посредник ({', '.join(dead)}) — "
                     "их имена не записаны, сайты идут обычным путём через обход",
-                    "WARNING",
+                    "INFO",
                 )
             selected_rows = [
                 (domain, ip) for domain, ip in selected_rows if str(ip).strip().casefold() not in dead_keys
