@@ -105,6 +105,11 @@ class AboutHelpAccessibilityTests(unittest.TestCase):
                 self.actions[action_name] = action_fn
                 return None
 
+            def open_place(self, name):
+                return PLACES[name].open()
+
+        from about.links import PLACES
+
         feature = _Feature()
         kwargs = build_about_page_kwargs(
             page_name=PageName.ABOUT,

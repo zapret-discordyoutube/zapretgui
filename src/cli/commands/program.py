@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import time
 
 from blockcheck import running_checks
-from cli.model import Command, CommandCall, CommandFailed, CommandResult
+from cli.model import EXIT_USAGE, Command, CommandCall, CommandFailed, CommandResult
 
 PHASE_WORDS = {
     "autostart_pending": "готовится автозапуск",
@@ -16,6 +17,7 @@ PHASE_WORDS = {
     "stopped": "остановлен",
 }
 LOG_LINES_DEFAULT = 50
+WINWS_ROWS = 200
 LOG_LINES_MAX = 5000
 LOG_TAIL_BYTES = 4 * 1024 * 1024
 WINDOW_ANSWER_TIMEOUT_S = 3.0
@@ -107,7 +109,34 @@ def log_tail(_core, call: CommandCall) -> CommandResult:
     return CommandResult("\n".join(lines), {"file": str(LOG_FILE), "lines": lines})
 
 
+def winws_log(_core, call: CommandCall) -> CommandResult:
+    """The journal of the engine sorted by connections: the page «Анализатор» and an agent read the same."""
+    from winws_log_analyzer.parser import parse_winws_log_file
+
+    if call.attachment is not None:
+        path, progress, cancelled = call.attachment
+        return CommandResult("", payload=parse_winws_log_file(path, progress_cb=progress, cancel_cb=cancelled))
+    path = call.option("--from")
+    if not path or not os.path.isfile(path):
+        raise CommandFailed("log winws --from ФАЙЛ [часть имени сайта]: файл не найден.", code=EXIT_USAGE)
+    result = parse_winws_log_file(path)
+    wanted = call.text.casefold()
+    rows = [
+        {
+            "site": item.hostname, "address": item.remote_ip, "port": item.remote_port, "protocol": item.proto, "kind": item.l7proto,
+            "profiles": list(item.profile_names), "packets": item.packets_total, "verdicts": dict(item.verdict_counts), "applied": list(item.lua_applied),
+        }
+        for item in result.connections
+        if not wanted or wanted in f"{item.hostname} {item.remote_ip}".casefold()
+    ]
+    rows.sort(key=lambda row: -row["packets"])
+    lines = [f"Пакетов {result.packets_total}, соединений {len(result.connections)}, показано {min(len(rows), WINWS_ROWS)} из {len(rows)}"]
+    lines += [f"{row['site'] or row['address']}:{row['port']} {row['protocol']}  пакетов {row['packets']}  {', '.join(row['profiles'])}" for row in rows[:WINWS_ROWS]]
+    return CommandResult("\n".join(lines), {"file": path, "packets": result.packets_total, "connections": rows[:WINWS_ROWS], "found": len(rows)})
+
+
 COMMANDS = (
+    Command(("log", "winws"), "журнал движка по соединениям", winws_log, usage="[сайт]", takes_words=True, options=("--from",)),
     Command(("status",), "что сейчас с обходом: фаза, режим, пресет, ошибка", status),
     Command(("version",), "версия программы", version),
     Command(("log",), f"последние строки журнала (без числа: {LOG_LINES_DEFAULT})", log_tail, usage="[строк]", takes_words=True),

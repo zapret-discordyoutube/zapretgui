@@ -709,6 +709,9 @@ class ProfileFeature:
     def move_preset_profile_to_end(self, launch_method: str, profile_key: str) -> PresetProfileMoveResult | None:
         return self._commands().move_preset_profile_to_end(self, launch_method, profile_key)
 
+    def get_preset_program_rule(self, launch_method: str):
+        return self._commands()._profile_preset_service(self, launch_method).get_preset_program_rule()
+
     def set_preset_program_rule(self, launch_method: str, mode: str, programs):
         return self._commands()._profile_preset_service(self, launch_method).set_preset_program_rule(mode, programs)
 
@@ -873,7 +876,7 @@ class ProfileFeature:
 
         return ProfileDisplayOrderNoticeWorker(
             request_id,
-            self._commands().claim_display_order_notice,
+            self.claim_display_order_notice,
             parent=parent,
         )
 
@@ -959,6 +962,34 @@ class ProfileFeature:
             parent=parent,
         )
 
+    def run_folder_action(self, action: str, *args):
+        """Правка папок списка профилей: одно действие по имени."""
+        from profile import folders
+
+        if action == "reset":
+            # Сброс = дефолтные папки + раскладка живых профилей по начальному
+            # правилу; раскладку считает сервис выбранного launch_method.
+            assignments: dict[str, str] = {}
+            launch_method = str(args[0] or "") if args else ""
+            if launch_method:
+                try:
+                    service = self._commands()._profile_preset_service(self, launch_method)
+                    assignments = service.profile_folder_reset_assignments()
+                except Exception:
+                    assignments = {}
+            return folders.reset_profile_folders(assignments)
+        return {
+            "create": folders.create_profile_folder,
+            "rename": folders.rename_profile_folder,
+            "delete": folders.delete_profile_folder,
+            "move_step": folders.move_profile_folder_by_step,
+            "set_collapsed": folders.set_profile_folder_collapsed,
+            "set_collapsed_many": folders.set_profile_folders_collapsed,
+        }[action](*args)
+
+    def claim_display_order_notice(self) -> bool:
+        return self._commands().claim_display_order_notice()
+
     def create_profile_folder_action_worker(
         self,
         request_id: int,
@@ -973,40 +1004,21 @@ class ProfileFeature:
         context_extra: dict | None = None,
         parent=None,
     ):
-        from profile.folders import (
-            create_profile_folder,
-            delete_profile_folder,
-            load_profile_folder_state,
-            move_profile_folder_by_step,
-            rename_profile_folder,
-            reset_profile_folders,
-            set_profile_folder_collapsed,
-            set_profile_folders_collapsed,
-        )
-        from profile.profile_setup_loader import ProfileFolderActionWorker
+        from functools import partial
 
-        def _reset_profile_folders():
-            # Сброс = дефолтные папки + раскладка живых профилей по начальному
-            # правилу; раскладку считает сервис выбранного launch_method.
-            assignments: dict[str, str] = {}
-            if launch_method:
-                try:
-                    service = self._commands()._profile_preset_service(self, launch_method)
-                    assignments = service.profile_folder_reset_assignments()
-                except Exception:
-                    assignments = {}
-            return reset_profile_folders(assignments)
+        from profile.folders import load_profile_folder_state
+        from profile.profile_setup_loader import ProfileFolderActionWorker
 
         return ProfileFolderActionWorker(
             request_id,
             load_profile_folder_state,
-            create_profile_folder,
-            rename_profile_folder,
-            delete_profile_folder,
-            move_profile_folder_by_step,
-            set_profile_folder_collapsed,
-            set_profile_folders_collapsed,
-            _reset_profile_folders,
+            partial(self.run_folder_action, "create"),
+            partial(self.run_folder_action, "rename"),
+            partial(self.run_folder_action, "delete"),
+            partial(self.run_folder_action, "move_step"),
+            partial(self.run_folder_action, "set_collapsed"),
+            partial(self.run_folder_action, "set_collapsed_many"),
+            partial(self.run_folder_action, "reset", launch_method),
             action=action,
             folder_key=folder_key,
             name=name,

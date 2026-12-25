@@ -14,7 +14,10 @@ from main.window_startup_signal_setup import (
 
 
 def attach_app_runtime_to_window(window, app_runtime, *, page_actions_factory) -> None:
+    from ui.given_commands import use_commands
+
     features = app_runtime.features
+    use_commands(app_runtime.commands)
     if hasattr(window, "bind_status_message_sink"):
         window.bind_status_message_sink(app_runtime.state.ui.set_last_status_message)
     if hasattr(window, "bind_open_folder_worker_factory"):
@@ -56,10 +59,10 @@ def attach_app_runtime_to_window(window, app_runtime, *, page_actions_factory) -
 
 
 def create_open_folder_worker(*, parent=None):
-    from main.commands import open_program_folder
+    from ui.given_commands import ask
     from main.window_action_workers import WindowOpenFolderWorker
 
-    return WindowOpenFolderWorker(open_program_folder=open_program_folder, parent=parent)
+    return WindowOpenFolderWorker(open_program_folder=lambda: ask("open", "folder"), parent=parent)
 
 
 __all__ = ["attach_app_runtime_to_window"]

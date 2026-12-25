@@ -132,6 +132,8 @@ class Dispatcher:
             if section:
                 raise UsageError(f"Нет команды «{' '.join(words)}».\n{help_text(words[0])}")
             raise UsageError(f"Нет команды «{' '.join(words)}».")
+        if command.window_only and not from_window:
+            raise UsageError(f"Команду «{command.name}» даёт только окно программы.")
         unknown = sorted((parsed.flags - set(command.flags)) | (set(parsed.options) - set(command.options)))
         if unknown:
             raise UsageError(f"Команда «{command.name}» не знает {', '.join(unknown)}.")

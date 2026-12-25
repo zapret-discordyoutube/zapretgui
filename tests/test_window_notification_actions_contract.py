@@ -43,7 +43,7 @@ class WindowNotificationActionsContractTests(unittest.TestCase):
         self.assertIn("install_windows_server_wlanapi", handler_source)
         self.assertIn("_request_windows_server_wlanapi_install", center_source)
         self.assertIn("_notify_windows_server_wlanapi_install_result", center_source)
-        self.assertIn("install_windows_server_wlanapi=features.runtime.install_windows_server_wlanapi", setup_source)
+        self.assertIn("install_windows_server_wlanapi=notice.install_windows_server_wlanapi", setup_source)
 
     def test_browser_fix_button_runs_its_value_in_the_background_request(self) -> None:
         # Кнопки проверки после «Применить» («Выключить ECH», «Вернуть как было») идут через фоновый запрос окна.

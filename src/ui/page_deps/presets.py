@@ -63,11 +63,9 @@ def build_control_page_kwargs(
         )
 
     def _create_additional_settings_save_worker(request_id: int, *, setting: str, enabled: bool, parent=None):
-        from discord.discord_restart import set_discord_restart_setting
-
         return create_additional_settings_save_worker(
             request_id,
-            set_discord_restart_setting,
+            lambda enabled: program_settings.save_program_setting("discord_restart", enabled),
             profile_feature.set_wssize_enabled,
             profile_feature.set_debug_log_enabled,
             launch_method=method,

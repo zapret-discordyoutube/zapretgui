@@ -19,6 +19,9 @@ class TrayFeature:
     _launch_control: Any = None
     _create_preset_activate_worker: Any = None
     _toggle_telegram_proxy: Any = None
+    _create_opacity_save_worker: Any = None
+    _set_discord_restart: Any = None
+    _remember_telegram_proxy: Any = None
     _ui_state_unsubscribe: Any = None
     _preset_snapshot: Any = None
     _preset_snapshot_runtime: OneShotWorkerRuntime = field(default_factory=OneShotWorkerRuntime)
@@ -39,7 +42,8 @@ class TrayFeature:
 
     def configure(
         self, *, notify=None, log_startup_metric=None, launch_control=None, create_preset_activate_worker=None,
-        toggle_telegram_proxy=None,
+        toggle_telegram_proxy=None, create_opacity_save_worker=None, set_discord_restart=None,
+        remember_telegram_proxy=None,
     ) -> None:
         if notify is not None:
             self._notify = notify
@@ -49,6 +53,12 @@ class TrayFeature:
             self._launch_control = launch_control
         if toggle_telegram_proxy is not None:
             self._toggle_telegram_proxy = toggle_telegram_proxy
+        if create_opacity_save_worker is not None:
+            self._create_opacity_save_worker = create_opacity_save_worker
+        if remember_telegram_proxy is not None:
+            self._remember_telegram_proxy = remember_telegram_proxy
+        if set_discord_restart is not None:
+            self._set_discord_restart = set_discord_restart
         if create_preset_activate_worker is not None:
             self._create_preset_activate_worker = create_preset_activate_worker
 
@@ -319,7 +329,7 @@ class TrayFeature:
 
     def set_telegram_proxy_enabled(self, running: bool) -> None:
         try:
-            self._telegram_proxy_feature.set_enabled(bool(running))
+            self._remember_telegram_proxy(bool(running))
         except Exception:
             pass
 
@@ -375,15 +385,13 @@ class TrayFeature:
         self._request_window_opacity_save(normalized)
 
     def create_opacity_save_worker(self, value: int):
-        from app.feature_facades.appearance import AppearanceFeature
-
-        return AppearanceFeature().create_appearance_save_worker(0, action="window_opacity", value=int(value))
+        return self._create_opacity_save_worker(int(value))
 
     def create_discord_restart_toggle_worker(self, *, enabled: bool, parent=None):
         from tray_workers import TrayDiscordRestartToggleWorker
 
         return TrayDiscordRestartToggleWorker(
-            set_discord_restart_enabled=self._commands().set_discord_restart_enabled,
+            set_discord_restart_enabled=self._set_discord_restart,
             enabled=bool(enabled),
             parent=parent,
         )

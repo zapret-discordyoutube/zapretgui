@@ -75,7 +75,7 @@ class ControlTopSummaryWorkerArchitectureTests(unittest.TestCase):
         source = inspect.getsource(preset_page_deps.build_control_page_kwargs)
 
         self.assertIn("create_additional_settings_save_worker", source)
-        self.assertIn("set_discord_restart_setting", source)
+        self.assertIn('save_program_setting("discord_restart", enabled)', source)
         self.assertIn("set_wssize_enabled", source)
         self.assertIn("set_debug_log_enabled", source)
 

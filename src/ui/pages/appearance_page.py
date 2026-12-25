@@ -44,13 +44,13 @@ from ui.theme import get_cached_qta_pixmap, get_theme_tokens
 from ui.accessibility import set_control_accessibility, set_state_text
 from app.ui_texts import tr as tr_catalog
 from ui.fluent_dialog import ColorDialog
+from ui.look_follow import apply_display_mode, set_theme_color_if_changed
 from ui.widgets.win11_controls import Win11ComboRow, Win11ToggleRow
 from log.log import log
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     ColorPickerButton,
-    setThemeColor,
     CheckBox,
     SegmentedWidget,
     RadioButton,
@@ -66,24 +66,6 @@ TINTED_INTENSITY_MAX = appearance_settings.schema.MAX_TINTED_INTENSITY
 LOWER_SECTIONS_BLOCK = "lower_sections"
 # Примерная высота блока: столько места он занимает, пока не собран.
 LOWER_SECTIONS_HEIGHT = 957
-
-
-def set_theme_color_if_changed(color: QColor) -> bool:
-    """Меняет акцент программы, только если он действительно другой.
-
-    setThemeColor заново применяет стиль к каждому виджету qfluentwidgets во
-    всей программе, даже когда цвет прежний: при паре тысяч виджетов это
-    сотни миллисекунд работы GUI-потока. Страница «Оформление» при сборке
-    выставляет сохранённый акцент, который запуск программы уже применил, —
-    то есть перекрашивала всю программу в тот же цвет.
-    """
-    from qfluentwidgets.common.config import qconfig
-
-    current = QColor(qconfig.get(qconfig.themeColor))
-    if current.isValid() and current.rgba() == QColor(color).rgba():
-        return False
-    setThemeColor(color)
-    return True
 
 
 def update_accent_color_button_accessibility(button, *, language: str = "ru", color: QColor | None = None) -> None:
@@ -888,6 +870,13 @@ class AppearancePage(BasePage):
     def _initial_state_load_start_scheduled(self, value: bool) -> None:
         self._initial_state_load_state_obj().start_scheduled = bool(value)
 
+    def handle_page_command(self, command: str, _payload: dict) -> bool:
+        """«look_changed» — оформление изменила команда (zapret-cli look set), а не эта страница."""
+        if command != "look_changed":
+            return False
+        self._request_initial_state_load(force=True)
+        return True
+
     def _request_initial_state_load(self, *, force: bool) -> None:
         if self._cleanup_in_progress:
             return
@@ -922,6 +911,12 @@ class AppearancePage(BasePage):
         self._initial_state_plan = plan
         self._ui_language = plan.ui_language
         self._apply_initial_display_state(plan)
+        if self._lower_sections_built:  # настройку изменили командой, пока страница открыта
+            self._apply_initial_accent_state(plan)
+            self._apply_initial_performance_state(plan)
+            self.set_garland_state(plan.garland_enabled)
+            self.set_snowflakes_state(plan.snowflakes_enabled)
+            self.set_opacity_value(plan.window_opacity)
         if self._lower_sections_wanted and (self._lower_sections_build_scheduled or self.isVisible()):
             self._schedule_lower_sections_build()
 
@@ -1032,22 +1027,9 @@ class AppearancePage(BasePage):
 
     def _apply_display_mode_runtime(self, mode: str) -> None:
         try:
-            from qfluentwidgets import setTheme, Theme
-            if mode == "light":
-                setTheme(Theme.LIGHT)
-            elif mode == "dark":
-                setTheme(Theme.DARK)
-            elif mode == "system":
-                setTheme(Theme.AUTO)
-        except Exception:
-            pass
-        try:
-            from ui.theme import apply_window_background
-            win = self.window()
-            if win is not None:
-                apply_window_background(win)
-        except Exception:
-            pass
+            apply_display_mode(self.window(), mode)
+        except Exception as exc:
+            log(f"Тема окна не применилась: {exc}", "WARNING")
 
     def _on_appearance_save_finished(self, request_id: int, action: str, result, context) -> None:
         if not self._appearance_save_runtime.is_current(

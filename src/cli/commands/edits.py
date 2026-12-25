@@ -14,11 +14,14 @@ PROFILE_EDITS = (
     "move_preset_profile_before", "move_preset_profile_after", "move_preset_profile_to_end",
     "create_user_profile", "update_user_profile", "delete_user_profile", "set_preset_program_rule",
     "set_wssize_enabled", "set_debug_log_enabled",
+    "set_strategy_open_group", "set_strategy_grouping", "run_folder_action", "claim_display_order_notice",
 )
 PRESET_EDITS = (
     "create_preset", "duplicate_preset_by_file_name", "rename_preset_by_file_name", "delete_preset_by_file_name",
     "reset_preset_to_builtin_by_file_name", "reset_all_presets_to_builtin", "import_preset_from_file", "save_preset_source_by_file_name",
     "export_preset_plain_text", "bind_preset_remote_source", "unbind_preset_remote_source", "activate_preset_file",
+    "update_url_bound_preset_from_file", "sync_remote_preset", "run_folder_action", "run_list_action", "publish_preset_content_changed",
+    "open_user_presets_folder", "open_preset_source_file",
 )
 
 
@@ -32,7 +35,7 @@ def _edit(section: str, method: str) -> Command:
         feature = core.profile if section == "profile" else core.presets
         return CommandResult("", payload=getattr(feature, method)(*args, **kwargs))
 
-    return Command(tuple(command_words(section, method)), method.replace("_", " "), _run, changes=True, writes=True, hidden=True)
+    return Command(tuple(command_words(section, method)), method.replace("_", " "), _run, changes=True, writes=True, hidden=True, window_only=True)
 
 
 COMMANDS = (*(_edit("profile", name) for name in PROFILE_EDITS), *(_edit("preset", name) for name in PRESET_EDITS))

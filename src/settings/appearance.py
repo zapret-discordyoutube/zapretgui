@@ -841,3 +841,33 @@ def reset_premium_appearance() -> AppearancePremiumEffectsPlan:
         garland_enabled=bool(appearance.get("garland_enabled")),
         snowflakes_enabled=bool(appearance.get("snowflakes_enabled")),
     )
+
+
+def save_appearance(action: str, value=None):
+    """Одна настройка оформления по имени: им пользуются страница, трей и команда look set."""
+    if action == "accent_color":
+        return {"accent": save_accent_color(str(value or "")), "tinted": load_tinted_settings()}
+    if action == "animations_enabled":
+        return {"animations": save_animations_enabled(bool(value)), "editor_smooth_scroll": load_editor_smooth_scroll_enabled()}
+    save = _SAVE_BY_ACTION.get(str(action or ""))
+    if save is None:
+        raise ValueError(f"Неизвестная настройка внешнего вида: {action}")
+    return save(value)
+
+
+_SAVE_BY_ACTION = {
+    "display_mode": lambda value: save_display_mode(str(value or "dark")),
+    "ui_language": lambda value: save_ui_language(str(value or "")),
+    "background_preset": lambda value: save_background_preset(str(value or "standard")),
+    "rkn_background": lambda value: save_rkn_background(value),
+    "window_opacity": lambda value: save_window_opacity(int(value or 0)),
+    "snowflakes_enabled": lambda value: save_snowflakes_enabled(bool(value)),
+    "garland_enabled": lambda value: save_garland_enabled(bool(value)),
+    "follow_windows_accent": lambda value: save_follow_windows_accent(bool(value)),
+    "tinted_background": lambda value: save_tinted_background(bool(value)),
+    "tinted_intensity": lambda value: save_tinted_background_intensity(int(value or 0)),
+    "smooth_scroll_enabled": lambda value: save_smooth_scroll_enabled(bool(value)),
+    "editor_smooth_scroll_enabled": lambda value: save_editor_smooth_scroll_enabled(bool(value)),
+    "live_animations_enabled": lambda value: save_live_animations_enabled(bool(value)),
+    "sidebar_icon_style": lambda value: save_sidebar_icon_style(str(value or "standard")),
+}

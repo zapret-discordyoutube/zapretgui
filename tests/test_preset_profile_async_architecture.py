@@ -2224,21 +2224,9 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertIn("_schedule_appearance_save_worker_start", finished_source)
         self.assertIn("_coalesce_pending_appearance_saves", run_scheduled_source)
         self.assertIn("state.pop_next()", run_scheduled_source)
-        self.assertIn("save_display_mode", worker_init_source)
-        self.assertIn("save_ui_language", worker_init_source)
-        self.assertIn("save_background_preset", worker_init_source)
-        self.assertNotIn("mica", worker_init_source)
-        self.assertIn("save_window_opacity", worker_init_source)
-        self.assertIn("save_accent_color", worker_init_source)
-        self.assertIn("save_animations_enabled", worker_init_source)
-        self.assertIn("save_display_mode", worker_source)
-        self.assertIn("save_ui_language", worker_source)
-        self.assertIn("save_background_preset", worker_source)
-        self.assertNotIn("mica", worker_source)
-        self.assertIn("save_window_opacity", worker_source)
-        self.assertIn("save_accent_color", worker_source)
-        self.assertIn("save_animations_enabled", worker_source)
-        self.assertNotIn("settings.appearance", worker_source)
+        self.assertIn("self._save = save", worker_init_source)
+        self.assertIn("self._save(self._action, self._value)", worker_source)
+        self.assertIn("save=self.save", feature_source)
 
     def test_telegram_proxy_restart_request_survives_queued_settings_saves(self) -> None:
         from telegram_proxy.runtime.settings_save_flow import merge_restart_request
@@ -3269,7 +3257,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertNotIn("refresh_logs_fn=", runtime_source)
 
         kwargs = build_logs_page_kwargs(
-            commands=Mock(),
             page_name=PageName.LOGS,
             logs_feature=Mock(),
             orchestra_feature=Mock(),
@@ -3381,13 +3368,11 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
 
         external_actions = Mock()
         kwargs = build_servers_page_kwargs(
-            commands=Mock(),
             page_name=PageName.SERVERS,
-            runtime_feature=Mock(),
             updater_feature=Mock(),
             external_actions_feature=external_actions,
+            update_services=lambda: (Mock(), Mock()),
             show_page=Mock(),
-            request_exit=Mock(),
         )
         self.assertNotIn("external_actions_feature", kwargs)
         self.assertIn("create_changelog_link_open_worker", kwargs)

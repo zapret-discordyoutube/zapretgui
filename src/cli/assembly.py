@@ -24,6 +24,7 @@ def build_command_bus(*, features, state) -> CommandBus:
         premium=features.premium,
         logs=features.logs,
         updater=features.updater,
+        appearance=features.appearance,
         ui_state=state.ui,
     )
     return CommandBus(Dispatcher(core))

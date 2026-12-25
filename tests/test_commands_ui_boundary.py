@@ -45,7 +45,8 @@ class CommandsUiBoundaryTests(unittest.TestCase):
         return sorted(
             path
             for path in SRC_ROOT.rglob("*.py")
-            if path.name == "commands.py" or path.name.endswith("_commands.py")
+            if (path.name == "commands.py" or path.name.endswith("_commands.py"))
+            and "ui" not in path.relative_to(SRC_ROOT).parts  # there it is an adapter of the window that gives commands
         )
 
 

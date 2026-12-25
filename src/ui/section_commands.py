@@ -1,7 +1,6 @@
 """Small sections of the window whose buttons are commands (cli.commands.service).
 
-An adapter stands where the page had the core. What it does not name yet still comes straight from the core and is counted in
-window_core_calls.txt.
+An adapter stands where the page had the core: an action is a command, the rest is reading and is written down in ui.core_reads.
 """
 
 from __future__ import annotations
@@ -9,9 +8,12 @@ from __future__ import annotations
 from types import FunctionType, MethodType
 
 from cli.bus import payload_of
+from ui.core_reads import refuse_inside
 
 
 class CommandAdapter:
+    section = ""  # the names of ui.core_reads
+
     def __init__(self, commands, core) -> None:
         self._bus = commands  # not «_commands»: the features have a method of that name, and it must stay reachable
         self._core = core
@@ -22,6 +24,7 @@ class CommandAdapter:
             factory = vars(type(self._core)).get(name)
             if isinstance(factory, FunctionType):
                 return MethodType(factory, self)
+        refuse_inside(self.section, name)
         return getattr(self._core, name)
 
     def _run(self, name: str, word: str = "", **request):
@@ -31,7 +34,27 @@ class CommandAdapter:
         payload_of(self._bus.peek(name, f"{word} {'on' if value else 'off'}".strip()))
 
 
+class RuntimeCommands(CommandAdapter):
+    """The state of the bypass. Its buttons are in ui.launch_commands."""
+
+    section = "runtime"
+
+    def create_preset_runtime_coordinator(self, **kwargs):
+        return self._core.create_preset_runtime_coordinator(**kwargs)  # built by the core over itself: it switches presets, not the window
+
+
+class HostsReads(CommandAdapter):
+    """Which sites open only through hosts. The pages of the hosts editor have hosts.ui.hosts_commands."""
+
+    section = "hosts"
+
+
 class LogsCommands(CommandAdapter):
+    section = "logs"
+
+    def open_logs_folder(self):
+        return self._run("open", "logs")
+
     def set_reports_enabled(self, value: bool) -> None:
         self._switch("reports auto", "", value)
 
@@ -48,6 +71,17 @@ class LogsCommands(CommandAdapter):
 
 
 class UpdaterCommands(CommandAdapter):
+    section = "updater"
+
+    def open_update_channel(self, _channel: str = ""):
+        return self._run("open", "update-channel")
+
+    def note_auto_install_attempt(self, version: str):
+        return self._run("update note-attempt", str(version or ""))
+
+    def remember_whats_new(self, version: str, history):
+        return self._run("update remember-news", str(version or ""), attachment=history)
+
     def _set(self, name: str, enabled: bool) -> None:
         outcome = self._bus.dispatcher.dispatch(["update", "set", name, "on" if enabled else "off"], from_window=True)
         payload_of(outcome)
@@ -63,6 +97,9 @@ class UpdaterCommands(CommandAdapter):
 
     def set_update_skipped_version(self, version: str) -> None:
         payload_of(self._bus.run("update skip", str(version or "")))
+
+    def load_release_history(self, version: str):
+        return self._run("update news", str(version or ""))
 
     def clear_sharing_activity(self) -> None:
         payload_of(self._bus.peek("update clear-sharing"))
@@ -85,6 +122,16 @@ class UpdateServiceCommands:
 
 
 class PremiumCommands(CommandAdapter):
+    section = "premium"
+
+    def open_extend_bot(self):
+        return self._run("open", "premium-bot")
+
+    def create_open_guide_worker(self, request_id: int, *, parent=None):
+        from app.external_workers import ExternalOpenUrlWorker
+
+        return ExternalOpenUrlWorker(request_id, url="premium-guide", open_url=lambda name: self._run("open", name), parent=parent)
+
     def start_pairing(self):
         return payload_of(self._bus.run("premium pair"))
 
@@ -101,6 +148,8 @@ class PremiumCommands(CommandAdapter):
 
 
 class BlockcheckCommands(CommandAdapter):
+    section = "blockcheck"
+
     def create_blockcheck_worker(self, **request):
         def _run(worker) -> None:
             outcome = self._bus.run("check run", attachment=worker)
@@ -138,6 +187,79 @@ class BlockcheckCommands(CommandAdapter):
         return self._bus.run("hosts spare", host, options={"--address": ip, "--closed": closed}).ok
 
 
+class AppearanceCommands(CommandAdapter):
+    section = "appearance"
+
+    def save(self, action: str, value=None):
+        return self._run("look set", attachment=(action, value))
+
+    def load(self):
+        return self._run("look list")
+
+
+class ExternalCommands(CommandAdapter):
+    section = "external_actions"
+
+    def open_url(self, url: str):
+        return self._run("open url", str(url or ""))
+
+    def open_place(self, name: str):
+        return self._run("open", name)
+
+
+class NoticeCommands:
+    """The buttons of the notifications. Each one is called in the background worker of the notification center."""
+
+    def __init__(self, commands) -> None:
+        self._bus = commands
+
+    def _fix(self, name: str, word: str = "", **call):
+        return payload_of(self._bus.run(f"fix {name}", word, **call))
+
+    def disable_proxy(self):
+        return self._fix("proxy")
+
+    def disable_warning(self, product: str) -> bool:
+        return bool(self._fix("no-warning", product))
+
+    def execute_windivert_autofix(self, action: str):
+        return self._fix("driver", attachment=action)
+
+    def install_windows_server_wlanapi(self):
+        return self._fix("wlanapi")
+
+    def close_foreign_winws(self, pids: str):
+        return self._fix("foreign-winws", pids)
+
+    def run_browser_fix(self, value: str):
+        return self._fix("browser", value)
+
+    def keep_hosts_lines(self, signature: str):
+        return self._fix("hosts-lines", flags=("--keep",), attachment=signature)
+
+    def unblock_hosts(self, names):
+        return self._fix("hosts-lines", ",".join(names))
+
+    def install_package_update(self, version: str):
+        return payload_of(self._bus.run("update package", version))
+
+    def prepare_launch_conflict_resolution(self, request_id: int, *, close_conflicts: bool):
+        return self._fix("conflict", "close" if close_conflicts else "ignore", attachment=request_id)
+
+    # the next three come from the window thread and only hand over: the start itself has threads of its own
+    def _press(self, name: str, word: str = "", **call):
+        return payload_of(self._bus.peek(f"fix {name}", word, **call))
+
+    def continue_start_after_conflict_resolution(self, request_id: int):
+        return self._press("conflict", "continue", attachment=request_id)
+
+    def cancel_start_after_conflict_prompt(self, request_id: int):
+        return self._press("conflict", "cancel", attachment=request_id)
+
+    def start_dpi(self):
+        return self._press("start-again")
+
+
 class FakesCommands:
     def __init__(self, commands) -> None:
         self._bus = commands
@@ -160,4 +282,7 @@ class FakesCommands:
         payload_of(self._bus.run("fakes open"))
 
 
-__all__ = ["BlockcheckCommands", "CommandAdapter", "FakesCommands", "LogsCommands", "PremiumCommands", "UpdateServiceCommands", "UpdaterCommands"]
+__all__ = [
+    "AppearanceCommands", "BlockcheckCommands", "CommandAdapter", "ExternalCommands", "FakesCommands", "HostsReads", "LogsCommands",
+    "NoticeCommands", "PremiumCommands", "RuntimeCommands", "UpdateServiceCommands", "UpdaterCommands",
+]

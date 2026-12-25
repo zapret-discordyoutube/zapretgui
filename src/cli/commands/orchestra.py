@@ -76,6 +76,7 @@ BY_METHOD = {
     "whitelist_remove": "orchestra skip remove", "set_rules": "orchestra set-rules", "set_programs": "orchestra set-programs",
     "set_debug_log": "orchestra set-debug", "send_knowledge": "orchestra send-knowledge", "receive_knowledge": "orchestra receive-knowledge",
     "delete_log": "orchestra delete-log", "clear_logs": "orchestra clear-logs",
+    "open_logs_folder": "orchestra open-logs",
 }
 
 
@@ -116,5 +117,6 @@ COMMANDS = (
     _command("send-knowledge", "передать знания", _act("send_knowledge", "", 0, ""), hidden=True, changes=True),
     _command("receive-knowledge", "принять знания", _act("receive_knowledge", "", 1, ""), hidden=True, changes=True),
     _command("delete-log", "удалить журнал", _act("delete_log", "", 1, ""), hidden=True, changes=True),
+    _command("open-logs", "папка журналов оркестратора", _act("open_logs_folder", "", 0, "Папка открыта."), changes=True),
     _command("clear-logs", "удалить журналы", _act("clear_logs", "", 0, ""), hidden=True, changes=True),
 )

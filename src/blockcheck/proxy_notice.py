@@ -90,11 +90,11 @@ def notice(state: ProxyState | None = None) -> dict | None:
     )
 
 
-def notify_if_system_proxy(notify=None, *, window=None, now=time.monotonic) -> bool:
+def notify_if_system_proxy(notify=None, *, show_plain=None, now=time.monotonic) -> bool:
     """Говорит о включённом прокси перед проверкой. True — уведомление показано.
 
-    ``notify`` — приём уведомлений окна (``advisory_notification``); без него показывается
-    обычная плашка в окне ``window``.
+    ``notify`` — приём уведомлений окна (``advisory_notification``); без него зовётся
+    ``show_plain(title, content)`` — обычная плашка в окне страницы.
     """
     global _last_shown
     payload = notice()
@@ -108,9 +108,7 @@ def notify_if_system_proxy(notify=None, *, window=None, now=time.monotonic) -> b
     if callable(notify):
         notify(payload)
         return True
-    if window is not None:
-        from ui.fluent_widgets import InfoBarHelper
-
-        InfoBarHelper.warning(window, payload["title"], payload["content"])
+    if callable(show_plain):
+        show_plain(payload["title"], payload["content"])
         return True
     return False

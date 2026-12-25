@@ -6,32 +6,23 @@ goes through the command layer, because that code runs over this object instead 
 
 from __future__ import annotations
 
-from types import FunctionType, MethodType
-
 from cli.bus import payload_of
 from cli.commands.edits import PRESET_EDITS, PROFILE_EDITS, command_words
+from ui.section_commands import CommandAdapter
 
 
-class _FeatureCommands:
-    section = ""
+class _FeatureCommands(CommandAdapter):
     edits: tuple[str, ...] = ()
-
-    def __init__(self, bus, core) -> None:
-        self._bus = bus
-        self._core = core
 
     def __getattr__(self, name: str):
         if name in self.edits:
+            words = command_words("preset" if self.section == "presets" else self.section, name)
 
             def _edit(*args, **kwargs):
-                return payload_of(self._bus.dispatcher.dispatch(command_words(self.section, name), from_window=True, attachment=(args, kwargs)))
+                return payload_of(self._bus.dispatcher.dispatch(words, from_window=True, attachment=(args, kwargs)))
 
             return _edit
-        if name.startswith("create_"):
-            factory = vars(type(self._core)).get(name)
-            if isinstance(factory, FunctionType):
-                return MethodType(factory, self)
-        return getattr(self._core, name)
+        return super().__getattr__(name)
 
 
 class ProfileCommands(_FeatureCommands):
@@ -40,7 +31,7 @@ class ProfileCommands(_FeatureCommands):
 
 
 class PresetsCommands(_FeatureCommands):
-    section = "preset"
+    section = "presets"
     edits = PRESET_EDITS
 
 

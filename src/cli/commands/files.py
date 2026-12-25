@@ -52,12 +52,37 @@ def reset_preset(core, call: CommandCall) -> CommandResult:
 
 
 def import_preset(core, call: CommandCall) -> CommandResult:
+    if call.option("--url"):
+        return _import_by_link(core, call)
     source = Path(call.option("--from")) if call.option("--from") else None
     if source is None or not source.is_file():
         raise CommandFailed("preset import --from ФАЙЛ (.txt или .zip): файл не найден.", code=EXIT_USAGE)
     method = core.preset_method(call.option("--mode"))
     made = _made(core.presets.import_preset_from_file(method, source, call.text or None), source.name)
     return CommandResult(f"Пресет добавлен: {made}.", {"preset": made})
+
+
+def _import_by_link(core, call: CommandCall) -> CommandResult:
+    """The link is remembered as the source of the preset; ``preset link`` also turns on its updates."""
+    from presets.preset_url_import import PresetUrlDownloadError, cleanup_download, download_preset_from_url, validate_preset_import_url
+
+    url = call.option("--url")
+    trouble = validate_preset_import_url(url)
+    if trouble:
+        raise CommandFailed(f"Ссылка не подходит: {trouble}.", code=EXIT_USAGE)
+    method = core.preset_method(call.option("--mode"))
+    try:
+        got = download_preset_from_url(url)
+    except PresetUrlDownloadError as exc:
+        raise CommandFailed(f"Пресет не скачан: {exc.detail or exc.kind}.") from exc
+    try:
+        source = Path(got.file_path)
+        made = _made(core.presets.import_preset_from_file(method, source, call.text or source.stem), source.name)
+    finally:
+        cleanup_download(got.file_path)
+    if made.casefold().endswith(".txt"):
+        core.presets.bind_preset_remote_source(method, made, got.source_url, auto=False)
+    return CommandResult(f"Пресет добавлен: {made}.", {"preset": made, "url": got.source_url})
 
 
 def export_preset(core, call: CommandCall) -> CommandResult:
@@ -107,7 +132,7 @@ COMMANDS = (
     Command(("preset", "rename"), "переименовать свой пресет", rename_preset, usage="<имя>", takes_words=True, options=(*_MODE, "--to"), changes=True, writes=True),
     Command(("preset", "delete"), "удалить свой пресет", delete_preset, usage="<имя>", takes_words=True, options=_MODE, changes=True, writes=True),
     Command(("preset", "reset"), "вернуть встроенный пресет к исходному виду", reset_preset, usage="<имя>", takes_words=True, options=_MODE, changes=True, writes=True),
-    Command(("preset", "import"), "добавить пресет из файла .txt или .zip", import_preset, usage="[имя]", takes_words=True, options=(*_MODE, "--from"), changes=True, writes=True),
+    Command(("preset", "import"), "добавить пресет из файла .txt или .zip или по ссылке", import_preset, usage="[имя]", takes_words=True, options=(*_MODE, "--from", "--url"), changes=True, writes=True),
     Command(("preset", "export"), "сохранить пресет в файл", export_preset, usage="<имя>", takes_words=True, options=(*_MODE, "--to")),
     Command(("profile", "strategies"), "готовые стратегии профиля, * у выбранной", strategies, usage="<профиль>", takes_words=True, options=_ONE),
     Command(("profile", "strategy"), "поставить профилю готовую стратегию", set_strategy, usage="<профиль>", takes_words=True,

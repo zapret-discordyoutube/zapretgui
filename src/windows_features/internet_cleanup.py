@@ -309,13 +309,14 @@ class InternetCleanupWorker(QThread):
     loaded = pyqtSignal(int, object)
     failed = pyqtSignal(int, str)
 
-    def __init__(self, request_id: int, *, parent=None):
+    def __init__(self, request_id: int, *, run_cleanup=None, parent=None):
         super().__init__(parent)
         self._request_id = int(request_id)
+        self._run_cleanup = run_cleanup or run_internet_cleanup
 
     def run(self) -> None:
         try:
-            result = run_internet_cleanup()
+            result = self._run_cleanup()
         except Exception as exc:
             log(f"InternetCleanupWorker: не удалось выполнить сброс сети: {exc}", "WARNING")
             self.failed.emit(self._request_id, str(exc))

@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QFileDialog, QTableWidgetItem
 
 from config.runtime_layout import APPLICATION_PATHS
 from ui.fluent_widgets import set_tooltip
+from ui.given_commands import ask
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 
@@ -221,7 +222,9 @@ class WinwsLogAnalyzerPage(BasePage):
 
         self._runtime.start_qobject_worker(
             parent=self,
-            worker_factory=lambda _req: WinwsLogParseWorker(file_path=path),
+            worker_factory=lambda _req: WinwsLogParseWorker(
+                file_path=path, parse=lambda *request: ask("log winws", attachment=request)
+            ),
             on_loaded=self._on_parse_loaded,
             on_failed=self._on_parse_failed,
             bind_worker=_bind_worker,

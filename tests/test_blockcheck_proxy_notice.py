@@ -60,11 +60,9 @@ class ProxyNoticeTests(unittest.TestCase):
             self.assertTrue(proxy_notice.notify_if_system_proxy(notify, now=lambda: 1002.0))
 
     def test_without_callback_the_window_gets_a_plain_bar(self) -> None:
-        with (
-            patch.object(proxy_notice, "detect", return_value=_state(manual="1.2.3.4:80")),
-            patch("ui.fluent_widgets.InfoBarHelper.warning") as bar,
-        ):
-            self.assertTrue(proxy_notice.notify_if_system_proxy(None, window=object(), now=lambda: 5.0))
+        bar = Mock()
+        with patch.object(proxy_notice, "detect", return_value=_state(manual="1.2.3.4:80")):
+            self.assertTrue(proxy_notice.notify_if_system_proxy(None, show_plain=bar, now=lambda: 5.0))
         bar.assert_called_once()
 
 

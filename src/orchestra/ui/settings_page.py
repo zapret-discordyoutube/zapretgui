@@ -275,10 +275,8 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
             set_toggle_checked(self.discord_restart_toggle, discord_restart)
 
     def _save_discord_restart(self, enabled: bool) -> None:
-        from discord.discord_restart import set_discord_restart_setting
-
         text = "Discord будет перезапускаться при включении и выключении обхода" if enabled else "Discord больше не перезапускается"
-        self._program_save_bg.run(lambda: set_discord_restart_setting(bool(enabled)), self._done_program(text), self._failed_program)
+        self._program_save_bg.run(lambda: self._program_settings.save_program_setting("discord_restart", bool(enabled)), self._done_program(text), self._failed_program)
 
     def _request_program_settings_save(self, action: str, value: object) -> None:
         feature = self._program_settings

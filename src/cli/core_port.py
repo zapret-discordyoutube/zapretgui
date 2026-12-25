@@ -29,6 +29,7 @@ class CliCore:
     premium: Any = None
     logs: Any = None
     updater: Any = None
+    appearance: Any = None
 
     @property
     def launch_control(self):

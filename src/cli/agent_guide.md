@@ -24,6 +24,7 @@ exe\zapret-cli.exe preset list youtube --json
 exe\zapret-cli.exe preset select "Default v1 (game filter)" --json
 exe\zapret-cli.exe profile off "Steam" --json
 exe\zapret-cli.exe profile strategy "Twitch" --set "General ALT9" --json
+exe\zapret-cli.exe profile sites "Twitch" --add example.com --json
 exe\zapret-cli.exe dns domain rutracker.org
 exe\zapret-cli.exe hosts list --json
 exe\zapret-cli.exe check run --json
@@ -31,6 +32,8 @@ exe\zapret-cli.exe check find rutracker.org --json
 exe\zapret-cli.exe check apply --json
 exe\zapret-cli.exe telegram status --json
 exe\zapret-cli.exe settings list --json
+exe\zapret-cli.exe look list --json
+exe\zapret-cli.exe open list --json
 exe\zapret-cli.exe orchestra sites youtube --json
 exe\zapret-cli.exe log 100
 ```
@@ -53,7 +56,7 @@ exe\zapret-cli.exe log 100
 - Имя пресета или профиля можно назвать частью. Если подходит несколько, ничего не изменится, а варианты будут в `data.candidates`.
 - `status` отвечает и тогда, когда окно зависло: `data.window_answers` будет `false`.
 - `stop` выключает обход блокировок, `exit` закрывает программу: без просьбы человека их не давайте.
-- `profile delete`, `preset delete` и `preset reset` нельзя отменить. Перед опытами сделайте копию: `preset copy <имя>`.
+- `profile delete`, `profile forget`, `preset delete`, `preset reset`, `preset reset-all` и `preset write` нельзя отменить. Перед опытами сделайте копию: `preset copy <имя>`.
 - `orchestra clear-learned` стирает всё, что оркестратор подобрал сам: только по просьбе человека.
 - `check run` (что блокирует провайдер) и `check find <сайт>` (подбор стратегии) идут минутами. Ход виден в `check status`,
   остановить их: `check stop` из другой консоли. На время подбора обход выключается, потом включается снова, если работал.
@@ -61,5 +64,9 @@ exe\zapret-cli.exe log 100
 - `hosts write` заменяет файл hosts целиком, `settings set defender-off on` выключает защиту Windows: только по просьбе человека.
 - `update install` ставит новую версию: программа закроется и откроется снова. `support prepare` откроет папку с архивом и сайт
   поддержки. Обе команды давайте только по просьбе человека.
+- `fix …` чинит то, о чём программа пишет в уведомлениях (список: `help fix`). `fix network`, `fix proxy` и `fix hosts-lines` меняют
+  Windows, `fix files` может запустить установщик: только по просьбе человека.
+- `open …` открывает папку или страницу на экране у человека, `look set …` меняет вид окна сразу.
+- Файлы для `--from` и `--to` ищутся на компьютере, где открыта программа. Давайте полный путь.
 - `telegram check` показывает, каким путём открывается Telegram, это до минуты.
-- Чего в списке команд нет, то пока делается только в окне.
+- Каждая кнопка окна, которая что-то делает, даёт команду. Без команды остаётся только вид окна: вкладки, прокрутка, развёрнутые карточки.

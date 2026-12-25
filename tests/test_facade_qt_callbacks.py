@@ -46,6 +46,7 @@ def test_slotted_facades_that_use_timers_allow_weak_references():
 
 def test_the_last_of_several_quick_opacity_choices_is_saved(monkeypatch):
     import settings.appearance as appearance
+    from app.feature_facades.appearance import AppearanceFeature
     from app.feature_facades.tray import TrayFeature
 
     app = QCoreApplication.instance() or QCoreApplication([])
@@ -53,6 +54,7 @@ def test_the_last_of_several_quick_opacity_choices_is_saved(monkeypatch):
     monkeypatch.setattr(sys, "excepthook", lambda kind, error, trace: errors.append(repr(error)))
     monkeypatch.setattr(appearance, "save_window_opacity", lambda value: time.sleep(0.05) or saved.append(value))
     feature = TrayFeature(_deps=SimpleNamespace(set_window_opacity=lambda *a: None), _runtime_feature=None, _telegram_proxy_feature=None)
+    feature.configure(create_opacity_save_worker=lambda value: AppearanceFeature().create_appearance_save_worker(0, action="window_opacity", value=value))
     for value in (70, 64, 55):
         feature.apply_window_opacity(value)
     until = time.monotonic() + 5

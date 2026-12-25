@@ -678,8 +678,9 @@ class StrategyScanPage(BasePage):
         # Системный прокси превращает «подбирать нечего» в ложный итог: говорим о нём до запуска.
         try:
             from blockcheck.proxy_notice import notify_if_system_proxy
+            from ui.fluent_widgets import InfoBarHelper
 
-            notify_if_system_proxy(self._notify, window=self.window())
+            notify_if_system_proxy(self._notify, show_plain=lambda title, text: InfoBarHelper.warning(self.window(), title, text))
         except Exception as exc:
             logger.warning("Подбор стратегии: проверка системного прокси не удалась: %s", exc)
         self._cleanup_in_progress = False

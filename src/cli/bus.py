@@ -24,6 +24,8 @@ class CommandBus:
         for option, value in options.items():
             if str(value or "").strip():
                 args += [option, str(value)]
+        if isinstance(word, (list, tuple)):  # several words, not one name with spaces
+            return [*args, "--", *map(str, word)] if word else args
         return [*args, "--", word] if word else args
 
     def run(self, name: str, word: str = "", *, flags=(), options=None, attachment=None) -> CommandOutcome:

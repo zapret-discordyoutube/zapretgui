@@ -3,6 +3,8 @@ from __future__ import annotations
 import time as _time
 
 from main.runtime_state import log_startup_metric as emit_startup_metric
+from ui.given_commands import window_commands
+from ui.section_commands import ExternalCommands, NoticeCommands
 from ui.window_notification_center import WindowNotificationCenter
 from ui.window_notification_actions import WindowNotificationRuntimeActions
 
@@ -15,23 +17,23 @@ def show_page(window, page_name, *, allow_internal: bool = False) -> bool:
 
 def attach_window_notifications(window, features) -> None:
     t_notifications = _time.perf_counter()
-    external_actions = (
-        features.external_actions
-        if hasattr(features, "external_actions")
-        else _build_external_actions_feature()
+    external_actions = ExternalCommands(
+        window_commands(),
+        features.external_actions if hasattr(features, "external_actions") else _build_external_actions_feature(),
     )
+    notice = NoticeCommands(window_commands())
     window.window_notification_center = WindowNotificationCenter(
         window,
         startup_state=window.startup_state,
         runtime_actions=WindowNotificationRuntimeActions(
             is_available=features.runtime.is_available,
-            cancel_start_after_conflict_prompt=features.runtime.cancel_start_after_conflict_prompt,
-            execute_windivert_autofix=features.runtime.execute_windivert_autofix,
-            install_windows_server_wlanapi=features.runtime.install_windows_server_wlanapi,
-            prepare_launch_conflict_resolution=features.runtime.prepare_launch_conflict_resolution,
-            continue_start_after_conflict_resolution=features.runtime.continue_start_after_conflict_resolution,
-            close_foreign_winws=features.runtime.close_foreign_winws,
-            start_dpi=lambda: features.runtime.start(skip_conflict_prompt=True),
+            cancel_start_after_conflict_prompt=notice.cancel_start_after_conflict_prompt,
+            execute_windivert_autofix=notice.execute_windivert_autofix,
+            install_windows_server_wlanapi=notice.install_windows_server_wlanapi,
+            prepare_launch_conflict_resolution=notice.prepare_launch_conflict_resolution,
+            continue_start_after_conflict_resolution=notice.continue_start_after_conflict_resolution,
+            close_foreign_winws=notice.close_foreign_winws,
+            start_dpi=notice.start_dpi,
         ),
         create_open_url_worker=external_actions.create_open_url_worker,
         create_notification_action_worker=external_actions.create_notification_action_worker,

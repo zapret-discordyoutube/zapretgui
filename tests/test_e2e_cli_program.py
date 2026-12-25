@@ -236,6 +236,104 @@ def test_a_preset_of_ones_own_and_a_ready_strategy(program, tmp_path) -> None:
     assert program.call("preset", "list", "e2e")["data"]["presets"] == []
 
 
+def test_a_profile_is_read_and_changed_in_words(program, tmp_path) -> None:
+    start = program.call("preset", "current")["data"]["preset"]
+    made = program.call("preset", "new", "e2e words")["data"]["preset"]
+    assert program.call("preset", "select", made)["ok"]
+    try:
+        shown = program.call("profile", "show", "Twitch")["data"]
+        assert shown["text"] in program.preset_text() and shown["strategy"]
+
+        # the sites of the profile: the person's own part of its list
+        before = program.call("profile", "sites", "Twitch")["data"]
+        added = program.call("profile", "sites", "Twitch", "--add", "e2e-one.example,e2e-two.example")
+        assert added["ok"], added["message"]
+        assert added["data"]["own"] == [*before["own"], "e2e-one.example", "e2e-two.example"] and added["data"]["built_in"] == before["built_in"]
+        assert program.call("profile", "sites", "Twitch", "--add", "не сайт!")["code"] == 1
+        assert program.call("profile", "sites", "Twitch", "--remove", "absent.example")["code"] == 1
+        assert program.call("profile", "sites", "Twitch", "--remove", "e2e-one.example,e2e-two.example")["data"]["own"] == before["own"]
+
+        # its settings, its text and its place in the preset
+        assert program.call("profile", "set", "Twitch", "--out-range", "-n7")["ok"]
+        changed = program.call("profile", "show", "Twitch")["data"]
+        assert changed["out_range"] == "-n7" and changed["filter_value"] == shown["filter_value"] and changed["in_range"] == shown["in_range"]
+        source = tmp_path / "profile.txt"
+        source.write_text(shown["text"], encoding="utf-8")
+        assert program.call("profile", "write", "Twitch", "--from", str(source))["ok"]
+        assert program.call("profile", "show", "Twitch")["data"]["text"] == shown["text"]
+        names = [row["name"] for row in program.call("profile", "list")["data"]["profiles"]]
+        first = next(name for name in names if name != "Twitch" and names.count(name) == 1)
+        assert program.call("profile", "move", "Twitch", "--before", first)["ok"]
+        assert program.call("profile", "move", "Twitch")["code"] == 2
+
+        strategies = program.call("profile", "strategies", "Twitch")["data"]["strategies"]
+        chosen = next(row for row in strategies if row["id"] not in {"none", "custom"})
+        assert program.call("profile", "mark", "Twitch", "--strategy", chosen["id"], "--as", "works")["ok"]
+        assert program.call("profile", "mark", "Twitch", "--strategy", chosen["id"], "--as", "clear")["ok"]
+
+        # a profile of one's own
+        assert program.call("profile", "new", "E2E own", "--protocol", "tcp", "--ports", "8443")["ok"]
+        assert program.call("profile", "change", "E2E own", "--to", "E2E mine", "--protocol", "udp", "--ports", "8444")["ok"]
+        assert program.call("profile", "forget", "E2E mine")["ok"] and program.call("profile", "forget", "E2E mine")["code"] == 1
+
+        # the switches and the rule of the preset
+        for word, value in (("on", True), ("off", False)):
+            assert program.call("preset", "options", "debug-log", word)["data"]["options"]["debug-log"] is value
+        rule = program.call("preset", "programs", "skip", "game.exe")["data"]
+        assert rule == {"rule": "skip", "programs": ["game.exe"]} and "game.exe" in program.preset_text()
+        assert program.call("preset", "programs", "off")["data"]["rule"] == "off"
+
+        # the text of the preset as a file
+        whole = tmp_path / "preset.txt"
+        whole.write_text(program.preset_text() + "\n# e2e line\n", encoding="utf-8")
+        assert program.call("preset", "write", made, "--from", str(whole))["ok"] and "# e2e line" in program.preset_text()
+        whole.write_text("not a preset", encoding="utf-8")
+        assert program.call("preset", "write", made, "--from", str(whole))["code"] == 1 and "# e2e line" in program.preset_text()
+        assert program.call("preset", "pin", made)["data"]["result"] is True and program.call("preset", "rate", made, "--stars", "5")["ok"]
+        assert program.call("preset", "unlink", made)["code"] == 1 and program.call("preset", "sync", made)["code"] == 1
+        assert program.call("preset", "reset-all")["code"] == 2, "without --yes nothing is reset"
+    finally:
+        assert program.call("preset", "select", start)["ok"]
+        assert program.call("preset", "delete", made)["ok"]
+
+
+def test_the_look_is_changed_from_outside_and_the_window_stays_alive(program) -> None:
+    def _look() -> dict:
+        return {row["name"]: row["value"] for row in program.call("look", "list")["data"]["look"]}
+
+    before = _look()
+    changes = {
+        "theme": ("light", "light"), "language": ("en", "en"), "opacity": ("80", 80), "accent": ("#ff8800", "#ff8800"), "tint": ("on", True),
+        "tint-strength": ("20", 20), "icons": ("windows11_fluent", "windows11_fluent"), "animations": ("off", False), "smooth-scroll": ("on", True),
+        "live-animations": ("off", False),
+    }
+    for name, (word, value) in changes.items():
+        assert program.call("look", "set", name, word)["ok"], name
+        assert _look()[name] == value, name
+    assert program.call("look", "set", "garland", "on")["code"] == 1  # Premium
+    for name in changes:
+        if before[name] is not None:
+            word = {True: "on", False: "off"}.get(before[name], str(before[name])) if isinstance(before[name], bool) else str(before[name])
+            assert program.call("look", "set", name, word)["ok"], name
+    assert program.call("status")["data"]["window_answers"] is True
+
+
+def test_the_small_sections_answer(program, tmp_path) -> None:
+    assert len(program.call("open", "list")["data"]["places"]) > 15
+    assert program.call("open", "url", "file:///etc/passwd")["code"] == 2
+    assert program.call("telegram", "hosts", "nothing")["code"] == 2
+    assert program.call("settings", "set", "restart-discord", "off")["data"]["value"] is False
+    assert program.call("settings", "set", "restart-discord", "on")["data"]["value"] is True
+    assert program.call("update", "clear-sharing")["ok"]
+    journal = tmp_path / "winws.txt"
+    journal.write_text("nothing of the engine\n", encoding="utf-8")
+    assert program.call("log", "winws", "--from", str(journal))["data"]["packets"] == 0
+    assert program.call("log", "winws", "--from", str(tmp_path / "absent"))["code"] == 2
+    errors = [line for line in program.call("log", "3000")["data"]["lines"] if "ERROR" in line and "Команда" not in line]
+    # there is no engine beside a test program; anything else is a mistake of ours
+    assert [line for line in errors if "Служба обхода Zapret" not in line] == []
+
+
 def test_the_orchestrator_keeps_the_decisions_of_a_person(program) -> None:
     strategy = program.call("orchestra", "strategies", "tls")["data"]["strategies"][0][0]
     assert program.call("orchestra", "pin", "example.org", "tls", strategy)["ok"]

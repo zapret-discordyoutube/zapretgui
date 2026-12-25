@@ -1811,8 +1811,8 @@ class StartupRuntimeSetupTests(unittest.TestCase):
 
     def test_initial_ui_state_uses_single_settings_read_and_light_runtime_state_import(self) -> None:
         import inspect
-        import app.initial_ui_state as initial_ui_state
-        from app.initial_ui_state import build_initial_ui_state
+        import main.initial_ui_state as initial_ui_state
+        from main.initial_ui_state import build_initial_ui_state
 
         data = {
             "appearance": {

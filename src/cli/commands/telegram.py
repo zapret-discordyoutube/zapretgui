@@ -74,6 +74,11 @@ def restart(core, call: CommandCall) -> CommandResult:
     return start(core, CommandCall(from_window=True))
 
 
+def remember(core, call: CommandCall) -> CommandResult:
+    core.telegram_proxy.set_enabled(call.text == "on")
+    return CommandResult("")
+
+
 def toggle(core, call: CommandCall) -> CommandResult:
     return stop(core, call) if core.telegram_proxy.is_running() else start(core, CommandCall())
 
@@ -119,8 +124,17 @@ def set_setting(core, call: CommandCall) -> CommandResult:
 
 def hosts(core, call: CommandCall) -> CommandResult:
     """The Telegram names in the hosts file; the words are the ones of the page."""
-    result = core.telegram_proxy.run_telegram_hosts_action(call.text)
-    return CommandResult(str(getattr(result, "message", "") or ""), {"success": bool(getattr(result, "success", True))}, payload=result)
+    from telegram_proxy.runtime.plans import TELEGRAM_HOSTS_ACTIONS
+    from utils.dataclass_json import to_plain
+
+    action = call.text or "status"
+    if action not in TELEGRAM_HOSTS_ACTIONS:
+        raise CommandFailed(f"telegram hosts {'|'.join(TELEGRAM_HOSTS_ACTIONS)}.", code=EXIT_USAGE)
+    result = core.telegram_proxy.run_telegram_hosts_action(action)
+    data = {"action": action, "changed": bool(result.changed), "status": to_plain(result.status)}
+    if not result.ok:
+        raise CommandFailed(result.message or "Файл hosts не прочитан.", data=data, payload=result)
+    return CommandResult(result.message or ("Файл hosts изменён." if result.changed else "Файл hosts прочитан, подробности в --json."), data, payload=result)
 
 
 def check(core, call: CommandCall) -> CommandResult:
@@ -152,6 +166,26 @@ def relay(core, call: CommandCall) -> CommandResult:
     return CommandResult(text, dict(found), payload=found)
 
 
+def _opened(result) -> CommandResult:
+    if not result.ok:
+        raise CommandFailed(result.log_line or "Не открылось.", payload=result)
+    return CommandResult("Открыто.", payload=result)
+
+
+def open_log(core, call: CommandCall) -> CommandResult:
+    if call.attachment is None:
+        from log.log import LOG_FILE
+
+        return _opened(core.telegram_proxy.open_log_file(LOG_FILE))
+    args, kwargs = call.attachment
+    return _opened(core.telegram_proxy.open_log_file(*args, **kwargs))
+
+
+def open_link(core, call: CommandCall) -> CommandResult:
+    args, kwargs = call.attachment
+    return _opened(core.telegram_proxy.open_external_link(*args, **kwargs))
+
+
 def apply_upstream(core, _call: CommandCall) -> CommandResult:
     """The outer proxy of the settings goes into the running one: the connections of Telegram are not dropped."""
     proxy = core.telegram_proxy
@@ -172,5 +206,8 @@ COMMANDS = (
     Command(("telegram", "relay"), "отвечает ли сервер Telegram, к которому идёт прокси", relay),
     Command(("telegram", "apply-upstream"), "применить внешний прокси из настроек без перезапуска", apply_upstream, changes=True),
     Command(("telegram", "toggle"), "включить или выключить прокси", toggle, hidden=True, changes=True),
-    Command(("telegram", "hosts"), "имена Telegram в hosts", hosts, takes_words=True, hidden=True, changes=True),
+    Command(("telegram", "hosts"), "имена Telegram в файле hosts: проверить, добавить, убрать", hosts, usage="status|add|remove", takes_words=True, changes=True),
+    Command(("telegram", "remember"), "включать ли прокси при запуске", remember, takes_words=True, hidden=True, window_only=True),
+    Command(("telegram", "open-log"), "журнал прокси в папке", open_log, hidden=True, changes=True),
+    Command(("telegram", "open-link"), "ссылка со страницы прокси", open_link, hidden=True, window_only=True, changes=True),
 )

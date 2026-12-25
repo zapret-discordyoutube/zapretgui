@@ -96,6 +96,7 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
         from cli.core_port import CliCore
         from cli.dispatcher import Dispatcher
         from ui.page_deps.system import build_blockcheck_page_kwargs
+        from ui.section_commands import BlockcheckCommands
         from ui.page_registry import PageName
 
         worker = Mock(name="worker")
@@ -112,7 +113,7 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
         core = CliCore(presets=None, profile=None, runtime=runtime_feature, ui_state=ui_state)
         kwargs = build_blockcheck_page_kwargs(
             page_name=PageName.BLOCKCHECK,
-            blockcheck_feature=blockcheck_feature,
+            blockcheck_feature=BlockcheckCommands(CommandBus(Dispatcher(core)), blockcheck_feature),
             commands=CommandBus(Dispatcher(core)),
             runtime_feature=runtime_feature,
         )
@@ -135,8 +136,7 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
 
     def test_updater_runtime_actions_use_worker_variant_of_shutdown_sync(self) -> None:
         from app.feature_facades.updater import UpdaterFeature
-        from ui.page_deps.system import build_servers_page_kwargs
-        from ui.page_registry import PageName
+        from main.window_page_deps_setup import build_update_services
 
         runtime_feature = SimpleNamespace(
             is_any_running=Mock(),
@@ -147,19 +147,10 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
             objects=SimpleNamespace(runtime_service=None),
         )
 
-        kwargs = build_servers_page_kwargs(
-            commands=Mock(),
-            page_name=PageName.SERVERS,
-            runtime_feature=runtime_feature,
-            updater_feature=UpdaterFeature(),
-            external_actions_feature=SimpleNamespace(create_open_url_worker=Mock()),
-            show_page=Mock(),
-            request_exit=Mock(),
-        )
-
-        for service_name in ("check_service", "install_service"):
+        features = SimpleNamespace(runtime=runtime_feature, updater=UpdaterFeature())
+        for service in build_update_services(features, Mock(), request_exit=Mock()):
             self.assertIs(
-                kwargs[service_name]._runtime_actions.shutdown_sync,
+                service._runtime_actions.shutdown_sync,
                 runtime_feature.shutdown_sync_from_worker,
             )
 

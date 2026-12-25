@@ -346,8 +346,7 @@ def install_qt_crash_handler(app=None):
         app: QApplication instance (опционально)
     """
     try:
-        from PyQt6.QtCore import qInstallMessageHandler, QtMsgType
-        from PyQt6.QtWidgets import QApplication
+        from PyQt6.QtCore import QCoreApplication, qInstallMessageHandler, QtMsgType
         
         # Обработчик Qt сообщений
         def qt_message_handler(msg_type, context, message):
@@ -400,7 +399,7 @@ Threads:
         
         # Для QApplication устанавливаем обработчик исключений
         if app is None:
-            app = QApplication.instance()
+            app = QCoreApplication.instance()
         
         # ✅ ОТКЛЮЧЕНО: Monkey-patching notify вызывает рекурсию и access violation
         # if app:

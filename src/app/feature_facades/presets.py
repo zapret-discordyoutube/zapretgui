@@ -704,7 +704,7 @@ class PresetsFeature:
 
         def _import_preset_from_file_inner(*, file_path: str) -> UserPresetImportResult:
             if source_url and file_path.lower().endswith(".txt"):
-                updated = self._update_url_bound_preset_from_file(
+                updated = self.update_url_bound_preset_from_file(
                     launch_method, source_url, file_path, auto=auto_update
                 )
                 if updated is not None:
@@ -968,6 +968,33 @@ class PresetsFeature:
 
         return load_preset_folder_state(scope_key)
 
+    def run_folder_action(self, action: str, scope_key: str, *args):
+        """Правка папок списка пресетов: одно действие по имени."""
+        from presets import folders
+
+        return {
+            "create": folders.create_preset_folder,
+            "rename": folders.rename_preset_folder,
+            "delete": folders.delete_preset_folder,
+            "move_step": folders.move_preset_folder_by_step,
+            "set_collapsed": folders.set_preset_folder_collapsed,
+            "reset": folders.reset_preset_folders,
+        }[action](scope_key, *args)
+
+    def run_list_action(self, action: str, scope_key: str, *args, **kwargs):
+        """Место, закрепление и оценка пресета в списке: одно действие по имени."""
+        from presets import folders
+
+        return {
+            "pin": folders.toggle_preset_pin,
+            "rate": folders.set_preset_rating,
+            "move_step": folders.move_preset_by_step,
+            "move_before": folders.move_preset_before,
+            "move_after": folders.move_preset_after,
+            "move_to_end": folders.move_preset_to_end,
+            "move_to_folder": folders.move_preset_to_folder,
+        }[action](scope_key, *args, **kwargs)
+
     def create_preset_folder_action_worker(
         self,
         request_id: int,
@@ -981,26 +1008,20 @@ class PresetsFeature:
         context_extra: dict | None = None,
         parent=None,
     ):
-        from presets.folders import (
-            create_preset_folder,
-            delete_preset_folder,
-            load_preset_folder_state,
-            move_preset_folder_by_step,
-            rename_preset_folder,
-            reset_preset_folders,
-            set_preset_folder_collapsed,
-        )
+        from functools import partial
+
+        from presets.folders import load_preset_folder_state
         from presets.user_presets_action_workers import UserPresetFolderActionWorker
 
         return UserPresetFolderActionWorker(
             request_id,
             load_preset_folder_state,
-            create_preset_folder,
-            rename_preset_folder,
-            delete_preset_folder,
-            move_preset_folder_by_step,
-            set_preset_folder_collapsed,
-            reset_preset_folders,
+            partial(self.run_folder_action, "create"),
+            partial(self.run_folder_action, "rename"),
+            partial(self.run_folder_action, "delete"),
+            partial(self.run_folder_action, "move_step"),
+            partial(self.run_folder_action, "set_collapsed"),
+            partial(self.run_folder_action, "reset"),
             scope_key=scope_key,
             action=action,
             folder_key=folder_key,
@@ -1032,17 +1053,18 @@ class PresetsFeature:
     ):
         from folders.defaults import classify_preset_folder
         from folders.ordering import build_folder_rows
-        from presets.folders import (
-            load_preset_folder_state,
-            move_preset_after,
-            move_preset_before,
-            move_preset_by_step,
-            move_preset_to_end,
-            move_preset_to_folder,
-            set_preset_rating,
-            toggle_preset_pin,
-        )
+        from functools import partial
+
+        from presets.folders import load_preset_folder_state
         from presets.user_presets_action_workers import UserPresetStorageActionWorker
+
+        toggle_preset_pin = partial(self.run_list_action, "pin")
+        set_preset_rating = partial(self.run_list_action, "rate")
+        move_preset_by_step = partial(self.run_list_action, "move_step")
+        move_preset_before = partial(self.run_list_action, "move_before")
+        move_preset_after = partial(self.run_list_action, "move_after")
+        move_preset_to_end = partial(self.run_list_action, "move_to_end")
+        move_preset_to_folder = partial(self.run_list_action, "move_to_folder")
 
         clean_scope = str(scope_key or "")
 
@@ -1341,6 +1363,11 @@ class PresetsFeature:
             detached=False,
         ) is not None
 
+    def sync_remote_preset(self, launch_method: str, file_name: str, *, force: bool = False):
+        from presets.remote_sync_workers import sync_remote_preset_by_file_name
+
+        return sync_remote_preset_by_file_name(self, launch_method, file_name, force=force)
+
     def create_preset_remote_sync_worker(
         self,
         request_id: int,
@@ -1356,7 +1383,6 @@ class PresetsFeature:
 
         def _run_remote_action(*, action: str, file_name: str, force: bool):
             from presets.remote_sync import RemoteSyncOutcome
-            from presets.remote_sync_workers import sync_remote_preset_by_file_name
 
             if action == "unlink":
                 removed = self.unbind_preset_remote_source(launch_method, file_name)
@@ -1364,7 +1390,7 @@ class PresetsFeature:
                     status="unlinked" if removed else "error",
                     detail="" if removed else "Пресет не привязан к источнику",
                 )
-            return sync_remote_preset_by_file_name(self, launch_method, file_name, force=force)
+            return self.sync_remote_preset(launch_method, file_name, force=force)
 
         return RemotePresetSyncWorker(
             request_id,
@@ -1376,7 +1402,7 @@ class PresetsFeature:
             parent=parent,
         )
 
-    def _update_url_bound_preset_from_file(self, launch_method: str, source_url: str, file_path: str, *, auto: bool = True):
+    def update_url_bound_preset_from_file(self, launch_method: str, source_url: str, file_path: str, *, auto: bool = True):
         """Дедупликация импорта по URL: обновляет уже привязанный пресет.
 
         Возвращает UserPresetImportResult, если ссылка уже привязана к

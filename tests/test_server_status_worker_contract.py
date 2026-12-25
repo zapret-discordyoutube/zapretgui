@@ -176,6 +176,7 @@ class ServersPageDependenciesTests(unittest.TestCase):
 
         from app.feature_facades.updater import UpdaterFeature
         from app.page_names import PageName
+        from main.window_page_deps_setup import build_update_services
         from ui.page_deps.system import build_servers_page_kwargs
         from updater.ui.page import ServersPage
 
@@ -189,14 +190,13 @@ class ServersPageDependenciesTests(unittest.TestCase):
             objects=SimpleNamespace(runtime_service=SimpleNamespace(mark_stopped=Mock())),
         )
         request_exit = Mock()
+        features = SimpleNamespace(runtime=runtime_feature, updater=UpdaterFeature())
         kwargs = build_servers_page_kwargs(
-            commands=Mock(),
             page_name=PageName.SERVERS,
-            runtime_feature=runtime_feature,
-            updater_feature=UpdaterFeature(),
+            updater_feature=features.updater,
             external_actions_feature=Mock(),
+            update_services=lambda: build_update_services(features, Mock(), request_exit=request_exit),
             show_page=Mock(),
-            request_exit=request_exit,
         )
 
         self.assertNotIn("runtime_feature", inspect.signature(ServersPage.__init__).parameters)

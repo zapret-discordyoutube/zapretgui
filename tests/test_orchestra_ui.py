@@ -839,7 +839,7 @@ def test_orchestrator_mode_has_the_program_settings_and_the_discord_restart_swit
     assert page.max_block_toggle is None or page.max_block_toggle.isChecked()
 
     page.discord_restart_toggle._switch_button.setChecked(False)  # as a click does: setChecked() of the row is silent
-    assert settle(lambda: stored["discord"] is False)
+    assert settle(lambda: ("discord_restart", False) in program.saved)
     page.gui_autostart_toggle._switch_button.setChecked(True)
     assert settle(lambda: ("gui_autostart", True) in program.saved)
     page.cleanup()

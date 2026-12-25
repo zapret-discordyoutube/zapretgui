@@ -932,7 +932,7 @@ class BlockcheckPage(BasePage):
         try:
             from blockcheck.proxy_notice import notify_if_system_proxy
 
-            notify_if_system_proxy(self._notify, window=self.window())
+            notify_if_system_proxy(self._notify, show_plain=lambda title, text: InfoBarHelper.warning(self.window(), title, text))
         except Exception as exc:
             log(f"BlockCheck: проверка системного прокси не удалась: {exc}", "WARNING")
 
@@ -1695,8 +1695,7 @@ class BlockcheckPage(BasePage):
     def _on_youtube_fix(self, action: str, target: str) -> None:
         """Кнопки исправления видео YouTube из итога: кэши в hosts и пресет без QUIC. Каждая спрашивает и записывается
         в журнал исправлений: следующая проверка сравнит видеосерверы до и после (``diagnostics.video_fix_journal``)."""
-        from diagnostics import video_fix_journal
-        from hosts import youtube_cache_block
+        from ui.given_commands import press
 
         if action == "youtube_block_caches":
             groups = [item for item in str(target or "").split(",") if item]
@@ -1710,11 +1709,11 @@ class BlockcheckPage(BasePage):
                 "Не трогать",
             ):
                 return
-            ok, message = youtube_cache_block.block_groups(groups)
+            ok, message = press("fix youtube-caches", ["close", *groups])[:2]
         elif action == "youtube_unblock_caches":
             if not self._ask("Вернуть кэши YouTube?", "Записи ZapretGUI о кэшах YouTube уйдут из файла hosts.", "Вернуть", "Оставить"):
                 return
-            ok, message = youtube_cache_block.unblock_all()
+            ok, message = press("fix youtube-caches", "back")[:2]
         else:
             if self._activate_preset is None:
                 return
@@ -1739,11 +1738,8 @@ class BlockcheckPage(BasePage):
             )
         if ok:
             # Что было до исправления: следующая проверка сравнит и скажет, помогло ли.
-            sweep = video_fix_journal.sweep_from_report(self._last_report)
             try:
-                video_fix_journal.record(
-                    action, target, before=video_fix_journal.summary(sweep), network=video_fix_journal.network_key(sweep)
-                )
+                press("check note-video-fix", attachment=(action, target, self._last_report))
             except Exception:
                 logger.exception("BlockCheck fix journal write failed")
         show = InfoBarHelper.success if ok else InfoBarHelper.warning

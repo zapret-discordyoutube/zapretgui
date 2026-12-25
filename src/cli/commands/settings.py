@@ -12,6 +12,7 @@ SETTINGS = {
     "defender-off": ("defender_disabled", "выключить Windows Defender"),
     "block-max": ("max_block", "запретить установку мессенджера MAX"),
     "block-state-media": ("state_media_block", "закрыть сайты государственных СМИ"),
+    "restart-discord": ("discord_restart", "перезапускать Discord при включении и выключении обхода"),
 }
 _FIELDS = {
     "auto_dpi": "auto_dpi_enabled",
@@ -22,6 +23,22 @@ _FIELDS = {
     "state_media_block": "russian_state_media_blocked",
 }
 _SWITCH = {"on": True, "off": False}
+
+
+def _setting(snapshot, action: str) -> object:
+    if action == "discord_restart":  # lives beside the snapshot of the program settings
+        from discord.discord_restart import get_discord_restart_setting
+
+        return bool(get_discord_restart_setting(default=True))
+    return getattr(snapshot, _FIELDS[action])
+
+
+def _save(core, action: str, value: object, **kwargs):
+    if action == "discord_restart":
+        from discord.discord_restart import set_discord_restart_setting
+
+        return set_discord_restart_setting(bool(value))
+    return core.program_settings.save_program_setting(action, value, **kwargs)
 
 
 # ---- the mode
@@ -73,7 +90,7 @@ def _shown(value: object) -> str:
 def list_settings(core, _call: CommandCall) -> CommandResult:
     snapshot = core.program_settings.load_program_settings_snapshot()
     rows = [
-        {"name": name, "value": getattr(snapshot, _FIELDS[action]), "about": about}
+        {"name": name, "value": _setting(snapshot, action), "about": about}
         for name, (action, about) in SETTINGS.items()
     ]
     width = max(len(row["name"]) for row in rows)
@@ -83,7 +100,7 @@ def list_settings(core, _call: CommandCall) -> CommandResult:
 
 def set_setting(core, call: CommandCall) -> CommandResult:
     if call.attachment is not None:  # the switch of the page, with its line of progress
-        result = core.program_settings.save_program_setting(call.attachment["action"], call.attachment["value"], status_callback=call.attachment.get("status"))
+        result = _save(core, call.attachment["action"], call.attachment["value"], status_callback=call.attachment.get("status"))
         return CommandResult("", {"action": call.attachment["action"]}, payload=result)
     if len(call.words) != 2 or call.words[0].casefold() not in SETTINGS:
         raise CommandFailed(f"settings set <имя> <значение>. Имена: {', '.join(SETTINGS)}.", code=EXIT_USAGE)
@@ -99,11 +116,11 @@ def set_setting(core, call: CommandCall) -> CommandResult:
         value = _SWITCH[word]
     else:
         raise CommandFailed(f"{name}: on или off.", code=EXIT_USAGE)
-    result = core.program_settings.save_program_setting(action, value)
+    result = _save(core, action, value)
     # the pages that are open show the new value too
     snapshot = core.program_settings.load_program_settings_snapshot()
     core.in_window_thread(lambda: core.program_settings.publish_program_settings_snapshot(snapshot))
-    now = getattr(snapshot, _FIELDS[action])
+    now = _setting(snapshot, action)
     data = {"name": name, "value": now}
     if now != value:
         raise CommandFailed(str(getattr(result, "content", "") or f"Не получилось: {about}."), data=data)

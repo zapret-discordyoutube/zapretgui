@@ -1,25 +1,49 @@
 from __future__ import annotations
 
 
-def build_window_page_deps_sources(*, features, state, page_actions, launch_control=None, commands=None) -> PageDepsSources:
+def window_features(features, commands) -> dict:
+    """The core as the window sees it: an action is a command, the rest is reading (ui.core_reads)."""
+    from orchestra.ui.orchestra_commands import OrchestraCommands
+    from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
+    from ui import section_commands as section
     from ui.feature_commands import PresetsCommands, ProfileCommands
+
+    return {
+        "appearance": section.AppearanceCommands(commands, features.appearance),
+        "blockcheck": section.BlockcheckCommands(commands, features.blockcheck),
+        "external_actions": section.ExternalCommands(commands, features.external_actions),
+        "hosts": section.HostsReads(commands, features.hosts),
+        "logs": section.LogsCommands(commands, features.logs),
+        "orchestra": OrchestraCommands(commands, features.orchestra),
+        "premium": section.PremiumCommands(commands, features.premium),
+        "presets": PresetsCommands(commands, features.presets),
+        "profile": ProfileCommands(commands, features.profile),
+        "runtime": section.RuntimeCommands(commands, features.runtime),
+        "telegram_proxy": TelegramProxyCommands(commands, features.telegram_proxy),
+        "updater": section.UpdaterCommands(commands, features.updater),
+    }
+
+
+def build_update_services(features, commands, *, request_exit):
+    """(check, install) behind the two buttons of the updates page. The install is one for the whole program: «update install» starts it too."""
+    from ui.section_commands import UpdateServiceCommands
+    from updater.check.service import UpdateCheckService
+    from updater.runtime_actions import build_update_runtime_actions
+
+    # Сервисы получают только действия с DPI, а не весь runtime_feature.
+    actions = build_update_runtime_actions(features.runtime, request_exit=request_exit)
+    check = UpdateCheckService(updater_feature=features.updater, runtime_actions=actions)
+    return (
+        UpdateServiceCommands(commands, check, "update check"),
+        UpdateServiceCommands(commands, features.updater.install_service(actions), "update install"),
+    )
+
+
+def build_window_page_deps_sources(*, features, state, page_actions, launch_control=None, commands=None) -> PageDepsSources:
     from ui.page_deps.common import PageDepsSources
 
     return PageDepsSources(
-        feature_deps={
-            "appearance": features.appearance,
-            "blockcheck": features.blockcheck,
-            "external_actions": features.external_actions,
-            "hosts": features.hosts,
-            "logs": features.logs,
-            "orchestra": features.orchestra,
-            "premium": features.premium,
-            "presets": PresetsCommands(commands, features.presets),
-            "profile": ProfileCommands(commands, features.profile),
-            "runtime": features.runtime,
-            "telegram_proxy": features.telegram_proxy,
-            "updater": features.updater,
-        },
+        feature_deps=window_features(features, commands),
         ui_state_store=state.ui,
         actions={
             "commands": commands,
@@ -45,6 +69,7 @@ def build_window_page_deps_sources(*, features, state, page_actions, launch_cont
             "show_active_mode_control_page": page_actions.show_active_mode_control_page,
             "show_page": page_actions.show_page,
             "start_onboarding_tour": page_actions.start_onboarding_tour,
+            "update_services": lambda: build_update_services(features, commands, request_exit=page_actions.request_exit),
         },
     )
 
@@ -56,6 +81,7 @@ def attach_window_ui_root(window, *, features, state, page_actions, commands) ->
 
     t_import = _time.perf_counter()
     from settings.ui.settings_commands import ProgramSettingsCommands
+    from ui.look_follow import follow_look
     from ui.ui_root import WindowUiRoot
     from ui.window_bootstrap_runtime import WindowRuntimeBootstrapDeps
     from ui.window_state_binder import follow_launch_method
@@ -73,11 +99,12 @@ def attach_window_ui_root(window, *, features, state, page_actions, commands) ->
         page_actions=page_actions,
         commands=commands,
     )
+    seen = window_features(features, commands)
     runtime_bootstrap_deps = WindowRuntimeBootstrapDeps(
-        runtime_feature=features.runtime,
+        runtime_feature=seen["runtime"],
         launch_control=launch_control,
-        presets_feature=features.presets,
-        profile_feature=features.profile,
+        presets_feature=seen["presets"],
+        profile_feature=seen["profile"],
         ui_state_store=state.ui,
         notify=page_actions.notify,
         set_status=page_actions.set_status,
@@ -86,6 +113,7 @@ def attach_window_ui_root(window, *, features, state, page_actions, commands) ->
     follow_launch_method(
         window, state.ui, after_launch_method_changed=page_actions.after_launch_method_changed
     )
+    follow_look(window, features.appearance, page_actions)
     window._ui_root = WindowUiRoot(
         window,
         build_window_page_deps_sources(
@@ -108,6 +136,8 @@ def _build_window_launch_control(window, *, features, state, page_actions, comma
     from app.page_names import PageName
     from ui.command_workers import preset_activate_worker_factory
     from ui.launch_commands import LaunchCommands
+    from ui.section_commands import AppearanceCommands
+    from settings.ui.settings_commands import ProgramSettingsCommands
     from winws_runtime.launch_control import build_launch_control
 
     def _stop_conflicting_checks() -> bool:
@@ -144,6 +174,11 @@ def _build_window_launch_control(window, *, features, state, page_actions, comma
         launch_control=launch_commands,
         create_preset_activate_worker=preset_activate_worker_factory(commands),
         toggle_telegram_proxy=lambda: commands.submit("telegram toggle"),
+        remember_telegram_proxy=lambda running: commands.peek("telegram remember", "on" if running else "off"),
+        create_opacity_save_worker=lambda value: AppearanceCommands(commands, features.appearance).create_appearance_save_worker(
+            0, action="window_opacity", value=int(value)
+        ),
+        set_discord_restart=lambda enabled: ProgramSettingsCommands(commands).save_program_setting("discord_restart", bool(enabled)),
     )
     return launch_commands
 

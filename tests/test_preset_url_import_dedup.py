@@ -40,8 +40,8 @@ class UrlImportDedupTests(unittest.TestCase):
             get_preset_manifest_by_file_name=Mock(return_value=SimpleNamespace(name="Мой пресет")),
             _remote_scope_for_launch_method=PresetsFeature._remote_scope_for_launch_method,
         )
-        stub._update_url_bound_preset_from_file = (
-            lambda launch_method, source_url, file_path, auto=True: PresetsFeature._update_url_bound_preset_from_file(
+        stub.update_url_bound_preset_from_file = (
+            lambda launch_method, source_url, file_path, auto=True: PresetsFeature.update_url_bound_preset_from_file(
                 stub, launch_method, source_url, file_path, auto=auto
             )
         )
@@ -64,7 +64,7 @@ class UrlImportDedupTests(unittest.TestCase):
 
     def test_unbound_url_falls_through_to_normal_import(self):
         stub = self._make_facade_stub(VALID_TEXT)
-        result = stub._update_url_bound_preset_from_file(
+        result = stub.update_url_bound_preset_from_file(
             "zapret2", URL, self._downloaded_file(UPDATED_TEXT)
         )
         self.assertIsNone(result)
@@ -73,7 +73,7 @@ class UrlImportDedupTests(unittest.TestCase):
         self._bind()
         stub = self._make_facade_stub(VALID_TEXT)
         remote_text = "# Preset: Имя Из Источника\n" + UPDATED_TEXT.split("\n", 1)[1]
-        stub._update_url_bound_preset_from_file("zapret2", URL, self._downloaded_file(remote_text))
+        stub.update_url_bound_preset_from_file("zapret2", URL, self._downloaded_file(remote_text))
         saved_text = stub.save_preset_source_by_file_name.call_args[0][2]
         self.assertIn("# Preset: Мой пресет", saved_text)
         self.assertNotIn("Имя Из Источника", saved_text)
@@ -81,7 +81,7 @@ class UrlImportDedupTests(unittest.TestCase):
     def test_bound_url_updates_existing_preset_without_duplicate(self):
         self._bind()
         stub = self._make_facade_stub(VALID_TEXT)
-        result = stub._update_url_bound_preset_from_file(
+        result = stub.update_url_bound_preset_from_file(
             "zapret2", URL, self._downloaded_file(UPDATED_TEXT)
         )
         self.assertIsNotNone(result)
@@ -97,7 +97,7 @@ class UrlImportDedupTests(unittest.TestCase):
     def test_bound_url_with_identical_content_does_not_save(self):
         self._bind()
         stub = self._make_facade_stub(VALID_TEXT)
-        result = stub._update_url_bound_preset_from_file(
+        result = stub.update_url_bound_preset_from_file(
             "zapret2", URL, self._downloaded_file(VALID_TEXT)
         )
         self.assertIsNotNone(result)
@@ -108,7 +108,7 @@ class UrlImportDedupTests(unittest.TestCase):
         self._bind()
         stub = self._make_facade_stub(VALID_TEXT)
         with self.assertRaisesRegex(ValueError, "не похож на пресет"):
-            stub._update_url_bound_preset_from_file(
+            stub.update_url_bound_preset_from_file(
                 "zapret2", URL, self._downloaded_file("просто текст\n")
             )
         stub.save_preset_source_by_file_name.assert_not_called()
@@ -121,7 +121,7 @@ class UrlImportDedupTests(unittest.TestCase):
         # «Отвязать» = пауза: URL остаётся в базе с auto=False.
         update_remote_preset_binding("winws2", "Мой пресет.txt", auto=False, detached=False)
         stub = self._make_facade_stub(VALID_TEXT)
-        result = stub._update_url_bound_preset_from_file(
+        result = stub.update_url_bound_preset_from_file(
             "zapret2", URL, self._downloaded_file(UPDATED_TEXT)
         )
         self.assertIsNotNone(result)  # дубликат не создаётся
@@ -165,7 +165,7 @@ class UrlImportDedupTests(unittest.TestCase):
         self._bind()
         stub = self._make_facade_stub(VALID_TEXT)
         stub.read_preset_source_by_file_name = Mock(side_effect=[VALID_TEXT, UPDATED_TEXT])
-        stub._update_url_bound_preset_from_file("zapret2", URL, self._downloaded_file(UPDATED_TEXT))
+        stub.update_url_bound_preset_from_file("zapret2", URL, self._downloaded_file(UPDATED_TEXT))
         binding = get_remote_preset_binding("winws2", "Мой пресет.txt")
         self.assertEqual(binding["synced_hash"], comparison_hash(UPDATED_TEXT))
         self.assertFalse(binding["detached"])

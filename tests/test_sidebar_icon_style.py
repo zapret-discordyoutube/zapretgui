@@ -49,7 +49,7 @@ class SidebarIconStyleSettingsTests(unittest.TestCase):
 
     def test_initial_ui_state_warms_sidebar_icon_style(self) -> None:
         import settings.appearance as appearance_settings
-        from app.initial_ui_state import build_initial_ui_state
+        from main.initial_ui_state import build_initial_ui_state
 
         data = {
             "appearance": {

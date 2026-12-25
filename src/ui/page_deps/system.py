@@ -9,10 +9,8 @@ from blockcheck.strategy_scan_state import (
 from app.page_names import PageName
 from dns.ui.dns_commands import DnsCommands
 from hosts.ui.hosts_commands import HostsCommands
-from orchestra.ui.orchestra_commands import OrchestraCommands
 from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
-from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
-from ui.section_commands import BlockcheckCommands, FakesCommands, LogsCommands, PremiumCommands, UpdaterCommands, UpdateServiceCommands
+from ui.section_commands import FakesCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
@@ -22,6 +20,26 @@ from ui.page_deps.types import (
     HostsPageDeps,
     PremiumPageDeps,
 )
+
+
+# Кнопка «О программе» -> место из общего списка (about.links), его же открывает команда open.
+ABOUT_PLACES = {
+    "forum_for_beginners": "wiki",
+    "youtube_course": "youtube-course",
+    "android_guide": "android",
+    "chats_folder": "chats",
+    "support_telegram": "support-telegram",
+    "support_discord": "support-discord",
+    "support_discussions": "support-site",
+    "links_channel": "links-channel",
+    "telegram_news": "news",
+    "mastodon": "mastodon",
+    "bastyon": "bastyon",
+    "source_code": "source",
+    "kvn_channel": "kvn-channel",
+    "kvn_bot": "kvn-bot",
+    "kvn_github": "kvn-source",
+}
 
 
 def build_dpi_settings_page_kwargs(
@@ -80,11 +98,11 @@ def build_hosts_file_page_kwargs(*, page_name: PageName, commands, show_page) ->
     }
 
 
-def build_sharing_activity_page_kwargs(*, page_name: PageName, updater_feature, commands, show_page) -> dict:
+def build_sharing_activity_page_kwargs(*, page_name: PageName, updater_feature, show_page) -> dict:
     _ = page_name
     return {
         "deps": SharingActivityPageDeps(
-            updater_feature=UpdaterCommands(commands, updater_feature),
+            updater_feature=updater_feature,
             open_servers_page=lambda: show_page(PageName.SERVERS, up=True),
         ),
     }
@@ -113,11 +131,11 @@ def build_fakes_page_kwargs(*, page_name: PageName, commands, external_actions_f
     }
 
 
-def build_premium_page_kwargs(*, page_name: PageName, premium_feature, commands, ui_state_store) -> dict:
+def build_premium_page_kwargs(*, page_name: PageName, premium_feature, ui_state_store) -> dict:
     _ = page_name
     return {
         "deps": PremiumPageDeps(
-            premium_feature=PremiumCommands(commands, premium_feature),
+            premium_feature=premium_feature,
             subscription_state_store=ui_state_store,
         ),
     }
@@ -133,17 +151,11 @@ def build_support_page_kwargs(*, page_name: PageName, external_actions_feature) 
     _ = page_name
 
     def _create_support_open_action_worker(request_id: int, *, action_name: str, parent=None):
-        import about.commands as about_commands
-
-        actions = {
-            "discussions": about_commands.open_support_discussions,
-            "telegram": lambda: about_commands.open_telegram("zaprethelp"),
-            "discord": lambda: about_commands.open_discord("https://discord.gg/kkcBDG2uws"),
-        }
+        place = {"discussions": "support-site", "telegram": "support-telegram", "discord": "support-discord"}[str(action_name or "").strip()]
         return external_actions_feature.create_external_action_worker(
             request_id,
             action_name=action_name,
-            action_fn=actions[str(action_name or "").strip()],
+            action_fn=lambda: external_actions_feature.open_place(place),
             parent=parent,
         )
 
@@ -207,38 +219,11 @@ def build_about_page_kwargs(
         )
 
     def _create_about_open_action_worker(request_id: int, *, action_name: str, parent=None):
-        import about.commands as about_commands
-        from config.urls import ANDROID_URL, GIT_REPO_URL, KVN_REPO_URL
-
-        actions = {
-            # «Справка»: научиться
-            "forum_for_beginners": about_commands.open_docs_home,
-            "youtube_course": lambda: about_commands.open_link(
-                "https://www.youtube.com/playlist?list=PLa6yzOvgEWW0F1PL0D8pOPI8lD_rfLL1s"
-            ),
-            "android_guide": lambda: about_commands.open_link(ANDROID_URL),
-            # «Справка»: спросить
-            "chats_folder": lambda: about_commands.open_telegram_folder("xjPs164MI7AxZWE6"),
-            "support_telegram": lambda: about_commands.open_telegram("zaprethelp"),
-            "support_discord": lambda: about_commands.open_discord("https://discord.gg/kkcBDG2uws"),
-            "support_discussions": about_commands.open_support_discussions,
-            # «Справка»: следить за новостями
-            "links_channel": lambda: about_commands.open_telegram("runetvpnyoutubediscord"),
-            "telegram_news": lambda: about_commands.open_telegram("bypassblock"),
-            "mastodon": lambda: about_commands.open_link("https://mastodon.social/@zapret"),
-            "bastyon": lambda: about_commands.open_link("https://bastyon.com/zapretgui"),
-            "source_code": lambda: about_commands.open_github(GIT_REPO_URL),
-            # Zapret KVN
-            "kvn_channel": lambda: about_commands.open_telegram("vpndiscordyooutube"),
-            "kvn_bot": lambda: about_commands.open_telegram(
-                "zapretvpns_bot", start="gui_about_kvn"
-            ),
-            "kvn_github": lambda: about_commands.open_github(KVN_REPO_URL),
-        }
+        place = ABOUT_PLACES[str(action_name or "").strip()]
         return external_actions_feature.create_external_action_worker(
             request_id,
             action_name=action_name,
-            action_fn=actions[str(action_name or "").strip()],
+            action_fn=lambda: external_actions_feature.open_place(place),
             parent=parent,
         )
 
@@ -254,16 +239,12 @@ def build_about_page_kwargs(
 def build_servers_page_kwargs(
     *,
     page_name: PageName,
-    runtime_feature,
     updater_feature,
     external_actions_feature,
-    commands,
+    update_services,
     show_page,
-    request_exit,
 ) -> dict:
     _ = page_name
-    from updater.check.service import UpdateCheckService
-    from updater.runtime_actions import build_update_runtime_actions
 
     def _create_changelog_link_open_worker(request_id: int, *, url: str, parent=None):
         return external_actions_feature.create_open_url_worker(
@@ -272,16 +253,12 @@ def build_servers_page_kwargs(
             parent=parent,
         )
 
-    # Сервисы получают только действия с DPI, а не весь runtime_feature.
-    runtime_actions = build_update_runtime_actions(runtime_feature, request_exit=request_exit)
+    check_service, install_service = update_services()
 
     return {
-        "updater_feature": UpdaterCommands(commands, updater_feature),
-        "check_service": UpdateServiceCommands(
-            commands, UpdateCheckService(updater_feature=updater_feature, runtime_actions=runtime_actions), "update check"
-        ),
-        # Установка в программе одна: её же начинает команда «update install» снаружи.
-        "install_service": UpdateServiceCommands(commands, updater_feature.install_service(runtime_actions), "update install"),
+        "updater_feature": updater_feature,
+        "check_service": check_service,
+        "install_service": install_service,
         "open_about": lambda: show_page(PageName.ABOUT, up=True),
         "open_activity": lambda: show_page(PageName.SHARING_ACTIVITY, allow_internal=True),
         "create_changelog_link_open_worker": _create_changelog_link_open_worker,
@@ -299,15 +276,14 @@ def build_blockcheck_page_kwargs(
     notify=None,
 ) -> dict:
     _ = page_name
-    blockcheck_commands = BlockcheckCommands(commands, blockcheck_feature)
 
     def _start_zapret() -> bool:
-        return blockcheck_commands.switch_engine(True)
+        return blockcheck_feature.switch_engine(True)
 
     def _create_strategy_scan_worker(**kwargs):
         # Сканер выполняет pre/post-scan cleanup в своём QThread, поэтому получает
         # worker-вариант остановки: runtime-state и UI-подписчиков обновляет GUI-поток.
-        worker = blockcheck_commands.create_strategy_scan_worker(
+        worker = blockcheck_feature.create_strategy_scan_worker(
             **kwargs,
             shutdown_sync=runtime_feature.shutdown_sync_from_worker,
         )
@@ -354,7 +330,7 @@ def build_blockcheck_page_kwargs(
         return True, name[:-4] if name.endswith(".txt") else name
 
     return {
-        "blockcheck_feature": blockcheck_commands,
+        "blockcheck_feature": blockcheck_feature,
         "dns_feature": DnsCommands(commands),
         # Кнопка «Включить пресет без QUIC» у строки итога про видео YouTube.
         "activate_preset": _activate_preset if presets_feature is not None else None,
@@ -368,17 +344,17 @@ def build_blockcheck_page_kwargs(
         # Кнопка «Запустить Zapret» у проблем итога запускает выбранный способ запуска.
         "start_zapret": _start_zapret,
         # «С обходом и без»: Zapret выключается на вторую проверку и возвращается, как был.
-        "stop_zapret": lambda: blockcheck_commands.switch_engine(False),
+        "stop_zapret": lambda: blockcheck_feature.switch_engine(False),
         # «Поймали провайдера на подмене DNS» → кнопка ведёт на «Настройка DNS».
         "open_dns_settings": (lambda: show_page(PageName.NETWORK)) if show_page is not None else None,
     }
 
 
-def build_logs_page_kwargs(*, page_name: PageName, logs_feature, orchestra_feature, commands) -> dict:
+def build_logs_page_kwargs(*, page_name: PageName, logs_feature, orchestra_feature) -> dict:
     _ = page_name
     return {
-        "logs_feature": LogsCommands(commands, logs_feature),
-        "orchestra_feature": OrchestraCommands(commands, orchestra_feature),
+        "logs_feature": logs_feature,
+        "orchestra_feature": orchestra_feature,
     }
 
 
@@ -387,7 +363,6 @@ def build_telegram_proxy_page_kwargs(
     page_name: PageName,
     runtime_feature,
     telegram_proxy_feature,
-    commands,
     show_page,
 ) -> dict:
     _ = page_name
@@ -396,43 +371,43 @@ def build_telegram_proxy_page_kwargs(
         return bool(runtime_feature.is_running())
 
     return {
-        "telegram_proxy_feature": TelegramProxyCommands(commands, telegram_proxy_feature),
+        "telegram_proxy_feature": telegram_proxy_feature,
         "get_zapret_running": _get_zapret_running,
         "open_advanced_settings": lambda: show_page(PageName.TELEGRAM_PROXY_ADVANCED, allow_internal=True),
     }
 
 
-def build_telegram_proxy_advanced_page_kwargs(*, page_name: PageName, telegram_proxy_feature, commands, show_page) -> dict:
+def build_telegram_proxy_advanced_page_kwargs(*, page_name: PageName, telegram_proxy_feature, show_page) -> dict:
     _ = page_name
     return {
-        "telegram_proxy_feature": TelegramProxyCommands(commands, telegram_proxy_feature),
+        "telegram_proxy_feature": telegram_proxy_feature,
         "open_telegram_proxy": lambda: show_page(PageName.TELEGRAM_PROXY, up=True),
     }
 
 
-def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runtime_feature, launch_control, commands) -> dict:
+def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runtime_feature, launch_control) -> dict:
     _ = page_name
 
     def _is_runtime_running() -> bool:
         return bool(runtime_feature.is_running())
 
     return {
-        "orchestra_feature": OrchestraCommands(commands, orchestra_feature),
+        "orchestra_feature": orchestra_feature,
         "is_runtime_running": _is_runtime_running,
         "launch_control": launch_control,
     }
 
 
-def build_orchestra_sites_page_kwargs(*, page_name: PageName, orchestra_feature, commands) -> dict:
+def build_orchestra_sites_page_kwargs(*, page_name: PageName, orchestra_feature) -> dict:
     _ = page_name
 
     return {
-        "orchestra_feature": OrchestraCommands(commands, orchestra_feature),
+        "orchestra_feature": orchestra_feature,
     }
 
 
 def build_orchestra_settings_page_kwargs(*, page_name: PageName, orchestra_feature, commands=None) -> dict:
-    kwargs = {"orchestra_feature": OrchestraCommands(commands, orchestra_feature)}
+    kwargs = {"orchestra_feature": orchestra_feature}
     if page_name == PageName.ORCHESTRA_SETTINGS:
         # запуск, трей, Discord и Windows — настройки программы, а не режима: в режиме оркестратора они здесь
         kwargs["program_settings_feature"] = ProgramSettingsCommands(commands)

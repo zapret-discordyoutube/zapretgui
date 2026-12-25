@@ -35,7 +35,9 @@ def _wait(predicate, timeout: float = 5.0) -> bool:
 class ServersPageAssemblyTests(unittest.TestCase):
     def setUp(self) -> None:
         QApplication.instance() or QApplication([])
+        from main.window_page_deps_setup import build_update_services
         from ui.page_deps.system import build_servers_page_kwargs
+        from ui.section_commands import UpdaterCommands
         from updater.ui.page import ServersPage
 
         self.feature = UpdaterFeature()
@@ -50,14 +52,15 @@ class ServersPageAssemblyTests(unittest.TestCase):
         # the buttons of the page give commands, so the real command layer stands between the page and the services
         ui_state = SimpleNamespace(post_to_ui_thread=lambda action: action())
         core = CliCore(presets=None, profile=None, runtime=runtime_feature, ui_state=ui_state, updater=self.feature)
+        bus = CommandBus(Dispatcher(core))
         kwargs = build_servers_page_kwargs(
-            commands=CommandBus(Dispatcher(core)),
             page_name=PageName.SERVERS,
-            runtime_feature=runtime_feature,
-            updater_feature=self.feature,
+            updater_feature=UpdaterCommands(bus, self.feature),
             external_actions_feature=SimpleNamespace(create_open_url_worker=Mock()),
+            update_services=lambda: build_update_services(
+                SimpleNamespace(runtime=runtime_feature, updater=self.feature), bus, request_exit=self.request_exit
+            ),
             show_page=Mock(),
-            request_exit=self.request_exit,
         )
         self.downloaded = Mock()
 

@@ -277,10 +277,11 @@ class ControlPageWindowsFeatureMixin:
         return runtime
 
     def _start_internet_cleanup_worker(self) -> None:
+        from ui.given_commands import ask
         from windows_features.internet_cleanup import InternetCleanupWorker
 
         self._ensure_internet_cleanup_runtime().start_qthread_worker(
-            worker_factory=lambda request_id: InternetCleanupWorker(request_id, parent=self),
+            worker_factory=lambda request_id: InternetCleanupWorker(request_id, run_cleanup=lambda: ask("fix network"), parent=self),
             on_loaded=self._on_internet_cleanup_finished,
             on_failed=self._on_internet_cleanup_failed,
         )

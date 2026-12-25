@@ -8,6 +8,8 @@ from PyQt6.QtCore import Q_ARG, QMetaObject, QObject, Qt, QThread, QTimer, pyqtS
 from app_notifications import advisory_notification, normalize_notification_payload, notification_action
 from log.log import global_logger, log
 from ui.accessibility import set_control_accessibility, set_state_text
+from ui.given_commands import window_commands
+from ui.section_commands import NoticeCommands
 from core.background.latest_value_worker_state import LatestValueWorkerState
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from core.background.queued_worker_state import QueuedWorkerState
@@ -278,12 +280,10 @@ class WindowNotificationCenter(QObject):
         )
 
     def _request_browser_fix(self, value: str, bar=None) -> None:
-        from blockcheck.browser_fixes import run_fix
-
         text = str(value or "").strip()
         if not text:
             return
-        self._request_notification_action("browser_fix", lambda: run_fix(text), bar=bar, context={"value": text})
+        self._request_notification_action("browser_fix", lambda: self._notice().run_browser_fix(text), bar=bar, context={"value": text})
 
     def _request_hosts_foreign(self, kind: str, value: str, bar=None) -> None:
         """Кнопки уведомления о чужих строках hosts: «Убрать эти строки» и «Оставить» (``hosts.foreign_blocks``)."""
@@ -293,14 +293,14 @@ class WindowNotificationCenter(QObject):
         if kind == foreign_blocks.ACTION_KEEP:
             self._request_notification_action(
                 "browser_fix",
-                lambda: (foreign_blocks.keep(text), "Эти строки hosts остаются, напоминаний о них больше не будет.", []),
+                lambda: (self._notice().keep_hosts_lines(text), "Эти строки hosts остаются, напоминаний о них больше не будет.", []),
                 bar=bar,
                 context={"value": text},
             )
             return
         names = [name for name in text.split(",") if name.strip()]
         if names:
-            self._request_notification_action("browser_fix", lambda: foreign_blocks.unblock(names), bar=bar, context={"value": text})
+            self._request_notification_action("browser_fix", lambda: self._notice().unblock_hosts(names), bar=bar, context={"value": text})
 
     def _request_close_foreign_winws(self, value: str, bar=None, *, start_after: bool = False) -> None:
         """«Закрыть другую копию»: чужой winws рядом с Zapret; start_after — после закрытия запустить Zapret снова."""
@@ -330,8 +330,6 @@ class WindowNotificationCenter(QObject):
                 log(f"Запуск после закрытия другой копии не удался: {exc}", "WARNING")
 
     def _request_install_package_update(self, value: str, bar=None) -> None:
-        from updater import package_update
-
         version = str(value or "").strip()
         if not version:
             return
@@ -349,7 +347,7 @@ class WindowNotificationCenter(QObject):
         )
         self._request_notification_action(
             "install_package_update",
-            lambda: package_update.install_found_release(version),
+            lambda: self._notice().install_package_update(version),
             bar=bar,
             context={"value": version},
         )
@@ -446,22 +444,18 @@ class WindowNotificationCenter(QObject):
         )
 
     @staticmethod
-    def _disable_proxy_action():
-        from startup.check_start import _disable_proxy
+    def _notice() -> NoticeCommands:
+        """Кнопки уведомлений дают команды программы."""
+        return NoticeCommands(window_commands())
 
-        return _disable_proxy()
+    def _disable_proxy_action(self):
+        return self._notice().disable_proxy()
 
-    @staticmethod
-    def _disable_kaspersky_warning_action() -> bool:
-        from startup.kaspersky import disable_kaspersky_warning_forever
+    def _disable_kaspersky_warning_action(self) -> bool:
+        return self._notice().disable_warning("kaspersky")
 
-        return bool(disable_kaspersky_warning_forever())
-
-    @staticmethod
-    def _disable_telega_warning_action() -> bool:
-        from startup.telega_check import disable_telega_warning_forever
-
-        return bool(disable_telega_warning_forever())
+    def _disable_telega_warning_action(self) -> bool:
+        return self._notice().disable_warning("telega")
 
     def _on_notification_action_finished(self, request_id: int, action_name: str, result) -> None:
         context = self._notification_action_context.pop(int(request_id), {})

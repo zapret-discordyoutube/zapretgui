@@ -1839,27 +1839,47 @@ def refresh_windows_api_list() -> int:
 # ---- layers: core <- cli <- window ----
 #
 # The core does the work, a command (src/cli/) is the only door to it, and the window gives commands and shows answers
-# (owner decision 2026-12-25). Two ratchets hold what is not moved yet; both lists only get shorter:
-#   - core_ui_imports.txt    files of the core that still import the interface;
-#   - window_core_calls.txt  files of the window that still reach the core past the commands.
+# (owner decision 2026-12-25). Three rules, none of them has a list of exceptions to live with:
+#   - the core and the commands import nothing of the interface (check_layers);
+#   - the window gets the features only as adapters: every public name of a feature is a command, or is written down in
+#     ui.core_reads as reading or as an inside matter of the program (check_core_reads);
+#   - what the window imports from the core by itself is written down in window_core_reads.txt, and these names only read
+#     (check_window_gives_commands).
 
-CORE_UI_IMPORTS_LIST = Path(__file__).resolve().with_name("core_ui_imports.txt")
-WINDOW_CORE_CALLS_LIST = Path(__file__).resolve().with_name("window_core_calls.txt")
+WINDOW_CORE_READS_LIST = Path(__file__).resolve().with_name("window_core_reads.txt")
 CLI_ROOT = "src/cli/"
 # Assembles all three layers, so it may see all of them.
 ASSEMBLY_ROOTS = ("src/main/", "src/main.py", "src/app/runtime.py")
+# The window outside a ui/ folder: the tray and the places where the system talks to the window.
+WINDOW_SIDE_FILES = frozenset({
+    "src/app/feature_facades/tray.py", "src/tray_commands.py", "src/tray_workers.py", "src/startup/show_window_bridge.py",
+    "src/platforms/linux/qt_tray.py", "src/platforms/windows/tray.py", "src/platforms/windows/desktop.py",
+    "src/platforms/windows/screen_presence.py", "src/platforms/windows/system_theme.py",
+})
 _IMPORT_LINE = re.compile(r"^\s*(?:from\s+(?P<source>[\w.]+)\s+import\b|import\s+(?P<plain>[\w.]+))")
 _WINDOW_LIBRARIES = ("qfluentwidgets", "PyQt6.QtWidgets", "PyQt6.QtGui")
-_WINDOW_CORE_CALL = re.compile(
-    r"\b(?:_*[a-z]\w*_feature|features)\.\w+"  # a feature entry: presets_feature.save(...), self._dns_feature.apply
-    r"|^(?!\s*def ).*[=:,(]\s*_*[a-z]\w*_feature\b(?!\s*[.=:(])"  # a whole feature handed over to a page: "dns_feature": dns_feature
-    r"|^\s*(?:from|import)\s+(?!cli\b)[\w.]*\b(?:commands|public|service|store|manager)\b"  # the insides of a feature
-    r"|^\s*from\s+(?!cli\b)[\w.]+\s+import\s+(?:.*\b)?(?:commands|public|service|store|manager)\b"
-)
+# The part of the assembly that gives the buttons their actions.
+WINDOW_ASSEMBLY = ("src/main/window_page", "src/main/window_notifications", "src/main/window_actions", "src/main/window_state_actions", "src/main/window_runtime")
+# section of ui.core_reads -> (file of the feature, its class, file of the adapter, class of the adapter)
+_CORE_SECTIONS = {
+    "profile": ("app/feature_facades/profile.py", "ProfileFeature", "ui/feature_commands.py", "ProfileCommands"),
+    "presets": ("app/feature_facades/presets.py", "PresetsFeature", "ui/feature_commands.py", "PresetsCommands"),
+    "blockcheck": ("app/feature_facades/blockcheck.py", "BlockcheckFeature", "ui/section_commands.py", "BlockcheckCommands"),
+    "updater": ("app/feature_facades/updater.py", "UpdaterFeature", "ui/section_commands.py", "UpdaterCommands"),
+    "logs": ("app/feature_facades/logs.py", "LogsFeature", "ui/section_commands.py", "LogsCommands"),
+    "premium": ("app/feature_facades/premium.py", "PremiumFeature", "ui/section_commands.py", "PremiumCommands"),
+    "telegram_proxy": ("app/feature_facades/telegram_proxy.py", "TelegramProxyFeature", "telegram_proxy/ui/telegram_commands.py", "TelegramProxyCommands"),
+    "orchestra": ("app/feature_facades/orchestra.py", "OrchestraFeature", "orchestra/ui/orchestra_commands.py", "OrchestraCommands"),
+    "orchestra_service": ("orchestra/control.py", "OrchestraService", "orchestra/ui/orchestra_commands.py", "_Service"),
+    "appearance": ("app/feature_facades/appearance.py", "AppearanceFeature", "ui/section_commands.py", "AppearanceCommands"),
+    "external_actions": ("app/feature_facades/external.py", "ExternalActionsFeature", "ui/section_commands.py", "ExternalCommands"),
+    "runtime": ("app/feature_facades/runtime.py", "RuntimeFeature", "ui/section_commands.py", "RuntimeCommands"),
+    "hosts": ("app/feature_facades/hosts.py", "HostsFeature", "ui/section_commands.py", "HostsReads"),
+}
 
 
 def _is_window_file(rel: str) -> bool:
-    return "/ui/" in rel
+    return "/ui/" in rel or rel in WINDOW_SIDE_FILES
 
 
 def _imported_module(line: str) -> str:
@@ -1872,122 +1892,134 @@ def _is_window_import(module: str) -> bool:
     return "ui" in parts or any(module == name or module.startswith(f"{name}.") for name in _WINDOW_LIBRARIES)
 
 
-def _core_ui_import_counts(files: list[Path]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for path in files:
-        rel = path.relative_to(REPO_ROOT).as_posix()
-        if _is_window_file(rel) or rel.startswith((*ASSEMBLY_ROOTS, CLI_ROOT)):
-            continue
-        hits = sum(1 for line in _lines(path) if _is_window_import(_imported_module(line)))
-        if hits:
-            counts[rel] = hits
-    return counts
-
-
-def _window_core_call_counts(files: list[Path]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for path in files:
-        rel = path.relative_to(REPO_ROOT).as_posix()
-        if not _is_window_file(rel):
-            continue
-        hits = sum(
-            1 for line in _lines(path)
-            if _WINDOW_CORE_CALL.search(line) and not line.lstrip().startswith("#")
-        )
-        if hits:
-            counts[rel] = hits
-    return counts
-
-
-def _ratchet_problems(actual: dict[str, int], allowed: dict[str, int], *, grew: str, list_name: str) -> list[Problem]:
-    refresh = "python -m app.architecture_checks --refresh-layer-lists"
-    problems: list[Problem] = []
-    for rel, hits in sorted(actual.items()):
-        limit = allowed.get(rel, 0)
-        if hits > limit:
-            problems.append(Problem(REPO_ROOT / rel, 1, f"{grew} (строк: {hits}, разрешено: {limit})"))
-        elif hits < limit:
-            problems.append(Problem(REPO_ROOT / rel, 1, f"строк стало меньше ({limit} -> {hits}): запишите это в {list_name} командой {refresh}"))
-    for rel in sorted(set(allowed) - set(actual)):
-        problems.append(Problem(REPO_ROOT / rel, 1, f"файл больше не нарушает границу: уберите его из {list_name} командой {refresh}"))
-    return problems
-
-
 def check_layers(files: list[Path]) -> list[Problem]:
     """Ядро не знает ни окна, ни команд; команды не знают окна."""
-    problems = _ratchet_problems(
-        _core_ui_import_counts(files),
-        _read_counts(CORE_UI_IMPORTS_LIST),
-        grew="ядро не импортирует интерфейс: перенесите код окна в папку ui/ модуля, а общий код — из ui/ в ядро",
-        list_name=CORE_UI_IMPORTS_LIST.name,
-    )
+    problems: list[Problem] = []
     for path in files:
         rel = path.relative_to(REPO_ROOT).as_posix()
+        core = not _is_window_file(rel) and not rel.startswith((*ASSEMBLY_ROOTS, CLI_ROOT))
         for number, line in enumerate(_lines(path), start=1):
             module = _imported_module(line)
             if not module:
                 continue
+            if core and _is_window_import(module):
+                problems.append(Problem(path, number, "ядро не импортирует интерфейс: код окна живёт в папке ui/ модуля"))
+            if core and (module == "cli" or module.startswith("cli.")):
+                problems.append(Problem(path, number, "ядро не вызывает команды: зависимость идёт только от cli к ядру"))
             if rel.startswith(CLI_ROOT) and _is_window_import(module):
                 problems.append(Problem(path, number, "команды (src/cli/) не знают про окно"))
-            if (module == "cli" or module.startswith("cli.")) and not (
-                _is_window_file(rel) or rel.startswith((*ASSEMBLY_ROOTS, CLI_ROOT))
-            ):
-                problems.append(Problem(path, number, "ядро не вызывает команды: зависимость идёт только от cli к ядру"))
     return problems
+
+
+def _class_node(rel: str, name: str) -> ast.ClassDef:
+    tree = ast.parse((SRC_ROOT / rel).read_text(encoding="utf-8-sig"))
+    return next(node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == name)
+
+
+def _public_names(node: ast.ClassDef) -> set[str]:
+    names = {item.name for item in node.body if isinstance(item, ast.FunctionDef)}
+    names |= {item.target.id for item in node.body if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name)}
+    return {name for name in names if not name.startswith("_")}
+
+
+def check_core_reads() -> list[Problem]:
+    """Каждое имя ядра, доступное окну: команда, чтение или внутреннее дело программы."""
+    from cli.commands.edits import PRESET_EDITS, PROFILE_EDITS
+    from cli.commands.orchestra import BY_METHOD
+    from ui.core_reads import INSIDE, READS
+
+    given = {"profile": set(PROFILE_EDITS), "presets": set(PRESET_EDITS), "orchestra_service": set(BY_METHOD)}
+    listed = SRC_ROOT / "ui" / "core_reads.py"
+    problems: list[Problem] = []
+    for section, (core_file, core_class, window_file, adapter_class) in _CORE_SECTIONS.items():
+        core = {name for name in _public_names(_class_node(core_file, core_class)) if not name.startswith("create_")}
+        commands = given.get(section, set()) | _public_names(_class_node(window_file, adapter_class))
+        reads, inside = set(READS.get(section, ())), set(INSIDE.get(section, ()))
+        for name in sorted(core - commands - reads - inside):
+            problems.append(Problem(
+                SRC_ROOT / core_file, 1,
+                f"{core_class}.{name}: действие окна — команда в src/cli/commands и метод {adapter_class}; чтение или внутреннее дело — строка в ui/core_reads.py",
+            ))
+        for name in sorted((reads | inside) - core):
+            problems.append(Problem(listed, 1, f"{section}.{name}: такого имени в {core_class} нет, уберите его из списка"))
+        for name in sorted((reads & inside) | (reads & commands)):
+            problems.append(Problem(listed, 1, f"{section}.{name}: это уже команда или внутреннее дело, чтением оно быть не может"))
+    return problems
+
+
+def _source_packages() -> frozenset[str]:
+    return frozenset(path.stem if path.suffix else path.name for path in SRC_ROOT.iterdir() if path.is_dir() or path.suffix == ".py")
+
+
+def _core_names_of(path: Path, packages: frozenset[str]) -> list[tuple[int, str, str]]:
+    """(line, module, name) for everything a file of the window imports from the core; "*" is the module itself."""
+    rel_package = path.relative_to(SRC_ROOT).parent.parts if path.is_relative_to(SRC_ROOT) else ()
+    found = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+        if isinstance(node, ast.ImportFrom):
+            base = rel_package[: len(rel_package) - node.level + 1] if node.level else ()
+            module = ".".join((*base, *((node.module or "").split(".") if node.module else ())))
+            found += [(node.lineno, module, item.name) for item in node.names]
+        elif isinstance(node, ast.Import):
+            found += [(node.lineno, item.name, "*") for item in node.names]
+    return [
+        (line, module, name) for line, module, name in found
+        if module.split(".")[0] in packages - {"cli", "main"} and "ui" not in module.split(".")
+    ]
+
+
+def _window_core_reads(files: list[Path]) -> dict[str, set[str]]:
+    packages = _source_packages()
+    reads: dict[str, set[str]] = {}
+    for path in files:
+        if _is_window_file(path.relative_to(REPO_ROOT).as_posix()):
+            for _line, module, name in _core_names_of(path, packages):
+                reads.setdefault(module, set()).add(name)
+    return reads
+
+
+def _allowed_core_reads() -> dict[str, set[str]]:
+    allowed: dict[str, set[str]] = {}
+    for raw in WINDOW_CORE_READS_LIST.read_text(encoding="utf-8").splitlines():
+        if raw.strip() and not raw.startswith("#"):
+            module, _, names = raw.partition(":")
+            allowed[module.strip()] = set(names.split())
+    return allowed
 
 
 def check_window_gives_commands(files: list[Path]) -> list[Problem]:
     """Окно ничего не делает само: кнопка даёт команду (cli.bus.CommandBus), в обход команд к ядру не ходит."""
-    problems = _ratchet_problems(
-        _window_core_call_counts(files),
-        _read_counts(WINDOW_CORE_CALLS_LIST),
-        grew="окно обращается к ядру в обход команд: добавьте команду в src/cli/commands/ и вызовите её через commands",
-        list_name=WINDOW_CORE_CALLS_LIST.name,
-    )
-    window_files = [path for path in files if _is_window_file(path.relative_to(REPO_ROOT).as_posix())]
-    # These actions already are commands; no list excuses going around them.
-    problems.extend(_scan_lines(
-        window_files,
-        re.compile(
-            r"\bruntime_feature\.(?:switch_preset|stop_and_exit|start|stop|restart)\b|\.exit_program\("
-            r"|_feature\.(?:choose_preset|set_profile_enabled|duplicate_profile|delete_profile)\b"
-        ),
-        "это действие уже команда: вызовите её через commands (ui.launch_commands, ui.command_workers)",
-    ))
+    from ui.core_reads import INSIDE
+
+    allowed, packages = _allowed_core_reads(), _source_packages()
+    # These actions already are commands or belong to the program itself; no list excuses going around them.
+    inside = "|".join(sorted({*(name for names in INSIDE.values() for name in names), "delete_profile", "set_profile_enabled"} - {"commands", "events", "create", "cleanup", "dependencies"}))
+    direct = re.compile(rf"\b\w*_feature\.(?:{inside})\b|\bfeatures\.\w+\.(?:start|stop|restart|stop_and_exit|switch_preset)\(|\.exit_program\(")
+    problems: list[Problem] = []
+    window_files = []
+    for path in files:
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        if not _is_window_file(rel):
+            if rel.startswith(WINDOW_ASSEMBLY):
+                window_files.append(path)
+            continue
+        window_files.append(path)
+        for line, module, name in _core_names_of(path, packages):
+            if name not in allowed.get(module, ()):
+                problems.append(Problem(
+                    path, line,
+                    f"окно берёт из ядра {module}.{name}: действие — это команда (src/cli/commands, вызов через commands или ui.given_commands); "
+                    f"если это только чтение, допишите имя в {WINDOW_CORE_READS_LIST.name}",
+                ))
+    problems.extend(_scan_lines(window_files, direct, "это действие — команда: вызовите её через commands (ui.launch_commands, ui.section_commands)"))
     return problems
 
 
-def _read_counts(path: Path) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    if path.exists():
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if line and not line.startswith("#"):
-                name, _, number = line.rpartition(" ")
-                counts[name.strip()] = int(number)
-    return counts
-
-
-def refresh_layer_lists() -> int:
-    """Writes the lists down. Growth is refused: a list is a debt, not a permission."""
-    files = _python_files()
-    for path, actual, title in (
-        (CORE_UI_IMPORTS_LIST, _core_ui_import_counts(files), "Files of the core that still import the interface"),
-        (WINDOW_CORE_CALLS_LIST, _window_core_call_counts(files), "Files of the window that still reach the core past the commands (src/cli/)"),
-    ):
-        allowed = _read_counts(path)
-        grown = [rel for rel, hits in sorted(actual.items()) if path.exists() and hits > allowed.get(rel, 0)]
-        if grown:
-            print(f"{path.name}: refused, the debt grew in: {', '.join(grown)}")
-            return 1
-        header = (
-            f"# {title}, with the number of such lines.\n"
-            "# Only shrinks. Layers: core <- cli <- window (src/app/ARCHITECTURE.md).\n"
-            "# Regenerate: python -m app.architecture_checks --refresh-layer-lists\n"
-        )
-        path.write_text(header + "".join(f"{rel} {hits}\n" for rel, hits in sorted(actual.items())), encoding="utf-8")
-        print(f"{path.name}: {len(actual)} files, {sum(actual.values())} lines.")
-    return 0
+def check_window_core_reads_list(files: list[Path]) -> list[Problem]:
+    """В списке нет имён, которые окно больше не берёт."""
+    used = _window_core_reads(files)
+    stale = [f"{module}.{name}" for module, names in _allowed_core_reads().items() for name in sorted(names - used.get(module, set()))]
+    return [Problem(WINDOW_CORE_READS_LIST, 1, f"окно больше не берёт {name}: уберите из списка") for name in stale]
 
 
 def undefined_names(source: str, filename: str = "<text>") -> list[tuple[int, str]]:
@@ -2051,6 +2083,8 @@ def run_checks() -> list[Problem]:
     problems.extend(check_no_undefined_names(files))
     problems.extend(check_layers(files))
     problems.extend(check_window_gives_commands(files))
+    problems.extend(check_window_core_reads_list(files))
+    problems.extend(check_core_reads())
     problems.extend(check_removed_legacy_files())
     problems.extend(check_windows_api_stays_in_platform_modules(files))
     problems.extend(
@@ -2130,8 +2164,6 @@ def run_checks() -> list[Problem]:
 def main() -> int:
     if "--refresh-windows-api-list" in sys.argv[1:]:
         return refresh_windows_api_list()
-    if "--refresh-layer-lists" in sys.argv[1:]:
-        return refresh_layer_lists()
     problems = run_checks()
     if problems:
         print("Architecture boundary check failed:")

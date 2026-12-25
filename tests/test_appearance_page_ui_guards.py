@@ -73,7 +73,7 @@ class AccentRestyleGuardTests(unittest.TestCase):
 
         # qfluentwidgets.setThemeColor проходит по всем своим виджетам в
         # программе, даже если цвет не изменился: сотни миллисекунд.
-        with patch.object(appearance_page, "setThemeColor") as set_theme_color:
+        with patch("qfluentwidgets.setThemeColor") as set_theme_color:
             changed = appearance_page.set_theme_color_if_changed(QColor("#112233"))
 
         self.assertFalse(changed)
@@ -85,7 +85,7 @@ class AccentRestyleGuardTests(unittest.TestCase):
 
         from ui.pages import appearance_page
 
-        with patch.object(appearance_page, "setThemeColor") as set_theme_color:
+        with patch("qfluentwidgets.setThemeColor") as set_theme_color:
             changed = appearance_page.set_theme_color_if_changed(QColor("#445566"))
 
         self.assertTrue(changed)
@@ -103,7 +103,7 @@ class AccentRestyleGuardTests(unittest.TestCase):
         page = MagicMock()
         page._is_ui_syncing.return_value = False
 
-        with patch.object(appearance_page, "setThemeColor") as set_theme_color:
+        with patch("qfluentwidgets.setThemeColor") as set_theme_color:
             for name in ("#445566", "#445566", "#445566", "#778899", "#778899"):
                 AppearancePage._on_accent_color_changed(page, QColor(name))
                 # Как у программы: после первого применения цвет уже в настройках.
@@ -132,7 +132,7 @@ class AccentRestyleGuardTests(unittest.TestCase):
         page._update_accent_color_button_accessibility = lambda *_a, **_k: None
         plan = Mock(accent_color="#112233", follow_windows_accent=False, tinted_background=False, tinted_intensity=15)
 
-        with patch.object(appearance_page, "setThemeColor") as set_theme_color:
+        with patch("qfluentwidgets.setThemeColor") as set_theme_color:
             try:
                 AppearancePage._apply_initial_accent_state(page, plan)
             except Exception:

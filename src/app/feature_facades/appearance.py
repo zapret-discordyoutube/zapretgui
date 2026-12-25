@@ -2,6 +2,23 @@ from __future__ import annotations
 
 
 class AppearanceFeature:
+    def __init__(self) -> None:
+        self._followers: list = []
+
+    def save(self, action: str, value=None):
+        return self._appearance().save_appearance(action, value)
+
+    def load(self):
+        return self._appearance().load_page_initial_state()
+
+    def follow(self, on_change) -> None:
+        """``on_change(action, value)`` in the window thread: the look was changed not by the page (zapret-cli, the tray)."""
+        self._followers.append(on_change)
+
+    def tell_followers(self, action: str, value) -> None:
+        for on_change in tuple(self._followers):
+            on_change(action, value)
+
     @staticmethod
     def _appearance():
         import settings.appearance as appearance_settings
@@ -13,7 +30,7 @@ class AppearanceFeature:
 
         return AppearanceInitialStateLoadWorker(
             request_id,
-            load_page_initial_state=lambda: self._appearance().load_page_initial_state(),
+            load_page_initial_state=lambda: self.load(),
             parent=parent,
         )
 
@@ -28,30 +45,12 @@ class AppearanceFeature:
     ):
         from settings.appearance_workers import AppearanceSettingsSaveWorker
 
-        appearance = self._appearance()
         return AppearanceSettingsSaveWorker(
             request_id,
             action=action,
             value=value,
             context_extra=context_extra,
-            save_display_mode=appearance.save_display_mode,
-            save_ui_language=appearance.save_ui_language,
-            save_background_preset=appearance.save_background_preset,
-            save_rkn_background=appearance.save_rkn_background,
-            save_window_opacity=appearance.save_window_opacity,
-            save_snowflakes_enabled=appearance.save_snowflakes_enabled,
-            save_garland_enabled=appearance.save_garland_enabled,
-            save_accent_color=appearance.save_accent_color,
-            save_follow_windows_accent=appearance.save_follow_windows_accent,
-            save_tinted_background=appearance.save_tinted_background,
-            save_tinted_background_intensity=appearance.save_tinted_background_intensity,
-            save_animations_enabled=appearance.save_animations_enabled,
-            save_smooth_scroll_enabled=appearance.save_smooth_scroll_enabled,
-            save_editor_smooth_scroll_enabled=appearance.save_editor_smooth_scroll_enabled,
-            save_live_animations_enabled=appearance.save_live_animations_enabled,
-            save_sidebar_icon_style=appearance.save_sidebar_icon_style,
-            load_tinted_settings=appearance.load_tinted_settings,
-            load_editor_smooth_scroll_enabled=appearance.load_editor_smooth_scroll_enabled,
+            save=self.save,
             parent=parent,
         )
 

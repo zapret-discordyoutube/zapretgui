@@ -39,24 +39,7 @@ class AppearanceSettingsSaveWorker(QThread):
         action: str,
         value=None,
         context_extra: dict | None = None,
-        save_display_mode,
-        save_ui_language,
-        save_background_preset,
-        save_rkn_background,
-        save_window_opacity,
-        save_snowflakes_enabled,
-        save_garland_enabled,
-        save_accent_color,
-        save_follow_windows_accent,
-        save_tinted_background,
-        save_tinted_background_intensity,
-        save_animations_enabled,
-        save_smooth_scroll_enabled,
-        save_editor_smooth_scroll_enabled,
-        save_live_animations_enabled,
-        save_sidebar_icon_style,
-        load_tinted_settings,
-        load_editor_smooth_scroll_enabled,
+        save,
         parent=None,
     ):
         super().__init__(parent)
@@ -64,69 +47,13 @@ class AppearanceSettingsSaveWorker(QThread):
         self._action = str(action or "").strip()
         self._value = value
         self._context_extra = dict(context_extra or {})
-        self._save_display_mode = save_display_mode
-        self._save_ui_language = save_ui_language
-        self._save_background_preset = save_background_preset
-        self._save_rkn_background = save_rkn_background
-        self._save_window_opacity = save_window_opacity
-        self._save_snowflakes_enabled = save_snowflakes_enabled
-        self._save_garland_enabled = save_garland_enabled
-        self._save_accent_color = save_accent_color
-        self._save_follow_windows_accent = save_follow_windows_accent
-        self._save_tinted_background = save_tinted_background
-        self._save_tinted_background_intensity = save_tinted_background_intensity
-        self._save_animations_enabled = save_animations_enabled
-        self._save_smooth_scroll_enabled = save_smooth_scroll_enabled
-        self._save_editor_smooth_scroll_enabled = save_editor_smooth_scroll_enabled
-        self._save_live_animations_enabled = save_live_animations_enabled
-        self._save_sidebar_icon_style = save_sidebar_icon_style
-        self._load_tinted_settings = load_tinted_settings
-        self._load_editor_smooth_scroll_enabled = load_editor_smooth_scroll_enabled
+        self._save = save
 
     def run(self) -> None:
         context = {"value": self._value}
         context.update(self._context_extra)
         try:
-            if self._action == "display_mode":
-                result = self._save_display_mode(str(self._value or "dark"))
-            elif self._action == "ui_language":
-                result = self._save_ui_language(str(self._value or ""))
-            elif self._action == "background_preset":
-                result = self._save_background_preset(str(self._value or "standard"))
-            elif self._action == "rkn_background":
-                result = self._save_rkn_background(self._value)
-            elif self._action == "window_opacity":
-                result = self._save_window_opacity(int(self._value or 0))
-            elif self._action == "snowflakes_enabled":
-                result = self._save_snowflakes_enabled(bool(self._value))
-            elif self._action == "garland_enabled":
-                result = self._save_garland_enabled(bool(self._value))
-            elif self._action == "accent_color":
-                result = {
-                    "accent": self._save_accent_color(str(self._value or "")),
-                    "tinted": self._load_tinted_settings(),
-                }
-            elif self._action == "follow_windows_accent":
-                result = self._save_follow_windows_accent(bool(self._value))
-            elif self._action == "tinted_background":
-                result = self._save_tinted_background(bool(self._value))
-            elif self._action == "tinted_intensity":
-                result = self._save_tinted_background_intensity(int(self._value or 0))
-            elif self._action == "animations_enabled":
-                result = {
-                    "animations": self._save_animations_enabled(bool(self._value)),
-                    "editor_smooth_scroll": self._load_editor_smooth_scroll_enabled(),
-                }
-            elif self._action == "smooth_scroll_enabled":
-                result = self._save_smooth_scroll_enabled(bool(self._value))
-            elif self._action == "editor_smooth_scroll_enabled":
-                result = self._save_editor_smooth_scroll_enabled(bool(self._value))
-            elif self._action == "live_animations_enabled":
-                result = self._save_live_animations_enabled(bool(self._value))
-            elif self._action == "sidebar_icon_style":
-                result = self._save_sidebar_icon_style(str(self._value or "standard"))
-            else:
-                raise ValueError(f"Неизвестная настройка внешнего вида: {self._action}")
+            result = self._save(self._action, self._value)
         except Exception as exc:
             log(f"AppearanceSettingsSaveWorker: не удалось сохранить {self._action}: {exc}", "WARNING")
             self.failed.emit(self._request_id, self._action, str(exc), context)

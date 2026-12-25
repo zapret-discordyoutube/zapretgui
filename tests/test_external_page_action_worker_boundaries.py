@@ -98,6 +98,11 @@ class ExternalPageActionWorkerBoundaryTests(unittest.TestCase):
                 self.action_fn = action_fn
                 return (action_name, parent)
 
+            def open_place(self, name):
+                from about.links import PLACES
+
+                return PLACES[name].open()
+
         opened_urls: list[str] = []
         feature = _ExternalActionsFeature()
 

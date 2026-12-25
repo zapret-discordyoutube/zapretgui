@@ -13,6 +13,26 @@ from ui.section_commands import CommandAdapter
 
 
 class TelegramProxyCommands(CommandAdapter):
+    section = "telegram_proxy"
+
+    def copy_text(self, *args, **kwargs):
+        from PyQt6.QtGui import QGuiApplication
+
+        clipboard = QGuiApplication.clipboard()
+
+        def _write(text: str) -> None:
+            if clipboard is None:
+                raise RuntimeError("clipboard unavailable")
+            clipboard.setText(text)
+
+        return self._core.copy_text(*args, clipboard_writer=_write, **kwargs)
+
+    def open_log_file(self, *args, **kwargs):
+        return self._run("telegram open-log", attachment=(args, kwargs))
+
+    def open_external_link(self, *args, **kwargs):
+        return self._run("telegram open-link", attachment=(args, kwargs))
+
     def run_diagnostics(self, *, proxy_port: int, progress_callback=None) -> str:
         return self._run("telegram check", attachment=(proxy_port, progress_callback))
 

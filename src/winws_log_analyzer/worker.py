@@ -9,25 +9,26 @@ from app.performance_metrics import log_ui_timing_since
 from .parser import parse_winws_log_file
 
 
+def _parse(path: str, progress, cancelled):
+    return parse_winws_log_file(path, progress_cb=progress, cancel_cb=cancelled)
+
+
 class WinwsLogParseWorker(QObject):
     progress = pyqtSignal(int, int)  # bytes_read, bytes_total
     loaded = pyqtSignal(object)  # WinwsLogParseResult
     failed = pyqtSignal(str)
     finished = pyqtSignal()
 
-    def __init__(self, *, file_path: str):
+    def __init__(self, *, file_path: str, parse=None):
         super().__init__()
         self._file_path = file_path
+        self._parse = parse or _parse
         self._stopped = False
 
     def run(self) -> None:
         started_at = time.perf_counter()
         try:
-            result = parse_winws_log_file(
-                self._file_path,
-                progress_cb=self._emit_progress,
-                cancel_cb=lambda: self._stopped,
-            )
+            result = self._parse(self._file_path, self._emit_progress, lambda: self._stopped)
             if not self._stopped:
                 self.loaded.emit(result)
         except Exception as exc:

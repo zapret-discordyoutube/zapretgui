@@ -676,9 +676,9 @@ def open_url_in_background(url: str) -> None:
 
     def run() -> None:
         try:
-            from app.external_actions import open_url
+            from ui.given_commands import ask
 
-            result = open_url(str(url or ""))
+            result = ask("open url", str(url or ""))
             if not getattr(result, "ok", True):
                 log(f"Не удалось открыть ссылку {url}: {getattr(result, 'error', '')}", "WARNING")
         except Exception as exc:

@@ -21,13 +21,11 @@ class PresetImportDownloadWorker(QThread):
         self._cancel_requested = True
 
     def run(self) -> None:
-        from presets.preset_url_import import PresetUrlDownloadError, download_preset_from_url
+        from presets.preset_url_import import PresetUrlDownloadError
+        from ui.given_commands import ask
 
         try:
-            result = download_preset_from_url(
-                self._url,
-                cancel_cb=lambda: self._cancel_requested,
-            )
+            result = ask("preset download", attachment=(self._url, lambda: self._cancel_requested))
         except PresetUrlDownloadError as exc:
             if exc.kind != "cancelled":
                 log(f"Скачивание пресета по ссылке не удалось ({exc.kind}): {exc.detail}", "ERROR")

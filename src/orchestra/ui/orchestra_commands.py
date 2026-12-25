@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from cli.bus import payload_of
 from cli.commands.orchestra import BY_METHOD
+from ui.core_reads import refuse_inside
 
 
 class _Service:
@@ -16,6 +17,7 @@ class _Service:
     def __getattr__(self, name: str):
         command = BY_METHOD.get(name)
         if command is None:
+            refuse_inside("orchestra_service", name)
             return getattr(self._core.service(), name)  # counters of the page, folders of the journals
 
         def _call(*args):
@@ -34,6 +36,7 @@ class OrchestraCommands:
         return self._service
 
     def __getattr__(self, name: str):
+        refuse_inside("orchestra", name)
         return getattr(self._core, name)
 
 

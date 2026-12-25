@@ -154,7 +154,6 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.PREMIUM: PageDepsSpec(
         build_premium_page_kwargs,
         features=("premium",),
-        actions=("commands",),
         include_ui_state_store=True,
     ),
     PageName.SUPPORT: PageDepsSpec(build_support_page_kwargs, features=("external_actions",)),
@@ -183,13 +182,13 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.SERVERS: PageDepsSpec(
         build_servers_page_kwargs,
-        features=("runtime", "updater", "external_actions"),
-        actions=("show_page", "request_exit", "commands"),
+        features=("updater", "external_actions"),
+        actions=("show_page", "update_services"),
     ),
     PageName.SHARING_ACTIVITY: PageDepsSpec(
         build_sharing_activity_page_kwargs,
         features=("updater",),
-        actions=("show_page", "commands"),
+        actions=("show_page",),
     ),
     PageName.BLOCKCHECK: PageDepsSpec(
         build_blockcheck_page_kwargs,
@@ -200,27 +199,25 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.LOGS: PageDepsSpec(
         build_logs_page_kwargs,
         features=("logs", "orchestra"),
-        actions=("commands",),
     ),
     PageName.TELEGRAM_PROXY: PageDepsSpec(
         build_telegram_proxy_page_kwargs,
         features=("runtime", "telegram_proxy"),
-        actions=("show_page", "commands"),
+        actions=("show_page",),
     ),
     PageName.TELEGRAM_PROXY_ADVANCED: PageDepsSpec(
         build_telegram_proxy_advanced_page_kwargs,
         features=("telegram_proxy",),
-        actions=("show_page", "commands"),
+        actions=("show_page",),
     ),
     PageName.ORCHESTRA: PageDepsSpec(
         build_orchestra_page_kwargs,
         features=("orchestra", "runtime"),
-        actions=("launch_control", "commands"),
+        actions=("launch_control",),
     ),
     PageName.ORCHESTRA_SITES: PageDepsSpec(
         build_orchestra_sites_page_kwargs,
         features=("orchestra",),
-        actions=("commands",),
     ),
     PageName.ORCHESTRA_SETTINGS: PageDepsSpec(
         build_orchestra_settings_page_kwargs,

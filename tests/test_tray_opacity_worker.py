@@ -144,11 +144,13 @@ class TrayOpacityWorkerTests(unittest.TestCase):
     def test_opacity_save_worker_really_saves(self) -> None:
         """Воркер создавался без обязательных аргументов: пункт прозрачности в трее падал (отчёт 22.0.1.86)."""
         import settings.appearance as appearance
+        from app.feature_facades.appearance import AppearanceFeature
         from app.feature_facades.tray import TrayFeature
 
         feature = TrayFeature(
             _deps=SimpleNamespace(), _runtime_feature=SimpleNamespace(), _telegram_proxy_feature=SimpleNamespace(),
         )
+        feature.configure(create_opacity_save_worker=lambda value: AppearanceFeature().create_appearance_save_worker(0, action="window_opacity", value=value))
         with patch.object(appearance, "save_window_opacity") as save:
             feature.create_opacity_save_worker(64).run()
         save.assert_called_once_with(64)
@@ -219,7 +221,7 @@ class TrayOpacityWorkerTests(unittest.TestCase):
         self.assertIn("start_qthread_worker", toggle_source)
         self.assertNotIn("worker.start()", toggle_source)
         self.assertNotIn("_commands().toggle_discord_restart", toggle_source)
-        self.assertIn("set_discord_restart_enabled=self._commands().set_discord_restart_enabled", feature_source)
+        self.assertIn("set_discord_restart_enabled=self._set_discord_restart", feature_source)
         self.assertIn("set_discord_restart_enabled", worker_init_signature.parameters)
         self.assertIn("self._set_discord_restart_enabled", worker_source)
         self.assertNotIn("import tray_commands", worker_source)

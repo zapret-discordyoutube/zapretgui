@@ -100,6 +100,11 @@ class ClickLabelsTests(unittest.TestCase):
                 self.actions[action_name] = action_fn
                 return None
 
+            def open_place(self, name):
+                from about.links import PLACES
+
+                return PLACES[name].open()
+
         feature = _Feature()
         kwargs = build_about_page_kwargs(
             page_name=PageName.ABOUT,

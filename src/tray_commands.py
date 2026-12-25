@@ -14,12 +14,6 @@ def get_discord_restart_enabled(default: bool = True) -> bool:
     return bool(get_discord_restart_setting(default=default))
 
 
-def set_discord_restart_enabled(enabled: bool) -> bool:
-    from discord.discord_restart import set_discord_restart_setting
-
-    return bool(set_discord_restart_setting(bool(enabled)))
-
-
 def apply_window_opacity(*, set_window_opacity, value: int) -> None:
     normalized_value = int(value)
 

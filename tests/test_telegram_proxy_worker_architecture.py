@@ -194,7 +194,6 @@ class TelegramProxyWorkerArchitectureTests(unittest.TestCase):
             page_name=PageName.TELEGRAM_PROXY,
             runtime_feature=runtime_feature,
             telegram_proxy_feature=Mock(),
-            commands=Mock(),
             show_page=Mock(),
         )
 

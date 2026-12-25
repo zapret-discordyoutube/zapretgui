@@ -180,6 +180,38 @@ def update_install(core, call: CommandCall) -> CommandResult:
     return CommandResult(f"Ставится версия {version}: программа закроется и откроется снова.", {"installing": True, "version": version})
 
 
+def update_news(core, call: CommandCall) -> CommandResult:
+    """What changed in this version (or in the named one)."""
+    from config.build_info import APP_VERSION
+    from utils.dataclass_json import to_plain
+
+    version = call.text or APP_VERSION
+    history = tuple(core.updater.load_release_history(version) or ())
+    if call.from_window:
+        return CommandResult("", payload=history)
+    rows = to_plain(history)
+    text = "\n\n".join("\n".join(str(value) for value in row.values() if value) if isinstance(row, dict) else str(row) for row in rows)
+    return CommandResult(text or "Описание изменений не опубликовано.", {"version": version, "history": rows}, payload=history)
+
+
+def note_attempt(core, call: CommandCall) -> CommandResult:
+    return CommandResult("", payload=core.updater.note_auto_install_attempt(call.text))
+
+
+def remember_news(core, call: CommandCall) -> CommandResult:
+    return CommandResult("", payload=core.updater.remember_whats_new(call.text, call.attachment))
+
+
+def update_package(_core, call: CommandCall) -> CommandResult:
+    """Linux: the package of the release named in the notification goes to the package manager."""
+    from updater import package_update
+
+    done, text = package_update.install_found_release(call.text)
+    if not done:
+        raise CommandFailed(text, payload=(done, text))
+    return CommandResult(text, payload=(done, text))
+
+
 # ---- a request for help
 
 
@@ -241,5 +273,9 @@ COMMANDS = (
             support_prepare, flags=("--check",), changes=True),
     Command(("update", "set"), "auto, share-lan или share-internet: on или off", update_switch, usage="<имя> <on|off>", takes_words=True, changes=True),
     Command(("update", "skip"), "не предлагать эту версию (без версии: снять пропуск)", update_skip, usage="[версия]", takes_words=True, changes=True),
-    Command(("update", "clear-sharing"), "очистить историю раздачи обновлений", sharing_clear, hidden=True, changes=True),
+    Command(("update", "clear-sharing"), "очистить историю раздачи обновлений", sharing_clear, changes=True),
+    Command(("update", "news"), "что изменилось в версии (без номера: в этой)", update_news, usage="[версия]", takes_words=True),
+    Command(("update", "note-attempt"), "попытка автоустановки", note_attempt, takes_words=True, hidden=True, window_only=True, changes=True),
+    Command(("update", "remember-news"), "описание для показа после установки", remember_news, takes_words=True, hidden=True, window_only=True, changes=True),
+    Command(("update", "package"), "пакет найденного выпуска", update_package, takes_words=True, hidden=True, window_only=True, changes=True),
 )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.initial_ui_state import build_initial_ui_state
+from main.initial_ui_state import build_initial_ui_state
 from app.state_store import AppUiState
 
 

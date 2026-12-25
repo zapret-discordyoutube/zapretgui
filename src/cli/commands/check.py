@@ -288,7 +288,18 @@ def sites(core, call: CommandCall) -> CommandResult:
     return CommandResult("\n".join(names) or "Своих сайтов в проверке нет.", {"sites": names})
 
 
+def note_video_fix(_core, call: CommandCall) -> CommandResult:
+    """What was tried for the video of YouTube: the next check compares and says whether it helped."""
+    from diagnostics import video_fix_journal
+
+    action, target, report = call.attachment
+    sweep = video_fix_journal.sweep_from_report(report)
+    video_fix_journal.record(action, target, before=video_fix_journal.summary(sweep), network=video_fix_journal.network_key(sweep))
+    return CommandResult("")
+
+
 COMMANDS = (
+    Command(("check", "note-video-fix"), "запись об исправлении видео", note_video_fix, hidden=True, window_only=True, changes=True),
     Command(("check", "run"), "BlockCheck: что блокирует провайдер (это несколько минут)", run, usage="[сайты]", takes_words=True,
             flags=("--full", "--ask-outside"), changes=True),
     Command(("check", "find"), "подобрать стратегию для сайта (минуты; обход на это время выключается)", find, usage="<сайт>",
