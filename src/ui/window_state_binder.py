@@ -261,6 +261,30 @@ def retranslate_launch_title_badge(window) -> None:
         sync_titlebar_search_width(window)
 
 
+def follow_launch_method(window, ui_state_store, *, after_launch_method_changed) -> None:
+    """Окно идёт за режимом работы, кто бы его ни сменил: страница «Режим» или zapret-cli."""
+    from PyQt6.QtCore import QTimer
+
+    from app.page_names import PageName
+    from settings.dpi.launch_method import get_current_launch_method
+
+    shown = get_current_launch_method(default="")
+
+    def _follow() -> None:
+        nonlocal shown
+        method = get_current_launch_method(default=shown)
+        if method == shown:
+            return
+        shown = method
+        from ui.window_adapter import send_page_command
+
+        after_launch_method_changed(method)
+        send_page_command(window, PageName.DPI_SETTINGS, "launch_method_changed", {}, ensure=False)
+
+    # Счётчик растёт до переключения движка и после него: окно меняется, когда ядро закончило.
+    ui_state_store.subscribe(lambda _state, _changed: QTimer.singleShot(0, _follow), fields={"mode_revision"})
+
+
 def bind_window_ui_state(window, ui_state_store, *, launch_control=None) -> None:
     """Все подписки окна на store: метки подписки и состояния Zapret в titleBar (и плашка версии перед ними)."""
     from config.build_info import APP_VERSION

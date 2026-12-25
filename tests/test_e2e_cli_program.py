@@ -146,6 +146,22 @@ def test_dns_and_hosts_are_read_and_own_servers_are_kept(program) -> None:
         assert program.call("dns", "status")["data"]["doh_enabled"] is value
 
 
+def test_the_settings_of_the_program_are_changed_and_remembered(program) -> None:
+    def _values() -> dict:
+        return {row["name"]: row["value"] for row in program.call("settings", "list")["data"]["settings"]}
+
+    before = _values()
+    name = "start-bypass-with-program"
+    for word, value in (("off", False), ("on", True)):
+        assert program.call("settings", "set", name, word)["data"]["value"] is value
+        assert _values() == {**before, name: value}
+    assert program.call("settings", "set", "close-button", "minimize_only")["ok"]
+    assert _values()["close-button"] == "minimize_only"
+    assert program.call("settings", "set", name, "maybe")["code"] == 2
+    assert program.call("mode", "show")["data"]["mode"] == "zapret2"
+    assert program.call("mode", "set", "nothing")["code"] == 2
+
+
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:
         answers = list(pool.map(lambda _index: program.call("status"), range(10)))

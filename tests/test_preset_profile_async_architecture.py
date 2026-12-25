@@ -3634,68 +3634,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
             self.assertFalse(hasattr(module, "save_wssize_enabled"))
             self.assertFalse(hasattr(module, "save_debug_log_enabled"))
 
-    def test_control_program_settings_save_runs_through_worker(self) -> None:
-        zapret1_auto_source = inspect.getsource(Zapret1ModeControlPage._on_auto_dpi_toggled)
-        zapret1_tray_source = inspect.getsource(Zapret1ModeControlPage._on_tray_close_mode_changed)
-        zapret2_auto_source = inspect.getsource(Zapret2ModeControlPage._on_auto_dpi_toggled)
-        zapret2_tray_source = inspect.getsource(Zapret2ModeControlPage._on_tray_close_mode_changed)
-        defender_source = inspect.getsource(windows_features_runtime.ControlPageWindowsFeatureMixin._continue_defender_toggle)
-        max_source = inspect.getsource(windows_features_runtime.ControlPageWindowsFeatureMixin._on_max_blocker_toggled)
-
-        self.assertTrue(hasattr(program_settings_workers, "ProgramSettingsSaveWorker"))
-        worker_source = inspect.getsource(program_settings_workers.ProgramSettingsSaveWorker.run)
-        feature_source = inspect.getsource(
-            __import__("app.feature_facades.program_settings", fromlist=["ProgramSettingsFeature"])
-            .ProgramSettingsFeature.create_program_settings_save_worker
-        )
-        shared_source = inspect.getsource(control_page_shared.ControlPageActionMixin)
-        runtime_source = inspect.getsource(control_additional_settings_runtime.ModeControlRefreshRuntime)
-
-        for source in (
-            zapret1_auto_source,
-            zapret1_tray_source,
-            zapret2_auto_source,
-            zapret2_tray_source,
-        ):
-            self.assertIn("_request_program_settings_save", source)
-            self.assertNotIn("self._program_settings.set_auto_dpi_enabled", source)
-            self.assertNotIn("self._program_settings.set_tray_close_mode", source)
-
-        self.assertIn("create_program_settings_save_worker", shared_source)
-        self.assertIn("program_settings_save_state", shared_source)
-        self.assertIn("program_settings_save_runtime", runtime_source)
-        self.assertIn("program_settings_save_state", runtime_source)
-        self.assertIn("start_qthread_worker", inspect.getsource(control_page_shared.ControlPageActionMixin._request_program_settings_save))
-        self.assertNotIn("worker.start()", inspect.getsource(control_page_shared.ControlPageActionMixin._request_program_settings_save))
-        self.assertIn("save_action=self._program_settings_save_action(action)", feature_source)
-        self.assertIn("_save_action", worker_source)
-        self.assertNotIn("program_settings_commands", worker_source)
-        self.assertIn('_request_program_settings_save("defender_disabled"', defender_source)
-        self.assertIn('_request_program_settings_save("max_block"', max_source)
-        self.assertNotIn("self._program_settings.set_defender_disabled", defender_source)
-        self.assertNotIn("self._program_settings.set_max_block_enabled", max_source)
-        self.assertNotIn("set_defender_disabled", worker_source)
-        self.assertNotIn("set_max_block_enabled", worker_source)
-
-    def test_defender_admin_check_runs_through_worker(self) -> None:
-        defender_source = "\n".join(
-            (
-                inspect.getsource(windows_features_runtime.ControlPageWindowsFeatureMixin._on_defender_toggled),
-                inspect.getsource(windows_features_runtime.ControlPageWindowsFeatureMixin._continue_defender_toggle),
-            )
-        )
-        mixin_source = inspect.getsource(windows_features_runtime.ControlPageWindowsFeatureMixin)
-        feature_source = inspect.getsource(__import__("app.feature_facades.program_settings", fromlist=["ProgramSettingsFeature"]).ProgramSettingsFeature)
-
-        self.assertTrue(hasattr(program_settings_workers, "ProgramSettingsAdminCheckWorker"))
-        worker_source = inspect.getsource(program_settings_workers.ProgramSettingsAdminCheckWorker.run)
-
-        self.assertIn("_request_defender_admin_check", defender_source)
-        self.assertNotIn("self._program_settings.is_user_admin", defender_source)
-        self.assertIn("create_program_settings_admin_check_worker", mixin_source)
-        self.assertIn("create_program_settings_admin_check_worker", feature_source)
-        self.assertIn("is_user_admin", worker_source)
-
     def test_control_program_settings_load_runs_through_worker(self) -> None:
         zapret1_sync_source = inspect.getsource(Zapret1ModeControlPage._sync_program_settings)
         zapret2_sync_source = inspect.getsource(Zapret2ModeControlPage._sync_program_settings)
@@ -4226,70 +4164,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertNotIn("describe_visibility(initial.launch_method)", apply_source)
         self.assertIn("visibility=None", sync_source)
         self.assertNotIn("load_orchestra_settings", sync_source)
-
-    def test_dpi_settings_load_and_method_apply_run_through_worker(self) -> None:
-        spec = importlib.util.find_spec("settings.dpi.workers")
-        self.assertIsNotNone(spec)
-        dpi_workers = importlib.import_module("settings.dpi.workers")
-
-        load_source = inspect.getsource(DpiSettingsPage._load_settings)
-        select_source = inspect.getsource(DpiSettingsPage._select_method)
-        page_source = inspect.getsource(DpiSettingsPage)
-        dpi_feature_module = __import__("app.feature_facades.dpi_settings", fromlist=["DpiSettingsFeature"])
-        feature_source = inspect.getsource(dpi_feature_module.DpiSettingsFeature)
-        feature_build_source = inspect.getsource(dpi_feature_module.build_dpi_settings_feature)
-        feature_factory_source = inspect.getsource(dpi_feature_module._create_dpi_settings_worker)
-        worker_init_source = inspect.getsource(dpi_workers.DpiSettingsWorker.__init__)
-        worker_source = inspect.getsource(dpi_workers.DpiSettingsWorker.run)
-        start_source = inspect.getsource(DpiSettingsPage._start_dpi_settings_worker)
-
-        self.assertIn("_request_dpi_initial_state_load", load_source)
-        self.assertNotIn("self._dpi_settings.load_initial_state", load_source)
-        self.assertIn("_request_launch_method_apply", select_source)
-        self.assertNotIn("self._dpi_settings.apply_launch_method", select_source)
-        self.assertIn("create_dpi_settings_worker", page_source)
-        self.assertIn("load_initial_state", worker_init_source)
-        self.assertIn("apply_launch_method", worker_init_source)
-        self.assertNotIn("load_orchestra_settings", worker_init_source)
-        self.assertIn("create_dpi_settings_worker", feature_source)
-        self.assertIn("load_initial_state=", feature_build_source)
-        self.assertIn("apply_launch_method=", feature_build_source)
-        self.assertIn("describe_visibility=", feature_build_source)
-        self.assertNotIn("load_orchestra_settings", feature_build_source)
-        self.assertIn("load_initial_state=load_initial_state", feature_factory_source)
-        self.assertIn("load_initial_state", worker_source)
-        self.assertIn("apply_launch_method", worker_source)
-        self.assertNotIn("load_orchestra_settings", worker_source)
-        self.assertNotIn("settings.dpi.commands", worker_source)
-        self.assertIn("OneShotWorkerRuntime", page_source)
-        self.assertIn("_dpi_settings_runtime", page_source)
-        self.assertNotIn("worker.start()", start_source)
-
-    def test_dpi_settings_page_receives_runtime_actions_not_full_runtime_feature(self) -> None:
-        from app.page_names import PageName
-        from ui.page_deps.system import build_dpi_settings_page_kwargs
-
-        init_source = inspect.getsource(DpiSettingsPage.__init__)
-        page_source = inspect.getsource(DpiSettingsPage)
-        runtime = Mock()
-
-        kwargs = build_dpi_settings_page_kwargs(
-            page_name=PageName.DPI_SETTINGS,
-            dpi_settings_feature=Mock(),
-            runtime_feature=runtime,
-            set_status=Mock(),
-            after_launch_method_changed=Mock(),
-        )
-
-        self.assertNotIn("runtime_feature", init_source)
-        self.assertNotIn("self._runtime =", page_source)
-        self.assertIn("runtime_actions", init_source)
-        self.assertIn("self._runtime_actions", page_source)
-        self.assertNotIn("runtime_feature", kwargs)
-        self.assertIs(
-            kwargs["runtime_actions"].handle_launch_method_changed,
-            runtime.handle_launch_method_changed,
-        )
 
     def test_network_and_telegram_ui_do_not_create_python_threads(self) -> None:
         modules = (

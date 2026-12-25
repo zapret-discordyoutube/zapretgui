@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from cli.commands import dns, hosts, launch, presets, profiles, program
+from cli.commands import dns, hosts, launch, presets, profiles, program, settings
 from cli.model import Command
 
 COMMANDS: tuple[Command, ...] = (
     *program.COMMANDS, *launch.COMMANDS, *presets.COMMANDS, *profiles.COMMANDS,
-    *hosts.COMMANDS, *dns.COMMANDS,
+    *hosts.COMMANDS, *dns.COMMANDS, *settings.COMMANDS,
 )
 
 

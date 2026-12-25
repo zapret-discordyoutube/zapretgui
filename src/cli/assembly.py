@@ -15,6 +15,8 @@ def build_command_bus(*, features, state) -> CommandBus:
         runtime=features.runtime,
         hosts=features.hosts,
         dns=features.dns,
+        dpi_settings=features.dpi_settings,
+        program_settings=features.program_settings,
         ui_state=state.ui,
     )
     return CommandBus(Dispatcher(core))

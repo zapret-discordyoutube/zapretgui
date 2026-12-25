@@ -74,16 +74,6 @@ class ProgramSettingsFeature:
     def save_ui_state_settings(self, values: dict) -> dict:
         return self._commands().save_ui_state_settings(dict(values or {}))
 
-    def create_sidebar_expanded_save_worker(self, *, expanded: bool, state_key: str, parent=None):
-        from program_settings.workers import SidebarExpandedStateSaveWorker
-
-        return SidebarExpandedStateSaveWorker(
-            expanded=bool(expanded),
-            state_key=state_key,
-            save_ui_state_settings=self.save_ui_state_settings,
-            parent=parent,
-        )
-
     def _program_settings_save_action(self, action: str):
         normalized_action = str(action or "").strip()
         commands = self._commands()
@@ -108,38 +98,9 @@ class ProgramSettingsFeature:
 
         return unknown_action
 
-    def save_program_setting(self, action: str, value: object):
-        """Сохранить одну настройку программы (в фоне страницы): тот же путь, что у воркера сохранения."""
-        return self._program_settings_save_action(action)(value)
-
-    def create_program_settings_save_worker(self, request_id: int, *, action: str, value: object, parent=None):
-        from program_settings.workers import ProgramSettingsSaveWorker
-
-        return ProgramSettingsSaveWorker(
-            request_id,
-            action=action,
-            value=value,
-            save_action=self._program_settings_save_action(action),
-            parent=parent,
-        )
-
-    def create_program_settings_load_worker(self, request_id: int, *, parent=None):
-        from program_settings.workers import ProgramSettingsLoadWorker
-
-        return ProgramSettingsLoadWorker(
-            request_id,
-            load_program_settings_snapshot=self.load_program_settings_snapshot,
-            parent=parent,
-        )
-
-    def create_program_settings_admin_check_worker(self, request_id: int, *, parent=None):
-        from program_settings.workers import ProgramSettingsAdminCheckWorker
-
-        return ProgramSettingsAdminCheckWorker(
-            request_id,
-            is_user_admin=self.is_user_admin,
-            parent=parent,
-        )
+    def save_program_setting(self, action: str, value: object, *, status_callback=None):
+        """Сохранить одну настройку программы; вызывать из фонового потока."""
+        return self._program_settings_save_action(action)(value, status_callback=status_callback)
 
 
 def build_program_settings_feature() -> ProgramSettingsFeature:

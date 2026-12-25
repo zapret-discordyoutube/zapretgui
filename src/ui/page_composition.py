@@ -39,8 +39,9 @@ from ui.page_deps.types import DnsPageDeps, HostsPageDeps, PremiumPageDeps
 PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.ZAPRET2_MODE_CONTROL: PageDepsSpec(
         build_control_page_kwargs,
-        features=("presets", "profile", "program_settings", "external_actions"),
+        features=("presets", "profile", "external_actions"),
         actions=(
+            "commands",
             "launch_control",
             "set_status",
             "request_exit",
@@ -52,8 +53,9 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.ZAPRET1_MODE_CONTROL: PageDepsSpec(
         build_control_page_kwargs,
-        features=("presets", "profile", "program_settings", "external_actions"),
+        features=("presets", "profile", "external_actions"),
         actions=(
+            "commands",
             "launch_control",
             "set_status",
             "request_exit",
@@ -131,8 +133,7 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.DPI_SETTINGS: PageDepsSpec(
         build_dpi_settings_page_kwargs,
-        features=("dpi_settings", "runtime"),
-        actions=("set_status", "after_launch_method_changed"),
+        actions=("set_status", "commands"),
     ),
     PageName.FAKES: PageDepsSpec(
         build_fakes_page_kwargs,
@@ -220,7 +221,8 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.ORCHESTRA_SETTINGS: PageDepsSpec(
         build_orchestra_settings_page_kwargs,
-        features=("orchestra", "program_settings"),
+        features=("orchestra",),
+        actions=("commands",),
     ),
     PageName.ORCHESTRA_WHITELIST: PageDepsSpec(
         build_orchestra_settings_page_kwargs,

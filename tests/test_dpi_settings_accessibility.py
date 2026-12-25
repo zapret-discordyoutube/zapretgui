@@ -24,9 +24,7 @@ class DpiSettingsAccessibilityTests(unittest.TestCase):
 
         page = DpiSettingsPage(
             dpi_settings_feature=SimpleNamespace(),
-            runtime_actions=SimpleNamespace(handle_launch_method_changed=Mock()),
             set_status=Mock(),
-            after_launch_method_changed=Mock(),
         )
         self.addCleanup(page.deleteLater)
 
@@ -52,9 +50,7 @@ class DpiSettingsAccessibilityTests(unittest.TestCase):
             dpi_settings_feature=SimpleNamespace(
                 describe_visibility=Mock(return_value=SimpleNamespace(show_orchestra_settings=False)),
             ),
-            runtime_actions=SimpleNamespace(handle_launch_method_changed=Mock()),
             set_status=Mock(),
-            after_launch_method_changed=Mock(),
         )
         self.addCleanup(page.deleteLater)
         page._request_dpi_settings_action = lambda action, method="": requested.append((action, method))

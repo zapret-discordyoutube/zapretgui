@@ -22,8 +22,8 @@ src/telegram_proxy/ui/advanced_page.py 1
 src/telegram_proxy/ui/diagnostics_workflow.py 4
 src/telegram_proxy/ui/page.py 1
 src/telegram_proxy/ui/page_runtime.py 1
-src/ui/page_deps/presets.py 71
-src/ui/page_deps/system.py 50
+src/ui/page_deps/presets.py 65
+src/ui/page_deps/system.py 47
 src/ui/pages/appearance_page.py 1
 src/ui/ui_freeze_watchdog.py 1
 src/ui/window_bootstrap_runtime.py 6

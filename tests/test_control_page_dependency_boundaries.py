@@ -67,7 +67,7 @@ class ControlPageDependencyBoundaryTests(unittest.TestCase):
             presets_feature=presets,
             profile_feature=profile,
             launch_control=launch_control,
-            program_settings_feature=program_settings,
+            commands=program_settings,
             external_actions_feature=external_actions,
             set_status=Mock(),
             request_exit=Mock(),
@@ -91,31 +91,13 @@ class ControlPageDependencyBoundaryTests(unittest.TestCase):
         self.assertIs(kwargs["launch_control"], launch_control)
         self.assertNotIn("runtime_actions", kwargs)
         self.assertIs(kwargs["create_external_open_url_worker"], external_actions.create_open_url_worker)
-        self.assertIs(
-            kwargs["create_program_settings_save_worker"],
-            program_settings.create_program_settings_save_worker,
-        )
-        self.assertIs(
-            kwargs["create_program_settings_load_worker"],
-            program_settings.create_program_settings_load_worker,
-        )
+        self.assertTrue(callable(kwargs["create_program_settings_save_worker"]))
+        self.assertTrue(callable(kwargs["create_program_settings_load_worker"]))
         self.assertNotIn("create_program_settings_system_status_load_worker", kwargs)
-        self.assertIs(
-            kwargs["create_program_settings_admin_check_worker"],
-            program_settings.create_program_settings_admin_check_worker,
-        )
-        self.assertIs(
-            kwargs["attach_program_settings_runtime"],
-            program_settings.attach_program_settings_runtime,
-        )
-        self.assertIs(
-            kwargs["publish_program_settings_snapshot"],
-            program_settings.publish_program_settings_snapshot,
-        )
-        self.assertIs(
-            kwargs["remember_tray_close_mode"],
-            program_settings.remember_tray_close_mode,
-        )
+        self.assertTrue(callable(kwargs["create_program_settings_admin_check_worker"]))
+        self.assertTrue(callable(kwargs["attach_program_settings_runtime"]))
+        self.assertTrue(callable(kwargs["publish_program_settings_snapshot"]))
+        self.assertTrue(callable(kwargs["remember_tray_close_mode"]))
         self.assertNotIn("presets_feature", kwargs)
         self.assertNotIn("profile_feature", kwargs)
         self.assertNotIn("runtime_feature", kwargs)

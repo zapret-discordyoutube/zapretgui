@@ -53,6 +53,67 @@ def _finished(worker) -> list:
     return said
 
 
+# ---- the mode and the switches of the program
+
+
+def test_the_switches_of_the_program_reach_the_core_with_their_progress() -> None:
+    from settings.ui.settings_commands import ProgramSettingsCommands
+
+    def _save(action, value, *, status_callback=None):
+        status_callback("идёт")
+        return f"{action}={value}"
+
+    snapshot = SimpleNamespace(
+        auto_dpi_enabled=True, gui_autostart_enabled=False, tray_close_mode="normal", defender_disabled=False, max_blocked=False,
+        russian_state_media_blocked=False,
+    )
+    core = Core(save_program_setting=_save, is_user_admin=False, load_program_settings_snapshot=snapshot)
+    page = ProgramSettingsCommands(_bus(program_settings=core))
+    worker = page.create_program_settings_save_worker(1, action="defender_disabled", value=True)
+    status = []
+    worker.status.connect(lambda _request_id, _action, text: status.append(text))
+    assert _finished(worker) == ["defender_disabled=True"] and status == ["идёт"]
+    assert _finished(page.create_program_settings_admin_check_worker(1)) == [False]
+    assert page.load_program_settings_snapshot() is snapshot
+
+
+def test_a_new_mode_is_saved_and_then_the_engine_is_switched() -> None:
+    from settings.ui.settings_commands import DpiSettingsCommands
+
+    done = []
+    mode = Core(
+        get_launch_method="zapret2_mode", describe_visibility="вид",
+        apply_launch_method=lambda method: done.append(("saved", method)) or method,
+    )
+    runtime = SimpleNamespace(handle_launch_method_changed=lambda method, **_kwargs: done.append(("engine", method)))
+    ui_state = SimpleNamespace(post_to_ui_thread=lambda action: action(), set_last_status_message=None)
+    bus = CommandBus(Dispatcher(CliCore(presets=None, profile=None, runtime=runtime, ui_state=ui_state, dpi_settings=mode)), spawn=lambda job: job())
+    (result,) = _finished(DpiSettingsCommands(bus).create_dpi_settings_worker(1, action="apply_launch_method", method="zapret1_mode"))
+    assert result["launch_method"] == "zapret1_mode" and done == [("saved", "zapret1_mode"), ("engine", "zapret1_mode")]
+
+
+def test_the_window_follows_a_mode_somebody_else_changed(monkeypatch) -> None:
+    from PyQt6.QtCore import QCoreApplication
+
+    from app.state_store import MainWindowStateStore
+    from ui import window_state_binder
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+    mode = ["zapret2_mode"]
+    monkeypatch.setattr("settings.dpi.launch_method.get_current_launch_method", lambda default="": mode[0])
+    monkeypatch.setattr("ui.window_adapter.send_page_command", lambda *_args, **_kwargs: True)
+    store, shown = MainWindowStateStore(), []
+    window_state_binder.follow_launch_method(object(), store, after_launch_method_changed=shown.append)
+    store.bump_mode_revision()
+    app.processEvents()
+    assert shown == [], "the same mode rebuilds nothing"
+    mode[0] = "zapret1_mode"
+    store.bump_mode_revision()
+    store.bump_mode_revision()
+    app.processEvents()
+    assert shown == ["zapret1_mode"]
+
+
 # ---- hosts
 
 

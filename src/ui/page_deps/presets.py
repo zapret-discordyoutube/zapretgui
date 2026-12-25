@@ -6,6 +6,7 @@ from settings.mode import ZAPRET1_MODE, ZAPRET2_MODE
 # Импорты preset-страниц здесь намеренно ленивые (внутри функций-билдеров):
 # preset_subpage_base тянет ui.fluent_widgets/qtawesome (~200 мс), а этот
 # модуль импортируется до первого показа окна через ui.page_factory.
+from settings.ui.settings_commands import ProgramSettingsCommands
 from ui.command_workers import (
     preset_activate_worker_factory,
     profile_context_action_worker_factory,
@@ -24,7 +25,7 @@ def build_control_page_kwargs(
     page_name: PageName,
     presets_feature,
     profile_feature,
-    program_settings_feature,
+    commands,
     external_actions_feature,
     launch_control,
     set_status,
@@ -74,17 +75,18 @@ def build_control_page_kwargs(
             parent=parent,
         )
 
+    program_settings = ProgramSettingsCommands(commands)
     kwargs = {
         "create_top_summary_worker": _create_top_summary_worker,
         "create_additional_settings_load_worker": profile_feature.create_additional_settings_load_worker,
         "create_additional_settings_save_worker": _create_additional_settings_save_worker,
         "launch_control": launch_control,
-        "create_program_settings_save_worker": program_settings_feature.create_program_settings_save_worker,
-        "create_program_settings_load_worker": program_settings_feature.create_program_settings_load_worker,
-        "create_program_settings_admin_check_worker": program_settings_feature.create_program_settings_admin_check_worker,
-        "attach_program_settings_runtime": program_settings_feature.attach_program_settings_runtime,
-        "publish_program_settings_snapshot": program_settings_feature.publish_program_settings_snapshot,
-        "remember_tray_close_mode": program_settings_feature.remember_tray_close_mode,
+        "create_program_settings_save_worker": program_settings.create_program_settings_save_worker,
+        "create_program_settings_load_worker": program_settings.create_program_settings_load_worker,
+        "create_program_settings_admin_check_worker": program_settings.create_program_settings_admin_check_worker,
+        "attach_program_settings_runtime": program_settings.attach_program_settings_runtime,
+        "publish_program_settings_snapshot": program_settings.publish_program_settings_snapshot,
+        "remember_tray_close_mode": program_settings.remember_tray_close_mode,
         "set_status": set_status,
         "request_exit": request_exit,
         "open_folder": open_folder,

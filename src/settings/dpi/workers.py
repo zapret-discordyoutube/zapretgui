@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from log.log import log
@@ -14,37 +16,17 @@ class DpiSettingsWorker(QThread):
         request_id: int,
         *,
         action: str,
-        load_initial_state,
-        apply_launch_method,
-        describe_visibility,
-        method: str = "",
+        run_action: Callable[[], dict],
         parent=None,
     ):
         super().__init__(parent)
         self._request_id = int(request_id)
         self._action = str(action or "").strip()
-        self._method = str(method or "").strip()
-        self._load_initial_state = load_initial_state
-        self._apply_launch_method = apply_launch_method
-        self._describe_visibility = describe_visibility
+        self._run_action = run_action
 
     def run(self) -> None:
         try:
-            if self._action == "load_initial_state":
-                initial = self._load_initial_state()
-                result = {"initial": initial}
-            elif self._action == "apply_launch_method":
-                launch_method = self._apply_launch_method(self._method)
-                visibility = self._describe_visibility(launch_method)
-                from program_settings.public import is_auto_dpi_enabled
-
-                result = {
-                    "launch_method": launch_method,
-                    "visibility": visibility,
-                    "autostart_enabled": bool(is_auto_dpi_enabled()),
-                }
-            else:
-                raise ValueError(f"Неизвестное действие DPI-настроек: {self._action}")
+            result = self._run_action()
         except Exception as exc:
             log(f"DpiSettingsWorker: не удалось выполнить {self._action}: {exc}", "WARNING")
             self.failed.emit(self._request_id, self._action, str(exc))

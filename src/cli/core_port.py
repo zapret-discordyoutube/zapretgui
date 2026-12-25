@@ -20,6 +20,8 @@ class CliCore:
     ui_state: Any  # app.state_store.MainWindowStateStore: the snapshot and the subscription
     hosts: Any = None
     dns: Any = None
+    dpi_settings: Any = None
+    program_settings: Any = None
 
     @property
     def launch_control(self):

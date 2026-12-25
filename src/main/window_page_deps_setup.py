@@ -8,8 +8,6 @@ def build_window_page_deps_sources(*, features, state, page_actions, launch_cont
         feature_deps={
             "appearance": features.appearance,
             "blockcheck": features.blockcheck,
-            "dns": features.dns,
-            "dpi_settings": features.dpi_settings,
             "external_actions": features.external_actions,
             "fakes": features.fakes,
             "hosts": features.hosts,
@@ -18,14 +16,12 @@ def build_window_page_deps_sources(*, features, state, page_actions, launch_cont
             "premium": features.premium,
             "presets": features.presets,
             "profile": features.profile,
-            "program_settings": features.program_settings,
             "runtime": features.runtime,
             "telegram_proxy": features.telegram_proxy,
             "updater": features.updater,
         },
         ui_state_store=state.ui,
         actions={
-            "after_launch_method_changed": page_actions.after_launch_method_changed,
             "commands": commands,
             "launch_control": launch_control,
             "notify": page_actions.notify,
@@ -59,8 +55,10 @@ def attach_window_ui_root(window, *, features, state, page_actions, commands) ->
     from main.runtime_state import log_startup_metric as emit_startup_metric
 
     t_import = _time.perf_counter()
+    from settings.ui.settings_commands import ProgramSettingsCommands
     from ui.ui_root import WindowUiRoot
     from ui.window_bootstrap_runtime import WindowRuntimeBootstrapDeps
+    from ui.window_state_binder import follow_launch_method
 
     emit_startup_metric(
         "StartupWindowUiRootImport",
@@ -83,7 +81,10 @@ def attach_window_ui_root(window, *, features, state, page_actions, commands) ->
         ui_state_store=state.ui,
         notify=page_actions.notify,
         set_status=page_actions.set_status,
-        sidebar_expanded_save_worker_factory=features.program_settings.create_sidebar_expanded_save_worker,
+        sidebar_expanded_save_worker_factory=ProgramSettingsCommands(commands).create_sidebar_expanded_save_worker,
+    )
+    follow_launch_method(
+        window, state.ui, after_launch_method_changed=page_actions.after_launch_method_changed
     )
     window._ui_root = WindowUiRoot(
         window,

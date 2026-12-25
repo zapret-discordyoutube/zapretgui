@@ -5,7 +5,6 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
 
 from ui.pages.base_page import BasePage
-from ui.page_deps.types import DpiRuntimeActions
 from settings.mode import (
     ENGINE_WINWS1,
     ENGINE_WINWS2,
@@ -87,9 +86,7 @@ class DpiSettingsPage(BasePage):
         parent=None,
         *,
         dpi_settings_feature,
-        runtime_actions: DpiRuntimeActions,
         set_status,
-        after_launch_method_changed,
     ):
         super().__init__(
             "Настройки DPI",
@@ -99,9 +96,7 @@ class DpiSettingsPage(BasePage):
             subtitle_key="page.dpi_settings.subtitle",
         )
         self._dpi_settings = dpi_settings_feature
-        self._runtime_actions = runtime_actions
         self._set_status = set_status
-        self._after_launch_method_changed = after_launch_method_changed
         self._method_card = None
         self._method_desc_label = None
         self._zapret1_header = None
@@ -356,12 +351,7 @@ class DpiSettingsPage(BasePage):
                 return
             self._update_method_selection(next_method)
             self._apply_visibility(visibility)
-            self._runtime_actions.handle_launch_method_changed(
-                next_method,
-                autostart_enabled=bool(result.get("autostart_enabled", False)),
-                set_status=self._set_status,
-            )
-            self._after_launch_method_changed(next_method)
+            # Движок уже переключила команда; остальное окно меняется вслед за режимом (main.window_page_deps_setup).
 
     def _on_dpi_settings_worker_failed(self, request_id: int, action: str, error: str) -> None:
         if not self._dpi_settings_runtime.is_current(
@@ -414,6 +404,14 @@ class DpiSettingsPage(BasePage):
 
     def on_page_activated(self) -> None:
         self._run_runtime_init_once()
+
+    def handle_page_command(self, command: str, _payload: dict) -> bool:
+        """Режим сменила команда снаружи: страница перечитывает его."""
+        if command != "launch_method_changed":
+            return False
+        if self._settings_loaded:
+            self._request_dpi_initial_state_load()
+        return True
 
     def onboarding_target(self, name: str):
         """Экскурсия показывает карточку с тремя режимами работы."""

@@ -818,12 +818,12 @@ def test_orchestrator_mode_has_the_program_settings_and_the_discord_restart_swit
     program = _Program()
     feature = SimpleNamespace(service=lambda: None)
     kwargs = build_orchestra_settings_page_kwargs(page_name=PageName.ORCHESTRA_SETTINGS, orchestra_feature=feature,
-                                                  program_settings_feature=program)
-    assert kwargs["program_settings_feature"] is program
+                                                  commands=program)
+    assert kwargs["program_settings_feature"]._commands is program
     assert "program_settings_feature" not in build_orchestra_settings_page_kwargs(
-        page_name=PageName.ORCHESTRA_WHITELIST, orchestra_feature=feature, program_settings_feature=program)
+        page_name=PageName.ORCHESTRA_WHITELIST, orchestra_feature=feature, commands=program)
 
-    page = OrchestraSettingsPage(**kwargs)
+    page = OrchestraSettingsPage(**{**kwargs, "program_settings_feature": program})
 
     def settle(check):
         for _ in range(300):

@@ -33,9 +33,9 @@ class CommandBus:
         ensure_background_thread(f"команда «{name}»")
         return self.dispatcher.dispatch(self._args(name, word, flags, options or {}), from_window=True, attachment=attachment)
 
-    def peek(self, name: str, word: str = "", *, options=None) -> CommandOutcome:
+    def peek(self, name: str, word: str = "", *, options=None, attachment=None) -> CommandOutcome:
         """An answer from memory, for the window thread. Only for commands that do not touch the disk or the network."""
-        return self.dispatcher.dispatch(self._args(name, word, (), options or {}), from_window=True)
+        return self.dispatcher.dispatch(self._args(name, word, (), options or {}), from_window=True, attachment=attachment)
 
     def submit(
         self,

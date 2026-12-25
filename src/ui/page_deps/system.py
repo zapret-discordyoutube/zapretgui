@@ -9,10 +9,10 @@ from blockcheck.strategy_scan_state import (
 from app.page_names import PageName
 from dns.ui.dns_commands import DnsCommands
 from hosts.ui.hosts_commands import HostsCommands
+from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
-    DpiRuntimeActions,
     FakesPageDeps,
     HostsFilePageDeps,
     SharingActivityPageDeps,
@@ -25,19 +25,13 @@ from ui.page_deps.types import (
 def build_dpi_settings_page_kwargs(
     *,
     page_name: PageName,
-    dpi_settings_feature,
-    runtime_feature,
+    commands,
     set_status,
-    after_launch_method_changed,
 ) -> dict:
     _ = page_name
     return {
-        "dpi_settings_feature": dpi_settings_feature,
-        "runtime_actions": DpiRuntimeActions(
-            handle_launch_method_changed=runtime_feature.handle_launch_method_changed,
-        ),
+        "dpi_settings_feature": DpiSettingsCommands(commands),
         "set_status": set_status,
-        "after_launch_method_changed": after_launch_method_changed,
     }
 
 
@@ -456,11 +450,11 @@ def build_orchestra_sites_page_kwargs(*, page_name: PageName, orchestra_feature)
     }
 
 
-def build_orchestra_settings_page_kwargs(*, page_name: PageName, orchestra_feature, program_settings_feature=None) -> dict:
+def build_orchestra_settings_page_kwargs(*, page_name: PageName, orchestra_feature, commands=None) -> dict:
     kwargs = {"orchestra_feature": orchestra_feature}
     if page_name == PageName.ORCHESTRA_SETTINGS:
         # запуск, трей, Discord и Windows — настройки программы, а не режима: в режиме оркестратора они здесь
-        kwargs["program_settings_feature"] = program_settings_feature
+        kwargs["program_settings_feature"] = ProgramSettingsCommands(commands)
     return kwargs
 
 

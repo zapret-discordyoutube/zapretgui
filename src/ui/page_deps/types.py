@@ -55,11 +55,6 @@ class PremiumPageDeps:
 
 
 @dataclass(frozen=True, slots=True)
-class DpiRuntimeActions:
-    handle_launch_method_changed: Callable[..., object]
-
-
-@dataclass(frozen=True, slots=True)
 class UpdateRuntimeActions:
     is_any_running: Callable[..., bool]
     shutdown_sync: Callable[..., object]
@@ -71,7 +66,6 @@ class UpdateRuntimeActions:
 
 __all__ = [
     "CustomDnsServerPageDeps",
-    "DpiRuntimeActions",
     "DnsPageDeps",
     "FakesPageDeps",
     "HostsFilePageDeps",
