@@ -328,6 +328,20 @@ def line_text(event: dict) -> str:
             f"всегда открывались без обхода. Неудачи этих секунд стратегиям не записываются{more}")
 
 
+def portal_text(event: dict) -> str:
+    """Провайдер отправляет на свою страницу даже проверку связи самой Windows (движок: orch_portal): не оплачен счёт или
+    сеть просит войти. Автоотчёты 24–25.12.2026: balance.beeline.ru, promo.south.rt.ru; 9 человек прислали 15 563 «неудачи»
+    одного только steamconnecttest.com, а оркестратор перебирал стратегии и терял закрепления."""
+    to = str(event.get("loc") or "").strip() or "свою страницу"
+    if str(event.get("ev") or "") == "portal_over":
+        return (f"сайты больше не переадресуются на {to}: это длилось {_count(event.get('sec'))} с, за это время не записано "
+                f"неудач: {_count(event.get('n'))}")
+    back = _count(event.get("relocked"))
+    more = f"; возвращено закреплений: {back}" if back else ""
+    return (f"провайдер вместо интернета отправляет на {to}: похоже, закончились деньги на счёте или сеть просит войти. "
+            f"Откройте эту страницу в браузере. Обход тут не поможет, неудачи стратегиям не записываются{more}")
+
+
 def tunnel_text(event: dict) -> str:
     """Соединения уходят в VPN-туннель этого компьютера (движок: orch_tunnels). Провайдер видит там только шифр, обход не
     нужен. ПК владельца 2026-12-24: чужой тестовый туннель оборвал IPv6, а журнал пять раз сказал «провайдер сменил
@@ -880,6 +894,8 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] 🚪 REFUSED: {host} [{pool}]{app_tag(event)} — {refused_text(event)}" + (f" | {where}" if where else "")
     if kind in ("line_down", "line_up"):
         return f"[{stamp}] 📶 LINE: {line_text(event)}"
+    if kind in ("portal", "portal_over"):
+        return f"[{stamp}] 💳 PROVIDER PAGE: {portal_text(event)}"
     if kind in ("tunnel", "tunnel_over"):
         return f"[{stamp}] 🔐 VPN TUNNEL: {tunnel_text(event)}"
     if kind == "relock":

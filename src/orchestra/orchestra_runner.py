@@ -1078,6 +1078,7 @@ class OrchestraRunner:
             self.session_counts = {}
             self.last_dpi_change_at = self.last_unlock_at = 0.0
             self.vpn_tunnels = {}
+            self.provider_page = ""
             self.session_started_at = time.time()
             self.last_event_at = 0.0
 
@@ -1581,6 +1582,11 @@ class OrchestraRunner:
             from reports.public import submit_feature
 
             submit_feature("orchestra", kind, str(event.get("pool") or ""), ms=float(event.get("sec") or 0) * 1000)
+        if kind in ("portal", "portal_over"):
+            from reports.public import submit_feature
+
+            submit_feature("orchestra", kind, str(event.get("loc") or ""), ms=float(event.get("sec") or 0) * 1000)
+            self.provider_page = (str(event.get("loc") or "") or "страница провайдера") if kind == "portal" else ""
         if kind in ("tunnel", "tunnel_over"):
             from reports.public import submit_feature
 

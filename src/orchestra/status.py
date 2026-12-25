@@ -38,6 +38,7 @@ class Facts:
     last_dpi_change_at: float = 0.0
     last_unlock_at: float = 0.0
     tunnel: str = ""                 # VPN-туннель, через который сейчас идут сайты
+    provider_page: str = ""          # сюда провайдер отправляет вместо сайтов: нет денег или нужен вход
     now: float = 0.0
 
 
@@ -53,6 +54,8 @@ def status_of(facts: Facts) -> StatusView:
         if facts.start_error:
             return StatusView(Status.FAILED, "Не запустился", facts.start_error)
         return StatusView(Status.STOPPED, "Остановлен", "Нажмите «Запустить»: оркестратор начнёт подбирать стратегии для сайтов, которые вы открываете")
+    if facts.provider_page:
+        return StatusView(Status.WAITING, "Провайдер показывает свою страницу", f"Вместо сайтов открывается {facts.provider_page}: похоже, закончились деньги на счёте или сеть просит войти. Обход тут не поможет: откройте эту страницу в браузере")
     if facts.tunnel:
         return StatusView(Status.WORKING, "Работает", f"Включён VPN «{facts.tunnel}»: что идёт через него, обхода не требует. Для остальных соединений обход работает как обычно")
     recent = lambda t: t > 0 and facts.now - t <= RELEARN_WINDOW_S  # noqa: E731
@@ -87,5 +90,6 @@ def facts_from(runner, *, locked_sites: int, now: float) -> Facts:
         last_dpi_change_at=last_dpi,
         last_unlock_at=last_unlock,
         tunnel=next(iter(dict(getattr(runner, "vpn_tunnels", {}) or {}).values()), ""),
+        provider_page=str(getattr(runner, "provider_page", "") or ""),
         now=now,
     )

@@ -1023,6 +1023,41 @@ def test_vpn_tunnel_is_named_and_is_no_new_block():
     assert view.status == Status.WORKING and "xftun283008" in view.detail and "Провайдер" not in view.detail
 
 
+def test_the_page_of_the_provider_is_no_block():
+    # reports of 24-25.12.2026: without money every site led to balance.beeline.ru, and the orchestrator burned its strategies
+    from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, feed_line
+    from orchestra.native_events import format_event
+
+    begin = {"t": 0, "ev": "portal", "pool": "", "host": "", "strategy": "", "n": 0, "relocked": 2, "sec": 0, "loc": "balance.beeline.ru"}
+    text = format_event(begin)
+    assert "💳 PROVIDER PAGE:" in text and "balance.beeline.ru" in text and "деньги" in text and "возвращено закреплений: 2" in text
+    over = format_event(dict(begin, ev="portal_over", n=31, sec=95))
+    assert "95 с" in over and "неудач: 31" in over
+    assert {"portal", "portal_over"} <= FEED_KINDS & IMPORTANT_KINDS
+    line = feed_line(begin, COLORS, FEED_KINDS)
+    assert line.word == "провайдер показывает свою страницу" and line.short == "оплата или вход"
+
+    view = status_of(Facts(running=True, events_total=9, locked_sites=2, provider_page="balance.beeline.ru", now=101))
+    assert view.status == Status.WAITING and "balance.beeline.ru" in view.detail
+
+
+def test_runner_remembers_the_page_of_the_provider_until_it_is_over(monkeypatch):
+    import threading
+    from collections import deque
+
+    import reports.public as public
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    sent = []
+    monkeypatch.setattr(public, "submit_feature", lambda *a, **k: sent.append(a))
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner._events_lock, runner._events, runner._event_seq, runner.session_counts = threading.Lock(), deque(), 0, {}
+    runner._remember_event({"ev": "portal", "loc": "balance.beeline.ru"})
+    assert runner.provider_page == "balance.beeline.ru" and sent == [("orchestra", "portal", "balance.beeline.ru")]
+    runner._remember_event({"ev": "portal_over", "loc": "balance.beeline.ru", "sec": 5})
+    assert runner.provider_page == ""
+
+
 def test_runner_remembers_the_tunnel_until_it_is_over(monkeypatch):
     import threading
 
