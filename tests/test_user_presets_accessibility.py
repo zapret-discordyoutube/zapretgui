@@ -601,7 +601,7 @@ class UserPresetsAccessibilityTests(unittest.TestCase):
             patch("presets.ui.common.user_presets_page.MessageBox", _MessageBox),
             patch("presets.ui.common.user_presets_page.PushButton", _DialogButton, create=True),
             patch(
-                "utils.site_links.open_in_browser",
+                "presets.ui.common.user_presets_page.open_link",
                 side_effect=lambda url: opened_urls.append(url),
             ),
         ):

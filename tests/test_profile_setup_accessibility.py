@@ -247,7 +247,7 @@ class ProfileSetupAccessibilityTests(unittest.TestCase):
             patch("profile.ui.preset_setup_page.MessageBox", _MessageBox),
             patch("profile.ui.preset_setup_page.PushButton", _DialogButton, create=True),
             patch(
-                "utils.site_links.open_in_browser",
+                "profile.ui.preset_setup_page.open_link",
                 side_effect=lambda url: opened_urls.append(url),
             ),
         ):

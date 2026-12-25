@@ -1994,7 +1994,7 @@ def check_window_gives_commands(files: list[Path]) -> list[Problem]:
     allowed, packages = _allowed_core_reads(), _source_packages()
     # These actions already are commands or belong to the program itself; no list excuses going around them.
     inside = "|".join(sorted({*(name for names in INSIDE.values() for name in names), "delete_profile", "set_profile_enabled"} - {"commands", "events", "create", "cleanup", "dependencies"}))
-    direct = re.compile(rf"\b\w*_feature\.(?:{inside})\b|\bfeatures\.\w+\.(?:start|stop|restart|stop_and_exit|switch_preset)\(|\.exit_program\(")
+    direct = re.compile(rf"\b\w*_feature\.(?:{inside})\b|\bfeatures\.\w+\.(?:start|stop|restart|stop_and_exit|switch_preset)\(|\.exit_program\(|\bsite_links\.open_in_browser\(|\bwebbrowser\.open\(")
     problems: list[Problem] = []
     window_files = []
     for path in files:

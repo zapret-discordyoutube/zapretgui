@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from cli.model import EXIT_TIMEOUT, CommandFailed
+from cli.window_port import WindowPort
 
 WINDOW_THREAD_TIMEOUT_S = 15.0
 
@@ -30,6 +31,7 @@ class CliCore:
     logs: Any = None
     updater: Any = None
     appearance: Any = None
+    window: WindowPort = field(default_factory=WindowPort)
 
     @property
     def launch_control(self):

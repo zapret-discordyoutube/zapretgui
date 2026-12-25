@@ -17,7 +17,7 @@ from ui.accessibility import set_control_accessibility, set_state_text
 from ui.fluent_dialog import MessageBox
 from ui.fluent_widgets import set_tooltip
 from ui.message_box_accessibility import set_message_box_button_accessibility
-from utils import site_links
+from ui.given_commands import open_link
 
 HELP_BUTTON_TEXT = "Что это?"
 
@@ -40,7 +40,7 @@ def make_help_button(parent, *, description: str) -> PushButton:
 
 def _link_button(link, parent) -> PushButton:
     button = PushButton(link.title, parent, FluentIcon.LINK)
-    button.clicked.connect(lambda _checked=False, url=link.url: site_links.open_in_browser(url))
+    button.clicked.connect(lambda _checked=False, url=link.url: open_link(url))
     set_tooltip(button, link.description)
     set_control_accessibility(button, name=f"Открыть статью «{link.title}»", description=link.description)
     set_state_text(button, link.title)

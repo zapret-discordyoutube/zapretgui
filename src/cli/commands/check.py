@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from contextlib import contextmanager
 from typing import Any
 
@@ -35,6 +36,38 @@ def _registered(kind: str, worker, call: CommandCall, target: str = ""):
 
 
 def run(core, call: CommandCall) -> CommandResult:
+    return _run_both(core, call) if call.has("--both") else _run_once(core, call)
+
+
+def _run_both(core, call: CommandCall) -> CommandResult:
+    """The button «С обходом и без»: a check as it is, a check in the opposite state, and Zapret goes back to what it was."""
+    from blockcheck import paired_run
+
+    def _switch(turn_on: bool):
+        return core.in_window_thread(core.runtime.start if turn_on else core.runtime.stop)
+
+    pair = paired_run.PairedRun(is_running=core.runtime.is_running, start=lambda: _switch(True), stop=lambda: _switch(False))
+    pair.begin()
+    first_label, second_label = pair.first_label, pair.second_label
+    try:
+        first = _run_once(core, call)
+        trouble = pair.switch()
+        if trouble:
+            raise CommandFailed(f"Вторая проверка не началась: {trouble}.", data=first.data)
+        until = time.monotonic() + paired_run.SETTLE_WAIT_SECONDS
+        while not pair.settled():
+            if time.monotonic() > until:
+                raise CommandFailed("Вторая проверка не началась: Zapret не сменил состояние за 30 секунд.", data=first.data)
+            time.sleep(0.2)
+        time.sleep(paired_run.SETTLE_PAUSE_SECONDS)
+        second = _run_once(core, call)
+    finally:
+        problem = pair.finish()
+    text = f"=== {first_label} ===\n{first.text}\n\n=== {second_label} ===\n{second.text}" + (f"\n\n{problem}" if problem else "")
+    return CommandResult(text, {"first": {"state": first_label, **first.data}, "second": {"state": second_label, **second.data}, "problem": problem})
+
+
+def _run_once(core, call: CommandCall) -> CommandResult:
     from diagnostics.services import SCOPE_ALL, SCOPE_FULL
 
     worker = call.attachment
@@ -347,8 +380,8 @@ def note_video_fix(_core, call: CommandCall) -> CommandResult:
 
 COMMANDS = (
     Command(("check", "note-video-fix"), "запись об исправлении видео", note_video_fix, hidden=True, window_only=True, changes=True),
-    Command(("check", "run"), "BlockCheck: что блокирует провайдер (это несколько минут)", run, usage="[сайты]", takes_words=True,
-            flags=("--full", "--ask-outside"), changes=True, long=True),
+    Command(("check", "run"), "BlockCheck: что блокирует провайдер (это несколько минут; --both: с обходом и без него)", run, usage="[сайты]", takes_words=True,
+            flags=("--full", "--ask-outside", "--both"), changes=True, long=True),
     Command(("check", "find"), "подобрать стратегию для сайта (минуты; обход на это время выключается)", find, usage="<сайт>",
             takes_words=True, flags=("--apply", "--from-start", "--even-if-open"), options=("--protocol", "--mode"), changes=True, long=True),
     Command(("check", "apply"), "записать найденную стратегию в пресет Zapret 2 (без имени: лучшую)", apply, usage="[стратегия]",

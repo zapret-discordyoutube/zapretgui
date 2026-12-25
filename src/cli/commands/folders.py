@@ -7,7 +7,7 @@ from cli.commands.profiles import _target
 from cli.model import EXIT_USAGE, Command, CommandCall, CommandFailed, CommandResult
 from cli.names import pick_one
 
-ACTIONS = ("list", "new", "rename", "delete", "put")
+ACTIONS = ("list", "new", "rename", "delete", "put", "up", "down", "reset")
 
 
 class _Presets:
@@ -22,6 +22,9 @@ class _Presets:
 
     def act(self, action: str, *args):
         return self.core.presets.run_folder_action(action, self.scope, *args)
+
+    def reset(self) -> None:
+        self.act("reset")
 
     def put(self, name: str, folder: str) -> tuple[str, bool]:
         _method, file_name = _preset(self.core, CommandCall(words=(name,), options=self.call.options))
@@ -39,6 +42,9 @@ class _Profiles:
 
     def act(self, action: str, *args):
         return self.core.profile.run_folder_action(action, *args)
+
+    def reset(self) -> None:
+        self.act("reset", self.core.preset_method(self.call.option("--mode")))
 
     def put(self, name: str, folder: str) -> tuple[str, bool]:
         method = self.core.preset_method(self.call.option("--mode"))
@@ -58,11 +64,14 @@ def _folder(section_class, words: str):
     def _run(core, call: CommandCall) -> CommandResult:
         section = section_class(core, call)
         action, name = (call.words[0], " ".join(call.words[1:])) if call.words else ("list", "")
-        if action not in ACTIONS or (action != "list" and not name):
+        if action not in ACTIONS or (action not in {"list", "reset"} and not name):
             raise CommandFailed(f"{words} {'|'.join(ACTIONS)} <имя>.", code=EXIT_USAGE)
         if action == "list":
             rows = _folders(section)
             return CommandResult("\n".join(row["name"] for row in rows), {"folders": rows})
+        if action == "reset":
+            section.reset()
+            return CommandResult("Папки вернулись к исходному виду.", {"folders": _folders(section)})
         if action == "new":
             key = str(section.act("create", name) or "")
             if not key:
@@ -75,6 +84,9 @@ def _folder(section_class, words: str):
             title, moved = section.put(name, folder["key"])
             return CommandResult(f"{title}: {'теперь' if moved else 'уже'} в папке «{folder['name']}».", {"name": title, "folder": folder["key"], "moved": moved})
         folder = _named(section, name)
+        if action in {"up", "down"}:
+            moved = bool(section.act("move_step", folder["key"], -1 if action == "up" else 1))
+            return CommandResult(f"Папка «{folder['name']}» {'передвинута' if moved else 'уже на краю списка'}.", {"key": folder["key"], "moved": moved})
         if action == "rename" and not call.option("--to"):
             raise CommandFailed(f"{words} rename <имя> --to НОВОЕ.", code=EXIT_USAGE)
         done = section.act("rename", folder["key"], call.option("--to")) if action == "rename" else section.act("delete", folder["key"])

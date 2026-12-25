@@ -22,7 +22,7 @@ class SiteLinkButtonTests(unittest.TestCase):
 
         button = SiteLinkButton(FluentIcon.HELP, "https://wiki.zapret.moe/Zapret/hosts", "Справка")
         self.addCleanup(button.deleteLater)
-        with patch("ui.widgets.site_link_button.site_links.open_in_browser") as opened, patch(
+        with patch("ui.widgets.site_link_button.open_link") as opened, patch(
             "qfluentwidgets.components.widgets.button.QDesktopServices.openUrl"
         ) as direct:
             button.click()

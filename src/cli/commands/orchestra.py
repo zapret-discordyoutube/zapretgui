@@ -151,6 +151,15 @@ def _stats(core, call: CommandCall) -> CommandResult:
     return CommandResult("\n".join(f"{name}  удач {good}, неудач {bad}" for name, good, bad in rows) or "Для этого сайта ничего не пробовали.", {"stats": plain}, payload=rows)
 
 
+def _home(core, call: CommandCall) -> CommandResult:
+    """Networks of Russian services go without the bypass: is this address or site one of them."""
+    if not call.words:
+        raise CommandFailed("orchestra home <сайт или адрес>.", code=EXIT_USAGE)
+    rows = [{"address": address, "home": bool(home)} for address, home in _service(core).home_check(call.text)]
+    text = "\n".join(f"{row['address']}  {'сеть российского сервиса, без обхода' if row['home'] else 'обычная сеть'}" for row in rows)
+    return CommandResult(text or "Адрес не найден.", {"addresses": rows})
+
+
 def _log(core, call: CommandCall) -> CommandResult:
     name = call.attachment[0] if call.attachment else call.text
     if not name:
@@ -184,6 +193,7 @@ COMMANDS = (
     _command("programs", "для каких программ работает оркестратор", _set_programs, usage=_PROGRAMS, changes=True),
     _command("debug", "подробный журнал движка", _act("set_debug_log", "orchestra debug on|off", 1, "Записано.", read=_on_off), usage="on|off", changes=True),
     _command("stats", "какие стратегии пробовали для сайта: удачи и неудачи", _stats, usage="<сайт> <пул>"),
+    _command("home", "сеть ли это российского сервиса: такие идут без обхода", _home, usage="<сайт или адрес>"),
     _command("logs", "журналы оркестратора", _read("logs", "logs", lambda row: f"{'*' if row.get('is_current') else ' '} {row['id']}  {row['size_str']}")),
     _command("log", "журнал по его имени из orchestra logs", _log, usage="<имя>"),
     _command("open-logs", "папка журналов оркестратора", _act("open_logs_folder", "", 0, "Папка открыта."), changes=True),

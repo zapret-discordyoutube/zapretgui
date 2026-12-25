@@ -38,4 +38,9 @@ def press(name: str, word: str = "", **call):
     return payload_of(window_commands().peek(name, word, **call))
 
 
-__all__ = ["ask", "press", "use_commands", "window_commands"]
+def open_link(url: str) -> None:
+    """A link of the window; the browser starts beside it. A failure is a line of the journal: the command tells its reason."""
+    window_commands().submit("open url", str(url or ""))
+
+
+__all__ = ["ask", "open_link", "press", "use_commands", "window_commands"]

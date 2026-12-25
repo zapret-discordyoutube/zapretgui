@@ -640,6 +640,9 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     monkeypatch.setattr(site_links.webbrowser, "open", opened.append)
     assert page.help_button.text() == "Что такое оркестратор?"
     page.help_button.click()
+    until = time.monotonic() + 5  # the link is a command and opens beside the window
+    while not opened and time.monotonic() < until:
+        time.sleep(0.01)
     assert len(opened) == 1 and opened[0].startswith("https://script.google.com/") and opened[0].endswith("?s=wiki&p=Zapret/orchestrator")
     # an empty feed says what to do (22.0.0.5 showed a blank box)
     page._render_feed()

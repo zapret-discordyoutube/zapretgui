@@ -1447,6 +1447,9 @@ class OrchestraRunner:
         from orchestra.address_redirect import active, env_value
 
         env = dict(os.environ)
+        # окно соединений, открытых через wssize, движок возвращает сам (winnative/winfix.c): без этого «молчащий» сервер YouTube
+        # открывался, но видео шло со скоростью 32 КБ/с (замер на российской линии 2026-12-25; с возвратом — около 1800)
+        env["WN_WINDOW"] = "1"
         pairs = [] if getattr(self, "_redirects_refused", False) else active(self._redirects_path())
         if pairs:
             env["WN_REDIRECT"] = env_value(pairs)

@@ -66,7 +66,7 @@ class ProfileHelpButtonsTests(unittest.TestCase):
         box = build_help_box(PROFILE_TEXT_HELP, host)
         self.assertEqual([b.text() for b in box.link_buttons], [link.title for link in PROFILE_TEXT_HELP.links])
         self.assertTrue(box.cancelButton.isHidden())
-        with patch("utils.site_links.open_in_browser") as opened:
+        with patch("profile.ui.profile_help_dialog.open_link") as opened:
             box.link_buttons[2].click()
         opened.assert_called_once_with(PROFILE_TEXT_HELP.links[2].url)
         box.deleteLater()

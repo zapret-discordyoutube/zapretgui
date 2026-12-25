@@ -234,6 +234,29 @@ def test_the_report_of_a_past_check_is_told_newest_first() -> None:
     assert _outside(bus, "check", "past", "sites", "2")["code"] == 1, "its file is gone"
 
 
+@pytest.mark.parametrize("was_running", (True, False))
+def test_the_paired_check_switches_zapret_and_gives_it_back(monkeypatch, was_running) -> None:
+    from blockcheck import paired_run
+    from cli.commands import check
+
+    monkeypatch.setattr(paired_run, "SETTLE_PAUSE_SECONDS", 0)
+    state = {"on": was_running}
+    seen: list = []
+    runtime = SimpleNamespace(
+        is_running=lambda: state["on"], start=lambda: state.update(on=True) or True, stop=lambda: state.update(on=False) or True,
+    )
+    monkeypatch.setattr(check, "_run_once", lambda _core, _call: seen.append(state["on"]) or check.CommandResult(f"on={state['on']}", {"report": {}}))
+    answer = _outside(_bus(runtime=runtime), "check", "run", "--both")
+    assert answer["ok"] and seen == [was_running, not was_running] and state["on"] is was_running
+    assert answer["data"]["first"]["state"] == ("с обходом" if was_running else "без обхода")
+
+    def _broken(_core, _call):
+        raise check.CommandFailed("Проверка остановлена.")
+
+    monkeypatch.setattr(check, "_run_once", _broken)
+    assert _outside(_bus(runtime=runtime), "check", "run", "--both")["code"] == 1 and state["on"] is was_running
+
+
 # ---- the buttons «Остановить»
 
 

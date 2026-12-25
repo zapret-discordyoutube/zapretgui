@@ -215,6 +215,32 @@ def write_preset(core, call: CommandCall) -> CommandResult:
     return CommandResult(f"Текст пресета записан: {made}.", {"preset": made})
 
 
+def check_preset(core, call: CommandCall) -> CommandResult:
+    """The marks of the editor: wrong options, unknown fakes, lists and files that are not there."""
+    from config.runtime_layout import APPLICATION_PATHS
+    from fakes.public import load_effective_fakes_catalog
+    from presets.preset_text_ops import validate_preset_source_text
+    from profile.winws2_language import LanguageContext, collect_winws2_file_facts, diagnose_winws2_text
+    from settings.mode import ENGINE_BY_LAUNCH_METHOD, ZAPRET2_MODE
+
+    method = core.preset_method(call.option("--mode"))
+    if call.option("--from"):
+        text, name = _file_text(call, "preset check"), call.option("--from")
+    else:
+        name = _preset(core, call)[1] if call.words else str(core.presets.get_selected_source_preset_file_name(method) or "")
+        text = str(core.presets.read_preset_source_by_file_name(method, name))
+    trouble = validate_preset_source_text(text, engine=ENGINE_BY_LAUNCH_METHOD[method])
+    rows = [{"line": 0, "severity": "error", "message": trouble}] if trouble else []
+    if method == ZAPRET2_MODE:  # the editor knows the language of winws2 only
+        fakes = {key: str(entry.blob_value()) for key, entry in load_effective_fakes_catalog().entries.items()}
+        context = LanguageContext(fake_values=fakes, file_facts=collect_winws2_file_facts(text, str(APPLICATION_PATHS.root)), preset_text=text)
+        rows += [{"line": item.line + 1, "severity": item.severity, "message": item.message} for item in diagnose_winws2_text(text, context=context)]
+    data = {"preset": name, "problems": rows}
+    if any(row["severity"] == "error" for row in rows):
+        raise CommandFailed("\n".join(f"строка {row['line']}: {row['message']}" for row in rows), data=data)
+    return CommandResult("\n".join(f"строка {row['line']}: {row['message']}" for row in rows) or f"Ошибок в тексте нет: {name}.", data)
+
+
 def reset_all(core, call: CommandCall) -> CommandResult:
     if not call.has("--yes"):
         raise CommandFailed("Все встроенные пресеты вернутся к исходному виду, ваши правки в них пропадут. Подтвердите: --yes.", code=EXIT_USAGE)
@@ -329,6 +355,7 @@ COMMANDS = (
     _command("preset new", "создать пресет из выбранного (--empty: пустой)", new_preset, options=_MODE, flags=("--empty",)),
     Command(("preset", "download"), "скачать пресет по ссылке", download_preset, changes=True, hidden=True, window_only=True),
     _command("preset write", "записать текст пресета из файла", write_preset, options=(*_MODE, "--from")),
+    _command("preset check", "ошибки в тексте пресета (--from: в файле, до записи)", check_preset, usage="[имя]", options=(*_MODE, "--from"), changes=False),
     _command("preset reset-all", "вернуть все встроенные пресеты к исходному виду", reset_all, usage="", options=_MODE, flags=("--yes",)),
     _command("preset options", "переключатели пресета: wssize и debug-log", preset_options, usage="[имя on|off]", options=_MODE),
     _command("preset programs", "для каких программ работает пресет", preset_programs, usage="[only|skip программы | off]", options=_MODE),

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cli.model import Command, CommandCall, CommandFailed, CommandResult
+from cli.model import EXIT_USAGE, Command, CommandCall, CommandFailed, CommandResult
 from cli.names import pick_one
 
 
@@ -80,6 +80,22 @@ def enable(core, call: CommandCall) -> CommandResult:
 def disable(core, call: CommandCall) -> CommandResult:
     entry = _service(core, call)
     return _apply(core, {entry.name: None}, done=f"«{entry.name}» выключен.")
+
+
+def use_everywhere(core, call: CommandCall) -> CommandResult:
+    """The menu «DNS для всех»: one profile for every service that has it; those without it stay as they are."""
+    from hosts.draft import HostsDraft
+
+    snapshot = core.hosts.load_page_snapshot()
+    if not call.words:
+        raise CommandFailed("hosts all <профиль DNS>, список профилей: hosts list --json.", code=EXIT_USAGE)
+    profile = pick_one(call.text, snapshot.dns_profiles, names=lambda item: (item[0], item[1]), what="Профиль DNS")[0]
+    draft = HostsDraft(snapshot)
+    changed, skipped = draft.set_all_dns(profile)
+    if not changed:
+        return CommandResult("Менять нечего.", {"profile": profile, "changed": 0, "skipped": skipped})
+    done = _apply(core, draft.pending_changes()[0], done=f"Профиль {profile}: сервисов {changed}." + (f" Без него остались: {', '.join(skipped)}." if skipped else ""))
+    return CommandResult(done.text, {**done.data, "profile": profile, "changed": changed, "skipped": skipped}, payload=done.payload)
 
 
 def clear(core, _call: CommandCall) -> CommandResult:
@@ -163,6 +179,7 @@ COMMANDS = (
     Command(("hosts", "list"), "сервисы редактора hosts: что включено и каким профилем", list_services, usage="[часть имени]", takes_words=True),
     Command(("hosts", "on"), "включить сервис (--profile: чьи адреса)", enable, usage="<сервис>", takes_words=True, options=("--profile",), changes=True),
     Command(("hosts", "off"), "выключить сервис", disable, usage="<сервис>", takes_words=True, changes=True),
+    Command(("hosts", "all"), "один профиль DNS для всех сервисов", use_everywhere, usage="<профиль>", takes_words=True, changes=True),
     Command(("hosts", "clear"), "выключить все сервисы", clear, changes=True),
     Command(("hosts", "apply"), 'несколько сразу: --changes {"сервис": "профиль" или null}', apply,
             flags=("--clear",), options=("--changes", "--adobe"), changes=True),

@@ -382,6 +382,44 @@ def test_the_folders_of_the_lists_and_the_past_checks(program) -> None:
     assert program.call("update", "sharing")["ok"]
 
 
+def test_the_window_is_led_by_commands(program, tmp_path) -> None:
+    pages = program.call("window", "pages")["data"]["pages"]
+    assert len(pages) > 20 and len({row["name"] for row in pages}) == len(pages)
+    for name in ("appearance", "hosts", "logs"):
+        assert program.call("window", "open", name)["data"]["page"] == name
+        assert program.call("window", "status")["data"]["page"] == name
+    picture = tmp_path / "window.png"
+    shot = program.call("window", "shot", "--to", str(picture))
+    assert shot["ok"] and shot["data"]["width"] > 600 and picture.read_bytes().startswith(b"\x89PNG")
+    assert program.call("window", "shot", "--to", "relative.png")["code"] == 2
+    assert program.call("window", "open", "nothing like that")["code"] == 1
+    program.call("window", "hide")  # there may be no tray here
+    assert program.call("window", "show")["ok"] and program.call("window", "status")["data"]["visible"] is True
+
+
+def test_the_last_words_of_the_pages(program, tmp_path) -> None:
+    # the text of a preset is checked before it is written
+    assert program.call("preset", "check")["ok"], program.call("preset", "check")["message"]
+    bad = tmp_path / "bad.txt"
+    bad.write_text(program.preset_text() + "\n--no-such-option=1\n", encoding="utf-8")
+    found = program.call("preset", "check", "--from", str(bad))
+    assert found["code"] == 1 and any("no-such-option" in row["message"] for row in found["data"]["problems"])
+    bad.write_text("hello", encoding="utf-8")
+    assert program.call("preset", "check", "--from", str(bad))["code"] == 1
+
+    secret = "0123456789abcdef0123456789abcdef"
+    program.call("telegram", "set", "secret", secret)
+    assert program.call("telegram", "link")["data"]["link"].startswith("tg://")
+    assert secret not in "\n".join(program.call("log", "2000")["data"]["lines"])
+    assert program.call("hosts", "all", "no such profile")["code"] == 1
+    assert program.call("orchestra", "home", "127.0.0.1")["ok"] and program.call("orchestra", "home")["code"] == 2
+    for section in ("preset", "profile"):
+        assert program.call(section, "folder", "new", "E2E край")["ok"]
+        assert program.call(section, "folder", "up", "E2E край")["ok"]
+        assert program.call(section, "folder", "reset")["ok"]
+        assert "E2E край" not in [row["name"] for row in program.call(section, "folder")["data"]["folders"]]
+
+
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:
         answers = list(pool.map(lambda _index: program.call("status"), range(10)))

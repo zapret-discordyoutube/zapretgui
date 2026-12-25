@@ -84,6 +84,7 @@ def attach_window_ui_root(window, *, features, state, page_actions, commands) ->
     from ui.look_follow import follow_look
     from ui.ui_root import WindowUiRoot
     from ui.window_bootstrap_runtime import WindowRuntimeBootstrapDeps
+    from ui.window_from_commands import serve_window_commands
     from ui.window_state_binder import follow_launch_method
 
     emit_startup_metric(
@@ -114,6 +115,9 @@ def attach_window_ui_root(window, *, features, state, page_actions, commands) ->
         window, state.ui, after_launch_method_changed=page_actions.after_launch_method_changed
     )
     follow_look(window, features.appearance, page_actions)
+    serve_window_commands(
+        window, commands.dispatcher.core.window, hide_to_tray=features.tray.hide_to_tray, start_tour=page_actions.start_onboarding_tour
+    )
     window._ui_root = WindowUiRoot(
         window,
         build_window_page_deps_sources(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cli.commands import check, dns, edits, files, fixes, folders, hosts, launch, look, open, orchestra, premium, presets, profiles, program, service, settings, telegram, words
+from cli.commands import check, dns, edits, files, fixes, folders, hosts, launch, look, open, orchestra, premium, presets, profiles, program, service, settings, telegram, window, words
 from cli.model import Command
 
 COMMANDS: tuple[Command, ...] = (
@@ -10,6 +10,7 @@ COMMANDS: tuple[Command, ...] = (
     *hosts.COMMANDS, *dns.COMMANDS, *settings.COMMANDS, *telegram.COMMANDS,
     *service.COMMANDS, *files.COMMANDS, *check.COMMANDS, *edits.COMMANDS, *orchestra.COMMANDS, *premium.COMMANDS,
     *look.COMMANDS, *open.COMMANDS, *fixes.COMMANDS, *words.COMMANDS, *folders.COMMANDS,
+    *window.COMMANDS,
 )
 
 

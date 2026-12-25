@@ -186,6 +186,18 @@ def open_link(core, call: CommandCall) -> CommandResult:
     return _opened(core.telegram_proxy.open_external_link(*args, **kwargs))
 
 
+def link(core, call: CommandCall) -> CommandResult:
+    """The link that sets the proxy up in Telegram. It carries the secret of MTProxy, so the journal never shows it."""
+    from telegram_proxy.config.settings import build_proxy_url
+
+    settings = _state(core)
+    url = build_proxy_url(settings.host, settings.port, mode=settings.mode, mtproxy_secret=settings.mtproxy_secret, fake_tls_domain=settings.fake_tls_domain)
+    if call.has("--open"):
+        result = core.telegram_proxy.open_external_link(url, success_log="Ссылка прокси открыта в Telegram", error_prefix="Ссылка прокси не открылась")
+        return CommandResult(_opened(result).text, {"opened": True})
+    return CommandResult(url, {"link": url})
+
+
 def apply_upstream(core, _call: CommandCall) -> CommandResult:
     """The outer proxy of the settings goes into the running one: the connections of Telegram are not dropped."""
     proxy = core.telegram_proxy
@@ -207,6 +219,7 @@ COMMANDS = (
     Command(("telegram", "apply-upstream"), "применить внешний прокси из настроек без перезапуска", apply_upstream, changes=True),
     Command(("telegram", "toggle"), "включить или выключить прокси", toggle, hidden=True, changes=True),
     Command(("telegram", "hosts"), "имена Telegram в файле hosts: проверить, добавить, убрать", hosts, usage="status|add|remove", takes_words=True, changes=True),
+    Command(("telegram", "link"), "ссылка для настройки Telegram на этот прокси (--open: открыть её в Telegram)", link, flags=("--open",), changes=True),
     Command(("telegram", "remember"), "включать ли прокси при запуске", remember, takes_words=True, hidden=True, window_only=True),
     Command(("telegram", "open-log"), "журнал прокси в папке", open_log, hidden=True, changes=True),
     Command(("telegram", "open-link"), "ссылка со страницы прокси", open_link, hidden=True, window_only=True, changes=True),
