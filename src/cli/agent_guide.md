@@ -29,6 +29,7 @@ exe\zapret-cli.exe hosts list --json
 exe\zapret-cli.exe check run --json
 exe\zapret-cli.exe telegram status --json
 exe\zapret-cli.exe settings list --json
+exe\zapret-cli.exe orchestra sites youtube --json
 exe\zapret-cli.exe log 100
 ```
 
@@ -51,6 +52,7 @@ exe\zapret-cli.exe log 100
 - `status` отвечает и тогда, когда окно зависло: `data.window_answers` будет `false`.
 - `stop` выключает обход блокировок, `exit` закрывает программу: без просьбы человека их не давайте.
 - `profile delete`, `preset delete` и `preset reset` нельзя отменить. Перед опытами сделайте копию: `preset copy <имя>`.
+- `orchestra clear-learned` стирает всё, что оркестратор подобрал сам: только по просьбе человека.
 - `check run` идёт несколько минут, остановить его: `check stop` из другой консоли.
 - `hosts write` заменяет файл hosts целиком, `settings set defender-off on` выключает защиту Windows: только по просьбе человека.
 - Чего в списке команд нет, то пока делается только в окне.

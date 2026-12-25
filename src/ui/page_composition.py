@@ -214,11 +214,12 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.ORCHESTRA: PageDepsSpec(
         build_orchestra_page_kwargs,
         features=("orchestra", "runtime"),
-        actions=("launch_control",),
+        actions=("launch_control", "commands"),
     ),
     PageName.ORCHESTRA_SITES: PageDepsSpec(
         build_orchestra_sites_page_kwargs,
         features=("orchestra",),
+        actions=("commands",),
     ),
     PageName.ORCHESTRA_SETTINGS: PageDepsSpec(
         build_orchestra_settings_page_kwargs,
@@ -228,10 +229,12 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.ORCHESTRA_WHITELIST: PageDepsSpec(
         build_orchestra_settings_page_kwargs,
         features=("orchestra",),
+        actions=("commands",),
     ),
     PageName.ORCHESTRA_BANS: PageDepsSpec(
         build_orchestra_settings_page_kwargs,
         features=("orchestra",),
+        actions=("commands",),
     ),
 }
 

@@ -9,6 +9,7 @@ from blockcheck.strategy_scan_state import (
 from app.page_names import PageName
 from dns.ui.dns_commands import DnsCommands
 from hosts.ui.hosts_commands import HostsCommands
+from orchestra.ui.orchestra_commands import OrchestraCommands
 from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
 from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
 from ui.section_commands import BlockcheckCommands, FakesCommands, LogsCommands, UpdaterCommands
@@ -402,7 +403,7 @@ def build_logs_page_kwargs(*, page_name: PageName, logs_feature, orchestra_featu
     _ = page_name
     return {
         "logs_feature": LogsCommands(commands, logs_feature),
-        "orchestra_feature": orchestra_feature,
+        "orchestra_feature": OrchestraCommands(commands, orchestra_feature),
     }
 
 
@@ -434,29 +435,29 @@ def build_telegram_proxy_advanced_page_kwargs(*, page_name: PageName, telegram_p
     }
 
 
-def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runtime_feature, launch_control) -> dict:
+def build_orchestra_page_kwargs(*, page_name: PageName, orchestra_feature, runtime_feature, launch_control, commands) -> dict:
     _ = page_name
 
     def _is_runtime_running() -> bool:
         return bool(runtime_feature.is_running())
 
     return {
-        "orchestra_feature": orchestra_feature,
+        "orchestra_feature": OrchestraCommands(commands, orchestra_feature),
         "is_runtime_running": _is_runtime_running,
         "launch_control": launch_control,
     }
 
 
-def build_orchestra_sites_page_kwargs(*, page_name: PageName, orchestra_feature) -> dict:
+def build_orchestra_sites_page_kwargs(*, page_name: PageName, orchestra_feature, commands) -> dict:
     _ = page_name
 
     return {
-        "orchestra_feature": orchestra_feature,
+        "orchestra_feature": OrchestraCommands(commands, orchestra_feature),
     }
 
 
 def build_orchestra_settings_page_kwargs(*, page_name: PageName, orchestra_feature, commands=None) -> dict:
-    kwargs = {"orchestra_feature": orchestra_feature}
+    kwargs = {"orchestra_feature": OrchestraCommands(commands, orchestra_feature)}
     if page_name == PageName.ORCHESTRA_SETTINGS:
         # запуск, трей, Discord и Windows — настройки программы, а не режима: в режиме оркестратора они здесь
         kwargs["program_settings_feature"] = ProgramSettingsCommands(commands)

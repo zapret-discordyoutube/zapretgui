@@ -25,6 +25,7 @@ class CliCore:
     telegram_proxy: Any = None
     fakes: Any = None
     blockcheck: Any = None
+    orchestra: Any = None
     logs: Any = None
     updater: Any = None
 

@@ -16,6 +16,9 @@ from cli.dispatcher import Dispatcher
 from cli.model import EXIT_FAILED
 
 
+_KEPT: dict = {}
+
+
 class Core:
     """Records every call and gives the prepared answer."""
 
@@ -93,12 +96,13 @@ def test_a_new_mode_is_saved_and_then_the_engine_is_switched() -> None:
 
 
 def test_the_window_follows_a_mode_somebody_else_changed(monkeypatch) -> None:
-    from PyQt6.QtCore import QCoreApplication
+    from PyQt6.QtWidgets import QApplication
 
     from app.state_store import MainWindowStateStore
     from ui import window_state_binder
 
-    app = QCoreApplication.instance() or QCoreApplication([])
+    # kept in the module: an application that dies takes the settings of the widgets with it, and the next test needs them
+    app = _KEPT.setdefault("app", QApplication.instance() or QApplication([]))
     mode = ["zapret2_mode"]
     monkeypatch.setattr("settings.dpi.launch_method.get_current_launch_method", lambda default="": mode[0])
     monkeypatch.setattr("ui.window_adapter.send_page_command", lambda *_args, **_kwargs: True)
@@ -179,6 +183,28 @@ def test_the_switches_of_reports_and_updates_and_the_journal_button() -> None:
     assert said == [("done", "ZAP-1")] and updater.sharing_activity() == {"a": 1}
     calls = [(name, args) for name, args, _kwargs in core.calls if name != "send_log_to_developers"]
     assert calls == [("set_reports_enabled", (False,)), ("set_auto_update_enabled", (True,)), ("set_update_skipped_version", ("1.2",)), ("sharing_activity", ())]
+
+
+# ---- the orchestrator
+
+
+def test_the_pages_of_the_orchestrator_read_and_decide_by_commands() -> None:
+    from cli.catalog import COMMANDS
+    from cli.commands.orchestra import BY_METHOD
+    from orchestra.control import OrchestraService
+    from orchestra.ui.orchestra_commands import OrchestraCommands
+
+    assert set(BY_METHOD.values()) <= {command.name for command in COMMANDS}
+    assert all(callable(getattr(OrchestraService, method, None)) for method in BY_METHOD)
+    core = Core(sites=["строка"], pin=False, set_rules=True, whitelist_add=False, version=(1, 2), log_text="текст")
+    feature = SimpleNamespace(service=lambda: core, runner="движок")
+    page = OrchestraCommands(_bus(orchestra=feature), feature)
+    service = page.service()
+    assert service.sites() == ["строка"] and service.log_text("7") == "текст" and service.version() == (1, 2) and page.runner == "движок"
+    assert service.pin("a.ru", "tls", "стратегия с пробелом") is False and service.set_rules(3, 4) is True
+    assert service.whitelist_add("a.ru") is False
+    decided = [call[:2] for call in core.calls if call[0] in {"pin", "set_rules", "whitelist_add"}]
+    assert decided == [("pin", ("a.ru", "tls", "стратегия с пробелом")), ("set_rules", (3, 4)), ("whitelist_add", ("a.ru",))]
 
 
 # ---- hosts

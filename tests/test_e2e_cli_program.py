@@ -236,6 +236,23 @@ def test_a_preset_of_ones_own_and_a_ready_strategy(program, tmp_path) -> None:
     assert program.call("preset", "list", "e2e")["data"]["presets"] == []
 
 
+def test_the_orchestrator_keeps_the_decisions_of_a_person(program) -> None:
+    strategy = program.call("orchestra", "strategies", "tls")["data"]["strategies"][0][0]
+    assert program.call("orchestra", "pin", "example.org", "tls", strategy)["ok"]
+    assert strategy in json.dumps(program.call("orchestra", "sites", "example.org")["data"], ensure_ascii=False)
+    assert program.call("orchestra", "unpin", "example.org", "tls")["ok"]
+    assert program.call("orchestra", "ban", "example.org", "tls", strategy)["ok"]
+    assert len(program.call("orchestra", "bans", "example.org")["data"]["bans"]) == 1
+    assert program.call("orchestra", "unban", "example.org", "tls", strategy)["ok"]
+    assert program.call("orchestra", "bans", "example.org")["data"]["bans"] == []
+    assert program.call("orchestra", "pin", "example.org", "nothing", strategy)["code"] == 1
+
+    assert program.call("orchestra", "skip", "add", "example.org")["ok"]
+    assert "example.org" in program.call("orchestra", "settings")["data"]["settings"]["whitelist_user"]
+    assert program.call("orchestra", "skip", "add", "example.org")["code"] == 1
+    assert program.call("orchestra", "skip", "remove", "example.org")["ok"]
+
+
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:
         answers = list(pool.map(lambda _index: program.call("status"), range(10)))

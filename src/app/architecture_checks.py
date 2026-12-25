@@ -1853,8 +1853,8 @@ _WINDOW_LIBRARIES = ("qfluentwidgets", "PyQt6.QtWidgets", "PyQt6.QtGui")
 _WINDOW_CORE_CALL = re.compile(
     r"\b(?:_*[a-z]\w*_feature|features)\.\w+"  # a feature entry: presets_feature.save(...), self._dns_feature.apply
     r"|^(?!\s*def ).*[=:,(]\s*_*[a-z]\w*_feature\b(?!\s*[.=:(])"  # a whole feature handed over to a page: "dns_feature": dns_feature
-    r"|^\s*(?:from|import)\s+[\w.]*\b(?:commands|public|service|store|manager)\b"  # the insides of a feature
-    r"|^\s*from\s+[\w.]+\s+import\s+(?:.*\b)?(?:commands|public|service|store|manager)\b"
+    r"|^\s*(?:from|import)\s+(?!cli\b)[\w.]*\b(?:commands|public|service|store|manager)\b"  # the insides of a feature
+    r"|^\s*from\s+(?!cli\b)[\w.]+\s+import\s+(?:.*\b)?(?:commands|public|service|store|manager)\b"
 )
 
 

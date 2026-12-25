@@ -20,6 +20,7 @@ def build_command_bus(*, features, state) -> CommandBus:
         telegram_proxy=features.telegram_proxy,
         fakes=features.fakes,
         blockcheck=features.blockcheck,
+        orchestra=features.orchestra,
         logs=features.logs,
         updater=features.updater,
         ui_state=state.ui,
