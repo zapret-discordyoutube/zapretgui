@@ -49,6 +49,7 @@ class DnsWinApiTests(unittest.TestCase):
                 result = self.answers[settings.Flags]
                 if result == 0:
                     settings.NameServer = "9.9.9.9"
+                    self.kept = settings  # owns the memory of the text, as Windows does until the Free call
                 return result
 
             def FreeInterfaceDnsSettings(self, _settings_ptr):  # noqa: N802
