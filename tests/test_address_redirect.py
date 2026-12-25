@@ -40,6 +40,8 @@ def test_a_refused_filter_starts_the_next_attempt_without_redirects(tmp_path):
     runner._refuse_redirects_if_filter_refused()
     assert runner._redirect_filter_line() == ""
     assert "WN_REDIRECT" not in runner._engine_env()
+    # окно после wssize возвращает движок: без этого видео с открытого сервера шло 32 КБ/с
+    assert runner._engine_env()["WN_WINDOW"] == "1"
 
 
 def test_engine_gets_the_pairs_and_the_filter_part():
