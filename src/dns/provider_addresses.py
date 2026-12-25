@@ -57,6 +57,9 @@ MAX_ADDRESSES = 4
 MAX_FORMER = 8
 # Сколько серверов спрашивать одновременно при суточной проверке и при сборке: проверка фоновая, спешить некуда.
 PARALLEL_SERVERS = 2
+# Нынешний адрес не ответил дважды: в фоновой проверке его спрашивают ещё, с такими паузами. Без них живые адреса
+# выпадали и возвращались: за сутки 25.12.2026 GeoHide «сменил адреса» 10 000 раз у 6081 человека, а адреса были те же.
+MISSED_PAUSES_S = (2.0, 5.0)
 # Сколько секунд после удачной проверки сервера нажатие плитки её не повторяет: быстрое применение важнее.
 APPLY_FRESH_FOR_S = 600.0
 
@@ -258,7 +261,7 @@ class _Verdict:
     former: tuple[str, ...] = ()
 
 
-def _check_one(name: str, data: dict, stored: dict, *, cancel, lookup, verify) -> _Verdict:
+def _check_one(name: str, data: dict, stored: dict, *, cancel, lookup, verify, patient: bool = False) -> _Verdict:
     """Один сервер: спросить имя DoH, проверить адреса — и найденные, и уже известные. Настройки не трогает."""
     from dns.custom_servers import parse_doh_template
     from dns.dns_providers import is_encrypted_only
@@ -308,7 +311,10 @@ def _check_one(name: str, data: dict, stored: dict, *, cancel, lookup, verify) -
     # одного адреса из набора сервера давал «сервер сменил адреса» — то все четыре адреса dnsforge.de, то три, то
     # один (автоотчёты 2026-12-21: смена у каждого пятого журнала, адаптеры переводились на другой адрес).
     missed = [address for address in current if address in results and not is_alive(address)]
-    if missed:
+    for pause in (0.0, *(MISSED_PAUSES_S if patient else ())):
+        missed = [address for address in missed if not is_alive(address)]
+        if missed and pause:
+            time.sleep(pause)
         for address in missed:
             again = verify(address, template, encrypted_only=encrypted_only, cancel=cancel)
             results[address] = (results[address][0] or bool(again[0]), results[address][1] or bool(again[1]))
@@ -322,6 +328,12 @@ def _check_one(name: str, data: dict, stored: dict, *, cancel, lookup, verify) -
     # Где отвечает DoH — вперёд: его берёт шифрованный DNS.
     alive = [address for address in order if is_alive(address)]
     alive.sort(key=lambda address: not results[address][0])
+    # Полный список работает — он и остаётся: рабочих адресов у сервера бывает больше, чем входит в список.
+    encrypted = any(results[address][0] for address in alive)
+    if len(current) >= MAX_ADDRESSES and all(address in results and is_alive(address) for address in current) and (
+        not encrypted or results[current[0]][0]
+    ):
+        return _Verdict(ProviderChange(name, current, False, "адреса не изменились", answered=True), ipv4=None)
     verified = tuple(alive)[:MAX_ADDRESSES]
     if not verified:
         return _Verdict(ProviderChange(name, current, False, reason or "ни один адрес не прошёл проверку"))
@@ -352,7 +364,7 @@ def refresh(*, names=None, cancel=None, lookup=None, verify=None, now: float | N
     def ask(item) -> _Verdict:
         name, data = item
         try:
-            return _check_one(name, data, stored, cancel=cancel, lookup=lookup, verify=verify)
+            return _check_one(name, data, stored, cancel=cancel, lookup=lookup, verify=verify, patient=names is None)
         except Exception as exc:
             return _Verdict(ProviderChange(name, current_ipv4(name, data, stored), False, f"проверка не удалась: {exc}"))
 

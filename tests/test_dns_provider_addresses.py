@@ -39,6 +39,7 @@ class ProviderAddressesTests(unittest.TestCase):
             patch.object(provider_addresses, "_stored", self.memory.stored),
             patch.object(provider_addresses, "_save", self.memory.save),
             patch("hosts.proxy_domains.invalidate_hosts_catalog_cache"),
+            patch.object(provider_addresses, "MISSED_PAUSES_S", ()),
         ]
         for item in patches:
             item.start()
@@ -123,6 +124,33 @@ class ProviderAddressesTests(unittest.TestCase):
         (change,) = provider_addresses.refresh(names=("Malw.link",),
                                                 lookup=lambda *_a, **_k: _found(error="имя не находится"),
                                                 verify=verify, now=100.0)
+        self.assertFalse(change.changed)
+        self.assertEqual(self.memory.writes, [])
+
+    def test_the_background_check_waits_before_it_drops_an_address(self) -> None:
+        # reports of 2026-12-25: GeoHide "changed its addresses" 10 000 times a day, the same ones went and came back
+        pauses: list[float] = []
+        misses = [(False, False)] * 3 + [(True, True)]
+
+        def verify(address, template, *, encrypted_only, cancel):
+            return misses.pop(0) if address == self.shipped[1] and misses else self.alive.get(address, (False, False))
+
+        with (
+            patch.object(provider_addresses, "tracked", return_value=[("Malw.link", self.malw)]),
+            patch.object(provider_addresses.time, "sleep", pauses.append),
+            patch.object(provider_addresses, "MISSED_PAUSES_S", (2.0, 5.0)),
+        ):
+            (change,) = provider_addresses.refresh(
+                lookup=lambda *_a, **_k: _found(error="имя не находится"), verify=verify, now=100.0)
+        self.assertFalse(change.changed)
+        self.assertEqual(pauses, [2.0, 5.0])
+
+    def test_a_full_list_that_works_is_not_reshuffled(self) -> None:
+        current = ("1.1.1.2", "1.1.1.3", "1.1.1.4", "1.1.1.5")
+        self.memory.value["Malw.link"] = {"ipv4": list(current), "former_ipv4": [], "checked_at": 1.0}
+        for address in (*current, *self.NEW):
+            self.alive[address] = (True, True)
+        (change,) = self._refresh(*self.NEW)
         self.assertFalse(change.changed)
         self.assertEqual(self.memory.writes, [])
 
