@@ -16,8 +16,9 @@ EXIT_TIMEOUT = 4  # the program accepted the command, the result did not come in
 class CommandFailed(Exception):
     """The command did not work out for a reason a person can read. Not an error of the program."""
 
-    def __init__(self, message: str, *, code: int = EXIT_FAILED, data: dict[str, Any] | None = None) -> None:
+    def __init__(self, message: str, *, code: int = EXIT_FAILED, data: dict[str, Any] | None = None, payload: Any = None) -> None:
         super().__init__(message)
+        self.payload = payload
         self.code = int(code)
         self.data = dict(data or {})
 
@@ -31,6 +32,8 @@ class CommandCall:
     options: dict[str, str] = field(default_factory=dict)
     timeout: float | None = None
     from_window: bool = False  # a button of this program, not the channel
+    # Only from the window: what words cannot carry (the text of the editor, a progress callback, a cancel object).
+    attachment: Any = None
 
     @property
     def text(self) -> str:
@@ -48,6 +51,7 @@ class CommandCall:
 class CommandResult:
     text: str
     data: dict[str, Any] = field(default_factory=dict)
+    payload: Any = None  # the object of the core behind ``data``, for the window only
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +62,7 @@ class CommandOutcome:
     code: int
     text: str
     data: dict[str, Any] = field(default_factory=dict)
+    payload: Any = None
     error: Exception | None = None  # only for a failure nobody expected
 
     @property
@@ -76,6 +81,7 @@ class Command:
     options: tuple[str, ...] = ()  # switches that take a value: "--mode"
     changes: bool = False  # changes something, not only tells
     writes: bool = False  # writes presets: such commands run one at a time
+    hidden: bool = False  # a small service of the window itself: works, but the help does not name it
 
     @property
     def name(self) -> str:

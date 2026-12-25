@@ -9,7 +9,14 @@ from cli.server import CommandServer
 
 
 def build_command_bus(*, features, state) -> CommandBus:
-    core = CliCore(presets=features.presets, profile=features.profile, runtime=features.runtime, ui_state=state.ui)
+    core = CliCore(
+        presets=features.presets,
+        profile=features.profile,
+        runtime=features.runtime,
+        hosts=features.hosts,
+        dns=features.dns,
+        ui_state=state.ui,
+    )
     return CommandBus(Dispatcher(core))
 
 

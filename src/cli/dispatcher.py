@@ -80,17 +80,18 @@ class Dispatcher:
         # only ASCII inside: Windows consoles read the answer in the old OEM code page
         return outcome.code, json.dumps(answer, default=str)
 
-    def dispatch(self, args, *, from_window: bool = False) -> CommandOutcome:
+    def dispatch(self, args, *, from_window: bool = False, attachment: Any = None) -> CommandOutcome:
         started = time.monotonic()
         words = [str(arg) for arg in args]
-        error = None
+        error = payload = None
+        quiet = False
         try:
-            name, result = self._run(_parse(words), from_window=from_window)
-            code, text, data = EXIT_OK, result.text, result.data
+            name, result, quiet = self._run(_parse(words), from_window=from_window, attachment=attachment)
+            code, text, data, payload = EXIT_OK, result.text, result.data, result.payload
         except UsageError as exc:
             name, code, text, data = "?", EXIT_USAGE, f"{exc}\nСписок команд: help", {}
         except CommandFailed as exc:
-            name, code, text, data = self._name(words), exc.code, str(exc), exc.data
+            name, code, text, data, payload = self._name(words), exc.code, str(exc), exc.data, exc.payload
         except Exception as exc:  # noqa: BLE001 - the answer must go back whatever happened
             name, code, text, data, error = self._name(words), EXIT_FAILED, f"Ошибка программы: {exc}", {}, exc
             # a button reports its failure itself (the worker logs it as an error and the window shows it)
@@ -99,16 +100,17 @@ class Dispatcher:
         source = "окно" if from_window else "zapret-cli"
         log(
             f"⌨ Команда ({source}) «{' '.join(words)[:200]}»: код {code}, {spent:.0f} мс" + (f" | {_first_line(text)}" if code else ""),
-            "INFO",
+            # the window reads its pages all the time: only what changes something is worth a line of the usual journal
+            "DEBUG" if quiet and from_window else "INFO",
         )
-        return CommandOutcome(name=name, code=code, text=text, data=data, error=error)
+        return CommandOutcome(name=name, code=code, text=text, data=data, payload=payload, error=error)
 
     @staticmethod
     def _name(args) -> str:
         command, _rest = find([str(arg) for arg in args if not str(arg).startswith("--")])
         return command.name if command else "?"
 
-    def _run(self, parsed: _Parsed, *, from_window: bool) -> tuple[str, CommandResult]:
+    def _run(self, parsed: _Parsed, *, from_window: bool, attachment: Any) -> tuple[str, CommandResult, bool]:
         words = parsed.words
         if not words or words[0].casefold() in HELP_WORDS:
             prefix = " ".join(words[1:])
@@ -116,7 +118,7 @@ class Dispatcher:
                 {"command": c.name, "usage": c.usage, "flags": list(c.flags), "summary": c.summary, "changes": c.changes}
                 for c in help_rows(prefix)
             ]
-            return "help", CommandResult(help_text(prefix), {"commands": rows})
+            return "help", CommandResult(help_text(prefix), {"commands": rows}), True
         command, rest = find(words)
         if command is None:
             section = help_rows(words[0])
@@ -128,11 +130,13 @@ class Dispatcher:
             raise UsageError(f"Команда «{command.name}» не знает {', '.join(unknown)}.")
         if rest and not command.takes_words:
             raise UsageError(f"Лишние слова после «{command.name}»: {' '.join(rest)}.")
-        call = CommandCall(words=rest, flags=parsed.flags, options=parsed.options, timeout=parsed.timeout, from_window=from_window)
+        call = CommandCall(
+            words=rest, flags=parsed.flags, options=parsed.options, timeout=parsed.timeout, from_window=from_window, attachment=attachment,
+        )
         if not command.writes:
-            return command.name, command.run(self.core, call)
+            return command.name, command.run(self.core, call), not command.changes
         with self._writes:
-            return command.name, command.run(self.core, call)
+            return command.name, command.run(self.core, call), False
 
 
 __all__ = ["Dispatcher", "UsageError"]

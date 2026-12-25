@@ -423,7 +423,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
     """Порядок действий при выборе плитки: сначала движок, потом адаптеры."""
 
     def _worker(self, *, action="provider", data=None, started=None):
-        from dns.page_workers import DnsApplyWorker
+        from dns.apply_choice import DnsApply
         from dns.state import DnsCommandResult
 
         self.log: list = []
@@ -436,8 +436,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
             self.log.append(("start", mode))
             return started
 
-        return DnsApplyWorker(
-            1,
+        return DnsApply(
             action=action,
             adapters=["{guid}"],
             name="DNSCrypt",
@@ -456,7 +455,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         from dns.state import DnsCommandResult
 
         data = {"ipv4": ["127.0.0.1"], "ipv6": ["::1"], "local_proxy": "dnscrypt"}
-        result = self._worker(data=data, started=DnsCommandResult(success=True, listen_ipv6=True))._run_apply()
+        result = self._worker(data=data, started=DnsCommandResult(success=True, listen_ipv6=True)).execute()
 
         self.assertEqual(self.log, [("start", "dnscrypt"), ("apply", ["127.0.0.1"], ["::1"])])
         self.assertEqual(result["plan"].success_count, 1)
@@ -465,7 +464,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         from dns.state import DnsCommandResult
 
         data = {"ipv4": ["127.0.0.1"], "ipv6": ["::1"], "local_proxy": "odoh"}
-        self._worker(data=data, started=DnsCommandResult(success=True, listen_ipv6=False))._run_apply()
+        self._worker(data=data, started=DnsCommandResult(success=True, listen_ipv6=False)).execute()
 
         self.assertEqual(self.log, [("start", "odoh"), ("apply", ["127.0.0.1"], [])])
 
@@ -476,7 +475,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         worker = self._worker(data=data, started=DnsCommandResult(success=True, listen_ipv6=True))
         worker._apply_dns = lambda adapters, ipv4, ipv6: DnsCommandResult(success=False, affected_count=0, total_count=1)
 
-        worker._run_apply()
+        worker.execute()
 
         self.assertIn(("stop_if_unused",), self.log)
 
@@ -484,7 +483,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         from dns.state import DnsCommandResult
 
         data = {"ipv4": ["127.0.0.1"], "ipv6": ["::1"], "local_proxy": "dnscrypt"}
-        self._worker(data=data, started=DnsCommandResult(success=True, listen_ipv6=True))._run_apply()
+        self._worker(data=data, started=DnsCommandResult(success=True, listen_ipv6=True)).execute()
 
         self.assertNotIn(("stop_if_unused",), self.log)
 
@@ -492,7 +491,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         from dns.state import DnsCommandResult
 
         data = {"ipv4": ["127.0.0.1"], "ipv6": ["::1"], "local_proxy": "dnscrypt"}
-        result = self._worker(data=data, started=DnsCommandResult(success=False, message="Порт 53 занят"))._run_apply()
+        result = self._worker(data=data, started=DnsCommandResult(success=False, message="Порт 53 занят")).execute()
 
         self.assertEqual(self.log, [("start", "dnscrypt")])
         self.assertFalse(result["plan"].valid)
@@ -517,7 +516,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
     def test_ordinary_tile_goes_through_the_engine_where_windows_cannot_encrypt(self) -> None:
         from dns.state import DnsCommandResult
 
-        result = self._smart_worker(data=self.ZAPRET, started=DnsCommandResult(success=True, listen_ipv6=True))._run_apply()
+        result = self._smart_worker(data=self.ZAPRET, started=DnsCommandResult(success=True, listen_ipv6=True)).execute()
 
         # Адаптер получает адрес движка, а не сервера; службу движка после этого не убирают.
         self.assertEqual(self.log, [("start", "doh", "Zapret DNS", 1), ("apply", ["127.0.0.1"], ["::1"])])
@@ -531,7 +530,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         asked: list[str] = []
         worker._lookup_doh_name = lambda host: asked.append(host) or ["198.51.100.7", "2001:db8::1"]
 
-        worker._run_apply()
+        worker.execute()
 
         self.assertEqual(asked, ["dns.zapret.moe"])
         # Адрес имени (IPv4) и адрес плитки; IPv6 движок не получает.
@@ -542,7 +541,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
 
         result = self._smart_worker(
             data=self.ZAPRET, started=DnsCommandResult(success=False, message="Шифрованный DNS не ответил")
-        )._run_apply()
+        ).execute()
 
         self.assertEqual(
             self.log,
@@ -559,7 +558,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         asked: list = []
         worker._engine_rejects = lambda doh, addresses: asked.append((doh, list(addresses))) or True
 
-        result = worker._run_apply()
+        result = worker.execute()
 
         self.assertEqual(asked, [("https://dns.zapret.moe/dns-query", ["83.217.211.149"])])
         self.assertTrue(result["plan"].doh_closed)
@@ -568,7 +567,7 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
     def test_closed_network_is_not_blamed_on_the_server_answer(self) -> None:
         from dns.state import DnsCommandResult
 
-        result = self._smart_worker(data=self.ZAPRET, started=DnsCommandResult(success=False, message="нет ответа"))._run_apply()
+        result = self._smart_worker(data=self.ZAPRET, started=DnsCommandResult(success=False, message="нет ответа")).execute()
 
         self.assertTrue(result["plan"].doh_closed)
         self.assertFalse(result["plan"].engine_refused)
@@ -577,16 +576,16 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         from dns.state import DnsCommandResult
 
         data = {**self.ZAPRET, "encrypted_only": True}
-        result = self._smart_worker(data=data, started=DnsCommandResult(success=False, message="не ответил"))._run_apply()
+        result = self._smart_worker(data=data, started=DnsCommandResult(success=False, message="не ответил")).execute()
 
         self.assertEqual(self.log, [("start", "doh", "Zapret DNS", 1)])
         self.assertFalse(result["plan"].valid)
 
     def test_ordinary_dns_and_automatic_dns_release_the_engine(self) -> None:
-        self._worker(data={"ipv4": ["9.9.9.9"], "ipv6": []})._run_apply()
+        self._worker(data={"ipv4": ["9.9.9.9"], "ipv6": []}).execute()
         self.assertEqual(self.log, [("apply", ["9.9.9.9"], []), ("stop_if_unused",)])
 
-        self._worker(action="auto")._run_apply()
+        self._worker(action="auto").execute()
         self.assertEqual(self.log, [("apply", [], []), ("stop_if_unused",)])
 
 

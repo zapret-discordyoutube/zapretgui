@@ -1213,16 +1213,6 @@ class WiringTests(unittest.TestCase):
         self.assertIn("Quad9", labels)
         self.assertFalse({"Wikimedia DNS", "DNS-AI"} & labels)
 
-    def test_worker_receives_action_from_facade(self) -> None:
-        feature_source = inspect.getsource(build_dns_feature)
-        worker_source = inspect.getsource(domain_lookup_worker)
-
-        self.assertIn("run_domain_lookup=run_domain_lookup", feature_source)
-        self.assertNotIn("from dns import commands", worker_source)
-        self.assertNotIn("dns.commands", worker_source)
-        self.assertNotIn("import dns.public", worker_source)
-        self.assertFalse(hasattr(build_dns_feature(), "run_domain_lookup"))
-
     def test_worker_emits_stages_and_result(self) -> None:
         def fake_run(target, *, use_external, on_stage, should_stop):
             on_stage("partial")

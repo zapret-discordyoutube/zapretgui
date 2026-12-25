@@ -111,7 +111,7 @@ class DohSwitchWindowsWriteTests(unittest.TestCase):
 
 class DohSwitchWorkerTests(unittest.TestCase):
     def _worker(self, *, action, adapters, doh_enabled, data=None, proxy_mode=""):
-        from dns.page_workers import DnsApplyWorker
+        from dns.apply_choice import DnsApply
 
         self.log: list = []
 
@@ -119,8 +119,7 @@ class DohSwitchWorkerTests(unittest.TestCase):
             self.log.append(("apply", list(ipv4)))
             return DnsCommandResult(success=True, affected_count=len(adapter_ids), total_count=len(adapter_ids))
 
-        return DnsApplyWorker(
-            1,
+        return DnsApply(
             action=action,
             adapters=adapters,
             name="Cloudflare",
@@ -140,7 +139,7 @@ class DohSwitchWorkerTests(unittest.TestCase):
     def test_choice_is_saved_before_the_server_is_written_to_adapters(self) -> None:
         worker = self._worker(action="provider", adapters=[ETH], doh_enabled=False, data=dict(CLOUDFLARE))
 
-        result = worker._run_apply()
+        result = worker.execute()
 
         # apply_dns читает переключатель при записи адаптерам, поэтому он записывается первым.
         self.assertEqual(self.log[0], ("set_doh", False))
@@ -151,7 +150,7 @@ class DohSwitchWorkerTests(unittest.TestCase):
     def test_settings_only_action_saves_the_choice_and_touches_no_adapter(self) -> None:
         worker = self._worker(action="doh_setting", adapters=[], doh_enabled=True)
 
-        result = worker._run_apply()
+        result = worker.execute()
 
         self.assertEqual(self.log, [("set_doh", True)])
         self.assertEqual(result, {"plan": None, "state": "state"})
@@ -159,7 +158,7 @@ class DohSwitchWorkerTests(unittest.TestCase):
     def test_apply_without_the_flag_does_not_touch_the_switch(self) -> None:
         worker = self._worker(action="provider", adapters=[ETH], doh_enabled=None, data=dict(CLOUDFLARE))
 
-        worker._run_apply()
+        worker.execute()
 
         self.assertNotIn(("set_doh", True), self.log)
         self.assertNotIn(("set_doh", False), self.log)

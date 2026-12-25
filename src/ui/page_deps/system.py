@@ -7,6 +7,8 @@ from blockcheck.strategy_scan_state import (
     STRATEGY_ZAPRET_STARTED,
 )
 from app.page_names import PageName
+from dns.ui.dns_commands import DnsCommands
+from hosts.ui.hosts_commands import HostsCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
@@ -40,43 +42,43 @@ def build_dpi_settings_page_kwargs(
 
 
 def build_network_page_kwargs(
-    *, page_name: PageName, dns_feature, external_actions_feature, open_custom_dns_server
+    *, page_name: PageName, commands, external_actions_feature, open_custom_dns_server
 ) -> dict:
     _ = page_name
     return {
         "deps": DnsPageDeps(
-            dns_feature=dns_feature,
+            dns_feature=DnsCommands(commands),
             open_custom_server=open_custom_dns_server,
             create_open_url_worker=external_actions_feature.create_open_url_worker,
         ),
     }
 
 
-def build_custom_dns_server_page_kwargs(*, page_name: PageName, dns_feature, show_page) -> dict:
+def build_custom_dns_server_page_kwargs(*, page_name: PageName, commands, show_page) -> dict:
     _ = page_name
     return {
         "deps": CustomDnsServerPageDeps(
-            dns_feature=dns_feature,
+            dns_feature=DnsCommands(commands),
             open_dns_page=lambda: show_page(PageName.NETWORK, up=True),
         ),
     }
 
 
-def build_hosts_page_kwargs(*, page_name: PageName, hosts_feature, show_page) -> dict:
+def build_hosts_page_kwargs(*, page_name: PageName, commands, show_page) -> dict:
     _ = page_name
     return {
         "deps": HostsPageDeps(
-            hosts_feature=hosts_feature,
+            hosts_feature=HostsCommands(commands),
             open_file_page=lambda: show_page(PageName.HOSTS_FILE, allow_internal=True),
         ),
     }
 
 
-def build_hosts_file_page_kwargs(*, page_name: PageName, hosts_feature, show_page) -> dict:
+def build_hosts_file_page_kwargs(*, page_name: PageName, commands, show_page) -> dict:
     _ = page_name
     return {
         "deps": HostsFilePageDeps(
-            hosts_feature=hosts_feature,
+            hosts_feature=HostsCommands(commands),
             open_hosts_page=lambda: show_page(PageName.HOSTS, up=True),
         ),
     }
@@ -320,7 +322,7 @@ def build_blockcheck_page_kwargs(
     *,
     page_name: PageName,
     blockcheck_feature,
-    dns_feature,
+    commands,
     runtime_feature,
     presets_feature=None,
     show_page=None,
@@ -379,7 +381,7 @@ def build_blockcheck_page_kwargs(
 
     return {
         "blockcheck_feature": blockcheck_feature,
-        "dns_feature": dns_feature,
+        "dns_feature": DnsCommands(commands),
         # Кнопка «Включить пресет без QUIC» у строки итога про видео YouTube.
         "activate_preset": _activate_preset if presets_feature is not None else None,
         # Уведомления окна с кнопками: проверка после «Применить» предлагает исправить найденное.

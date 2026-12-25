@@ -244,7 +244,7 @@ def test_json_is_plain_ascii(world) -> None:
     _code, text = world.run(["help", "--json"])
     assert text.isascii()
     names = {row["command"] for row in json.loads(text)["data"]["commands"]}
-    assert names == {command.name for command in catalog.COMMANDS}
+    assert names == {command.name for command in catalog.COMMANDS if not command.hidden}
 
 
 def test_every_command_is_in_the_help_and_has_its_own_name(world) -> None:
@@ -252,7 +252,7 @@ def test_every_command_is_in_the_help_and_has_its_own_name(world) -> None:
     assert len(names) == len(set(names))
     text = world.run([])[1]
     for command in catalog.COMMANDS:
-        assert command.name in text and command.summary in text
+        assert (f"  {command.name} " in text and command.summary in text) is not command.hidden
 
 
 def test_a_frozen_window_is_named_instead_of_hanging(world, monkeypatch) -> None:

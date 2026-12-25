@@ -130,6 +130,22 @@ def test_an_agent_finds_the_guide_in_the_folder_and_every_command_in_it_is_real(
     assert program.call("preset", "select", preset)["ok"], "the preset of the example must exist"
 
 
+def test_dns_and_hosts_are_read_and_own_servers_are_kept(program) -> None:
+    assert program.call("dns", "status")["ok"]
+    assert len(program.call("dns", "list")["data"]["servers"]) > 20
+    assert len(program.call("hosts", "list")["data"]["services"]) > 20
+
+    assert program.call("dns", "own", "save", "Мой сервер", "--ip", "10.20.30.40")["ok"]
+    assert [row["ipv4"] for row in program.call("dns", "list", "мой сервер")["data"]["servers"]] == [["10.20.30.40"]]
+    assert program.call("dns", "own", "save", "Плохой", "--ip", "не адрес")["code"] == 1
+    assert program.call("dns", "own", "delete", "Мой сервер")["ok"]
+    assert program.call("dns", "list", "мой сервер")["data"]["servers"] == []
+
+    for word, value in (("off", False), ("on", True)):
+        assert program.call("dns", "doh", word)["ok"]
+        assert program.call("dns", "status")["data"]["doh_enabled"] is value
+
+
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:
         answers = list(pool.map(lambda _index: program.call("status"), range(10)))

@@ -919,7 +919,7 @@ class HostsPageTests(unittest.TestCase):
         from app.feature_facades.hosts import HostsFeature
 
         names = {field.name for field in dataclasses.fields(HostsFeature)}
-        self.assertTrue({"peek_page_snapshot", "create_snapshot_worker", "create_apply_worker"} <= names)
+        self.assertTrue({"peek_page_snapshot", "load_page_snapshot", "apply_hosts_changes"} <= names)
         self.assertFalse(any("manager" in name or "runtime" in name for name in names))
 
 

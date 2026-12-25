@@ -141,16 +141,15 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.NETWORK: PageDepsSpec(
         build_network_page_kwargs,
-        features=("dns", "external_actions"),
-        actions=("open_custom_dns_server",),
+        features=("external_actions",),
+        actions=("open_custom_dns_server", "commands"),
     ),
     PageName.NETWORK_CUSTOM_DNS: PageDepsSpec(
         build_custom_dns_server_page_kwargs,
-        features=("dns",),
-        actions=("show_page",),
+        actions=("show_page", "commands"),
     ),
-    PageName.HOSTS: PageDepsSpec(build_hosts_page_kwargs, features=("hosts",), actions=("show_page",)),
-    PageName.HOSTS_FILE: PageDepsSpec(build_hosts_file_page_kwargs, features=("hosts",), actions=("show_page",)),
+    PageName.HOSTS: PageDepsSpec(build_hosts_page_kwargs, actions=("show_page", "commands")),
+    PageName.HOSTS_FILE: PageDepsSpec(build_hosts_file_page_kwargs, actions=("show_page", "commands")),
     PageName.PREMIUM: PageDepsSpec(
         build_premium_page_kwargs,
         features=("premium",),
@@ -192,8 +191,8 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.BLOCKCHECK: PageDepsSpec(
         build_blockcheck_page_kwargs,
-        features=("blockcheck", "dns", "runtime", "presets"),
-        actions=("show_page", "notify"),
+        features=("blockcheck", "runtime", "presets"),
+        actions=("show_page", "notify", "commands"),
     ),
     PageName.WINWS_LOG_ANALYZER: PageDepsSpec(build_winws_log_analyzer_page_kwargs),
     PageName.LOGS: PageDepsSpec(

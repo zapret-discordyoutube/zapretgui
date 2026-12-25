@@ -2795,42 +2795,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertIn("telegram_proxy.config.settings", command_source)
         self.assertIn("consume_auto_deeplink_request", worker_source)
 
-    def test_dns_check_save_runs_through_worker(self) -> None:
-        page_source = inspect.getsource(dns_check_page.DNSCheckPage)
-        save_source = inspect.getsource(dns_check_page.DNSCheckPage.save_results)
-
-        self.assertTrue(hasattr(dns_check_worker, "DNSCheckSaveWorker"))
-        self.assertTrue(hasattr(dns_commands, "save_dns_check_results"))
-        worker_source = inspect.getsource(dns_check_worker.DNSCheckSaveWorker.run)
-        commands_source = inspect.getsource(dns_commands.save_dns_check_results)
-        feature_source = inspect.getsource(__import__("app.feature_facades.dns", fromlist=["build_dns_feature"]).build_dns_feature)
-
-        self.assertIn("create_dns_check_save_worker", page_source)
-        self.assertIn("_start_save_results_worker", save_source)
-        self.assertNotIn("save_results_text(", save_source)
-        self.assertIn("save_dns_check_results=save_dns_check_results", feature_source)
-        self.assertIn("_save_dns_check_results", worker_source)
-        self.assertNotIn("dns_commands", worker_source)
-        self.assertNotIn("dns.dns_check_plans", worker_source)
-        self.assertIn("open(", commands_source)
-        self.assertIn("os.startfile", commands_source)
-
-    def test_dns_check_worker_runs_poisoning_check_through_commands(self) -> None:
-        page_source = inspect.getsource(dns_check_page.DNSCheckPage)
-
-        self.assertTrue(hasattr(dns_commands, "run_dns_poisoning_check"))
-        worker_source = inspect.getsource(dns_check_worker.DNSCheckWorker.run)
-        commands_source = inspect.getsource(dns_commands.run_dns_poisoning_check)
-        feature_source = inspect.getsource(__import__("app.feature_facades.dns", fromlist=["build_dns_feature"]).build_dns_feature)
-
-        self.assertIn("create_dns_check_worker", page_source)
-        self.assertIn("run_dns_poisoning_check=run_dns_poisoning_check", feature_source)
-        self.assertIn("_run_dns_poisoning_check", worker_source)
-        self.assertNotIn("dns_commands", worker_source)
-        self.assertNotIn("dns_checker", worker_source)
-        self.assertNotIn("diagnostics.engine", worker_source)
-        self.assertIn("run_dns_check", commands_source)
-
     def test_telegram_proxy_settings_save_runs_through_worker(self) -> None:
         from telegram_proxy.ui.advanced_page import TelegramProxyAdvancedPage
 
@@ -3120,7 +3084,7 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         kwargs = build_blockcheck_page_kwargs(
             page_name=PageName.BLOCKCHECK,
             blockcheck_feature=blockcheck_feature,
-            dns_feature=Mock(),
+            commands=Mock(),
             runtime_feature=runtime_feature,
         )
 
@@ -4212,24 +4176,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
             self.assertNotIn("safe_write_hosts_file", source)
         self.assertIn("open_hosts_file", inspect.getsource(hosts_commands.open_hosts_file))
 
-    def test_dns_isp_warning_settings_access_runs_through_worker(self) -> None:
-        dns_workers = importlib.import_module("dns.page_workers")
-        dns_feature_module = importlib.import_module("app.feature_facades.dns")
-
-        page_source = inspect.getsource(dns_page.NetworkPage)
-        feature_source = inspect.getsource(dns_feature_module.DnsFeature)
-
-        self.assertTrue(hasattr(dns_workers, "DnsIspWarningWorker"))
-        worker_source = inspect.getsource(dns_workers.DnsIspWarningWorker.run)
-        self.assertIn("self._isp_lane.request()", page_source)
-        self.assertIn("create_isp_dns_warning_worker", page_source)
-        self.assertNotIn("self._dns.is_isp_dns_warning_shown", page_source)
-        self.assertNotIn("self._dns.mark_isp_dns_warning_shown", page_source)
-        self.assertIn("LatestWorkerLane", page_source)
-        self.assertIn("create_isp_dns_warning_worker", feature_source)
-        self.assertIn("is_isp_dns_warning_shown", worker_source)
-        self.assertIn("mark_isp_dns_warning_shown", worker_source)
-
     def test_lazy_pages_start_runtime_after_activation_not_constructor(self) -> None:
         page_classes = (
             dns_page.NetworkPage,
@@ -4357,20 +4303,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
             source = inspect.getsource(module)
             self.assertNotIn("threading.Thread", source)
 
-    def test_dns_page_worker_returns_state_instead_of_calling_page_method(self) -> None:
-        feature_source = inspect.getsource(__import__("app.feature_facades.dns", fromlist=["build_dns_feature"]).build_dns_feature)
-        page_source = inspect.getsource(dns_page.NetworkPage)
-        init_source = inspect.getsource(dns_page.NetworkPage._run_runtime_init_once)
-        worker_source = inspect.getsource(DnsPageLoadWorker)
-
-        self.assertIn("create_page_load_worker", feature_source)
-        self.assertIn("create_page_load_worker", page_source)
-        self.assertIn('result_signal="loaded"', page_source)
-        self.assertIn("self._load_lane.request()", init_source)
-        self.assertIn("loaded = pyqtSignal", worker_source)
-        self.assertIn("self.loaded.emit", worker_source)
-        self.assertNotIn("load_page_data", page_source)
-
     def test_dns_page_has_no_force_dns_worker(self) -> None:
         page_workers = importlib.import_module("dns.page_workers")
         feature_source = inspect.getsource(__import__("app.feature_facades.dns", fromlist=["DnsFeature"]).DnsFeature)
@@ -4381,46 +4313,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertNotIn("create_force_dns_action_worker", feature_source)
         self.assertNotIn("force_dns_action", page_source)
         self.assertNotIn("_force_dns_active", page_source)
-
-    def test_dns_flush_cache_runs_through_worker(self) -> None:
-        page_workers = importlib.import_module("dns.page_workers")
-        feature_source = inspect.getsource(__import__("app.feature_facades.dns", fromlist=["DnsFeature"]).DnsFeature)
-        page_source = inspect.getsource(dns_page.NetworkPage)
-        flush_source = inspect.getsource(dns_page.NetworkPage._flush_cache)
-
-        self.assertTrue(hasattr(page_workers, "DnsFlushCacheWorker"))
-        worker_source = inspect.getsource(page_workers.DnsFlushCacheWorker)
-
-        self.assertIn("self._flush_lane.request()", flush_source)
-        self.assertNotIn(".flush_dns_cache(", flush_source)
-        self.assertIn("create_dns_flush_cache_worker", feature_source)
-        self.assertIn("create_dns_flush_cache_worker", page_source)
-        self.assertIn("_flush_dns_cache", worker_source)
-        self.assertNotIn("dns_public.flush_dns_cache", worker_source)
-        self.assertIn("build_flush_dns_cache_result_plan", worker_source)
-
-    def test_dns_apply_actions_run_through_worker(self) -> None:
-        page_workers = importlib.import_module("dns.page_workers")
-        feature_source = inspect.getsource(__import__("app.feature_facades.dns", fromlist=["DnsFeature"]).DnsFeature)
-        page_source = inspect.getsource(dns_page.NetworkPage)
-
-        self.assertTrue(hasattr(page_workers, "DnsApplyWorker"))
-        worker_source = inspect.getsource(page_workers.DnsApplyWorker)
-
-        for method_name in ("_choose_provider", "_reset_to_auto"):
-            source = inspect.getsource(getattr(dns_page.NetworkPage, method_name))
-            self.assertIn("self._apply_lane.request(", source)
-            self.assertNotIn(".apply_auto_dns(", source)
-            self.assertNotIn(".apply_provider_dns(", source)
-
-        self.assertIn("create_dns_apply_worker", feature_source)
-        self.assertIn("create_dns_apply_worker", page_source)
-        self.assertIn("self._apply_dns(", worker_source)
-        self.assertIn("self._reset_to_auto(", worker_source)
-        self.assertNotIn("apply_custom_dns", worker_source)
-        self.assertIn("self._load_state()", worker_source)
-        self.assertIsNone(importlib.util.find_spec("dns.page_apply_workflow"))
-        self.assertIsNone(importlib.util.find_spec("dns.page_force_dns_workflow"))
 
     def test_network_page_builds_dns_choices_before_runtime_load(self) -> None:
         init_source = inspect.getsource(dns_page.NetworkPage.__init__)

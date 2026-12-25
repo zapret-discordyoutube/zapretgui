@@ -331,7 +331,7 @@ class BuildBaselineTests(ProviderAddressesTests):
 
 class ApplyWorkerUsesFreshAddressesTests(unittest.TestCase):
     def test_apply_writes_the_address_found_at_the_moment_of_the_press(self) -> None:
-        from dns.page_workers import DnsApplyWorker
+        from dns.apply_choice import DnsApply
         from dns.state import DnsCommandResult
 
         log: list = []
@@ -341,8 +341,7 @@ class ApplyWorkerUsesFreshAddressesTests(unittest.TestCase):
             return DnsCommandResult(success=True, affected_count=len(adapters), total_count=len(adapters))
 
         data = {"ipv4": ["9.9.9.9"], "ipv6": [], "doh": "https://example.test/dns-query"}
-        worker = DnsApplyWorker(
-            1,
+        worker = DnsApply(
             action="provider",
             adapters=["{guid}"],
             name="Malw.link",
@@ -356,12 +355,12 @@ class ApplyWorkerUsesFreshAddressesTests(unittest.TestCase):
             refresh_provider=lambda name: ("1.2.3.4", "5.6.7.8"),
         )
 
-        worker._run_apply()
+        worker.execute()
 
         self.assertEqual(log, [("apply", ["1.2.3.4", "5.6.7.8"])])
 
     def test_server_without_doh_is_not_asked(self) -> None:
-        from dns.page_workers import DnsApplyWorker
+        from dns.apply_choice import DnsApply
         from dns.state import DnsCommandResult
 
         asked: list = []
@@ -371,8 +370,7 @@ class ApplyWorkerUsesFreshAddressesTests(unittest.TestCase):
             log.append(list(ipv4))
             return DnsCommandResult(success=True, affected_count=len(adapters), total_count=len(adapters))
 
-        worker = DnsApplyWorker(
-            1,
+        worker = DnsApply(
             action="provider",
             adapters=["{guid}"],
             name="Quad9",
@@ -385,7 +383,7 @@ class ApplyWorkerUsesFreshAddressesTests(unittest.TestCase):
             refresh_provider=lambda name: asked.append(name) or ("1.2.3.4",),
         )
 
-        worker._run_apply()
+        worker.execute()
 
         self.assertEqual(asked, [])
         self.assertEqual(log, [["9.9.9.9"]])

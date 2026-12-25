@@ -13,79 +13,6 @@ from dns.ui.dns_check_page import DNSCheckPage
 
 
 class DnsWorkerArchitectureTests(unittest.TestCase):
-    def test_network_action_workers_receive_feature_action_callables(self) -> None:
-        feature_source = inspect.getsource(build_dns_feature)
-        worker_source = "\n".join(
-            (
-                inspect.getsource(page_workers.DnsFlushCacheWorker),
-                inspect.getsource(page_workers.DnsIspWarningWorker),
-                inspect.getsource(page_workers.DnsApplyWorker),
-                inspect.getsource(page_workers.DnsLatencyWorker),
-            )
-        )
-
-        self.assertNotIn("dns_feature=feature", feature_source)
-        self.assertNotIn("self._dns =", worker_source)
-        self.assertNotIn("self._dns.", worker_source)
-        self.assertNotIn("import dns.public", worker_source)
-        self.assertNotIn("dns_public.", worker_source)
-        self.assertIn("from dns import page_plans", worker_source)
-
-        for expected in (
-            "flush_dns_cache=flush_dns_cache",
-            "apply_dns=apply_dns",
-            "reset_to_auto=reset_to_auto",
-            "load_state=load_state",
-            "measure_dns_latency=measure_dns_latency",
-            "is_isp_dns_warning_shown=is_isp_dns_warning_shown",
-            "mark_isp_dns_warning_shown=mark_isp_dns_warning_shown",
-        ):
-            self.assertIn(expected, feature_source)
-
-        for expected in (
-            "_flush_dns_cache",
-            "_apply_dns",
-            "_reset_to_auto",
-            "_load_state",
-            "_measure_dns_latency",
-            "_is_isp_dns_warning_shown",
-            "_mark_isp_dns_warning_shown",
-        ):
-            self.assertIn(expected, worker_source)
-
-        for removed in ("create_force_dns_action_worker", "create_connectivity_test_worker", "apply_custom_dns"):
-            self.assertNotIn(removed, feature_source)
-
-    def test_custom_server_worker_runs_a_feature_action_and_can_be_stopped(self) -> None:
-        from dns.state import CustomServerResult
-
-        feature = build_dns_feature()
-        server = {"id": "a", "name": "Мой", "ipv4": [], "ipv6": [], "doh": "https://dns.example.com/dns-query"}
-        result = CustomServerResult(success=True)
-        seen = []
-
-        with patch("dns.public.save_custom_server", side_effect=lambda record, cancel: seen.append((record, cancel)) or result), patch(
-            "dns.public.delete_custom_server", return_value=result
-        ) as delete, patch("dns.public.duplicate_custom_server", return_value=result) as duplicate:
-            save = feature.create_custom_server_worker(1, action="save", server=server)
-            emitted = []
-            save.completed.connect(lambda request_id, value: emitted.append((request_id, value)))
-            save.run()
-            feature.create_custom_server_worker(2, action="delete", server_id="a").run()
-            feature.create_custom_server_worker(3, action="duplicate", server_id="a").run()
-
-        self.assertEqual(emitted, [(1, result)])
-        record, cancel = seen[0]
-        self.assertEqual(record, server)
-        # Сохранение ищет адреса в сети: stop() обрывает незаконченные запросы.
-        self.assertFalse(cancel.cancelled)
-        save.stop()
-        self.assertTrue(cancel.cancelled)
-        delete.assert_called_once_with("a")
-        duplicate.assert_called_once_with("a")
-        with self.assertRaises(ValueError):
-            feature.create_custom_server_worker(4, action="rename")
-
     def test_custom_server_worker_reports_a_crash_as_failure(self) -> None:
         worker = page_workers.DnsCustomServerWorker(9, action=Mock(side_effect=RuntimeError("база занята")))
         failed = []
@@ -106,31 +33,6 @@ class DnsWorkerArchitectureTests(unittest.TestCase):
             self.assertNotIn("MessageBoxBase", source)
         self.assertIsNone(importlib.util.find_spec("dns.ui.custom_dns_dialog"))
         self.assertIsNone(importlib.util.find_spec("dns.custom_providers"))
-
-    def test_dns_check_workers_receive_feature_action_callables(self) -> None:
-        feature_source = inspect.getsource(build_dns_feature)
-        worker_source = "\n".join(
-            (
-                inspect.getsource(dns_check_worker.DNSCheckWorker),
-                inspect.getsource(dns_check_worker.DNSCheckSaveWorker),
-            )
-        )
-
-        for expected in (
-            "run_dns_poisoning_check=run_dns_poisoning_check",
-            "save_dns_check_results=save_dns_check_results",
-        ):
-            self.assertIn(expected, feature_source)
-
-        for expected in (
-            "_run_dns_poisoning_check",
-            "_save_dns_check_results",
-        ):
-            self.assertIn(expected, worker_source)
-
-        self.assertNotIn("from dns import commands", worker_source)
-        self.assertNotIn("from dns.commands import", worker_source)
-        self.assertNotIn("dns_commands.", worker_source)
 
     def test_dns_check_save_action_lives_in_commands_not_plans(self) -> None:
         plans_source = inspect.getsource(dns_check_plans)
@@ -401,32 +303,6 @@ class DnsWorkerArchitectureTests(unittest.TestCase):
         for module in ("dns.dns_core", "dns.dns_force", "dns.dns_worker", "main.post_startup_dns"):
             with self.subTest(module=module):
                 self.assertIsNone(importlib.util.find_spec(module))
-
-    def test_dns_feature_does_not_expose_heavy_direct_commands(self) -> None:
-        feature = build_dns_feature()
-
-        for attr_name in (
-            "load_page_data",
-            "load_state",
-            "apply_dns",
-            "reset_to_auto",
-            "refresh_dns_info",
-            "apply_auto_dns",
-            "apply_provider_dns",
-            "apply_custom_dns",
-            "get_force_dns_status",
-            "is_isp_dns_warning_shown",
-            "mark_isp_dns_warning_shown",
-            "enable_force_dns",
-            "disable_force_dns",
-            "flush_dns_cache",
-            "run_connectivity_test",
-            "run_dns_poisoning_check",
-            "save_dns_check_results",
-            "run_quick_dns_check",
-        ):
-            self.assertFalse(hasattr(feature, attr_name), attr_name)
-
 
 if __name__ == "__main__":
     unittest.main()

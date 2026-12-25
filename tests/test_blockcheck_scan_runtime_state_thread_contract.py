@@ -108,7 +108,7 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
         kwargs = build_blockcheck_page_kwargs(
             page_name=PageName.BLOCKCHECK,
             blockcheck_feature=blockcheck_feature,
-            dns_feature=object(),
+            commands=object(),
             runtime_feature=runtime_feature,
         )
 

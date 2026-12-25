@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from cli.commands import launch, presets, profiles, program
+from cli.commands import dns, hosts, launch, presets, profiles, program
 from cli.model import Command
 
-COMMANDS: tuple[Command, ...] = (*program.COMMANDS, *launch.COMMANDS, *presets.COMMANDS, *profiles.COMMANDS)
+COMMANDS: tuple[Command, ...] = (
+    *program.COMMANDS, *launch.COMMANDS, *presets.COMMANDS, *profiles.COMMANDS,
+    *hosts.COMMANDS, *dns.COMMANDS,
+)
 
 
 def find(words) -> tuple[Command | None, tuple[str, ...]]:
@@ -21,11 +24,11 @@ def find(words) -> tuple[Command | None, tuple[str, ...]]:
 
 def help_rows(prefix: str = "") -> list[Command]:
     text = str(prefix or "").strip().casefold()
-    return [command for command in COMMANDS if not text or command.name.startswith(text)]
+    return [command for command in COMMANDS if not command.hidden and (not text or command.name.startswith(text))]
 
 
 def help_text(prefix: str = "") -> str:
-    rows = help_rows(prefix) or list(COMMANDS)
+    rows = help_rows(prefix) or help_rows()
     titles = [" ".join(part for part in (command.name, command.usage, *(f"[{flag}]" for flag in command.flags), *(f"[{name} …]" for name in command.options)) if part) for command in rows]
     width = max(len(title) for title in titles)
     lines = ["Команды программы Zapret:", ""]

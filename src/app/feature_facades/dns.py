@@ -10,17 +10,22 @@ class DnsFeature:
     repair_local_dns_proxy: Callable
     warm_page_data_cache: Callable
     consume_warmed_page_data: Callable
-    create_dns_check_worker: Callable
-    create_dns_check_save_worker: Callable
-    create_page_load_worker: Callable
-    create_dns_latency_worker: Callable
-    create_dns_answering_worker: Callable
-    create_dns_flush_cache_worker: Callable
-    create_isp_dns_warning_worker: Callable
-    create_dns_apply_worker: Callable
-    create_custom_server_worker: Callable
-    create_domain_lookup_worker: Callable
-    create_server_check_worker: Callable
+    load_page_state: Callable
+    # Применение плитки, «Автоматически» или переключателя DoH целиком (dns.apply_choice.DnsApply).
+    apply_choice: Callable
+    set_doh_enabled: Callable
+    flush_dns_cache: Callable
+    measure_dns_latency: Callable
+    check_dns_answering: Callable
+    is_isp_dns_warning_shown: Callable
+    mark_isp_dns_warning_shown: Callable
+    save_custom_server: Callable
+    delete_custom_server: Callable
+    duplicate_custom_server: Callable
+    run_dns_poisoning_check: Callable
+    save_dns_check_results: Callable
+    run_domain_lookup: Callable
+    run_server_check: Callable
     # Свой сервер Zapret DNS (dns.zapret_dns_server): адрес при запуске, вопрос по имени, отметка.
     adopt_zapret_dns_server: Callable = lambda: ()
     refresh_zapret_dns_server: Callable = lambda: None
@@ -50,148 +55,27 @@ def build_dns_feature() -> DnsFeature:
 
         return dns_public
 
-    # Странице нужен и итог прошлой проверки серверов на этой линии (dns.line_check).
-    load_state = lambda *args, **kwargs: _public().load_page_state(*args, **kwargs)
-    apply_dns = lambda *args, **kwargs: _public().apply_dns(*args, **kwargs)
-    reset_to_auto = lambda *args, **kwargs: _public().reset_to_auto(*args, **kwargs)
-    start_local_proxy = lambda *args, **kwargs: _public().start_local_proxy(*args, **kwargs)
-    stop_local_proxy_if_unused = lambda *args, **kwargs: _public().stop_local_proxy_if_unused(*args, **kwargs)
-    refresh_provider_for_apply = lambda *args, **kwargs: _public().refresh_provider_for_apply(*args, **kwargs)
-    set_doh_enabled = lambda *args, **kwargs: _public().set_doh_enabled(*args, **kwargs)
-    is_isp_dns_warning_shown = lambda *args, **kwargs: _public().is_isp_dns_warning_shown(*args, **kwargs)
-    mark_isp_dns_warning_shown = lambda *args, **kwargs: _public().mark_isp_dns_warning_shown(*args, **kwargs)
-    flush_dns_cache = lambda *args, **kwargs: _public().flush_dns_cache(*args, **kwargs)
-    measure_dns_latency = lambda *args, **kwargs: _public().measure_dns_latency(*args, **kwargs)
-    check_dns_answering = lambda *args, **kwargs: _public().check_dns_answering(*args, **kwargs)
-    run_dns_poisoning_check = lambda *args, **kwargs: _commands().run_dns_poisoning_check(*args, **kwargs)
-    save_dns_check_results = lambda *args, **kwargs: _commands().save_dns_check_results(*args, **kwargs)
-    run_domain_lookup = lambda *args, **kwargs: _commands().run_domain_lookup(*args, **kwargs)
-    run_server_check = lambda *args, **kwargs: _commands().run_server_check(*args, **kwargs)
+    def _public_call(name: str):
+        return lambda *args, **kwargs: getattr(_public(), name)(*args, **kwargs)
 
-    def _create_dns_flush_cache_worker(request_id: int, *, language: str = "ru", parent=None):
-        from dns.page_workers import DnsFlushCacheWorker
+    def _command_call(name: str):
+        return lambda *args, **kwargs: getattr(_commands(), name)(*args, **kwargs)
 
-        return DnsFlushCacheWorker(
-            request_id,
-            language=language,
-            flush_dns_cache=flush_dns_cache,
-            parent=parent,
-        )
+    def _apply_choice(**request) -> dict:
+        """request: action ("provider", "auto", "doh_setting"), adapters, name, data, ipv6_available, proxy_mode, doh_enabled."""
+        from dns.apply_choice import DnsApply
 
-    def _create_isp_dns_warning_worker(request_id: int, *, adapters, language: str = "ru", parent=None):
-        from dns.page_workers import DnsIspWarningWorker
-
-        return DnsIspWarningWorker(
-            request_id,
-            adapters=adapters,
-            language=language,
-            is_isp_dns_warning_shown=is_isp_dns_warning_shown,
-            mark_isp_dns_warning_shown=mark_isp_dns_warning_shown,
-            parent=parent,
-        )
-
-    def _create_dns_apply_worker(
-        request_id: int,
-        *,
-        action: str,
-        adapters,
-        name: str = "",
-        data=None,
-        ipv6_available: bool = False,
-        proxy_mode: str = "",
-        doh_enabled: bool | None = None,
-        parent=None,
-    ):
-        from dns.page_workers import DnsApplyWorker
-
-        return DnsApplyWorker(
-            request_id,
-            action=action,
-            adapters=adapters,
-            name=name,
-            data=data,
-            ipv6_available=ipv6_available,
-            proxy_mode=proxy_mode,
-            doh_enabled=doh_enabled,
-            set_doh_enabled=set_doh_enabled,
-            apply_dns=apply_dns,
-            reset_to_auto=reset_to_auto,
-            load_state=load_state,
-            start_local_proxy=start_local_proxy,
-            stop_local_proxy_if_unused=stop_local_proxy_if_unused,
-            refresh_provider=refresh_provider_for_apply,
-            parent=parent,
-        )
-
-    def _create_custom_server_worker(request_id: int, *, action: str, server=None, server_id: str = "", parent=None):
-        """Действие со своими DNS: "save" (server), "delete" или "duplicate" (server_id)."""
-        from dns.page_workers import DnsCustomServerWorker
-
-        if action == "save":
-            record = dict(server or {})
-            run = lambda cancel: _public().save_custom_server(record, cancel=cancel)
-        elif action == "delete":
-            run = lambda _cancel: _public().delete_custom_server(str(server_id or ""))
-        elif action == "duplicate":
-            run = lambda _cancel: _public().duplicate_custom_server(str(server_id or ""))
-        else:
-            raise ValueError(f"Неизвестное действие со своим DNS: {action}")
-        return DnsCustomServerWorker(request_id, action=run, parent=parent)
-
-    def _create_page_load_worker(request_id: int, *, parent=None):
-        from dns.page_workers import DnsPageLoadWorker
-
-        return DnsPageLoadWorker(request_id, load_state, parent)
-
-    def _create_dns_answering_worker(request_id: int, *, address: str, parent=None):
-        from dns.page_workers import DnsAnsweringWorker
-
-        return DnsAnsweringWorker(request_id, address=address, check_dns_answering=check_dns_answering, parent=parent)
-
-    def _create_dns_latency_worker(request_id: int, *, servers, parent=None):
-        from dns.page_workers import DnsLatencyWorker
-
-        return DnsLatencyWorker(
-            request_id,
-            servers=servers,
-            measure_dns_latency=measure_dns_latency,
-            parent=parent,
-        )
-
-    def _create_dns_check_worker(request_id: int):
-        from dns.dns_check_worker import DNSCheckWorker
-
-        return DNSCheckWorker(
-            request_id,
-            run_dns_poisoning_check=run_dns_poisoning_check,
-        )
-
-    def _create_dns_check_save_worker(request_id: int, *, file_path: str, plain_text: str, parent=None):
-        from dns.dns_check_worker import DNSCheckSaveWorker
-
-        return DNSCheckSaveWorker(
-            request_id,
-            file_path=file_path,
-            plain_text=plain_text,
-            save_dns_check_results=save_dns_check_results,
-            parent=parent,
-        )
-
-    def _create_domain_lookup_worker(request_id: int, *, target: str, use_external: bool = True, parent=None):
-        from dns.domain_lookup_worker import DomainLookupWorker
-
-        return DomainLookupWorker(
-            request_id,
-            target=target,
-            use_external=use_external,
-            run_domain_lookup=run_domain_lookup,
-            parent=parent,
-        )
-
-    def _create_server_check_worker(request_id: int, *, parent=None):
-        from dns.server_check_worker import ServerCheckWorker
-
-        return ServerCheckWorker(request_id, run_server_check=run_server_check, parent=parent)
+        public = _public()
+        return DnsApply(
+            **request,
+            set_doh_enabled=public.set_doh_enabled,
+            apply_dns=public.apply_dns,
+            reset_to_auto=public.reset_to_auto,
+            load_state=public.load_page_state,
+            start_local_proxy=public.start_local_proxy,
+            stop_local_proxy_if_unused=public.stop_local_proxy_if_unused,
+            refresh_provider=public.refresh_provider_for_apply,
+        ).execute()
 
     return DnsFeature(
         migrate_outdated_dns_addresses=lambda *args, **kwargs: _public().migrate_outdated_dns_addresses(*args, **kwargs),
@@ -203,17 +87,22 @@ def build_dns_feature() -> DnsFeature:
         provider_run_completed=lambda changes: _public().provider_run_completed(changes),
         warm_page_data_cache=lambda *args, **kwargs: _public().warm_state(*args, **kwargs),
         consume_warmed_page_data=lambda *args, **kwargs: _public().consume_warmed_state(*args, **kwargs),
-        create_dns_check_worker=_create_dns_check_worker,
-        create_dns_check_save_worker=_create_dns_check_save_worker,
-        create_page_load_worker=_create_page_load_worker,
-        create_dns_latency_worker=_create_dns_latency_worker,
-        create_dns_answering_worker=_create_dns_answering_worker,
-        create_dns_flush_cache_worker=_create_dns_flush_cache_worker,
-        create_isp_dns_warning_worker=_create_isp_dns_warning_worker,
-        create_dns_apply_worker=_create_dns_apply_worker,
-        create_custom_server_worker=_create_custom_server_worker,
-        create_domain_lookup_worker=_create_domain_lookup_worker,
-        create_server_check_worker=_create_server_check_worker,
+        # Странице нужен и итог прошлой проверки серверов на этой линии (dns.line_check).
+        load_page_state=_public_call("load_page_state"),
+        apply_choice=_apply_choice,
+        set_doh_enabled=_public_call("set_doh_enabled"),
+        flush_dns_cache=_public_call("flush_dns_cache"),
+        measure_dns_latency=_public_call("measure_dns_latency"),
+        check_dns_answering=_public_call("check_dns_answering"),
+        is_isp_dns_warning_shown=_public_call("is_isp_dns_warning_shown"),
+        mark_isp_dns_warning_shown=_public_call("mark_isp_dns_warning_shown"),
+        save_custom_server=_public_call("save_custom_server"),
+        delete_custom_server=_public_call("delete_custom_server"),
+        duplicate_custom_server=_public_call("duplicate_custom_server"),
+        run_dns_poisoning_check=_command_call("run_dns_poisoning_check"),
+        save_dns_check_results=_command_call("save_dns_check_results"),
+        run_domain_lookup=_command_call("run_domain_lookup"),
+        run_server_check=_command_call("run_server_check"),
         load_past_domain_lookup=lambda log_file: _commands().load_past_domain_lookup(log_file),
         load_past_domain_lookup_report=lambda log_file: _commands().load_past_domain_lookup_report(log_file),
         load_past_dns_check_report=lambda log_file: _commands().load_past_dns_check_report(log_file),

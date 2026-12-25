@@ -16,7 +16,7 @@ class RecordingDispatcher:
         self.answer = answer or CommandOutcome(name="x", code=0, text="ok")
         self.core = SimpleNamespace(ui_state=SimpleNamespace(post_to_ui_thread=lambda action: action()))
 
-    def dispatch(self, args, *, from_window=False):
+    def dispatch(self, args, *, from_window=False, attachment=None):
         assert from_window
         self.calls.append(tuple(args))
         return self.answer

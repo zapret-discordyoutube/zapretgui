@@ -346,6 +346,7 @@ class ProfileGeoNoticeDepsTests(unittest.TestCase):
             hosts_feature=hosts_feature,
             show_page=self.show_page,
             on_profile_setup_changed=Mock(),
+            commands=Mock(),
         )
 
     _HOSTS = SimpleNamespace(
@@ -385,6 +386,7 @@ class ProfileGeoNoticeDepsTests(unittest.TestCase):
             open_profile_setup=Mock(),
             show_page=show_page,
             ui_state_store=None,
+            commands=Mock(),
             hosts_feature=self._HOSTS,
         )
         profile_kwargs = self._kwargs(None, self._HOSTS)

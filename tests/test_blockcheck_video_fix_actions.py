@@ -26,7 +26,7 @@ class _Presets:
 def _kwargs(presets) -> dict:
     runtime = SimpleNamespace(start=lambda: True, stop=lambda: True, is_running=lambda: False, shutdown_sync_from_worker=None)
     return build_blockcheck_page_kwargs(
-        page_name=PageName.BLOCKCHECK, blockcheck_feature=object(), dns_feature=object(), runtime_feature=runtime, presets_feature=presets
+        page_name=PageName.BLOCKCHECK, blockcheck_feature=object(), commands=object(), runtime_feature=runtime, presets_feature=presets
     )
 
 
