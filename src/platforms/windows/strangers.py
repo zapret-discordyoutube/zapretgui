@@ -12,6 +12,8 @@ import sys
 from typing import Callable, Iterable
 
 _LIMIT = 12
+# лежат в папке Windows и поставляются с ней, хотя издатель другой (win10, 22.0.1.104)
+_WITH_WINDOWS = ("the icu project",)
 
 
 def pick(paths: Iterable[str], own: str, windows: str, company: Callable[[str], str]) -> list[str]:
@@ -23,7 +25,7 @@ def pick(paths: Iterable[str], own: str, windows: str, company: Callable[[str], 
         if low.startswith(own):
             continue
         maker = company(path).strip()
-        if "microsoft" in maker.lower() or (not maker and low.startswith(windows)):
+        if "microsoft" in maker.lower() or (low.startswith(windows) and maker.lower() in ("", *_WITH_WINDOWS)):
             continue
         row = f"{path.rsplit(chr(92), 1)[-1]} ({maker or 'издатель не указан'})"
         if row not in found:

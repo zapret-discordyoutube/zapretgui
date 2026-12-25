@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from platforms.windows import strangers
 
-MAKERS = {"aswhook.dll": "Avast Software", "ntdll.dll": "Microsoft Corporation", "hook64.dll": "Some Overlay"}
+MAKERS = {"aswhook.dll": "Avast Software", "ntdll.dll": "Microsoft Corporation", "hook64.dll": "Some Overlay", "icu.dll": "The ICU Project"}
 
 
 def _company(path):
@@ -13,7 +13,7 @@ def _company(path):
 
 def test_only_strangers_are_named_and_no_folder_is_told():
     paths = [r"C:\Zapret\Dev\_internal\Zapret.exe", r"C:\ZAPRET\DEV\_internal\Qt6Core.dll", r"C:\Windows\System32\ntdll.dll",
-             r"C:\Windows\System32\nomaker.dll", r"C:\Windows\System32\hook64.dll", r"C:\Program Files\Avast\aswhook.dll",
+             r"C:\Windows\System32\nomaker.dll", r"C:\Windows\System32\icu.dll", r"C:\Windows\System32\hook64.dll", r"C:\Program Files\Avast\aswhook.dll",
              r"C:\Users\Ivan\AppData\x.dll", r"C:\Program Files\Avast\aswhook.dll"]
     got = strangers.pick(paths, r"C:\Zapret\Dev", r"C:\Windows", _company)
     assert got == ["hook64.dll (Some Overlay)", "aswhook.dll (Avast Software)", "x.dll (издатель не указан)"]
