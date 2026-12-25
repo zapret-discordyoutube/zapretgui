@@ -21,6 +21,7 @@ from dns.reachability import check_servers
 from dns.state import DnsCommandResult, DnsState
 from dns.step_log import timed_step
 from log.log import log
+from utils.unbroken import ProgramCloses, unbroken
 
 _warmed_state: DnsState | None = None
 _warmed_lock = RLock()
@@ -153,16 +154,22 @@ def apply_dns(guids: list[str], ipv4: list[str], ipv6: list[str]) -> DnsCommandR
         log(f"DNS: {reach.blocked}", "WARNING")
         return DnsCommandResult(success=False, message=reach.blocked, affected_count=0, total_count=len(guids))
     errors: list[str] = []
-    for guid in guids:
-        if guid not in names:
-            errors.append(f"адаптер {guid} не найден — он отключён или удалён")
-            continue
-        try:
-            with timed_step(f"запись DNS адаптеру «{names[guid]}»"):
-                system_dns.write_dns(guid, ipv4, ipv6=False, doh_templates=templates)
-                system_dns.write_dns(guid, ipv6, ipv6=True, doh_templates=templates)
-        except (system_dns.DnsBackendError, ValueError) as exc:
-            errors.append(f"«{names[guid]}»: {exc}")
+    try:
+        # выход (и обновление) дождётся конца записи: половина адаптеров с новым DNS, половина со старым — хуже любого из двух
+        with unbroken("запись DNS"):
+            for guid in guids:
+                if guid not in names:
+                    errors.append(f"адаптер {guid} не найден — он отключён или удалён")
+                    continue
+                try:
+                    with timed_step(f"запись DNS адаптеру «{names[guid]}»"):
+                        system_dns.write_dns(guid, ipv4, ipv6=False, doh_templates=templates)
+                        system_dns.write_dns(guid, ipv6, ipv6=True, doh_templates=templates)
+                except (system_dns.DnsBackendError, ValueError) as exc:
+                    errors.append(f"«{names[guid]}»: {exc}")
+    except ProgramCloses as exc:
+        log(f"DNS: {exc}", "INFO")
+        return DnsCommandResult(success=False, message="Программа закрывается: DNS не изменён.", affected_count=0, total_count=len(guids))
     if len(errors) < len(guids):
         with timed_step("очистка кэша DNS"):
             system_dns.flush_resolver_cache()

@@ -85,6 +85,16 @@ class DnsRuntimeTests(unittest.TestCase):
         nothing_set = self._run(_FakeWinApi(doh=True), runtime.apply_dns, ["{00000000-0000-0000-0000-00000000dead}"], ["9.9.9.9"], [])
         self.assertFalse(nothing_set.doh_closed)
 
+    def test_a_closing_program_leaves_the_dns_as_it_was(self) -> None:
+        from utils import unbroken
+
+        self.addCleanup(setattr, unbroken, "_closed", False)
+        unbroken.close(0)
+        fake = _FakeWinApi()
+        result = self._run(fake, runtime.apply_dns, [ETH, WIFI], ["1.1.1.1"], [])
+        self.assertEqual((fake.writes, fake.flushes, result.success), ([], 0, False))
+        self.assertIn("закрывается", result.message)
+
     def test_apply_writes_both_families_then_flushes_cache(self) -> None:
         fake = _FakeWinApi()
 

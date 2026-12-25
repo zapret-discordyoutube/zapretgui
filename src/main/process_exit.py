@@ -29,6 +29,8 @@ PyQt доставляет отложенные сигналы уже мёртв�
 обязана сделать перед концом процесса, записано явными шагами выхода
 (``utils/exit_steps.py``) и выполняется здесь:
 
+0. начатое изменение системы (запись DNS адаптерам) доводится до конца, новое уже
+   не начинается (``utils/unbroken.py``);
 1. потоки Qt получают просьбу остановиться и время на это;
 2. столько же времени получают обычные потоки Python, не помеченные фоновыми;
 3. шаги выхода: закрытие базы настроек и журналов запусков winws,
@@ -58,6 +60,7 @@ from PyQt6 import sip
 from PyQt6.QtCore import QThread
 
 from log.log import log
+from utils import unbroken
 from utils.exit_steps import run_exit_steps
 
 
@@ -132,6 +135,11 @@ def describe_thread(thread: QThread) -> str:
 
 def finish_process(exit_code: int, *, timeout_ms: int = THREAD_DRAIN_TIMEOUT_MS) -> NoReturn:
     """Завершает процесс после ``app.exec()`` (см. описание модуля)."""
+    cut, waited = unbroken.close()
+    if cut:
+        log(f"Выход прервал изменение системы: {', '.join(cut)}, ждали {waited:.1f} с", "ERROR")
+    elif waited > 0.05:
+        log(f"Выход дождался изменения системы: {waited:.1f} с", "INFO")
     try:
         names = [describe_thread(thread) for thread in stop_running_qt_threads(timeout_ms)]
         names += [thread.name for thread in wait_for_python_threads(timeout_ms)]
