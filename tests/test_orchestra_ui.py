@@ -1023,6 +1023,19 @@ def test_vpn_tunnel_is_named_and_is_no_new_block():
     assert view.status == Status.WORKING and "xftun283008" in view.detail and "Провайдер" not in view.detail
 
 
+def test_a_silent_server_is_said_once_and_left_alone():
+    # reports of 24-25.12.2026: ZeroTier and DNSCrypt relays, 146 000 tries on addresses that never answered anything
+    from orchestra.event_view import FEED_KINDS, feed_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "rest", "pool": "unknown", "host": "103.195.103.0/24", "strategy": "", "ok": 0, "fail": 0, "n": 16,
+             "ip": "103.195.103.66", "port": 9993, "app": "zerotier-one_x64.exe"}
+    text = format_event(event)
+    assert "📴 SILENT: 103.195.103.0/24" in text and "ни с одной из 16 стратегий" in text and "103.195.103.66:9993" in text
+    line = feed_line(event, COLORS, FEED_KINDS)
+    assert line.short == "молчит" and "zerotier-one_x64.exe" in line.reason
+
+
 def test_the_page_of_the_provider_is_no_block():
     # reports of 24-25.12.2026: without money every site led to balance.beeline.ru, and the orchestrator burned its strategies
     from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, feed_line

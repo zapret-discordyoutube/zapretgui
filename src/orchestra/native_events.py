@@ -328,6 +328,15 @@ def line_text(event: dict) -> str:
             f"всегда открывались без обхода. Неудачи этих секунд стратегиям не записываются{more}")
 
 
+def rest_text(event: dict) -> str:
+    """Безымянный адрес UDP не ответил ни с одной стратегией (движок: orch_rest). Автоотчёты 24–25.12.2026: из 51 516 таких
+    адресов, которые вообще отвечали, после 16 разных стратегий ожили только 74, а впустую на молчащие ушло 146 тысяч попыток."""
+    app = str(event.get("app") or "").strip()
+    who = f" программе {app}" if app else ""
+    return (f"адрес не ответил{who} ни с одной из {_count(event.get('n'))} стратегий: собеседник выключен или адрес закрыт. Перебор "
+            "остановлен, адрес проверяется изредка; как только ответит, обход для него подберётся снова")
+
+
 def portal_text(event: dict) -> str:
     """Провайдер отправляет на свою страницу даже проверку связи самой Windows (движок: orch_portal): не оплачен счёт или
     сеть просит войти. Автоотчёты 24–25.12.2026: balance.beeline.ru, promo.south.rt.ru; 9 человек прислали 15 563 «неудачи»
@@ -895,6 +904,9 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] 🚪 REFUSED: {host} [{pool}]{app_tag(event)} — {refused_text(event)}" + (f" | {where}" if where else "")
     if kind in ("line_down", "line_up"):
         return f"[{stamp}] 📶 LINE: {line_text(event)}"
+    if kind == "rest":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 📴 SILENT: {host} [{pool}] — {rest_text(event)}" + (f" | {where}" if where else "")
     if kind in ("portal", "portal_over"):
         return f"[{stamp}] 💳 PROVIDER PAGE: {portal_text(event)}"
     if kind in ("tunnel", "tunnel_over"):
