@@ -427,10 +427,32 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         except Exception:
             pass
 
-        with open(config_path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(config_text)
-        prune_at_config_cache(config_dir, config_path, filename_prefix="winws2_at_")
+        try:
+            with open(config_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(config_text)
+        except OSError as error:
+            # имя выводится из содержимого, поэтому один испорченный на диске файл не давал запустить обход никогда
+            # (автоотчёты 22.0.1.97 и .100: «[Errno 22] Invalid argument» при каждом запуске)
+            config_path = self._write_config_elsewhere(config_dir, digest, config_text, error)
+        prune_at_config_cache(os.path.dirname(config_path), config_path, filename_prefix="winws2_at_")
         return config_path
+
+    @staticmethod
+    def _write_config_elsewhere(config_dir: str, digest: str, config_text: str, error: OSError) -> str:
+        """Тот же файл под другим именем, а если папка не принимает и его — во временной папке Windows."""
+        import tempfile
+
+        for folder in (config_dir, os.path.join(tempfile.gettempdir(), "zapret_winws2_at_config")):
+            path = os.path.join(folder, f"winws2_at_{digest}_{os.getpid()}.txt")
+            try:
+                os.makedirs(folder, exist_ok=True)
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(config_text)
+            except OSError:
+                continue
+            log(f"Файл настроек движка не записался ({error}), взят другой: {path}. Диск стоит проверить", "WARNING")
+            return path
+        raise error
 
     def _startup_output_path_for_artifact(self, artifact: PreparedPresetArtifact) -> str:
         digest_source = (

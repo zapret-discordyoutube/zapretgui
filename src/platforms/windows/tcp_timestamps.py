@@ -18,7 +18,12 @@ _done = False
 _STATE = re.compile(r"1323[^:]*:\s*(\S+)")
 
 
-def _netsh(*args: str, timeout: float = 10.0) -> str:
+# столько запуск обхода ждёт netsh; обычно он отвечает за 0,1 с, но на занятом диске думал больше 10 с, и всё это время
+# обход не включался (автоотчёты 2026-12-25). Дальше проверка идёт сама
+WAIT_S = 2.5
+
+
+def _netsh(*args: str, timeout: float = 60.0) -> str:
     from utils.subproc import get_system_exe
 
     completed = subprocess.run(
@@ -44,7 +49,18 @@ def state(answer: list[str] | None = None) -> str:
 
 
 def ensure_enabled(log=None) -> bool:
-    """Включить метки, если выключены; один раз за запуск программы. True — включены (или были)."""
+    """Включить метки, если выключены; один раз за запуск программы. True — включены (или были), False — нет или netsh
+    ещё думает: тогда проверка закончится в фоне, а запуск обхода её не ждёт."""
+    answer: list[bool] = []
+    worker = threading.Thread(target=lambda: answer.append(_ensure(log)), name="tcp-timestamps", daemon=True)
+    worker.start()
+    worker.join(WAIT_S)
+    if not answer and log is not None:
+        log("Метки времени TCP: netsh отвечает долго, запуск обхода его не ждёт", "INFO")
+    return bool(answer and answer[0])
+
+
+def _ensure(log=None) -> bool:
     global _done
     with _lock:
         if _done:

@@ -17,6 +17,7 @@ from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPixmap, QReg
 from PyQt6.QtWidgets import QLabel, QWidget
 
 from ui.animation_policy import are_live_animations_enabled
+from ui.widgets.half_built import is_built
 
 
 ENTER_DURATION_MS = 700
@@ -150,6 +151,8 @@ class ShimmerLabel(QLabel):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
+        if not is_built(self, "_pause"):
+            return
         self._start_enter()
         if (
             self._shimmer
@@ -159,12 +162,13 @@ class ShimmerLabel(QLabel):
             self._pause.start(self._enter_delay_ms + self._first_delay_ms)
 
     def hideEvent(self, event) -> None:  # noqa: N802
-        self._stop()
+        if is_built(self, "_pause"):
+            self._stop()
         super().hideEvent(event)
 
     def changeEvent(self, event) -> None:  # noqa: N802
         super().changeEvent(event)
-        if event.type() == QEvent.Type.WindowStateChange:
+        if event.type() == QEvent.Type.WindowStateChange and is_built(self, "_pause"):
             window = self.window()
             if window is not None and window.isMinimized():
                 self._stop()

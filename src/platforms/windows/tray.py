@@ -36,6 +36,10 @@ except Exception:
     def tr_catalog(_key, *, language=None, default=""):  # type: ignore[no-redef]
         return default
 
+# столько раз с такой паузой значок предлагается проводнику Windows: минута — дольше он не просыпается и на медленном диске
+_TRAY_TRIES = 30
+_TRAY_RETRY_MS = 2000
+
 if sys.platform == "win32":
     user32 = ctypes.windll.user32
     shell32 = ctypes.windll.shell32
@@ -444,9 +448,21 @@ class SystemTrayManager:
             data.uVersion = NOTIFYICON_VERSION_4
             shell32.Shell_NotifyIconW(NIM_SETVERSION, ctypes.byref(data))
             self._icon_visible = True
+            self._add_tries = 0
             log("Native tray icon added", "DEBUG")
+        elif shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data)):
+            self._icon_visible = True  # проводник принял значок, но ответил поздно
         else:
-            log("Не удалось добавить native tray icon", "WARNING")
+            self._retry_add_icon()
+
+    def _retry_add_icon(self) -> None:
+        """Проводник ещё не готов (вход в Windows, занятый диск): раньше значка не было до его перезапуска, и свёрнутую
+        программу было не открыть (автоотчёты 2026-12-25)."""
+        self._add_tries = getattr(self, "_add_tries", 0) + 1
+        if self._add_tries > _TRAY_TRIES:
+            log(f"Значок в трее не появился: проводник Windows не принял его {_TRAY_TRIES} раз подряд", "WARNING")
+            return
+        QTimer.singleShot(_TRAY_RETRY_MS, lambda: None if self._icon_visible else self._add_icon())
 
     def _modify_icon(self) -> None:
         if sys.platform != "win32" or not self._hwnd or not self._icon_visible:

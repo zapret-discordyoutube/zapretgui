@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import QWidget
 
 from ui.animation_policy import are_live_animations_enabled
 from ui.frame_clock import frame_clock
+from ui.widgets.half_built import is_built
 
 
 BOUNCE_DURATION_MS = 560
@@ -167,17 +168,19 @@ class MotionIcon(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
-        self._schedule_twinkle()
+        if is_built(self, "_twinkle_timer"):
+            self._schedule_twinkle()
 
     def hideEvent(self, event) -> None:  # noqa: N802
-        self._twinkle_timer.stop()
-        self._anim.stop()
-        self._on_finished()
+        if is_built(self, "_twinkle_timer"):
+            self._twinkle_timer.stop()
+            self._anim.stop()
+            self._on_finished()
         super().hideEvent(event)
 
     def changeEvent(self, event) -> None:  # noqa: N802
         super().changeEvent(event)
-        if event.type() == QEvent.Type.WindowStateChange:
+        if event.type() == QEvent.Type.WindowStateChange and is_built(self, "_twinkle_timer"):
             window = self.window()
             if window is not None and window.isMinimized():
                 self._twinkle_timer.stop()
