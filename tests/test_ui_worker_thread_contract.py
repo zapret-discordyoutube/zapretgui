@@ -60,6 +60,7 @@ class OneShotWorkerThreadContractTests(unittest.TestCase):
             parent=None,
             worker_factory=_factory,
         )
+        self.assertEqual(thread.objectName(), "_Worker")  # the journal of the exit names the thread that did not stop
         keep_alive.append(thread)
 
         self.assertTrue(_process_events_until(app, lambda: "run_thread_id" in observed))

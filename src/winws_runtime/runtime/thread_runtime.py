@@ -22,6 +22,7 @@ def start_worker_thread(
     setattr(owner, worker_attr, worker)
 
     worker.moveToThread(thread)
+    thread.setObjectName(type(worker).__name__)
     # В Nuitka обычный AutoConnection уже возвращал тяжёлый run() в GUI-поток.
     # QThread.started испускается новым потоком, поэтому прямое соединение здесь
     # гарантирует выполнение worker-а вне интерфейса.

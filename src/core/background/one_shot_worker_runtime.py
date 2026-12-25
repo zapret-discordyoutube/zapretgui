@@ -110,6 +110,7 @@ class OneShotWorkerRuntime:
         worker = worker_factory(request_id)
         worker.moveToThread(thread)
         _verify_worker_affinity(worker, thread)
+        thread.setObjectName(type(worker).__name__)  # иначе в журнале выхода стоит безымянный «QThread»
 
         run_method = getattr(worker, run_method_name)
         # DirectConnection обязателен: `started` эмитится уже внутри нового

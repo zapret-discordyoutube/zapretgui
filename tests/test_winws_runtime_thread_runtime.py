@@ -20,6 +20,9 @@ class _Signal:
 class _FakeThread:
     instances = []
 
+    def setObjectName(self, name: str) -> None:
+        self.name = name
+
     def __init__(self, *, running: bool = False) -> None:
         self.started = _Signal()
         self.finished = _Signal()
