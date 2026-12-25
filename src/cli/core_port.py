@@ -23,6 +23,9 @@ class CliCore:
     dpi_settings: Any = None
     program_settings: Any = None
     telegram_proxy: Any = None
+    fakes: Any = None
+    logs: Any = None
+    updater: Any = None
 
     @property
     def launch_control(self):

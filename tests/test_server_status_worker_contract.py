@@ -189,6 +189,7 @@ class ServersPageDependenciesTests(unittest.TestCase):
         )
         request_exit = Mock()
         kwargs = build_servers_page_kwargs(
+            commands=Mock(),
             page_name=PageName.SERVERS,
             runtime_feature=runtime_feature,
             updater_feature=Mock(),

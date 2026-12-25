@@ -141,6 +141,7 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
         )
 
         kwargs = build_servers_page_kwargs(
+            commands=Mock(),
             page_name=PageName.SERVERS,
             runtime_feature=runtime_feature,
             updater_feature=SimpleNamespace(note_auto_install_missed=lambda *_args: None),

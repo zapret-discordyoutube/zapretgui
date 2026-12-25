@@ -46,6 +46,8 @@ class Program:
             assert self.process.poll() is None, "the program died at start"
             assert time.monotonic() < deadline, "the program did not open the command channel"
             time.sleep(0.3)
+        # a test program must not send its journals to the real server of the reports
+        assert self.call("reports", "auto", "off")["ok"] and self.call("reports", "status")["data"]["enabled"] is False
 
     def call(self, *words: str) -> dict:
         done = subprocess.run(
@@ -188,6 +190,24 @@ def test_the_telegram_proxy_really_listens_and_its_secret_stays_out_of_the_journ
     assert program.call("telegram", "stop")["ok"]
     assert program.call("telegram", "status")["data"]["running"] is False and not _open()
     assert secret not in "\n".join(program.call("log", "2000")["data"]["lines"])
+
+
+def test_fakes_and_update_settings(program, tmp_path) -> None:
+    assert len(program.call("fakes", "list")["data"]["fakes"]) > 5
+    source = tmp_path / "my.bin"
+    source.write_bytes(bytes(range(64)))
+    assert program.call("fakes", "add", "e2e_fake", "--from", str(source))["ok"]
+    assert [row["is_user"] for row in program.call("fakes", "list", "e2e_fake")["data"]["fakes"]] == [True]
+    assert program.call("fakes", "delete", "e2e_fake")["ok"]
+    assert program.call("fakes", "list", "e2e_fake")["data"]["fakes"] == []
+
+    before = program.call("update", "status")["data"]["auto_update"]
+    for word, value in (("off", False), ("on", True)):
+        assert program.call("update", "set", "auto", word)["ok"]
+        assert program.call("update", "status")["data"]["auto_update"] is value
+    program.call("update", "set", "auto", "on" if before else "off")
+    assert program.call("update", "skip", "99.0")["ok"] and program.call("update", "status")["data"]["skipped_version"] == "99.0"
+    assert program.call("update", "skip")["ok"] and program.call("update", "status")["data"]["skipped_version"] == ""
 
 
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:

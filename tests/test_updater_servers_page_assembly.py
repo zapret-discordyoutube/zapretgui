@@ -45,6 +45,7 @@ class ServersPageAssemblyTests(unittest.TestCase):
             objects=SimpleNamespace(runtime_service=None),
         )
         kwargs = build_servers_page_kwargs(
+            commands=Mock(),
             page_name=PageName.SERVERS,
             runtime_feature=runtime_feature,
             updater_feature=self.feature,

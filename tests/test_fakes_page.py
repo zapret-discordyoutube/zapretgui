@@ -31,30 +31,31 @@ def test_fakes_page_deps_are_narrow_worker_factories():
     from ui.page_deps.system import build_fakes_page_kwargs
 
     spec = PAGE_DEPS_BUILDERS[PageName.FAKES]
-    assert set(spec.features) == {"fakes", "external_actions"}
+    assert set(spec.features) == {"external_actions"}
 
-    fakes_feature = Mock()
+    commands = Mock()
     external_actions = Mock()
     show_page = Mock()
     deps = build_fakes_page_kwargs(
         page_name=PageName.FAKES,
-        fakes_feature=fakes_feature,
+        commands=commands,
         external_actions_feature=external_actions,
         show_page=show_page,
     )["deps"]
 
-    assert deps.create_snapshot_worker is fakes_feature.create_snapshot_worker
-    assert deps.create_import_worker is fakes_feature.create_import_worker
-    assert deps.create_delete_worker is fakes_feature.create_delete_worker
+    deps.create_snapshot_worker(1).run()
+    deps.create_import_worker(1, source_path="a.bin", name="мой", description="о нём").run()
+    deps.create_delete_worker(1, name="мой").run()
+    assert [(call.args, {k: v for k, v in call.kwargs["options"].items() if v}) for call in commands.run.call_args_list] == [
+        (("fakes list", ""), {}), (("fakes add", "мой"), {"--from": "a.bin", "--about": "о нём"}), (("fakes delete", ""), {"--name": "мой"}),
+    ]
     deps.open_control_page()
     show_page.assert_called_once_with(PageName.ZAPRET2_MODE_CONTROL, up=True)
     deps.create_open_folder_worker(7, parent="p")
-    external_actions.create_external_action_worker.assert_called_once_with(
-        7,
-        action_name="open_user_fakes_folder",
-        action_fn=fakes_feature.open_user_fakes_folder,
-        parent="p",
-    )
+    opened = external_actions.create_external_action_worker.call_args.kwargs
+    assert opened["action_name"] == "open_user_fakes_folder" and opened["parent"] == "p"
+    opened["action_fn"]()
+    assert commands.run.call_args.args == ("fakes open",)
 
 
 def test_only_zapret2_control_page_gets_open_fakes():

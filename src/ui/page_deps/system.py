@@ -11,6 +11,7 @@ from dns.ui.dns_commands import DnsCommands
 from hosts.ui.hosts_commands import HostsCommands
 from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
 from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
+from ui.section_commands import FakesCommands, LogsCommands, UpdaterCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
@@ -79,32 +80,33 @@ def build_hosts_file_page_kwargs(*, page_name: PageName, commands, show_page) ->
     }
 
 
-def build_sharing_activity_page_kwargs(*, page_name: PageName, updater_feature, show_page) -> dict:
+def build_sharing_activity_page_kwargs(*, page_name: PageName, updater_feature, commands, show_page) -> dict:
     _ = page_name
     return {
         "deps": SharingActivityPageDeps(
-            updater_feature=updater_feature,
+            updater_feature=UpdaterCommands(commands, updater_feature),
             open_servers_page=lambda: show_page(PageName.SERVERS, up=True),
         ),
     }
 
 
-def build_fakes_page_kwargs(*, page_name: PageName, fakes_feature, external_actions_feature, show_page) -> dict:
+def build_fakes_page_kwargs(*, page_name: PageName, commands, external_actions_feature, show_page) -> dict:
     _ = page_name
+    fakes = FakesCommands(commands)
 
     def _create_open_folder_worker(request_id: int, *, parent=None):
         return external_actions_feature.create_external_action_worker(
             request_id,
             action_name="open_user_fakes_folder",
-            action_fn=fakes_feature.open_user_fakes_folder,
+            action_fn=fakes.open_user_fakes_folder,
             parent=parent,
         )
 
     return {
         "deps": FakesPageDeps(
-            create_snapshot_worker=fakes_feature.create_snapshot_worker,
-            create_import_worker=fakes_feature.create_import_worker,
-            create_delete_worker=fakes_feature.create_delete_worker,
+            create_snapshot_worker=fakes.create_snapshot_worker,
+            create_import_worker=fakes.create_import_worker,
+            create_delete_worker=fakes.create_delete_worker,
             create_open_folder_worker=_create_open_folder_worker,
             open_control_page=lambda: show_page(PageName.ZAPRET2_MODE_CONTROL, up=True),
         ),
@@ -265,6 +267,7 @@ def build_servers_page_kwargs(
     runtime_feature,
     updater_feature,
     external_actions_feature,
+    commands,
     show_page,
     request_exit,
 ) -> dict:
@@ -296,7 +299,7 @@ def build_servers_page_kwargs(
     )
 
     return {
-        "updater_feature": updater_feature,
+        "updater_feature": UpdaterCommands(commands, updater_feature),
         # Сервисы получают только действия с DPI, а не весь runtime_feature.
         "check_service": UpdateCheckService(
             updater_feature=updater_feature,
@@ -395,10 +398,10 @@ def build_blockcheck_page_kwargs(
     }
 
 
-def build_logs_page_kwargs(*, page_name: PageName, logs_feature, orchestra_feature) -> dict:
+def build_logs_page_kwargs(*, page_name: PageName, logs_feature, orchestra_feature, commands) -> dict:
     _ = page_name
     return {
-        "logs_feature": logs_feature,
+        "logs_feature": LogsCommands(commands, logs_feature),
         "orchestra_feature": orchestra_feature,
     }
 

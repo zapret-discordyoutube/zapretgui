@@ -9,7 +9,6 @@ def build_window_page_deps_sources(*, features, state, page_actions, launch_cont
             "appearance": features.appearance,
             "blockcheck": features.blockcheck,
             "external_actions": features.external_actions,
-            "fakes": features.fakes,
             "hosts": features.hosts,
             "logs": features.logs,
             "orchestra": features.orchestra,

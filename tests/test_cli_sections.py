@@ -159,6 +159,28 @@ def test_the_proxy_page_and_the_tray_give_commands_and_the_start_takes_every_sav
     assert enabled == [True, False] and manager.is_running is False
 
 
+# ---- reports and updates
+
+
+def test_the_switches_of_reports_and_updates_and_the_journal_button() -> None:
+    from ui.section_commands import LogsCommands, UpdaterCommands
+
+    core = Core(
+        set_reports_enabled=None, send_log_to_developers=lambda done: done("done", "ZAP-1"), set_auto_update_enabled=None,
+        set_update_skipped_version=None, sharing_activity={"a": 1},
+    )
+    bus = _bus(logs=core, updater=core)
+    logs, updater = LogsCommands(bus, core), UpdaterCommands(bus, core)
+    logs.set_reports_enabled(False)
+    said = []
+    logs.send_log_to_developers(lambda *answer: said.append(answer))
+    updater.set_auto_update_enabled(True)
+    updater.set_update_skipped_version("1.2")
+    assert said == [("done", "ZAP-1")] and updater.sharing_activity() == {"a": 1}
+    calls = [(name, args) for name, args, _kwargs in core.calls if name != "send_log_to_developers"]
+    assert calls == [("set_reports_enabled", (False,)), ("set_auto_update_enabled", (True,)), ("set_update_skipped_version", ("1.2",)), ("sharing_activity", ())]
+
+
 # ---- hosts
 
 

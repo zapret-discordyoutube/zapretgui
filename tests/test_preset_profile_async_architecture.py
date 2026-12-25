@@ -3293,6 +3293,7 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertNotIn("refresh_logs_fn=", runtime_source)
 
         kwargs = build_logs_page_kwargs(
+            commands=Mock(),
             page_name=PageName.LOGS,
             logs_feature=Mock(),
             orchestra_feature=Mock(),
@@ -3404,6 +3405,7 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
 
         external_actions = Mock()
         kwargs = build_servers_page_kwargs(
+            commands=Mock(),
             page_name=PageName.SERVERS,
             runtime_feature=Mock(),
             updater_feature=Mock(),

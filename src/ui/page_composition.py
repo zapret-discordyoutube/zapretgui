@@ -137,8 +137,8 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     ),
     PageName.FAKES: PageDepsSpec(
         build_fakes_page_kwargs,
-        features=("fakes", "external_actions"),
-        actions=("show_page",),
+        features=("external_actions",),
+        actions=("show_page", "commands"),
     ),
     PageName.NETWORK: PageDepsSpec(
         build_network_page_kwargs,
@@ -183,12 +183,12 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.SERVERS: PageDepsSpec(
         build_servers_page_kwargs,
         features=("runtime", "updater", "external_actions"),
-        actions=("show_page", "request_exit"),
+        actions=("show_page", "request_exit", "commands"),
     ),
     PageName.SHARING_ACTIVITY: PageDepsSpec(
         build_sharing_activity_page_kwargs,
         features=("updater",),
-        actions=("show_page",),
+        actions=("show_page", "commands"),
     ),
     PageName.BLOCKCHECK: PageDepsSpec(
         build_blockcheck_page_kwargs,
@@ -199,6 +199,7 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.LOGS: PageDepsSpec(
         build_logs_page_kwargs,
         features=("logs", "orchestra"),
+        actions=("commands",),
     ),
     PageName.TELEGRAM_PROXY: PageDepsSpec(
         build_telegram_proxy_page_kwargs,

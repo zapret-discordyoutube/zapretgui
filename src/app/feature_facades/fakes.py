@@ -55,31 +55,6 @@ class FakesFeature:
 
         open_user_fakes_folder(self._application_paths().user_fakes_dir)
 
-    @staticmethod
-    def _worker(request_id: int, *, task, task_name: str, parent=None):
-        from fakes.workers import FakesTaskWorker
-
-        return FakesTaskWorker(request_id, task=task, task_name=task_name, parent=parent)
-
-    def create_snapshot_worker(self, request_id: int, *, parent=None):
-        return self._worker(request_id, task=self.build_snapshot, task_name="чтение фейков", parent=parent)
-
-    def create_import_worker(self, request_id: int, *, source_path: str, name: str, description: str = "", parent=None):
-        return self._worker(
-            request_id,
-            task=lambda: self.import_user_fake(source_path=source_path, name=name, description=description),
-            task_name="добавление фейка",
-            parent=parent,
-        )
-
-    def create_delete_worker(self, request_id: int, *, name: str, parent=None):
-        return self._worker(
-            request_id,
-            task=lambda: self.delete_user_fake(name=name),
-            task_name="удаление фейка",
-            parent=parent,
-        )
-
 
 def build_fakes_feature(paths: Any) -> FakesFeature:
     return FakesFeature(_app_paths=paths)
