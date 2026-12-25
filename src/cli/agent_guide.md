@@ -23,6 +23,12 @@ exe\zapret-cli.exe stop --json
 exe\zapret-cli.exe preset list youtube --json
 exe\zapret-cli.exe preset select "Default v1 (game filter)" --json
 exe\zapret-cli.exe profile off "Steam" --json
+exe\zapret-cli.exe profile strategy "Twitch" --set "General ALT9" --json
+exe\zapret-cli.exe dns domain rutracker.org
+exe\zapret-cli.exe hosts list --json
+exe\zapret-cli.exe check run --json
+exe\zapret-cli.exe telegram status --json
+exe\zapret-cli.exe settings list --json
 exe\zapret-cli.exe log 100
 ```
 
@@ -44,5 +50,7 @@ exe\zapret-cli.exe log 100
 - Имя пресета или профиля можно назвать частью. Если подходит несколько, ничего не изменится, а варианты будут в `data.candidates`.
 - `status` отвечает и тогда, когда окно зависло: `data.window_answers` будет `false`.
 - `stop` выключает обход блокировок, `exit` закрывает программу: без просьбы человека их не давайте.
-- `profile delete` удаляет профиль из пресета, отмены у команды нет.
+- `profile delete`, `preset delete` и `preset reset` нельзя отменить. Перед опытами сделайте копию: `preset copy <имя>`.
+- `check run` идёт несколько минут, остановить его: `check stop` из другой консоли.
+- `hosts write` заменяет файл hosts целиком, `settings set defender-off on` выключает защиту Windows: только по просьбе человека.
 - Чего в списке команд нет, то пока делается только в окне.
