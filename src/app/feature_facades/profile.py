@@ -817,6 +817,7 @@ class ProfileFeature:
         from profile.profile_order_loader import ProfileOrderListLoadWorker
         from profile.order_view_state import build_profile_order_list_view_state
 
+        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfileOrderListLoadWorker(
             request_id,
             service.list_preset_order_profiles,
@@ -858,6 +859,7 @@ class ProfileFeature:
     ):
         from profile.profile_setup_loader import ProfileItemRefreshWorker, load_profile_item_from_payload
 
+        service = self._commands()._profile_preset_service(self, launch_method)
         return ProfileItemRefreshWorker(
             request_id,
             lambda profile_key: load_profile_item_from_payload(service.list_profiles, profile_key),

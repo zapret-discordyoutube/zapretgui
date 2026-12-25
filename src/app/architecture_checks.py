@@ -1990,9 +1990,65 @@ def refresh_layer_lists() -> int:
     return 0
 
 
+def undefined_names(source: str, filename: str = "<text>") -> list[tuple[int, str]]:
+    """Names a function reads although nothing in the module, no import and no builtin defines them: (line, name)."""
+    import builtins
+    import symtable
+
+    source = source.removeprefix(chr(0xFEFF))
+    future = "from __future__ import annotations" in source  # annotations are not run then, and may name anything
+    if re.search(r"^\s*from\s+\S+\s+import\s+\*", source, re.MULTILINE):
+        return []  # an import of everything: the names cannot be known
+    module = symtable.symtable(source, filename, "exec")
+    known = {*dir(builtins), "WindowsError", "__file__", "__path__", "__compiled__", "__annotations__", "__conditional_annotations__"}
+    known |= {symbol.get_name() for symbol in module.get_symbols() if symbol.is_assigned() or symbol.is_imported() or symbol.is_namespace()}
+    wanted: set[str] = set()
+
+    def _walk(table) -> None:
+        for symbol in table.get_symbols():
+            if symbol.is_declared_global() and symbol.is_assigned():
+                known.add(symbol.get_name())
+            elif symbol.is_referenced() and symbol.is_global():
+                wanted.add(symbol.get_name())
+        for child in table.get_children():
+            _walk(child)
+
+    _walk(module)
+    missing = wanted - known
+    if not missing:
+        return []
+    tree = ast.parse(source, filename)
+    annotations = {
+        id(name)
+        for node in (ast.walk(tree) if future else ())
+        for part in (getattr(node, "annotation", None), getattr(node, "returns", None))
+        if isinstance(part, ast.AST)
+        for name in ast.walk(part)
+    }
+    return sorted({
+        (node.lineno, node.id)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in missing and id(node) not in annotations
+    })
+
+
+def check_no_undefined_names(files: list[Path]) -> list[Problem]:
+    """22.0.1.105: a rewrite lost the line «service = …» in two functions, the module still loaded, and the page of the order
+    of profiles did not open for anybody."""
+    problems: list[Problem] = []
+    for path in files:
+        source = path.read_text(encoding="utf-8", errors="replace")
+        problems.extend(
+            Problem(path, line, f"имя {name} нигде не определено: код упадёт, как только до него дойдёт дело")
+            for line, name in undefined_names(source, str(path))
+        )
+    return problems
+
+
 def run_checks() -> list[Problem]:
     files = _python_files()
     problems: list[Problem] = []
+    problems.extend(check_no_undefined_names(files))
     problems.extend(check_layers(files))
     problems.extend(check_window_gives_commands(files))
     problems.extend(check_removed_legacy_files())
