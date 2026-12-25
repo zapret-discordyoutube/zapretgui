@@ -204,6 +204,60 @@ def test_the_switch_of_discord_is_one_setting_for_the_tray_the_pages_and_the_con
     assert _outside(bus, "settings", "set", "restart-discord", "on")["data"] == {"name": "restart-discord", "value": True}
 
 
+# ---- the buttons «Остановить»
+
+
+def test_the_stop_buttons_of_the_checks_give_the_command(monkeypatch) -> None:
+    from blockcheck.strategy_scan_run_workflow import request_strategy_scan_stop
+    from ui import given_commands
+
+    given: list = []
+    bus = _bus()
+    real = bus.dispatcher.dispatch
+    monkeypatch.setattr(bus.dispatcher.__class__, "dispatch", lambda _self, args, **kw: given.append(tuple(args)) or real(args, **kw))
+    monkeypatch.setattr(given_commands, "_given", bus)
+    stopped: list = []
+    worker = SimpleNamespace(stop=lambda: stopped.append(1))
+    request_strategy_scan_stop(worker=worker, schedule_stop_check=lambda _worker: None, stop_worker=lambda item: given_commands.press("check stop", attachment=item))
+
+    from blockcheck.ui.page_run_workflow import request_blockcheck_stop
+    from PyQt6.QtWidgets import QLabel, QPushButton
+
+    request_blockcheck_stop(worker=worker, stop_button=QPushButton(), status_label=QLabel(), force_stop=lambda _worker: None, tr_fn=lambda _key, default="": default)
+    for module, page_class, method in (("dns.ui.domain_lookup_page", "DomainLookupPage", "stop_lookup"), ("dns.ui.server_check_page", "ServerCheckPage", "stop_check")):
+        import importlib
+
+        page = SimpleNamespace(_lane=SimpleNamespace(runtime=SimpleNamespace(worker=worker)), stop_button=QPushButton())
+        getattr(getattr(importlib.import_module(module), page_class), method)(page)
+        assert not page.stop_button.isEnabled()
+    assert given == [("check", "stop"), ("check", "stop"), ("dns", "stop"), ("dns", "stop")] and len(stopped) == 4
+
+
+def test_a_dns_check_is_stopped_from_another_console() -> None:
+    import threading
+
+    began = threading.Event()
+    heard: list = []
+
+    def _servers(*, should_stop, on_progress=None):
+        began.set()
+        for _ in range(500):
+            if should_stop():
+                heard.append("stop")
+                break
+            threading.Event().wait(0.01)
+        raise ValueError("the rest of the answer is not needed here")
+
+    bus = _bus(dns=SimpleNamespace(run_server_check=_servers))
+    check = threading.Thread(target=lambda: _outside(bus, "dns", "servers"))
+    check.start()
+    assert began.wait(5)
+    assert _outside(bus, "dns", "stop")["data"] == {"stopped": 1}
+    check.join(5)
+    assert heard == ["stop"]
+    assert _outside(bus, "dns", "stop")["data"] == {"stopped": 0}
+
+
 def test_a_command_that_needs_an_object_of_a_page_is_refused_from_outside() -> None:
     from cli.catalog import COMMANDS
 

@@ -32,6 +32,7 @@ from log.log import log
 from settings.schema import TAB_HISTORY_LIMIT
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.fluent_widgets import set_tooltip
+from ui.given_commands import press
 from ui.latest_worker_lane import LatestWorkerLane
 from ui.pages.base_page import BasePage
 from ui.theme import get_theme_tokens
@@ -404,12 +405,11 @@ class DomainLookupPage(BasePage):
 
     def stop_lookup(self) -> None:
         worker = self._lane.runtime.worker
-        stop = getattr(worker, "stop", None)
-        if callable(stop):
+        if callable(getattr(worker, "stop", None)):
             try:
-                stop()
+                press("dns stop", attachment=worker)
             except RuntimeError:
-                pass
+                pass  # the worker has just ended and is gone
         self.stop_button.setEnabled(False)
 
     # ── результаты ──────────────────────────────────────────

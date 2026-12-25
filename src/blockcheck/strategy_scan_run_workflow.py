@@ -144,14 +144,15 @@ def request_strategy_scan_stop(
     *,
     worker,
     schedule_stop_check: Callable[[object | None], None],
+    stop_worker: Callable[[object], object],
 ) -> None:
     """Запрашивает остановку worker-а подбора стратегии.
 
-    ``worker.stop()`` только ставит флаг и обрывает сетевые проверки: процесс
+    Остановка только ставит флаг и обрывает сетевые проверки: процесс
     winws2 гасит сам поток подбора, поэтому окно не ждёт.
     """
     expected_worker = None
     if worker is not None:
-        worker.stop()
+        stop_worker(worker)
         expected_worker = worker
     schedule_stop_check(expected_worker)

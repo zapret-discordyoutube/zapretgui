@@ -21,6 +21,7 @@ from dns.ui.server_check_widgets import ServerCheckVerdictPanel
 from log.log import log
 from ui.accessibility import set_control_accessibility
 from ui.fluent_widgets import SettingsCard, set_tooltip
+from ui.given_commands import press
 from ui.latest_worker_lane import LatestWorkerLane
 from ui.pages.base_page import BasePage
 from ui.widgets.log_report_view import LogReport
@@ -202,12 +203,11 @@ class ServerCheckPage(BasePage):
 
     def stop_check(self) -> None:
         worker = self._lane.runtime.worker
-        stop = getattr(worker, "stop", None)
-        if callable(stop):
+        if callable(getattr(worker, "stop", None)):
             try:
-                stop()
+                press("dns stop", attachment=worker)
             except RuntimeError:
-                pass
+                pass  # the worker has just ended and is gone
         self.stop_button.setEnabled(False)
 
     # ── результаты ──────────────────────────────────────────

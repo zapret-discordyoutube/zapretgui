@@ -5,6 +5,7 @@ from collections.abc import Callable
 from PyQt6.QtCore import QTimer
 
 from ui.accessibility import set_state_text
+from ui.given_commands import press
 
 
 def _set_running_controls(*, start_button, stop_button, scope_combo, progress_bar, running: bool) -> None:
@@ -92,7 +93,7 @@ def request_blockcheck_stop(
     """Просит поток остановиться; через 5 с снимает его принудительно."""
     expected_worker = None
     if worker is not None:
-        worker.stop()
+        press("check stop", attachment=worker)
         expected_worker = worker
 
     stop_button.setEnabled(False)

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import nullcontext
+import threading
+from contextlib import contextmanager, nullcontext
 
 from cli.model import EXIT_USAGE, Command, CommandCall, CommandFailed, CommandResult
 from cli.names import pick_one
@@ -198,18 +199,43 @@ def own_copy(core, call: CommandCall) -> CommandResult:
     return _own(core.dns.duplicate_custom_server(_own_id(core, call)), "Сделана копия своего сервера.")
 
 
-def _run(call: CommandCall, name: str):
-    """A check a person asked for goes ahead of the background ones. The page opens this itself."""
+_stops_lock = threading.Lock()
+_stops: list[threading.Event] = []  # one for each check that is running now, whoever began it
+
+
+@contextmanager
+def _run(call: CommandCall, name: str, hooks: dict):
+    """A check a person asked for goes ahead of the background ones (the page opens this itself) and hears «dns stop»."""
     from utils.probe_gate import user_run
 
-    return nullcontext() if call.from_window else user_run(name)
+    stopped, by_page = threading.Event(), hooks.get("should_stop")
+    hooks["should_stop"] = lambda: stopped.is_set() or bool(by_page and by_page())
+    with _stops_lock:
+        _stops.append(stopped)
+    try:
+        with nullcontext() if call.from_window else user_run(name):
+            yield
+    finally:
+        with _stops_lock:
+            _stops.remove(stopped)
+
+
+def stop_checks(_core, call: CommandCall) -> CommandResult:
+    if call.attachment is not None:  # the button of a page: its own check, also one that waits for its turn
+        call.attachment.stop()
+        return CommandResult("Проверка останавливается.", {"stopped": 1})
+    with _stops_lock:
+        running = tuple(_stops)
+    for stopped in running:
+        stopped.set()
+    return CommandResult("Проверка останавливается." if running else "Проверка DNS не идёт.", {"stopped": len(running)})
 
 
 def check_domain(core, call: CommandCall) -> CommandResult:
     if not call.words:
         raise CommandFailed("Назовите сайт: dns domain rutracker.org.", code=EXIT_USAGE)
     hooks = dict(call.attachment or {})
-    with _run(call, "domain_lookup"):
+    with _run(call, "domain_lookup", hooks):
         report = core.dns.run_domain_lookup(call.text, use_external=not call.has("--no-external"), **hooks)
     if call.from_window:
         return CommandResult("", payload=report)
@@ -220,8 +246,9 @@ def check_domain(core, call: CommandCall) -> CommandResult:
 
 
 def check_servers(core, call: CommandCall) -> CommandResult:
-    with _run(call, "dns_servers"):
-        report = core.dns.run_server_check(**dict(call.attachment or {}))
+    hooks = dict(call.attachment or {})
+    with _run(call, "dns_servers", hooks):
+        report = core.dns.run_server_check(**hooks)
     if call.from_window:
         return CommandResult("", payload=report)
     from dns.server_check_plans import build_status, build_text_report
@@ -233,7 +260,7 @@ def check_servers(core, call: CommandCall) -> CommandResult:
 def check_poisoning(core, call: CommandCall) -> CommandResult:
     lines: list[str] = []
     hooks = dict(call.attachment or {"log_callback": lines.append})
-    with _run(call, "dns_check"):
+    with _run(call, "dns_check", hooks):
         report = core.dns.run_dns_poisoning_check(**hooks)
     return CommandResult("\n".join(lines), {"report": report}, payload=report)
 
@@ -289,6 +316,7 @@ COMMANDS = (
     Command(("dns", "domain"), "проверить сайт: адреса, подмена, путь", check_domain, usage="<сайт>", takes_words=True, flags=("--no-external",)),
     Command(("dns", "servers"), "проверить все DNS-серверы (это долго)", check_servers),
     Command(("dns", "check"), "подменяет ли провайдер ответы DNS", check_poisoning),
+    Command(("dns", "stop"), "остановить проверку сайта или DNS-серверов", stop_checks, changes=True),
     Command(("dns", "check-save"), "отчёт проверки в файл", check_save, hidden=True),
     Command(("dns", "past"), "прошлая проверка", past, takes_words=True, hidden=True),
     Command(("dns", "peek"), "состояние страницы из памяти", peek, hidden=True),

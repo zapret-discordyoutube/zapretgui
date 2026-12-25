@@ -50,6 +50,7 @@ from ui.widgets.log_report_view import LogReport
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.popup_menu import exec_popup_menu
 from ui.accessibility import set_control_accessibility, set_state_text
+from ui.given_commands import press
 from ui.combo_accessibility import set_combo_items_accessibility
 from app.ui_texts import tr as tr_catalog
 from qfluentwidgets import (
@@ -825,6 +826,7 @@ class StrategyScanPage(BasePage):
             return
         request_strategy_scan_stop(
             worker=self._strategy_scan_run_runtime.worker,
+            stop_worker=lambda worker: press("check stop", attachment=worker),
             schedule_stop_check=lambda expected_worker:
             QTimer.singleShot(5000, lambda worker=expected_worker: self._force_stop(worker)),
         )

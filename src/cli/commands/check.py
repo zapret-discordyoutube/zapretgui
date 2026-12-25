@@ -265,7 +265,10 @@ def engine(core, call: CommandCall) -> CommandResult:
     return CommandResult("Zapret запускается." if turn_on else "Zapret останавливается.")
 
 
-def stop(_core, _call: CommandCall) -> CommandResult:
+def stop(_core, call: CommandCall) -> CommandResult:
+    if call.attachment is not None:  # the button of a page stops its own check, also one that has not begun to measure yet
+        call.attachment.stop()
+        return CommandResult("Проверка останавливается.", {"stopped": 1})
     stopped = running_checks.stop_all()
     return CommandResult("Проверка останавливается." if stopped else "Проверка не идёт.", {"stopped": stopped})
 
