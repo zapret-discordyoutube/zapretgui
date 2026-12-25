@@ -85,8 +85,8 @@ class IssueBook:
         self._sent: dict[tuple, float] = {}  # когда этот вид ушёл в последний раз
         self._contexts = 0
 
-    def add(self, kind: str, type_: str, message: str, frames: list[str]) -> bool:
-        """True — такого в этом запуске ещё не было: отправить сразу."""
+    def add(self, kind: str, type_: str, message: str, frames: list[str], problem=None) -> bool:
+        """True — такого в этом запуске ещё не было: отправить сразу. problem — тип и критичность (log.problem_types)."""
         key = (type_, tuple(frames))
         row = self._rows.get(key)
         if row is not None:
@@ -97,6 +97,8 @@ class IssueBook:
             return False
         self._rows[key] = {"kind": kind, "type": type_, "message": str(message or "")[:400], "frames": list(frames),
                            "count": 1, "t": int(self._clock())}
+        if problem is not None:
+            self._rows[key].update(problem=problem.type, severity=problem.severity)
         if first and self._contexts < MAX_CONTEXTS:
             self._contexts += 1
             self._rows[key]["fresh"] = True  # строки журнала вокруг добавит Service: к отправке есть и следующие

@@ -116,9 +116,12 @@ class Collector:
 
     def add_error(self, kind: str, message: str, frames: list[str], *, warning: bool = False) -> bool:
         """True — в этом запуске такого ещё не было (отправить сразу)."""
+        from log.problem_types import classify_report
+
+        rows, kind = [str(f)[:160] for f in frames[-12:]], str(kind or "error")[:80]
+        problem = classify_report(kind, str(message or ""), rows, warning)
         with self._lock:
-            return self._issues.add("warning" if warning else "error", str(kind or "error")[:80], str(message or ""),
-                                    [str(f)[:160] for f in frames[-12:]])
+            return self._issues.add("warning" if warning else "error", kind, str(message or ""), rows, problem)
 
     def add_log_error(self, level: str, message: str, place: str = "") -> bool:
         """Строка журнала WARNING/ERROR/CRITICAL: подпись — место в коде и текст без имён, адресов и чисел."""

@@ -43,6 +43,18 @@ def _place_of_caller() -> str:
         return ""
 
 
+def _problem_label(level: str, message: str, place: str) -> str:
+    """« [Драйвер обхода · driver · Ошибка]» для предупреждения и ошибки; пусто — обычная строка."""
+    try:
+        from log.problem_types import classify
+        from reports.issues import severity
+
+        kind = severity(level)
+        return f" [{classify(kind, message, place).label}]" if kind else ""
+    except Exception:
+        return ""
+
+
 def _is_truthy(value: str) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
@@ -726,15 +738,18 @@ class Logger:
     def log(self, message, level="INFO", component=None):
         if not self._should_emit_level(level):
             return
-        level = self._echo_level(str(message), str(level))
+        place = "" if level in ("INFO", "DEBUG") else str(component or "") or _place_of_caller()
+        level = self._echo_level(str(message), str(level), place)
         prefix = f"[{component}][{level}]" if component else f"[{level}]"
+        if level != "INFO" and level != "DEBUG":
+            prefix += _problem_label(level, str(message), place)
         self._store.publish(f"[{datetime.now():%H:%M:%S}] {prefix} {message}\n")
         if self._should_notify_ui_error(level):
             self._notify_ui_error(str(message), str(level))
         if level != "INFO" and level != "DEBUG":
             self._report_issue(level, message, component)
 
-    def _echo_level(self, message: str, level: str) -> str:
+    def _echo_level(self, message: str, level: str, place: str) -> str:
         """Та же беда другими словами — не новая беда. Отказ запуска писали трое подряд: «winws2 не запустился: …»,
         «Не удалось запустить пресет: winws2 не запустился: …», «Ошибка асинхронного запуска DPI: …», и в базе отчётов
         одна причина становилась тремя ошибками (2026-12-25). Повтор, внутри которого есть уже сказанное, пишется как
@@ -742,7 +757,6 @@ class Logger:
         if level in ("INFO", "DEBUG") or not self._is_trouble(level):
             return level
         now = time.monotonic()
-        place = _place_of_caller()
         self._said = [row for row in getattr(self, "_said", ()) if now - row[0] <= _ECHO_S]
         if any(text in message and (text != message.rstrip(" .") or said_at != place) for _at, text, said_at in self._said):
             return "INFO"
@@ -771,7 +785,8 @@ class Logger:
         try:
             tb = traceback.format_exc()
             msg = f"Exception in {context}: {str(e)}" if context else str(e)
-            self._store.publish(f"[{datetime.now():%H:%M:%S}] [ERROR] {msg}\n{tb}\n")
+            label = _problem_label("ERROR", f"{msg}\n{tb}", _place_of_caller())
+            self._store.publish(f"[{datetime.now():%H:%M:%S}] [ERROR]{label} {msg}\n{tb}\n")
             self._notify_ui_error(msg, "ERROR")
             self._report_issue("ERROR", f"{msg}\n{tb}")
         except Exception:

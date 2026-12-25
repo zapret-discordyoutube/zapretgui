@@ -31,7 +31,7 @@ class ApplicationLogServiceTests(unittest.TestCase):
 
             def on_text(sequence: int, text: str) -> None:
                 received.append((sequence, text))
-                if "[INFO] first" in text and "[WARNING] second" in text:
+                if "[INFO] first" in text and "[WARNING] [Прочее · other · Внимание] second" in text:
                     received_event.set()
 
             token, snapshot = logger.open_live_subscription(on_text)
@@ -46,9 +46,9 @@ class ApplicationLogServiceTests(unittest.TestCase):
 
         self.assertTrue(snapshot.reset_required)
         self.assertIn("Zapret 2 GUI Log", snapshot.text)
-        self.assertLess(content.index("[INFO] first"), content.index("[WARNING] second"))
+        self.assertLess(content.index("[INFO] first"), content.index("[WARNING] [Прочее · other · Внимание] second"))
         received_text = "".join(text for _, text in received)
-        self.assertLess(received_text.index("[INFO] first"), received_text.index("[WARNING] second"))
+        self.assertLess(received_text.index("[INFO] first"), received_text.index("[WARNING] [Прочее · other · Внимание] second"))
 
     def test_redirected_print_is_buffered_until_complete_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
