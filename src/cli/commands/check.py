@@ -247,8 +247,10 @@ def status(_core, _call: CommandCall) -> CommandResult:
     for check in checks:
         progress = dict(check.progress)
         name = "Подбор стратегии" if check.kind == running_checks.STRATEGY else "Проверка сайтов"
-        steps = f"{progress['done']} из {progress['total']}" if progress.get("total") else ""
-        lines.append(", ".join(part for part in (f"{name} {check.target}".strip(), steps, str(progress.get("phase") or "")) if part))
+        phase = str(progress.get("phase") or "")
+        # the words of the search name the step themselves: «[4/30] General ALT»
+        steps = f"{progress['done']} из {progress['total']}" if progress.get("total") and not phase.startswith("[") else ""
+        lines.append(", ".join(part for part in (f"{name} {check.target}".strip(), steps, phase) if part))
         data.append({"kind": check.kind, "target": check.target, "from_window": check.from_window, **progress})
     return CommandResult("\n".join(lines), {"running": data})
 

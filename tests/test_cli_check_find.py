@@ -87,10 +87,13 @@ def world(monkeypatch):
 
     ui_state = SimpleNamespace(
         post_to_ui_thread=lambda action: action(), subscribe=_subscribe,
-        snapshot=lambda: SimpleNamespace(launch_phase=switch.now, launch_running=True, launch_last_error="", last_status_message=""),
+        snapshot=lambda: SimpleNamespace(
+            launch_phase=switch.now, launch_running=switch.now == "running", launch_running_since=0.0, launch_last_error="", last_status_message="",
+        ),
     )
     runtime = SimpleNamespace(launch_control=switch, shutdown_sync_from_worker=lambda **_kw: None)
-    core = CliCore(presets=None, profile=None, runtime=runtime, ui_state=ui_state, blockcheck=feature)
+    presets = SimpleNamespace(get_selected_source_preset_file_name=lambda _method: "Default v1.txt")
+    core = CliCore(presets=presets, profile=None, runtime=runtime, ui_state=ui_state, blockcheck=feature)
     dispatcher = Dispatcher(core)
     check_commands._last_found.clear()
     yield SimpleNamespace(dispatcher=dispatcher, switch=switch, written=written, feature=feature, bus=CommandBus(dispatcher))
@@ -203,6 +206,10 @@ def test_a_running_search_tells_its_step_keeps_others_out_and_stops(world) -> No
     thread, box = _running_search(world, entered, release)
     status = _json(world, "check", "status")["data"]["running"]
     assert status == [{"kind": "find", "target": "rutracker.org", "from_window": False, "strategy": "Fast", "done": 2, "total": 9}]
+
+    world.dispatcher.core.runtime.snapshot = lambda: SimpleNamespace(pid=None)
+    code, words = world.dispatcher.execute(["status"])
+    assert code == 0 and "Идёт подбор стратегии" in words  # «остановлен» alone would look like a breakdown
 
     # the page presses its button meanwhile: it gets an ordinary end with the reason, and Zapret is not touched
     restored = []

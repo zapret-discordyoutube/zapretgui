@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from blockcheck import running_checks
 from cli.model import Command, CommandCall, CommandFailed, CommandResult
 
 PHASE_WORDS = {
@@ -48,6 +49,7 @@ def status(core, _call: CommandCall) -> CommandResult:
     since = float(state.launch_running_since or 0.0)
     seconds = max(0, int(time.time() - since)) if phase == "running" and since else 0
     answers = _window_answers(core)
+    searching = any(check.kind == running_checks.STRATEGY for check in running_checks.active())
     data = {
         "version": APP_VERSION,
         "phase": phase,
@@ -59,8 +61,11 @@ def status(core, _call: CommandCall) -> CommandResult:
         "last_error": str(state.launch_last_error or ""),
         "status_message": str(state.last_status_message or ""),
         "window_answers": answers,
+        "strategy_search": searching,  # it switches the bypass off for its measurements
     }
     lines = [f"Zapret {APP_VERSION}: обход {PHASE_WORDS.get(phase, phase)}" + (f", {seconds} с" if seconds else "")]
+    if searching:
+        lines.append("Идёт подбор стратегии: обход на это время выключен (ход: check status)")
     lines.append(f"Режим: {mode_label_for_launch_method(method)}")
     if preset:
         lines.append(f"Пресет: {preset}")

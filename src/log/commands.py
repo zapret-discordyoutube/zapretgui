@@ -211,7 +211,7 @@ def get_orchestra_log_path(orchestra_runner):
     except Exception as exc:
         log(f"Ошибка fallback поиска лога: {exc}", "DEBUG")
 
-    log("Лог оркестратора не найден для отправки", "WARNING")
+    log("Лога оркестратора нет (он не запускался): обращение соберётся без него", "INFO")
     return None
 
 def prepare_support_bundle(*, current_log_file: str, orchestra_runner):

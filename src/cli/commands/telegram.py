@@ -127,7 +127,7 @@ def check(core, call: CommandCall) -> CommandResult:
     """The whole diagnosis of the page: which way to Telegram works."""
     port, progress = call.attachment or (core.telegram_proxy.get_proxy_manager().port or _state(core).port, None)
     text = core.telegram_proxy.run_diagnostics(proxy_port=int(port), progress_callback=progress)
-    return CommandResult(text, {"port": int(port)}, payload=text)
+    return CommandResult(f"Диагностика Telegram, порт прокси {int(port)}:\n{text}", {"port": int(port), "report": text}, payload=text)
 
 
 def check_cloudflare(core, call: CommandCall) -> CommandResult:
@@ -155,7 +155,7 @@ def relay(core, call: CommandCall) -> CommandResult:
 def apply_upstream(core, _call: CommandCall) -> CommandResult:
     """The outer proxy of the settings goes into the running one: the connections of Telegram are not dropped."""
     proxy = core.telegram_proxy
-    if not proxy.get_proxy_manager().apply_upstream_config(proxy.build_upstream_config()):
+    if not proxy.is_running() or not proxy.get_proxy_manager().apply_upstream_config(proxy.build_upstream_config()):
         raise CommandFailed("Внешний прокси не применён: Telegram Proxy не работает.")
     return CommandResult("Внешний прокси применён без перезапуска.")
 
