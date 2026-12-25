@@ -29,18 +29,18 @@ pytestmark = [
 
 
 class Program:
-    def __init__(self, base: Path) -> None:
+    def __init__(self, base: Path, *, script: Path = ROOT / "src" / "main.py", extra_env: dict | None = None) -> None:
         self.root = base / "root"
         run = base / "run"  # a Unix socket path must be short, so the folder is directly in /tmp
         run.mkdir(mode=0o700)
         self.env = {
             **os.environ,
             "HOME": str(base), "XDG_RUNTIME_DIR": str(run), "ZAPRET_DEV_ROOT": str(self.root),
-            "PYTHONPATH": str(ROOT / "src"), "QT_QPA_PLATFORM": "offscreen",
+            "PYTHONPATH": str(ROOT / "src"), "QT_QPA_PLATFORM": "offscreen", **(extra_env or {}),
         }
         subprocess.run([sys.executable, str(ROOT / "scripts" / "prepare_dev_root.py"), str(self.root)], check=True, capture_output=True, env=self.env)
         self.output = (base / "output.txt").open("wb")
-        self.process = subprocess.Popen([sys.executable, str(ROOT / "src" / "main.py")], env=self.env, stdout=self.output, stderr=subprocess.STDOUT)
+        self.process = subprocess.Popen([sys.executable, str(script)], env=self.env, stdout=self.output, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + START_TIMEOUT_S
         while self.call("version")["code"] == 3:
             assert self.process.poll() is None, "the program died at start"

@@ -2,6 +2,7 @@
 """Базовый класс для страниц — использует qfluentwidgets ScrollArea."""
 
 import time as _time
+import traceback
 from PyQt6.QtCore import Qt, QEvent, QPoint, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication, QBoxLayout, QWidget, QVBoxLayout, QFrame, QSizePolicy,
@@ -20,6 +21,7 @@ from ui.accessibility import remove_scrollbar_arrow_buttons_from_tab_order, set_
 from ui.block_build import OPEN_BUDGET_MS, LazyBlock, block_build_queue
 from ui.navigation.history import ScreenState
 from app.performance_metrics import log_page_timing
+from log.log import log
 from ui.smooth_scroll import (
     apply_editor_smooth_scroll_preference,
     apply_page_smooth_scroll_preference,
@@ -1083,8 +1085,12 @@ class BasePage(_FluentScrollArea):
         try:
             self.on_page_hidden()
         except Exception:
-            pass
+            self._log_page_failure("не закрылась до конца")
         super().hideEvent(event)
+
+    def _log_page_failure(self, what: str) -> None:
+        """Ошибка страницы не роняет окно, но и не пропадает: в 22.0.1.105 «Порядок профилей» был пуст у всех, а журнал молчал."""
+        log(f"Страница {self._page_label()} {what}: {traceback.format_exc()}", "ERROR")
 
     def _run_page_activation(self, token: int) -> None:
         if not self._is_page_lifecycle_token_current(token):
@@ -1100,7 +1106,7 @@ class BasePage(_FluentScrollArea):
         try:
             self.on_page_activated()
         except Exception:
-            pass
+            self._log_page_failure("открылась не полностью")
         finally:
             log_page_timing(
                 self._page_label(),
