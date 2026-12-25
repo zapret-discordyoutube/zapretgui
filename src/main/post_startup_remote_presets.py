@@ -56,7 +56,7 @@ def install_remote_presets_sync(
     def _run_remote_presets_sync(method: str) -> None:
         if not is_startup_host_alive(startup_host):
             return
-        from presets.remote_sync import parse_iso_ts, should_auto_check
+        from presets.remote_sync import NO_FILE, parse_iso_ts, should_auto_check
         from presets.remote_sync_workers import sync_remote_preset_by_file_name
 
         try:
@@ -79,7 +79,8 @@ def install_remote_presets_sync(
                 log(f"Удалённый пресет '{file_name}' ({method}) обновлён из источника", "INFO")
                 _notify_active_preset_updated(method, file_name)
             elif status == "error":
-                log(f"Автосинк пресета '{file_name}' ({method}): {detail}", "WARNING")
+                # файл пресета удалили мимо программы: обновлять нечего, и это не ошибка
+                log(f"Автосинк пресета '{file_name}' ({method}): {detail}", "INFO" if detail == NO_FILE else "WARNING")
             elif status == "detached":
                 log(
                     f"Пресет '{file_name}' ({method}) изменён локально — автообновление приостановлено",

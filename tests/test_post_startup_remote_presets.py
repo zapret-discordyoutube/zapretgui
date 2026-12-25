@@ -101,6 +101,29 @@ class RemotePresetsSyncInstallTests(unittest.TestCase):
         file_names = {file_name for _method, file_name in synced}
         self.assertEqual(file_names, {"Due.txt"})
 
+    def test_a_preset_deleted_from_the_disk_is_no_trouble(self):
+        """22.0.1.103: предупреждение при каждом запуске о пресете, файла которого давно нет."""
+        from presets.remote_sync import NO_FILE
+
+        bindings = {"Gone.txt": {"url": "https://e.com/a.txt", "auto": True, "detached": False, "checked_at": ""}}
+        feature = SimpleNamespace(
+            get_preset_remote_bindings=Mock(return_value=bindings),
+            get_selected_source_preset_file_name=Mock(return_value=""),
+        )
+        module, gate_calls, scheduled, enqueued = self._install(feature)
+        gate_calls[0][0]()
+        for _delay, callback in list(scheduled):
+            callback()
+        for detail, wanted in ((NO_FILE, "INFO"), ("сервер ответил 500", "WARNING")):
+            rows = []
+            with (
+                patch.object(module, "log", side_effect=lambda text, level="INFO": rows.append((text, level))),
+                patch("presets.remote_sync_workers.sync_remote_preset_by_file_name", return_value=SimpleNamespace(status="error", detail=detail)),
+            ):
+                for _subsystem, _name, task in enqueued[:1]:
+                    task()
+            self.assertEqual([level for text, level in rows if "Gone.txt" in text], [wanted])
+
     def test_active_preset_update_notifies(self):
         bindings = {"Active.txt": {"url": "https://e.com/a.txt", "auto": True, "detached": False, "checked_at": ""}}
         notify = Mock()

@@ -122,7 +122,7 @@ def test_start_hands_the_absolute_arguments_to_the_helper(tmp_path, paths) -> No
     assert f"--lua-init=@{paths.root}/lua/zapret-lib.lua" in args and "--wf-tcp-out=80,443" in args
     assert runner.get_runner_state_snapshot().pid == 321
     assert runner.get_current_strategy_info()["name"] == "Мой пресет"
-    assert runner.last_error_message == ""
+    assert runner.last_error == ""
 
 
 def test_a_refusal_of_the_helper_is_an_error_message_and_a_failed_start(tmp_path, paths) -> None:
@@ -131,7 +131,7 @@ def test_a_refusal_of_the_helper_is_an_error_message_and_a_failed_start(tmp_path
     runner = LinuxStrategyRunner("nfqws2", client=client, paths=paths)
     runner.configure_runtime_callbacks(launch_error=seen.append)
     assert runner.start_from_preset_file(_preset(tmp_path, GOOD)) is False
-    assert "not installed" in runner.last_error_message and seen == [runner.last_error_message]
+    assert "not installed" in runner.last_error and seen == [runner.last_error]
     assert runner.get_runner_state_snapshot().pid is None
 
 
@@ -142,7 +142,7 @@ def test_an_engine_that_stops_at_once_brings_its_own_reason(tmp_path, paths, mon
     log = "github version v1.0.9\nwe have 0 user defined desync template(s)\ncould not read 'x.bin'\n"
     monkeypatch.setattr(runner, "read_post_mortem_output", lambda: log)
     assert runner.start_from_preset_file(_preset(tmp_path, GOOD)) is False
-    assert "code 1" in runner.last_error_message and "could not read 'x.bin'" in runner.last_error_message
+    assert "code 1" in runner.last_error and "could not read 'x.bin'" in runner.last_error
 
 
 def test_a_missing_library_is_told_in_words(tmp_path, paths, monkeypatch) -> None:
@@ -151,14 +151,29 @@ def test_a_missing_library_is_told_in_words(tmp_path, paths, monkeypatch) -> Non
     for tail, wanted in ((": x: error while loading shared libraries: libluajit-5.1.so.2: cannot open", "нет библиотеки libluajit-5.1.so.2"), ("", head)):
         runner = LinuxStrategyRunner("nfqws2", client=FakeClient(start={"ok": False, "error": head + tail}), paths=paths)
         assert runner.start_from_preset_file(_preset(tmp_path, GOOD)) is False
-        assert wanted in runner.last_error_message and "earlier start" not in runner.last_error_message
+        assert wanted in runner.last_error and "earlier start" not in runner.last_error
 
 
 def test_a_missing_helper_says_how_to_start_it(tmp_path, paths) -> None:
     client = FakeClient(start=HelperUnavailable("The Zapret helper service is not running. Start it with: sudo systemctl start zapretgui-helper"))
     runner = LinuxStrategyRunner("nfqws2", client=client, paths=paths)
     assert runner.start_from_preset_file(_preset(tmp_path, GOOD)) is False
-    assert "systemctl start zapretgui-helper" in runner.last_error_message
+    assert "systemctl start zapretgui-helper" in runner.last_error
+
+
+def test_the_window_shows_the_reason_and_not_see_the_logs(tmp_path, paths, monkeypatch) -> None:
+    """22.0.1.103: the reason stood in the journal, the person read «Не удалось запустить пресет (см. логи)»."""
+    from winws_runtime.runtime import preset_launch_service as module
+
+    runner = LinuxStrategyRunner("nfqws2", client=FakeClient(start=HelperUnavailable("Ваш пользователь не в группе zapretgui")), paths=paths)
+    monkeypatch.setattr("platforms.current", lambda: SimpleNamespace(engine=SimpleNamespace(runner=lambda _exe: runner)))
+    service = module.PresetLaunchService.__new__(module.PresetLaunchService)
+    service._get_winws_exe = lambda: "nfqws2"
+    service._configure_runner_runtime_callbacks = lambda _runner: None
+    service._startup_autostart = False
+    service._progress = lambda _text: None
+    assert service._start_presets_with_runner(_preset(tmp_path, GOOD), "Пресет") is False
+    assert "не в группе zapretgui" in service.last_error_message
 
 
 def test_nothing_is_sent_when_the_preset_cannot_work_on_linux(tmp_path, paths) -> None:

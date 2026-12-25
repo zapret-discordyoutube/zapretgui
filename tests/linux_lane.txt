@@ -15,6 +15,7 @@ tests/test_platforms_services.py
 tests/test_platforms_privileges_and_linux_instance.py
 tests/test_linux_capture_rules.py
 tests/test_linux_helper.py
+tests/test_linux_icons.py
 tests/test_linux_runner.py
 tests/test_linux_qt_tray.py
 tests/test_linux_packaging_files.py

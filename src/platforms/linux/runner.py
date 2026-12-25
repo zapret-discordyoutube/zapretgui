@@ -73,7 +73,7 @@ class LinuxStrategyRunner:
         self.running_process = None
         self.current_launch_label: str | None = None
         self.current_strategy_args: list[str] | None = None
-        self.last_error_message = ""
+        self.last_error = ""
         self._pid: int | None = None
         self._callbacks: dict[str, object] = {}
 
@@ -94,11 +94,11 @@ class LinuxStrategyRunner:
         return bool(callback(launch_method)) if callable(callback) else False
 
     def _fail(self, message: str) -> bool:
-        self.last_error_message = message
+        self.last_error = message
         try:
             from log.log import log
 
-            log(f"Запуск движка на Linux не удался: {message}", "❌ ERROR")
+            log(message, "❌ ERROR")  # теми же словами, что увидит человек: повтор не станет второй ошибкой
         except Exception:
             pass
         for key in ("launch_error", "runner_failure"):
@@ -162,7 +162,7 @@ class LinuxStrategyRunner:
             self._pid = answer.get("pid")
             self.current_launch_label = strategy_name
             self.current_strategy_args = args
-            self.last_error_message = ""
+            self.last_error = ""
         return True
 
     def _with_engine_reason(self, error: str) -> str:

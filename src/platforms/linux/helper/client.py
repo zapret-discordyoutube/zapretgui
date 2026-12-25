@@ -12,12 +12,12 @@ def unavailable_hint() -> str:
     """The words depend on the init system of this machine (systemd, OpenRC, sysvinit, none)."""
     from platforms.linux import init_system
 
-    text = f"The Zapret helper service is not running. Start it with: {init_system.start_command()}"
+    text = f"Служба обхода Zapret не запущена. Запустите её: {init_system.start_command()}"
     enable = init_system.enable_command()
-    return text + (f" (it is enabled for later starts with: {enable})." if enable else ".")
+    return text + (f" (чтобы она запускалась сама: {enable})." if enable else ".")
 
 
-NOT_ALLOWED_HINT = "You are not in the zapretgui group. Add yourself with: sudo usermod -aG zapretgui $USER, then log in again."
+NOT_ALLOWED_HINT = "Ваш пользователь не в группе zapretgui, и служба обхода его не слушает. Выполните: sudo usermod -aG zapretgui $USER — и войдите в систему заново."
 
 
 class HelperUnavailable(RuntimeError):
@@ -42,9 +42,9 @@ class HelperClient:
         except (FileNotFoundError, ConnectionRefusedError) as exc:
             raise HelperUnavailable(unavailable_hint()) from exc
         except (OSError, socket.timeout, ProtocolError) as exc:
-            raise HelperUnavailable(f"The helper did not answer: {exc}") from exc
+            raise HelperUnavailable(f"Служба обхода Zapret не ответила: {exc}") from exc
         if answer is None:
-            raise HelperUnavailable("The helper closed the connection without an answer.")
+            raise HelperUnavailable("Служба обхода Zapret закрыла соединение без ответа.")
         if not answer.get("ok") and "not allowed" in str(answer.get("error", "")):
             raise HelperUnavailable(NOT_ALLOWED_HINT)
         return answer

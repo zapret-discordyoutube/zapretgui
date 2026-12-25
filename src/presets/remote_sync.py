@@ -32,6 +32,7 @@ STATUS_NOT_MODIFIED = "not_modified"
 STATUS_DETACHED = "detached"
 STATUS_SKIPPED = "skipped"
 STATUS_ERROR = "error"
+NO_FILE = "Файл пресета не найден"
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,7 +208,7 @@ def sync_remote_preset(
 
     current_text = read_current_text()
     if current_text is None:
-        return RemoteSyncOutcome(status=STATUS_ERROR, detail="Файл пресета не найден")
+        return RemoteSyncOutcome(status=STATUS_ERROR, detail=NO_FILE)
 
     synced_hash = str(binding.get("synced_hash") or "")
     local_changed = bool(synced_hash) and comparison_hash(current_text) != synced_hash

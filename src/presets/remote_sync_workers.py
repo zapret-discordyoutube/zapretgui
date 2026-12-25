@@ -61,7 +61,10 @@ def sync_remote_preset_by_file_name(presets_feature, launch_method: str, file_na
         def _read_current_text():
             try:
                 return presets_feature.read_preset_source_by_file_name(launch_method, file_name)
-            except Exception:
+            except (FileNotFoundError, ValueError):
+                return None  # пресета с таким именем больше нет
+            except Exception as exc:
+                log(f"Пресет '{file_name}' не прочитан: {type(exc).__name__}: {exc}", "WARNING")
                 return None
 
         def _fetch(url, etag, last_modified):
