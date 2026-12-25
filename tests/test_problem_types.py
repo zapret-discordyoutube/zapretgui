@@ -22,6 +22,7 @@ from log.problem_types import classify, classify_report
     ("error", "winws_runtime.runners.runner_base._exit", "winws2.exe неожиданно завершился во время работы", "core.exit", "error"),
     ("error", "threading.run", "Прошлый запуск (PID 6912) упал: код c0000005", "app.crash", "critical"),
     ("warning", "config.window_geometry_store.save", "Ошибка сохранения состояния: disk I/O error", "disk", "warning"),
+    ("error", "platforms.linux.runner._fail", "You are not in the zapretgui group", "core.start", "error"),
     ("warning", "some.module.f", "Что-то совсем незнакомое", "other", "warning"),
 ])
 def test_every_known_trouble_has_its_type(level, place, message, code, severity):
