@@ -204,6 +204,36 @@ def test_the_switch_of_discord_is_one_setting_for_the_tray_the_pages_and_the_con
     assert _outside(bus, "settings", "set", "restart-discord", "on")["data"] == {"name": "restart-discord", "value": True}
 
 
+def test_a_long_command_is_in_the_journal_from_its_beginning(monkeypatch) -> None:
+    lines: list = []
+    monkeypatch.setattr("cli.dispatcher.log", lambda text, _level="INFO": lines.append(text))
+    seen: list = []
+    dns = SimpleNamespace(run_server_check=lambda **_hooks: seen.extend(lines) or (_ for _ in ()).throw(RuntimeError("the program died")))
+    assert _outside(_bus(dns=dns), "dns", "servers")["code"] == 1
+    assert len(seen) == 1 and "«dns servers --json»: началась" in seen[0]
+
+
+# ---- the past checks
+
+
+def test_the_report_of_a_past_check_is_told_newest_first() -> None:
+    from diagnostics.history import blockcheck_entry
+
+    report = {
+        "title": "Все сайты", "scope": "all", "problems": [{"level": "fail", "title": "Провайдер закрыл Discord", "text": "Провайдер закрыл Discord."}],
+        "services": [{"key": "discord", "label": "Discord", "level": "fail", "opens": False, "headline": "соединение рвут"}, {"key": "ya", "label": "Яндекс", "level": "ok", "opens": True, "headline": ""}],
+    }
+    runs = tuple(blockcheck_entry(report, log_file=name) for name in ("old.json", "new.json"))
+    blockcheck = SimpleNamespace(
+        load_page_initial_state=lambda: SimpleNamespace(check_history=runs), load_past_blockcheck_report=lambda file: {"new.json": report}.get(file),
+    )
+    bus = _bus(blockcheck=blockcheck)
+    assert [row["number"] for row in _outside(bus, "check", "past")["data"]["checks"]] == [1, 2]
+    code, text = bus.dispatcher.execute(["check", "past", "sites", "1"])
+    assert code == 0 and text.splitlines() == ["Провайдер закрыл Discord", "не открывается  Discord  соединение рвут", "открывается  Яндекс"]
+    assert _outside(bus, "check", "past", "sites", "2")["code"] == 1, "its file is gone"
+
+
 # ---- the buttons «Остановить»
 
 

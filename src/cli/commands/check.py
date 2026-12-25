@@ -322,7 +322,7 @@ def _past_report(core, kind: str, file) -> tuple[str, Any]:
 
     if kind == "sites":
         report = core.blockcheck.load_past_blockcheck_report(file) or {}
-        sites = [f"{'открывается' if item.get('opens') else 'не открывается'}  {item.get('title') or item.get('name') or ''}" for item in report.get("services") or ()]
+        sites = [f"{'открывается' if item.get('opens') else 'не открывается'}  {item.get('label') or item.get('key')}  {item.get('headline') or ''}".rstrip() for item in report.get("services") or ()]
         problems = [str(item.get("title") or item.get("text") or "") for item in report.get("problems") or ()]
         return "\n".join([*problems, *sites]), report
     if kind == "domain":
@@ -348,9 +348,9 @@ def note_video_fix(_core, call: CommandCall) -> CommandResult:
 COMMANDS = (
     Command(("check", "note-video-fix"), "запись об исправлении видео", note_video_fix, hidden=True, window_only=True, changes=True),
     Command(("check", "run"), "BlockCheck: что блокирует провайдер (это несколько минут)", run, usage="[сайты]", takes_words=True,
-            flags=("--full", "--ask-outside"), changes=True),
+            flags=("--full", "--ask-outside"), changes=True, long=True),
     Command(("check", "find"), "подобрать стратегию для сайта (минуты; обход на это время выключается)", find, usage="<сайт>",
-            takes_words=True, flags=("--apply", "--from-start", "--even-if-open"), options=("--protocol", "--mode"), changes=True),
+            takes_words=True, flags=("--apply", "--from-start", "--even-if-open"), options=("--protocol", "--mode"), changes=True, long=True),
     Command(("check", "apply"), "записать найденную стратегию в пресет Zapret 2 (без имени: лучшую)", apply, usage="[стратегия]",
             takes_words=True, changes=True, writes=True),
     Command(("check", "status"), "идёт ли проверка и на каком она шаге", status),

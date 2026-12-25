@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -83,10 +84,12 @@ class Dispatcher:
     def dispatch(self, args, *, from_window: bool = False, attachment: Any = None) -> CommandOutcome:
         started = time.monotonic()
         words = [str(arg) for arg in args]
+        source = "окно" if from_window else "zapret-cli"
+        shown = self._for_journal(words)[:200]
         error = payload = None
         quiet = False
         try:
-            name, result, quiet = self._run(_parse(words), from_window=from_window, attachment=attachment)
+            name, result, quiet = self._run(_parse(words), from_window=from_window, attachment=attachment, begin=lambda: log(f"⌨ Команда ({source}) «{shown}»: началась", "INFO"))
             code, text, data, payload = EXIT_OK, result.text, result.data, result.payload
         except UsageError as exc:
             name, code, text, data = "?", EXIT_USAGE, f"{exc}\nСписок команд: help", {}
@@ -97,9 +100,8 @@ class Dispatcher:
             # a button reports its failure itself (the worker logs it as an error and the window shows it)
             log(f"Команда «{name}» упала: {type(exc).__name__}: {exc}", "INFO" if from_window else "❌ ERROR")
         spent = (time.monotonic() - started) * 1000
-        source = "окно" if from_window else "zapret-cli"
         log(
-            f"⌨ Команда ({source}) «{self._for_journal(words)[:200]}»: код {code}, {spent:.0f} мс" + (f" | {_first_line(text)}" if code else ""),
+            f"⌨ Команда ({source}) «{shown}»: код {code}, {spent:.0f} мс" + (f" | {_first_line(text)}" if code else ""),
             # the window reads its pages all the time: only what changes something is worth a line of the usual journal
             "DEBUG" if quiet and from_window else "INFO",
         )
@@ -117,7 +119,7 @@ class Dispatcher:
         command, _rest = find([str(arg) for arg in args if not str(arg).startswith("--")])
         return command.name if command else "?"
 
-    def _run(self, parsed: _Parsed, *, from_window: bool, attachment: Any) -> tuple[str, CommandResult, bool]:
+    def _run(self, parsed: _Parsed, *, from_window: bool, attachment: Any, begin: Callable[[], None]) -> tuple[str, CommandResult, bool]:
         words = parsed.words
         if not words or words[0].casefold() in HELP_WORDS:
             prefix = " ".join(words[1:])
@@ -142,6 +144,8 @@ class Dispatcher:
         call = CommandCall(
             words=rest, flags=parsed.flags, options=parsed.options, timeout=parsed.timeout, from_window=from_window, attachment=attachment,
         )
+        if command.long:
+            begin()  # a check that hangs or dies with the program would leave no trace otherwise
         if not command.writes:
             return command.name, command.run(self.core, call), not command.changes
         with self._writes:

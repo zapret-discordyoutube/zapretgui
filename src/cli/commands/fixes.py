@@ -138,7 +138,7 @@ def forget_warning(_core, call: CommandCall) -> CommandResult:
 
 COMMANDS = (
     Command(("fix", "proxy"), "выключить системный прокси Windows", proxy, changes=True),
-    Command(("fix", "network"), "сбросить сеть Windows (кэши, Winsock, TCP/IP)", network, changes=True),
+    Command(("fix", "network"), "сбросить сеть Windows (кэши, Winsock, TCP/IP)", network, changes=True, long=True),
     Command(("fix", "driver"), f"починить WinDivert: {', '.join(DRIVER)}", driver, usage="<что>", takes_words=True, changes=True),
     Command(("fix", "foreign-winws"), "закрыть чужие копии winws", foreign_winws, takes_words=True, changes=True),
     Command(("fix", "hosts-lines"), "убрать из hosts чужие строки, которые закрывают сайты", hosts_lines, usage="[сайты]",
@@ -146,7 +146,7 @@ COMMANDS = (
     Command(("fix", "youtube-caches"), "закрыть кэши YouTube у провайдера (close) или вернуть (back)", youtube_caches,
             usage="close <кэши>|back", takes_words=True, changes=True),
     Command(("fix", "wlanapi"), "Windows Server: поставить недостающий компонент", wlanapi, changes=True),
-    Command(("fix", "files"), "проверить и вернуть файлы программы", files, changes=True),
+    Command(("fix", "files"), "проверить и вернуть файлы программы", files, changes=True, long=True),
     Command(("fix", "browser"), "переключатель браузера", browser, takes_words=True, changes=True, hidden=True, window_only=True),
     Command(("fix", "conflict"), "ответ на вопрос о чужой программе", conflict, takes_words=True, changes=True, hidden=True, window_only=True),
     Command(("fix", "start-again"), "запуск после закрытия чужой копии", start_again, changes=True, hidden=True, window_only=True),

@@ -201,7 +201,7 @@ COMMANDS = (
     Command(("telegram", "restart"), "перезапустить прокси для Telegram", restart, changes=True),
     Command(("telegram", "settings"), "настройки прокси (секрет и пароль не показываются)", list_settings),
     Command(("telegram", "set"), "изменить настройку прокси", set_setting, usage="<имя> <значение>", takes_words=True, changes=True, private_after=1),
-    Command(("telegram", "check"), "диагностика: каким путём Telegram открывается (до минуты)", check),
+    Command(("telegram", "check"), "диагностика: каким путём Telegram открывается (до минуты)", check, long=True),
     Command(("telegram", "check-cloudflare"), "отвечают ли домены Cloudflare из настроек", check_cloudflare, usage="[domain|worker]", takes_words=True),
     Command(("telegram", "relay"), "отвечает ли сервер Telegram, к которому идёт прокси", relay),
     Command(("telegram", "apply-upstream"), "применить внешний прокси из настроек без перезапуска", apply_upstream, changes=True),

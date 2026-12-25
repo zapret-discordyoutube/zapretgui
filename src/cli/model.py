@@ -83,6 +83,7 @@ class Command:
     writes: bool = False  # writes presets: such commands run one at a time
     private_after: int | None = None  # the journal shows only so many free words: the rest may be a secret
     hidden: bool = False  # a small service of the window itself: works, but the help does not name it
+    long: bool = False  # goes on for many seconds or minutes: the journal has a line about its beginning too
     window_only: bool = False  # needs an object of a page (CommandCall.attachment): refused from outside
 
     @property
