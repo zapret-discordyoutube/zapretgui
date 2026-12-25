@@ -530,6 +530,32 @@ class UpdateInstallServiceTests(unittest.TestCase):
         self.assertEqual(errors, ["Не удалось скачать обновление"])
         self.assertFalse(service.is_busy)
 
+    def test_servers_that_did_not_answer_are_an_error_only_when_it_goes_on(self) -> None:
+        from unittest.mock import patch
+
+        from updater.download import service as module
+        from updater.download.contracts import DownloadFailedError, ReleaseLookupError, UpdateIntegrityError
+
+        errors: list[str] = []
+        silent = "Не удалось узнать новейшую версию. Forgejo: нет ответа. Зеркала: нет ответа"
+        raised = iter([ReleaseLookupError(silent), DownloadFailedError("нет сети"), ReleaseLookupError(silent), UpdateIntegrityError("SHA-256"),
+                       ReleaseLookupError(silent)])
+
+        def run_install(*_args, **_kwargs):
+            raise next(raised)
+
+        service = UpdateInstallService(runtime_actions=_Dpi().actions(), run_install=run_install)
+        service.failed.connect(errors.append)
+        with patch.object(module, "log") as journal:
+            for expected in range(1, 6):
+                service.start("1.0.0.9")
+                self.assertTrue(_wait(lambda: len(errors) == expected))
+        said = [call.args for call in journal.call_args_list if "не установлено" in call.args[0]]
+        self.assertEqual(["ERROR" in level for _text, level in said], [False, False, True, True, False])
+        # одна беда — одна строка в базе отчётов: порядок серверов ушёл в скобки
+        self.assertTrue(said[0][0].startswith("Обновление не установлено: Не удалось узнать новейшую версию (Forgejo"))
+        self.assertEqual(errors[0], silent)
+
     def test_failure_reason_is_remembered_for_the_update_server(self) -> None:
         from updater.download.contracts import DownloadFailedError, UpdateIntegrityError
 

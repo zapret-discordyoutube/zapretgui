@@ -28,6 +28,10 @@ from .flow import run_update_install
 
 
 EXIT_HEAD_START_MS = 300
+# Причины «сервер не ответил»: 17 из 28 человек с такой ошибкой обновились со следующей попытки (22.0.1.103–107). Ошибкой
+# журнала становится только то, что повторилось столько раз подряд.
+NETWORK_CODES = frozenset({"net", "meta", "nosig"})
+NETWORK_FAILURES_TO_REPORT = 3
 
 
 class UpdateInstallService(QObject):
@@ -65,6 +69,7 @@ class UpdateInstallService(QObject):
         self._token: CancellationToken | None = None
         self._busy = False
         self._shutting_down = False
+        self._network_failures = 0
         self._task_stage.connect(self._on_task_stage)
         self._task_progress.connect(self._on_task_progress)
         self._task_dpi_stopped.connect(self._on_task_dpi_stopped)
@@ -133,12 +138,19 @@ class UpdateInstallService(QObject):
                 # подробности — в скобках: база отчётов складывает строки по началу, и одна беда «серверы не ответили»
                 # расходилась на восемь видов по порядку перечисления серверов
                 reason, _dot, details = error.partition(". ")
-                log(f"Обновление не установлено: {reason}{f' ({details})' if details else ''}", "🔁❌ ERROR")
+                log(f"Обновление не установлено: {reason}{f' ({details})' if details else ''}", self._failure_level(exc))
                 self._remember_failure(str(requested_version or ""), exc)
             emit(self._task_done, generation, error)
 
         threading.Thread(target=run, name="update-install", daemon=True).start()
         return True
+
+    def _failure_level(self, exc: Exception) -> str:
+        if getattr(exc, "code", "") not in NETWORK_CODES:
+            self._network_failures = 0
+            return "🔁❌ ERROR"
+        self._network_failures += 1
+        return "🔁❌ ERROR" if self._network_failures >= NETWORK_FAILURES_TO_REPORT else "🔁 UPDATE"
 
     def _remember_failure(self, version: str, exc: Exception) -> None:
         # Неизвестная ошибка — тоже причина: «other» лучше молчания.
