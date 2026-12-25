@@ -524,13 +524,14 @@ class TrayMenuContractTests(unittest.TestCase):
     def test_tray_feature_activate_preset_moves_checkmark_and_starts_worker(self) -> None:
         from app.feature_facades.tray import TrayFeature
 
-        presets_feature = Mock()
+        create_worker = Mock()
         feature = TrayFeature(
             _deps=SimpleNamespace(),
             _runtime_feature=SimpleNamespace(),
             _telegram_proxy_feature=SimpleNamespace(),
-            _presets_feature=presets_feature,
+            _presets_feature=Mock(),
         )
+        feature.configure(create_preset_activate_worker=create_worker)
         feature._preset_snapshot = self._snapshot()
         started = []
         feature._preset_activate_runtime = SimpleNamespace(
@@ -543,7 +544,7 @@ class TrayMenuContractTests(unittest.TestCase):
         self.assertTrue(feature.preset_snapshot().is_selected("game.txt"))
         self.assertEqual(len(started), 1)
         started[0]["worker_factory"](7)
-        presets_feature.create_preset_activate_worker.assert_called_once_with(
+        create_worker.assert_called_once_with(
             7,
             launch_method="zapret2_mode",
             file_name="game.txt",

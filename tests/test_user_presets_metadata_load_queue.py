@@ -146,7 +146,7 @@ class UserPresetsMetadataLoadQueueTests(unittest.TestCase):
     def test_single_metadata_queue_state_lives_in_queued_worker_state(self) -> None:
         import inspect
         from presets.user_presets_runtime_service import UserPresetsRuntimeService
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         service = UserPresetsRuntimeService()
         module_source = inspect.getsource(
@@ -158,7 +158,7 @@ class UserPresetsMetadataLoadQueueTests(unittest.TestCase):
         run_scheduled_source = inspect.getsource(UserPresetsRuntimeService._run_scheduled_single_metadata_refresh)
 
         self.assertIsInstance(service._single_metadata_state_obj(), QueuedWorkerState)
-        self.assertIn("from ui.queued_worker_state import QueuedWorkerState", module_source)
+        self.assertIn("from core.background.queued_worker_state import QueuedWorkerState", module_source)
         self.assertIn("_single_metadata_state = QueuedWorkerState", init_source)
         self.assertIn("_single_metadata_state_obj()", request_source)
         self.assertIn("schedule_next_after_finish", finished_source)

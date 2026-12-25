@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from presets.ui.common.user_presets_page import UserPresetsPageBase
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class _Signal:

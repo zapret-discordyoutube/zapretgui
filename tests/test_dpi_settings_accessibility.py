@@ -20,7 +20,7 @@ class DpiSettingsAccessibilityTests(unittest.TestCase):
         cls._app = QApplication.instance() or QApplication([])
 
     def test_launch_method_labels_are_named_for_screen_reader(self) -> None:
-        from settings.dpi.page import DpiSettingsPage
+        from settings.ui.dpi_page import DpiSettingsPage
 
         page = DpiSettingsPage(
             dpi_settings_feature=SimpleNamespace(),
@@ -45,7 +45,7 @@ class DpiSettingsAccessibilityTests(unittest.TestCase):
 
 
     def test_launch_method_options_can_be_changed_with_arrow_keys(self) -> None:
-        from settings.dpi.page import DpiSettingsPage
+        from settings.ui.dpi_page import DpiSettingsPage
 
         requested: list[tuple[str, str]] = []
         page = DpiSettingsPage(

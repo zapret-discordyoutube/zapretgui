@@ -12,7 +12,7 @@ from PyQt6.QtCore import QPointF, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter
 from PyQt6.QtWidgets import QMessageBox
 
-from ui.launch_control import mode_label_for_launch_method, normalize_launch_phase, phase_color
+from winws_runtime.launch_control import mode_label_for_launch_method, normalize_launch_phase
 from ui.message_box_accessibility import set_message_box_button_accessibility
 from ui.tray_menu.model import TrayMenuState, build_tray_menu, tray_status_text
 from ui.tray_status import (  # noqa: F401  (shared with the other backends; names stay importable from here)

@@ -10,7 +10,7 @@ from qfluentwidgets import FluentIcon
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.segmented_accessibility import set_segmented_items_accessibility
 from ui.pages.base_page import ScrollBlockingPlainTextEdit
-from ui.log_limits import (
+from log.log_limits import (
     TELEGRAM_PROXY_DIAG_VIEW_MAX_LINES,
     TELEGRAM_PROXY_LOG_VIEW_MAX_LINES,
     apply_text_line_limit,

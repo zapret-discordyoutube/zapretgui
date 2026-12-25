@@ -51,7 +51,7 @@ from profile.icons import resolve_profile_icon
 from profile.ui.profile_icon import profile_icon_pixmap
 from ui.accessibility import set_control_accessibility
 from ui.dialog_static_shadow import DialogStaticShadow
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.widgets.tone_group import mute
 
 

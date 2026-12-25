@@ -9,7 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from dns import joke_confirm, joke_effects
+from dns import joke_confirm
+from dns.ui import joke_effects
 
 
 class ShakeMathTests(unittest.TestCase):

@@ -6,6 +6,11 @@ from settings.mode import ZAPRET1_MODE, ZAPRET2_MODE
 # Импорты preset-страниц здесь намеренно ленивые (внутри функций-билдеров):
 # preset_subpage_base тянет ui.fluent_widgets/qtawesome (~200 мс), а этот
 # модуль импортируется до первого показа окна через ui.page_factory.
+from ui.command_workers import (
+    preset_activate_worker_factory,
+    profile_context_action_worker_factory,
+    profile_enabled_save_worker_factory,
+)
 from ui.navigation_pages import (
     resolve_preset_raw_editor_back_page_for_method,
     resolve_preset_raw_editor_root_page_for_method,
@@ -127,13 +132,16 @@ def build_preset_setup_page_kwargs(
     open_profile_setup,
     show_page,
     ui_state_store,
+    commands,
     hosts_feature=None,
 ) -> dict:
     method = ZAPRET2_MODE if page_name == PageName.ZAPRET2_PRESET_SETUP else ZAPRET1_MODE
     return {
         "create_profile_list_load_worker": profile_feature.create_profile_list_load_worker,
         "create_profile_item_refresh_worker": profile_feature.create_profile_item_refresh_worker,
-        "create_profile_context_action_worker": profile_feature.create_profile_context_action_worker,
+        "create_profile_context_action_worker": profile_context_action_worker_factory(
+            commands, list_profiles=profile_feature.list_profiles
+        ),
         "create_profile_move_worker": profile_feature.create_profile_move_worker,
         "create_profile_display_order_notice_worker": profile_feature.create_profile_display_order_notice_worker,
         "create_user_profile_create_worker": profile_feature.create_user_profile_create_worker,
@@ -162,6 +170,7 @@ def build_profile_setup_page_kwargs(
     profile_feature,
     show_page,
     on_profile_setup_changed,
+    commands,
     ui_state_store=None,
     hosts_feature=None,
 ) -> dict:
@@ -197,7 +206,9 @@ def build_profile_setup_page_kwargs(
         "create_profile_list_file_validation_worker": profile_feature.create_profile_list_file_validation_worker,
         "create_profile_settings_save_worker": profile_feature.create_profile_settings_save_worker,
         "create_profile_raw_text_save_worker": profile_feature.create_profile_raw_text_save_worker,
-        "create_profile_enabled_save_worker": profile_feature.create_profile_enabled_save_worker,
+        "create_profile_enabled_save_worker": profile_enabled_save_worker_factory(
+            commands, load_profile_setup=profile_feature.get_profile_setup
+        ),
         "create_profile_user_update_worker": profile_feature.create_profile_user_update_worker,
         "create_profile_user_delete_worker": profile_feature.create_profile_user_delete_worker,
         "create_profile_strategy_apply_worker": profile_feature.create_profile_strategy_apply_worker,
@@ -273,6 +284,7 @@ def build_user_presets_page_kwargs(
     presets_feature,
     external_actions_feature,
     open_preset_raw_editor,
+    commands,
     notify=None,
     ui_state_store,
 ) -> dict:
@@ -303,7 +315,7 @@ def build_user_presets_page_kwargs(
         "create_user_presets_open_folder_worker": presets_feature.create_user_presets_open_folder_worker,
         "create_preset_edit_action_worker": presets_feature.create_preset_edit_action_worker,
         "create_preset_bulk_action_worker": presets_feature.create_preset_bulk_action_worker,
-        "create_preset_activate_worker": presets_feature.create_preset_activate_worker,
+        "create_preset_activate_worker": preset_activate_worker_factory(commands),
         "create_preset_item_action_worker": presets_feature.create_preset_item_action_worker,
         "create_preset_link_action_worker": _create_preset_link_action_worker,
         "create_preset_folder_action_worker": presets_feature.create_preset_folder_action_worker,
@@ -325,6 +337,7 @@ def build_preset_raw_editor_page_kwargs(
     page_name: PageName,
     presets_feature,
     runtime_feature,
+    launch_control,
     show_page,
     ui_state_store,
 ) -> dict:
@@ -346,8 +359,8 @@ def build_preset_raw_editor_page_kwargs(
         "launch_method": method,
         "title": "Пресет Zapret 2" if method == ZAPRET2_MODE else "Пресет Zapret 1",
         "runtime_actions": RawPresetRuntimeActions(
-            start=runtime_feature.start,
-            stop=runtime_feature.stop,
+            start=launch_control.start,
+            stop=launch_control.stop,
             is_available=runtime_feature.is_available,
         ),
         "open_back": lambda m=method: show_page(

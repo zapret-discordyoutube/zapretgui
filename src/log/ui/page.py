@@ -29,11 +29,11 @@ import time
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.segmented_accessibility import set_segmented_items_accessibility
 from ui.pages.base_page import BasePage, ScrollBlockingTextEdit
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.performance_metrics import log_ui_timing_since
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from app.performance_metrics import log_ui_timing_since
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.fluent_widgets import QuickActionsBar, SettingsCard, set_tooltip
-from ui.log_limits import MAIN_LOG_VIEW_MAX_LINES
+from log.log_limits import MAIN_LOG_VIEW_MAX_LINES
 from log.ui.logs_build import build_logs_management_tab_ui, build_logs_primary_tab_ui, build_logs_secondary_panels_ui
 from log.ui.runtime_helpers import (
     append_errors,

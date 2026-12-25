@@ -139,7 +139,7 @@ class UiFreezeWatchdogTests(unittest.TestCase):
 
     def test_gui_stack_snapshot_contains_frames(self) -> None:
         from ui.ui_freeze_watchdog import _format_gui_stack
-        from ui.ui_thread_guard import mark_gui_thread, reset_gui_thread_marker
+        from core.background.ui_thread_guard import mark_gui_thread, reset_gui_thread_marker
 
         reset_gui_thread_marker()
         self.addCleanup(reset_gui_thread_marker)

@@ -8,7 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from log.log import log
 from profile.list_file_editor import count_profile_list_entries
 from profile.setup_apply_signature import profile_setup_payload_apply_signature
-from ui.performance_metrics import log_ui_timing_since
+from app.performance_metrics import log_ui_timing_since
 
 
 def _profile_setup_load_result(payload, *, apply_result=None):

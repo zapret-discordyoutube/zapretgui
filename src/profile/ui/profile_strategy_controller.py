@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from profile.strategy_state import ProfileStrategyState
 from profile.ui.compact_combo import _current_strategy_id
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 
 
 def _page_module():

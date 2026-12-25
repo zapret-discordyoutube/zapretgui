@@ -1,7 +1,7 @@
 """Метка «● Работает / ● Остановлен» в верхней панели окна.
 
 Метка видна в любом разделе и сама является выключателем: клик запускает
-или останавливает Zapret через единый пульт ui.launch_control.LaunchControl.
+или останавливает Zapret через единый пульт winws_runtime.launch_control.LaunchControl.
 Состояние она не вычисляет — фаза приходит из общего UI-store через
 ui/window_state_binder.py.
 """
@@ -22,7 +22,8 @@ from ui.accessibility import set_control_accessibility
 from ui.animation_policy import are_live_animations_enabled
 from ui.fluent_widgets import set_tooltip
 from ui.frame_clock import frame_clock
-from ui.launch_control import BUSY_LAUNCH_PHASES, mode_label_for_launch_method, normalize_launch_phase, phase_color
+from ui.launch_colors import phase_color
+from winws_runtime.launch_control import BUSY_LAUNCH_PHASES, mode_label_for_launch_method, normalize_launch_phase
 from ui.paint_layer_cache import LayerCache
 from ui.theme import get_theme_tokens, to_qcolor
 from ui.theme_semantic import get_semantic_palette

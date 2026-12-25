@@ -11,7 +11,7 @@ from typing import Callable
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from log.log import log
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class CallWorker(QThread):

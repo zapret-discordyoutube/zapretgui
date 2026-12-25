@@ -3,7 +3,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QTimer
 
 from log.log import log
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 class ProfileFolderController:

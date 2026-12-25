@@ -836,7 +836,7 @@ class PresetSidebarNavigationTests(unittest.TestCase):
 
     def test_sidebar_display_mode_save_is_queued_while_worker_runs(self) -> None:
         import ui.navigation.sidebar_builder as sidebar_builder
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         worker = SimpleNamespace(isRunning=Mock(return_value=True))
         runtime = OneShotWorkerRuntime()
@@ -854,7 +854,7 @@ class PresetSidebarNavigationTests(unittest.TestCase):
 
     def test_sidebar_pending_save_restarts_after_event_loop_turn(self) -> None:
         import ui.navigation.sidebar_builder as sidebar_builder
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         session = SimpleNamespace(
             sidebar_expanded_save_state=LatestValueWorkerState(object(), empty_value=None, pending=False),
@@ -879,7 +879,7 @@ class PresetSidebarNavigationTests(unittest.TestCase):
 
     def test_stale_sidebar_pending_save_finish_does_not_restart_save(self) -> None:
         import ui.navigation.sidebar_builder as sidebar_builder
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         current_worker = object()
         session = SimpleNamespace(

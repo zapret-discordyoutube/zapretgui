@@ -26,8 +26,8 @@ from ui.navigation.sidebar_intent import (
     SidebarIntentController,
     normalize_display_mode_name,
 )
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.accessibility import set_control_accessibility, set_state_text
 
 

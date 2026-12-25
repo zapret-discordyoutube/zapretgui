@@ -13,7 +13,7 @@ request_id, снапшоты и QTimer'ы живут на странице — �
 
 from __future__ import annotations
 
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 
 
 def _page_module():

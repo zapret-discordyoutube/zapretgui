@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from PyQt6.QtCore import QTimer
 
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 class ModeControlRefreshRuntime:

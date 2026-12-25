@@ -6,8 +6,8 @@ from typing import Callable
 
 from PyQt6.QtCore import QTimer
 
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 @dataclass(slots=True)

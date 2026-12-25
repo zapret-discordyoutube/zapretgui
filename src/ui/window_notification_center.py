@@ -8,9 +8,9 @@ from PyQt6.QtCore import Q_ARG, QMetaObject, QObject, Qt, QThread, QTimer, pyqtS
 from app_notifications import advisory_notification, normalize_notification_payload, notification_action
 from log.log import global_logger, log
 from ui.accessibility import set_control_accessibility, set_state_text
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from ui.window_notification_actions import WindowNotificationActionHandler, WindowNotificationRuntimeActions
 
 

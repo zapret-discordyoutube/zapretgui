@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from PyQt6.QtCore import QTimer
 
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 _EMPTY = object()
 

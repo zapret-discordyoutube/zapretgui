@@ -29,7 +29,7 @@ class LaunchControlTests(unittest.TestCase):
         cls._app = QApplication.instance() or QApplication([])
 
     def _control(self, phase: str, *, runtime=None, **kwargs):
-        from ui.launch_control import LaunchControl
+        from winws_runtime.launch_control import LaunchControl
 
         runtime = runtime or _runtime()
         kwargs.setdefault("request_exit", Mock())
@@ -53,7 +53,7 @@ class LaunchControlTests(unittest.TestCase):
                 self.assertEqual(runtime.stop.call_count, 1 if expected == "stop" else 0)
 
     def test_unknown_phase_falls_back_to_running_flag(self) -> None:
-        from ui.launch_control import LaunchControl
+        from winws_runtime.launch_control import LaunchControl
 
         runtime = _runtime()
         store = SimpleNamespace(snapshot=lambda: SimpleNamespace(launch_phase="", launch_running=True))
@@ -63,7 +63,7 @@ class LaunchControlTests(unittest.TestCase):
         self.assertEqual(control.toggle(), "stop")
 
     def test_start_waits_for_conflicting_checks_before_runtime_start(self) -> None:
-        from ui import launch_control as module
+        from winws_runtime import launch_control as module
 
         conflicts = iter([True, True, False])
         control, runtime = self._control("stopped", stop_conflicting_checks=lambda: next(conflicts))
@@ -81,7 +81,7 @@ class LaunchControlTests(unittest.TestCase):
         self.assertFalse(control.is_preparing())
 
     def test_toggle_is_ignored_while_preparing_and_stop_cancels_waiting(self) -> None:
-        from ui import launch_control as module
+        from winws_runtime import launch_control as module
 
         control, runtime = self._control("stopped", runtime=_runtime(available=False))
         preparing: list[tuple[bool, str]] = []
@@ -122,7 +122,7 @@ class LaunchControlTests(unittest.TestCase):
 
     def test_phase_color_matches_status_card_colors(self) -> None:
         from presets.ui.control import control_runtime
-        from ui.launch_control import phase_color
+        from ui.launch_colors import phase_color
 
         for phase in ("running", "starting", "stopping", "failed"):
             with self.subTest(phase=phase):

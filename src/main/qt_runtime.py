@@ -247,7 +247,7 @@ def ensure_qt_runtime() -> QApplication:
     # Дальше по коду фоновые точки входа сверяются с этим потоком: работа,
     # уехавшая в GUI-поток, обязана быть видна в логе, а не только по
     # зависшему окну.
-    from ui.ui_thread_guard import mark_gui_thread
+    from core.background.ui_thread_guard import mark_gui_thread
 
     mark_gui_thread()
 

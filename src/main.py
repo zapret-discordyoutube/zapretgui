@@ -13,6 +13,12 @@ if sys.argv[1:2] == ["--zapret-helper"]:
 
     raise SystemExit(_run_helper())
 
+if sys.argv[1:2] == ["--cli"]:
+    # zapret-cli на Linux: команда уходит уже работающей программе, сама программа здесь не запускается.
+    from cli.client import main as _run_client
+
+    raise SystemExit(_run_client(sys.argv[2:]))
+
 from main.launch_gate import pass_launch_gate, run_guarded
 
 pass_launch_gate()

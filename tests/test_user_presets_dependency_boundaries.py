@@ -34,6 +34,7 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
             external_actions_feature=external_actions,
             open_preset_raw_editor=Mock(),
             ui_state_store=Mock(),
+            commands=Mock(),
         )
 
         self.assertNotIn("open_url", kwargs)
@@ -135,6 +136,7 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
             external_actions_feature=external_actions,
             open_preset_raw_editor=Mock(),
             ui_state_store=Mock(),
+            commands=Mock(),
         )
 
         self.assertNotIn("presets_feature", kwargs)
@@ -152,10 +154,8 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
             kwargs["create_preset_bulk_action_worker"],
             presets.create_preset_bulk_action_worker,
         )
-        self.assertIs(
-            kwargs["create_preset_activate_worker"],
-            presets.create_preset_activate_worker,
-        )
+        # выбор пресета — команда программы (tests/test_cli_window_buttons.py)
+        self.assertTrue(callable(kwargs["create_preset_activate_worker"]))
         self.assertIs(
             kwargs["create_preset_item_action_worker"],
             presets.create_preset_item_action_worker,
@@ -254,7 +254,7 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
 
     def test_user_presets_link_action_queue_lives_in_queued_worker_state(self) -> None:
         from presets.ui.common.user_presets_page import UserPresetsPageBase
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = UserPresetsPageBase.__new__(UserPresetsPageBase)
         init_source = inspect.getsource(UserPresetsPageBase.__init__)
@@ -310,7 +310,7 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
 
     def test_user_presets_link_worker_finished_starts_next_queued_action(self) -> None:
         from presets.ui.common.user_presets_page import UserPresetsPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         class _Signal:
             def connect(self, _callback) -> None:
@@ -496,7 +496,7 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
 
     def test_user_presets_open_folder_queue_uses_shared_latest_worker_state(self) -> None:
         from presets.ui.common.user_presets_page import UserPresetsPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = UserPresetsPageBase.__new__(UserPresetsPageBase)
         page._preset_open_folder_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -731,7 +731,7 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
 
     def test_user_presets_folder_action_queue_uses_shared_queued_worker_state(self) -> None:
         from presets.ui.common.user_presets_page import UserPresetsPageBase
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = UserPresetsPageBase.__new__(UserPresetsPageBase)
         page._preset_folder_action_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -842,6 +842,7 @@ class UserPresetsDependencyBoundaryTests(unittest.TestCase):
             external_actions_feature=Mock(),
             open_preset_raw_editor=Mock(),
             ui_state_store=Mock(),
+            commands=Mock(),
         )
         runtime_actions = kwargs["preset_runtime_actions"]
 

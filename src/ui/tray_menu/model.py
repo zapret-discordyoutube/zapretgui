@@ -10,11 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.ui_texts import tr as tr_catalog
-from ui.launch_control import (
+from ui.launch_colors import phase_color
+from winws_runtime.launch_control import (
     ACTIVE_LAUNCH_PHASES,
     mode_label_for_launch_method,
     normalize_launch_phase,
-    phase_color,
     toggle_action_for_phase,
 )
 

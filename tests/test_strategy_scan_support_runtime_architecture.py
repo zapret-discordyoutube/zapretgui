@@ -9,7 +9,7 @@ from blockcheck.ui.strategy_scan_page import StrategyScanPage
 class StrategyScanSupportRuntimeArchitectureTests(unittest.TestCase):
     def test_support_prepare_state_uses_shared_latest_value_helper(self) -> None:
         import blockcheck.ui.strategy_scan_page as strategy_scan_page
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         init_source = inspect.getsource(StrategyScanPage.__init__)
         request_source = inspect.getsource(StrategyScanPage._request_support_prepare)

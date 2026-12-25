@@ -344,6 +344,7 @@ class StartupRuntimeSetupTests(unittest.TestCase):
         window = SimpleNamespace()
         app_runtime = SimpleNamespace(
             features=SimpleNamespace(),
+            commands=SimpleNamespace(),
             state=SimpleNamespace(),
         )
         page_actions = object()
@@ -397,7 +398,7 @@ class StartupRuntimeSetupTests(unittest.TestCase):
         calls: list[str] = []
         scheduled: list[tuple[int, object]] = []
         timer_delays: list[int] = []
-        app_runtime = object()
+        app_runtime = SimpleNamespace(commands=object())
 
         class Signal:
             def __init__(self) -> None:
@@ -460,6 +461,10 @@ class StartupRuntimeSetupTests(unittest.TestCase):
             patch.object(entry, "_configure_window_appearance", side_effect=lambda *_: calls.append("appearance")),
             patch("startup.show_window_bridge.ShowWindowBridge", Bridge),
             patch(
+                "cli.assembly.start_command_server",
+                side_effect=lambda commands: calls.append("commands") or self.assertIs(commands, app_runtime.commands),
+            ),
+            patch(
                 "ui.window_presence.install_window_presence",
                 side_effect=lambda _window: calls.append("window_presence") or object(),
             ),
@@ -488,6 +493,7 @@ class StartupRuntimeSetupTests(unittest.TestCase):
         self.assertLess(calls.index("startup_interactive.emit"), calls.index("install_post_startup"))
         self.assertLess(calls.index("appearance"), calls.index("install_post_startup"))
         self.assertLess(calls.index("bridge.start"), calls.index("install_post_startup"))
+        self.assertIn("commands", calls)
         # Приоритетом окна над фоном после запуска управляет видимость окна.
         self.assertIn("window_presence", calls)
 
@@ -2243,8 +2249,8 @@ class StartupRuntimeSetupTests(unittest.TestCase):
         routed_show_page.assert_called_once_with(window, PageName.SERVERS, allow_internal=True)
 
     def test_control_start_waits_until_runtime_is_available(self) -> None:
-        from ui import launch_control as launch_control_module
-        from ui.launch_control import LaunchControl
+        from winws_runtime import launch_control as launch_control_module
+        from winws_runtime.launch_control import LaunchControl
 
         status_calls: list[str] = []
         runtime = SimpleNamespace(

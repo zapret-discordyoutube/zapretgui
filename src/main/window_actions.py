@@ -42,7 +42,7 @@ class WindowActionsMixin:
     def _open_folder_runtime(self):
         runtime = getattr(self, "_open_folder_runtime_instance", None)
         if runtime is None:
-            from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+            from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
             runtime = OneShotWorkerRuntime()
             self._open_folder_runtime_instance = runtime
@@ -100,7 +100,7 @@ class WindowActionsMixin:
         state = getattr(self, "_open_folder_state", None)
         runtime = self._open_folder_runtime()
         if state is None:
-            from ui.latest_value_worker_state import LatestValueWorkerState
+            from core.background.latest_value_worker_state import LatestValueWorkerState
 
             pending = bool(self.__dict__.pop("_open_folder_pending", False))
             start_scheduled = bool(

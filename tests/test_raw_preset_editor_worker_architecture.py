@@ -72,6 +72,7 @@ class RawPresetEditorWorkerArchitectureTests(unittest.TestCase):
             page_name=PageName.ZAPRET2_PRESET_RAW_EDITOR,
             presets_feature=presets_feature,
             runtime_feature=Mock(),
+            launch_control=Mock(),
             show_page=Mock(),
             ui_state_store=Mock(),
         )
@@ -84,7 +85,7 @@ class RawPresetEditorWorkerArchitectureTests(unittest.TestCase):
 
     def test_raw_preset_load_queue_uses_shared_latest_worker_state(self) -> None:
         from presets.ui.common.preset_subpage_base import PresetRawEditorPage
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = PresetRawEditorPage.__new__(PresetRawEditorPage)
         page._raw_load_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -236,7 +237,7 @@ class RawPresetEditorWorkerArchitectureTests(unittest.TestCase):
 
     def test_raw_preset_save_queue_uses_shared_latest_worker_state(self) -> None:
         from presets.ui.common.preset_subpage_base import PresetRawEditorPage
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = PresetRawEditorPage.__new__(PresetRawEditorPage)
         page._raw_save_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -259,7 +260,7 @@ class RawPresetEditorWorkerArchitectureTests(unittest.TestCase):
 
     def test_raw_preset_activation_queue_uses_shared_latest_worker_state(self) -> None:
         from presets.ui.common.preset_subpage_base import PresetRawEditorPage
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = PresetRawEditorPage.__new__(PresetRawEditorPage)
         page._raw_activate_runtime = SimpleNamespace(is_running=Mock(return_value=False))

@@ -6,7 +6,7 @@ from typing import Any
 
 from profile.key_resolution import PresetProfileMoveResult
 from profile.state import StrategyApplyResult
-from ui.performance_metrics import log_ui_timing_since
+from app.performance_metrics import log_ui_timing_since
 
 
 def _reload_engine_lists_after_list_save() -> None:
@@ -328,50 +328,6 @@ class ProfileFeature:
             profile_key,
             raw_text,
             parent,
-        )
-
-    def create_profile_enabled_save_worker(
-        self,
-        request_id: int,
-        launch_method: str,
-        *,
-        profile_key: str,
-        enabled: bool,
-        filter_kind: str = "",
-        filter_value: str = "",
-        parent=None,
-    ):
-        from profile.profile_setup_loader import ProfileEnabledSaveWorker
-
-        clean_launch_method = str(launch_method or "")
-
-        def _set_enabled(
-            *,
-            profile_key: str,
-            enabled: bool,
-            filter_kind: str = "",
-            filter_value: str = "",
-        ):
-            return self.set_profile_enabled(
-                clean_launch_method,
-                profile_key,
-                enabled,
-                filter_kind=filter_kind,
-                filter_value=filter_value,
-            )
-
-        def _load_profile_setup(profile_key: str):
-            return self.get_profile_setup(clean_launch_method, profile_key)
-
-        return ProfileEnabledSaveWorker(
-            request_id,
-            _set_enabled,
-            _load_profile_setup,
-            profile_key=profile_key,
-            enabled=enabled,
-            filter_kind=filter_kind,
-            filter_value=filter_value,
-            parent=parent,
         )
 
     def create_profile_user_update_worker(
@@ -915,31 +871,6 @@ class ProfileFeature:
             action=action,
             source_profile_key=source_profile_key,
             destination_profile_key=destination_profile_key,
-            parent=parent,
-        )
-
-    def create_profile_context_action_worker(
-        self,
-        request_id: int,
-        launch_method: str,
-        *,
-        action: str,
-        profile_key: str,
-        enabled: bool | None = None,
-        parent=None,
-    ):
-        from profile.profile_setup_loader import ProfilePresetProfileActionWorker, load_profile_item_from_payload
-
-        service = self._commands()._profile_preset_service(self, launch_method)
-        return ProfilePresetProfileActionWorker(
-            request_id,
-            service.set_profile_enabled,
-            service.duplicate_profile,
-            service.delete_profile,
-            lambda profile_key: load_profile_item_from_payload(service.list_profiles, profile_key),
-            action=action,
-            profile_key=profile_key,
-            enabled=enabled,
             parent=parent,
         )
 

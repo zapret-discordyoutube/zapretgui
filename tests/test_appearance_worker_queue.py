@@ -74,7 +74,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
         finished_source = inspect.getsource(AppearancePage._on_appearance_save_worker_finished)
         run_scheduled_source = inspect.getsource(AppearancePage._run_scheduled_appearance_save_worker_start)
 
-        self.assertIn("from ui.queued_worker_state import QueuedWorkerState", module_source)
+        self.assertIn("from core.background.queued_worker_state import QueuedWorkerState", module_source)
         self.assertIn("_appearance_save_state = QueuedWorkerState", init_source)
         self.assertIn("_appearance_save_state_obj()", request_source)
         self.assertIn("_appearance_save_state_obj().has_pending()", finished_source)
@@ -172,7 +172,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
     def test_appearance_save_pending_restarts_after_event_loop_turn(self) -> None:
         import ui.pages.appearance_page as appearance_page
         from ui.pages.appearance_page import AppearancePage
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = AppearancePage.__new__(AppearancePage)
         page._cleanup_in_progress = False
@@ -197,7 +197,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
     def test_stale_appearance_save_worker_finished_does_not_restart_pending_save(self) -> None:
         import ui.pages.appearance_page as appearance_page
         from ui.pages.appearance_page import AppearancePage
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = AppearancePage.__new__(AppearancePage)
         page._cleanup_in_progress = False
@@ -219,7 +219,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
     def test_stale_appearance_save_worker_object_finished_does_not_restart_pending_save(self) -> None:
         import ui.pages.appearance_page as appearance_page
         from ui.pages.appearance_page import AppearancePage
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         old_worker = object()
         current_worker = object()
@@ -243,7 +243,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
     def test_appearance_save_scheduled_start_uses_latest_pending_payload(self) -> None:
         import ui.pages.appearance_page as appearance_page
         from ui.pages.appearance_page import AppearancePage
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = AppearancePage.__new__(AppearancePage)
         page._cleanup_in_progress = False
@@ -267,7 +267,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
 
     def test_appearance_save_result_ignored_when_same_action_is_pending(self) -> None:
         from ui.pages.appearance_page import AppearancePage
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = AppearancePage.__new__(AppearancePage)
         page._cleanup_in_progress = False
@@ -294,7 +294,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
 
     def test_appearance_save_error_ignored_when_same_action_is_pending(self) -> None:
         from ui.pages.appearance_page import AppearancePage
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = AppearancePage.__new__(AppearancePage)
         page._cleanup_in_progress = False
@@ -471,7 +471,7 @@ class AppearanceWorkerQueueTests(unittest.TestCase):
         init_source = inspect.getsource(AppearancePage.__init__)
         finished_source = inspect.getsource(AppearancePage._on_windows_accent_worker_finished)
 
-        self.assertIn("from ui.latest_value_worker_state import LatestValueWorkerState", module_source)
+        self.assertIn("from core.background.latest_value_worker_state import LatestValueWorkerState", module_source)
         self.assertIn("_windows_accent_load_state = LatestValueWorkerState", init_source)
         self.assertIn("schedule_pending_after_finish", finished_source)
 

@@ -9,7 +9,7 @@ from log.commands import build_file_read_plan
 from log.file_reader_worker import LogFileReaderWorker
 from log.runtime_workflow import run_logs_runtime_init, start_live_log_source
 from log.ui.page import LogsPage
-from ui.log_limits import MAIN_LOG_VIEW_MAX_LINES
+from log.log_limits import MAIN_LOG_VIEW_MAX_LINES
 
 
 class LogPageRuntimeTests(unittest.TestCase):

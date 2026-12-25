@@ -36,7 +36,8 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
         for factory_name in worker_factories:
             self.assertIn(factory_name, init_source)
             self.assertIn(factory_name, deps_source)
-            self.assertIn(factory_name, feature_source)
+            if factory_name != "create_profile_enabled_save_worker":  # a command: ui.command_workers builds its worker
+                self.assertIn(factory_name, feature_source)
             self.assertIn(f"_{factory_name}_fn", page_source)
 
         self.assertNotIn("ProfileSetupController", page_source)
@@ -50,9 +51,14 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
             profile_feature=profile_feature,
             show_page=Mock(),
             on_profile_setup_changed=Mock(),
+            commands=Mock(),
         )
 
         for factory_name in worker_factories:
+            if factory_name == "create_profile_enabled_save_worker":
+                # включение профиля — команда программы, а не вызов ядра (tests/test_cli_window_buttons.py)
+                self.assertIsNot(kwargs[factory_name], getattr(profile_feature, factory_name))
+                continue
             self.assertIs(kwargs[factory_name], getattr(profile_feature, factory_name))
 
         self.assertNotIn("profile_setup_actions", kwargs)
@@ -97,6 +103,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
             profile_feature=profile_feature,
             show_page=Mock(),
             on_profile_setup_changed=Mock(),
+            commands=Mock(),
         )
 
         self.assertIs(
@@ -206,7 +213,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_profile_setup_load_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._setup_load_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -274,7 +281,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_list_file_load_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._list_file_load_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -297,7 +304,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_list_file_validation_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._list_file_validation_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -320,7 +327,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_list_file_save_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._list_file_save_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -344,7 +351,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_raw_profile_save_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._raw_profile_save_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -366,7 +373,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_settings_save_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._settings_save_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -388,7 +395,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_enabled_save_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._enabled_save_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -411,7 +418,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_strategy_feedback_save_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._strategy_feedback_save_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -434,7 +441,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_strategy_apply_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_setup_page import ProfileSetupPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         page._strategy_apply_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -557,6 +564,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
             open_profile_setup=Mock(),
             show_page=Mock(),
             ui_state_store=Mock(),
+            commands=Mock(),
         )
 
         self.assertIs(kwargs["create_profile_list_load_worker"], profile_feature.create_profile_list_load_worker)
@@ -564,10 +572,9 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
             kwargs["create_profile_item_refresh_worker"],
             profile_feature.create_profile_item_refresh_worker,
         )
-        self.assertIs(
-            kwargs["create_profile_context_action_worker"],
-            profile_feature.create_profile_context_action_worker,
-        )
+        # меню профиля даёт команды программы (tests/test_cli_window_buttons.py)
+        self.assertTrue(callable(kwargs["create_profile_context_action_worker"]))
+        self.assertFalse(profile_feature.create_profile_context_action_worker.called)
         self.assertIs(kwargs["create_profile_move_worker"], profile_feature.create_profile_move_worker)
         self.assertIs(
             kwargs["create_user_profile_create_worker"],
@@ -647,7 +654,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
     def test_preset_setup_profile_load_refresh_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.preset_setup_page import PresetSetupPageBase
         from profile.ui.profile_payload_controller import ProfilePayloadController
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = PresetSetupPageBase.__new__(PresetSetupPageBase)
         page._profile_load_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -671,7 +678,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
 
     def test_user_profile_write_queue_uses_shared_profile_preset_queued_state(self) -> None:
         from profile.ui.preset_setup_page import PresetSetupPageBase
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = PresetSetupPageBase.__new__(PresetSetupPageBase)
         page._profile_context_action_runtime = SimpleNamespace(is_running=Mock(return_value=False))

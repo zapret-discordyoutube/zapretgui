@@ -63,7 +63,7 @@ def _slept_seconds() -> float | None:
 
 def _format_gui_stack() -> str:
     """Стек GUI-потока на момент вызова (снимается из фонового потока)."""
-    from ui.ui_thread_guard import gui_thread_id
+    from core.background.ui_thread_guard import gui_thread_id
 
     thread_id = gui_thread_id()
     if thread_id is None:
@@ -83,7 +83,7 @@ def _gui_place() -> str:
     складываются в одно (22.0.1.103: 44 человека одной строкой, и ни слова, на чём стояло окно). Имена через двоеточие:
     слова с точкой база считает адресами и прячет."""
     from main.post_startup_idle_tasks import running_task_name
-    from ui.ui_thread_guard import gui_thread_id
+    from core.background.ui_thread_guard import gui_thread_id
 
     try:
         ident = gui_thread_id()
@@ -111,7 +111,7 @@ def _sample_gui_stack() -> str:
     что ушли секунды, наблюдатель снимает такую метку на каждом шаге, пока
     окно стоит, и в конце пишет, какие места встречались чаще всего.
     """
-    from ui.ui_thread_guard import gui_thread_id
+    from core.background.ui_thread_guard import gui_thread_id
 
     try:
         places = thread_places(gui_thread_id(), _SAMPLE_DEPTH)
@@ -140,7 +140,7 @@ def _format_busy_threads() -> str:
     GIL, который держит фоновый поток. Отличить одно от другого можно только
     увидев, что в этот момент исполняют остальные.
     """
-    from ui.ui_thread_guard import gui_thread_id
+    from core.background.ui_thread_guard import gui_thread_id
 
     skip = {gui_thread_id(), threading.get_ident()}
     names = {thread.ident: thread.name for thread in threading.enumerate()}
@@ -368,7 +368,7 @@ class UiFreezeWatchdog(QObject):
             return
         dump = self._dump_since(dump_offset)
         short, why = pause_facts.verdict(gap, before, self._last_reading, dump, pause_facts.disk_waits(), self._busy_programs())
-        from ui.ui_thread_guard import gui_thread_id
+        from core.background.ui_thread_guard import gui_thread_id
 
         window = gui_thread_id()
         places = pause_facts.thread_lines(dump, {window: "поток окна"} if window is not None else None)
@@ -533,7 +533,7 @@ class UiFreezeWatchdog(QObject):
                 is_thread_dump_disabled,
                 save_thread_dump,
             )
-            from ui.ui_thread_guard import gui_thread_id
+            from core.background.ui_thread_guard import gui_thread_id
 
             if is_thread_dump_disabled():
                 return ""

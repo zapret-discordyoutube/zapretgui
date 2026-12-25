@@ -1836,9 +1836,164 @@ def refresh_windows_api_list() -> int:
     return 0
 
 
+# ---- layers: core <- cli <- window ----
+#
+# The core does the work, a command (src/cli/) is the only door to it, and the window gives commands and shows answers
+# (owner decision 2026-12-25). Two ratchets hold what is not moved yet; both lists only get shorter:
+#   - core_ui_imports.txt    files of the core that still import the interface;
+#   - window_core_calls.txt  files of the window that still reach the core past the commands.
+
+CORE_UI_IMPORTS_LIST = Path(__file__).resolve().with_name("core_ui_imports.txt")
+WINDOW_CORE_CALLS_LIST = Path(__file__).resolve().with_name("window_core_calls.txt")
+CLI_ROOT = "src/cli/"
+# Assembles all three layers, so it may see all of them.
+ASSEMBLY_ROOTS = ("src/main/", "src/main.py", "src/app/runtime.py")
+_IMPORT_LINE = re.compile(r"^\s*(?:from\s+(?P<source>[\w.]+)\s+import\b|import\s+(?P<plain>[\w.]+))")
+_WINDOW_LIBRARIES = ("qfluentwidgets", "PyQt6.QtWidgets", "PyQt6.QtGui")
+_WINDOW_CORE_CALL = re.compile(
+    r"\b(?:_*[a-z]\w*_feature|features)\.\w+"  # a feature entry: presets_feature.save(...), self._dns_feature.apply
+    r"|^\s*(?:from|import)\s+[\w.]*\b(?:commands|public|service|store|manager)\b"  # the insides of a feature
+    r"|^\s*from\s+[\w.]+\s+import\s+(?:.*\b)?(?:commands|public|service|store|manager)\b"
+)
+
+
+def _is_window_file(rel: str) -> bool:
+    return "/ui/" in rel
+
+
+def _imported_module(line: str) -> str:
+    found = _IMPORT_LINE.match(line)
+    return (found.group("source") or found.group("plain")) if found else ""
+
+
+def _is_window_import(module: str) -> bool:
+    parts = module.split(".")
+    return "ui" in parts or any(module == name or module.startswith(f"{name}.") for name in _WINDOW_LIBRARIES)
+
+
+def _core_ui_import_counts(files: list[Path]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for path in files:
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        if _is_window_file(rel) or rel.startswith((*ASSEMBLY_ROOTS, CLI_ROOT)):
+            continue
+        hits = sum(1 for line in _lines(path) if _is_window_import(_imported_module(line)))
+        if hits:
+            counts[rel] = hits
+    return counts
+
+
+def _window_core_call_counts(files: list[Path]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for path in files:
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        if not _is_window_file(rel):
+            continue
+        hits = sum(
+            1 for line in _lines(path)
+            if _WINDOW_CORE_CALL.search(line) and not line.lstrip().startswith("#")
+        )
+        if hits:
+            counts[rel] = hits
+    return counts
+
+
+def _ratchet_problems(actual: dict[str, int], allowed: dict[str, int], *, grew: str, list_name: str) -> list[Problem]:
+    refresh = "python -m app.architecture_checks --refresh-layer-lists"
+    problems: list[Problem] = []
+    for rel, hits in sorted(actual.items()):
+        limit = allowed.get(rel, 0)
+        if hits > limit:
+            problems.append(Problem(REPO_ROOT / rel, 1, f"{grew} (строк: {hits}, разрешено: {limit})"))
+        elif hits < limit:
+            problems.append(Problem(REPO_ROOT / rel, 1, f"строк стало меньше ({limit} -> {hits}): запишите это в {list_name} командой {refresh}"))
+    for rel in sorted(set(allowed) - set(actual)):
+        problems.append(Problem(REPO_ROOT / rel, 1, f"файл больше не нарушает границу: уберите его из {list_name} командой {refresh}"))
+    return problems
+
+
+def check_layers(files: list[Path]) -> list[Problem]:
+    """Ядро не знает ни окна, ни команд; команды не знают окна."""
+    problems = _ratchet_problems(
+        _core_ui_import_counts(files),
+        _read_counts(CORE_UI_IMPORTS_LIST),
+        grew="ядро не импортирует интерфейс: перенесите код окна в папку ui/ модуля, а общий код — из ui/ в ядро",
+        list_name=CORE_UI_IMPORTS_LIST.name,
+    )
+    for path in files:
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for number, line in enumerate(_lines(path), start=1):
+            module = _imported_module(line)
+            if not module:
+                continue
+            if rel.startswith(CLI_ROOT) and _is_window_import(module):
+                problems.append(Problem(path, number, "команды (src/cli/) не знают про окно"))
+            if (module == "cli" or module.startswith("cli.")) and not (
+                _is_window_file(rel) or rel.startswith((*ASSEMBLY_ROOTS, CLI_ROOT))
+            ):
+                problems.append(Problem(path, number, "ядро не вызывает команды: зависимость идёт только от cli к ядру"))
+    return problems
+
+
+def check_window_gives_commands(files: list[Path]) -> list[Problem]:
+    """Окно ничего не делает само: кнопка даёт команду (cli.bus.CommandBus), в обход команд к ядру не ходит."""
+    problems = _ratchet_problems(
+        _window_core_call_counts(files),
+        _read_counts(WINDOW_CORE_CALLS_LIST),
+        grew="окно обращается к ядру в обход команд: добавьте команду в src/cli/commands/ и вызовите её через commands",
+        list_name=WINDOW_CORE_CALLS_LIST.name,
+    )
+    window_files = [path for path in files if _is_window_file(path.relative_to(REPO_ROOT).as_posix())]
+    # These actions already are commands; no list excuses going around them.
+    problems.extend(_scan_lines(
+        window_files,
+        re.compile(
+            r"\bruntime_feature\.(?:switch_preset|stop_and_exit)\b|\.exit_program\("
+            r"|_feature\.(?:choose_preset|set_profile_enabled|duplicate_profile|delete_profile)\b"
+        ),
+        "это действие уже команда: вызовите её через commands (ui.launch_commands, ui.command_workers)",
+    ))
+    return problems
+
+
+def _read_counts(path: Path) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    if path.exists():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line and not line.startswith("#"):
+                name, _, number = line.rpartition(" ")
+                counts[name.strip()] = int(number)
+    return counts
+
+
+def refresh_layer_lists() -> int:
+    """Writes the lists down. Growth is refused: a list is a debt, not a permission."""
+    files = _python_files()
+    for path, actual, title in (
+        (CORE_UI_IMPORTS_LIST, _core_ui_import_counts(files), "Files of the core that still import the interface"),
+        (WINDOW_CORE_CALLS_LIST, _window_core_call_counts(files), "Files of the window that still reach the core past the commands (src/cli/)"),
+    ):
+        allowed = _read_counts(path)
+        grown = [rel for rel, hits in sorted(actual.items()) if path.exists() and hits > allowed.get(rel, 0)]
+        if grown:
+            print(f"{path.name}: refused, the debt grew in: {', '.join(grown)}")
+            return 1
+        header = (
+            f"# {title}, with the number of such lines.\n"
+            "# Only shrinks. Layers: core <- cli <- window (src/app/ARCHITECTURE.md).\n"
+            "# Regenerate: python -m app.architecture_checks --refresh-layer-lists\n"
+        )
+        path.write_text(header + "".join(f"{rel} {hits}\n" for rel, hits in sorted(actual.items())), encoding="utf-8")
+        print(f"{path.name}: {len(actual)} files, {sum(actual.values())} lines.")
+    return 0
+
+
 def run_checks() -> list[Problem]:
     files = _python_files()
     problems: list[Problem] = []
+    problems.extend(check_layers(files))
+    problems.extend(check_window_gives_commands(files))
     problems.extend(check_removed_legacy_files())
     problems.extend(check_windows_api_stays_in_platform_modules(files))
     problems.extend(
@@ -1918,6 +2073,8 @@ def run_checks() -> list[Problem]:
 def main() -> int:
     if "--refresh-windows-api-list" in sys.argv[1:]:
         return refresh_windows_api_list()
+    if "--refresh-layer-lists" in sys.argv[1:]:
+        return refresh_layer_lists()
     problems = run_checks()
     if problems:
         print("Architecture boundary check failed:")

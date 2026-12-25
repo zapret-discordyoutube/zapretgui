@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from profile.ui.preset_setup_page import PresetSetupPageBase
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 class _Signal:

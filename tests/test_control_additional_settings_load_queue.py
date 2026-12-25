@@ -78,7 +78,7 @@ class ControlAdditionalSettingsLoadQueueTests(unittest.TestCase):
         import inspect
 
         from presets.ui.control.refresh_runtime_state import ModeControlRefreshRuntime
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = ModeControlRefreshRuntime()
         runtime_source = inspect.getsource(ModeControlRefreshRuntime.__init__)

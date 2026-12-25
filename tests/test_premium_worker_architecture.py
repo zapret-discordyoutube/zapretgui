@@ -271,7 +271,7 @@ class PremiumWorkerArchitectureTests(unittest.TestCase):
         page._start_device_info_load_worker.assert_called_once_with()
 
     def test_device_info_load_uses_shared_latest_worker_state(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = PremiumPage.__new__(PremiumPage)
         page._device_info_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -346,7 +346,7 @@ class PremiumWorkerArchitectureTests(unittest.TestCase):
         page._request_open_extend_bot.assert_called_once_with()
 
     def test_open_bot_uses_shared_latest_worker_state(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = PremiumPage.__new__(PremiumPage)
         page._open_bot_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -570,7 +570,7 @@ class PremiumWorkerArchitectureTests(unittest.TestCase):
         self.assertFalse(page._reset_storage_pending)
 
     def test_reset_storage_uses_shared_latest_worker_state(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = PremiumPage.__new__(PremiumPage)
         page._reset_storage_runtime = SimpleNamespace(is_running=Mock(return_value=False))

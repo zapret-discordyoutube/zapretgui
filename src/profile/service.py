@@ -17,7 +17,7 @@ from settings.store import (
     get_user_profiles_revision,
     set_profile_identity_registry,
 )
-from ui.performance_metrics import log_ui_timing_since
+from app.performance_metrics import log_ui_timing_since
 
 from .derived_cache import (
     PresetSourcesCache,

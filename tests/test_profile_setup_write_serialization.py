@@ -38,7 +38,7 @@ class _Runtime:
 class ProfileSetupWriteSerializationTests(unittest.TestCase):
     def test_profile_setup_write_queue_lives_in_queued_worker_state(self) -> None:
         import inspect
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         module_source = inspect.getsource(
@@ -53,7 +53,7 @@ class ProfileSetupWriteSerializationTests(unittest.TestCase):
         cleanup_source = inspect.getsource(ProfileSetupPageBase.cleanup)
 
         self.assertIsInstance(ProfileSetupPageBase._profile_setup_write_state_obj(page), QueuedWorkerState)
-        self.assertIn("from ui.queued_worker_state import QueuedWorkerState", module_source)
+        self.assertIn("from core.background.queued_worker_state import QueuedWorkerState", module_source)
         self.assertIn("_profile_setup_write_state = QueuedWorkerState", init_source)
         self.assertIn("_profile_setup_write_state_obj()", queue_source)
         self.assertIn("state.pop_next()", start_next_source)
@@ -63,7 +63,7 @@ class ProfileSetupWriteSerializationTests(unittest.TestCase):
 
     def test_user_profile_write_queue_lives_in_queued_worker_state(self) -> None:
         import inspect
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = ProfileSetupPageBase.__new__(ProfileSetupPageBase)
         module_source = inspect.getsource(
@@ -79,7 +79,7 @@ class ProfileSetupWriteSerializationTests(unittest.TestCase):
         cleanup_source = inspect.getsource(ProfileSetupPageBase.cleanup)
 
         self.assertIsInstance(ProfileSetupPageBase._user_profile_write_state_obj(page), QueuedWorkerState)
-        self.assertIn("from ui.queued_worker_state import QueuedWorkerState", module_source)
+        self.assertIn("from core.background.queued_worker_state import QueuedWorkerState", module_source)
         self.assertIn("_user_profile_write_state = QueuedWorkerState", init_source)
         self.assertIn("_user_profile_write_state_obj()", queue_source)
         self.assertIn("state.pop_next()", pop_source)

@@ -21,8 +21,8 @@ from ui.pages.about_page_tabs_build import build_about_page_tabs
 from app.state_store import AppUiState, MainWindowStateStore
 from donater.premium_display import TIER_UNKNOWN, PremiumDisplay, premium_display_from_ui_state
 from app.ui_texts import tr as tr_catalog
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from ui.theme import get_cached_qta_pixmap, get_theme_tokens, get_themed_qta_icon
 from ui.widgets.stagger_float_in import attach_stagger_float_in, skip_float_in
 from ui.navigation.page_tabs import pivot_item_text

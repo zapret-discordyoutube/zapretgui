@@ -1,0 +1,138 @@
+"""E2E: the real program runs (hidden window, its own folder), and everything is done the way an agent does it: by commands.
+
+A command is what a button gives, so this drives the core through the same door as the window. The engine is not started here
+(it needs root and a filtered network): that part is checked on win10 with exe\\zapret-cli.exe.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+PRIVATE = ROOT.parent / "private_zapretgui"
+START_TIMEOUT_S = 60
+
+pytestmark = [
+    pytest.mark.skipif(sys.platform == "win32", reason="the program starts from source only outside Windows"),
+    pytest.mark.skipif(not PRIVATE.is_dir(), reason="needs private_zapretgui for the catalogs of the program"),
+]
+
+
+class Program:
+    def __init__(self, base: Path) -> None:
+        self.root = base / "root"
+        run = base / "run"  # a Unix socket path must be short, so the folder is directly in /tmp
+        run.mkdir(mode=0o700)
+        self.env = {
+            **os.environ,
+            "HOME": str(base), "XDG_RUNTIME_DIR": str(run), "ZAPRET_DEV_ROOT": str(self.root),
+            "PYTHONPATH": str(ROOT / "src"), "QT_QPA_PLATFORM": "offscreen",
+        }
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "prepare_dev_root.py"), str(self.root)], check=True, capture_output=True, env=self.env)
+        self.output = (base / "output.txt").open("wb")
+        self.process = subprocess.Popen([sys.executable, str(ROOT / "src" / "main.py")], env=self.env, stdout=self.output, stderr=subprocess.STDOUT)
+        deadline = time.monotonic() + START_TIMEOUT_S
+        while self.call("version")["code"] == 3:
+            assert self.process.poll() is None, "the program died at start"
+            assert time.monotonic() < deadline, "the program did not open the command channel"
+            time.sleep(0.3)
+
+    def call(self, *words: str) -> dict:
+        done = subprocess.run(
+            [sys.executable, str(ROOT / "src" / "main.py"), "--cli", *words, "--json"], env=self.env, capture_output=True, text=True, timeout=90,
+        )
+        if done.returncode == 3:
+            return {"ok": False, "code": 3, "message": done.stderr.strip(), "data": {}}
+        answer = json.loads(done.stdout)
+        assert answer["code"] == done.returncode
+        return answer
+
+    def preset_text(self) -> str:
+        return self.call("preset", "show")["data"]["source"]
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait(10)
+        self.output.close()
+
+
+@pytest.fixture(scope="module")
+def program():
+    base = Path(tempfile.mkdtemp(prefix="zg-e2e-", dir="/tmp"))
+    running = None
+    try:
+        running = Program(base)
+        yield running
+    finally:
+        if running is not None:
+            running.close()
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_the_program_lives_through_a_whole_session_of_commands(program) -> None:
+    status = program.call("status")["data"]
+    assert status["window_answers"] is True and status["mode"] == "zapret2_mode"
+
+    # a preset: found by a loose name, remembered, seen by status
+    listed = program.call("preset", "list")["data"]
+    assert len(listed["presets"]) > 50 and listed["selected"] == status["preset"]
+    other = next(row["file"] for row in listed["presets"] if not row["selected"] and row["kind"] == "builtin")
+    assert program.call("preset", "select", other)["data"]["preset"] == other
+    assert program.call("status")["data"]["preset"] == other
+    assert program.call("preset", "select", other)["data"]["already"] is True
+    assert program.call("preset", "select", status["preset"])["ok"]
+
+    # a profile: every change is in the text of the preset, which is what the engine reads
+    before = program.preset_text()
+    rows = {row["name"]: row for row in program.call("profile", "list")["data"]["profiles"]}
+    name = "Steam"
+    assert rows[name]["enabled"] is True
+    assert program.call("profile", "off", name)["ok"]
+    off = program.preset_text()
+    assert off != before
+    assert program.call("profile", "on", name)["ok"]
+    rows = {row["name"]: row for row in program.call("profile", "list", name)["data"]["profiles"]}
+    assert rows[name]["enabled"] is True
+    assert program.call("profile", "copy", name)["ok"]
+    assert len(program.call("profile", "list", name)["data"]["profiles"]) == 2
+    for _ in range(2):
+        names = [row["name"] for row in program.call("profile", "list", name)["data"]["profiles"]]
+        assert program.call("profile", "delete", names[-1])["ok"]
+    assert program.call("profile", "list", name)["data"]["profiles"] == []
+    assert program.preset_text().count("--new") == before.count("--new") - 1
+
+    # an unclear name changes nothing
+    text = program.preset_text()
+    refused = program.call("profile", "off", "YouTube")
+    assert refused["code"] == 1 and len(refused["data"]["candidates"]) > 1
+    assert program.preset_text() == text
+
+
+def test_ten_callers_at_once_all_get_their_answer(program) -> None:
+    with ThreadPoolExecutor(10) as pool:
+        answers = list(pool.map(lambda _index: program.call("status"), range(10)))
+    assert all(answer["ok"] for answer in answers)
+
+
+def test_a_start_without_an_engine_ends_with_the_reason_and_the_journal_has_the_command(program) -> None:
+    answer = program.call("start", "--timeout", "40")
+    assert answer["code"] == 1 and answer["data"]["phase"] == "failed" and answer["data"]["last_error"]
+    lines = program.call("log", "300")["data"]["lines"]
+    assert any("⌨ Команда (zapret-cli) «start --timeout 40 --json»: код 1" in line for line in lines)
+
+
+def test_exit_answers_and_then_the_program_is_gone(program) -> None:
+    assert program.call("exit")["ok"]
+    assert program.process.wait(20) == 0
+    assert program.call("status")["code"] == 3

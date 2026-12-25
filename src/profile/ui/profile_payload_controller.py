@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QTimer
 
 from log.log import log
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 
 
 PROFILE_PAYLOAD_PRESET_SWITCH_RELOAD_DELAY_MS = 180

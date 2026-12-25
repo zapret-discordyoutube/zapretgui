@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from profile.profile_setup_loader import ProfileListFileLoadResult
 from profile.ui.profile_setup_page import ProfileSetupPageBase
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class _Signal:

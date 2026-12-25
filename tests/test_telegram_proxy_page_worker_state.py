@@ -8,8 +8,8 @@ from telegram_proxy.ui.worker_state import (
     TelegramProxyPageQueuedWorkerState,
     TelegramProxyPageWorkerState,
 )
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 class TelegramProxyPageWorkerStateTests(unittest.TestCase):

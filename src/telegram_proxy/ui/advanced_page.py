@@ -18,7 +18,7 @@ from telegram_proxy.ui.text_plan import TELEGRAM_PROXY_SETTINGS_TEXT
 from telegram_proxy.ui.upstream_workflow import handle_upstream_preset_changed, handle_upstream_toggle
 from ui.accessibility import set_breadcrumb_accessibility
 from ui.fluent_widgets import enable_setting_card_group_auto_height
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 from utils.qt_signal_links import disconnect_link
 

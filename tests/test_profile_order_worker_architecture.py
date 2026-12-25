@@ -64,7 +64,7 @@ class ProfileOrderWorkerArchitectureTests(unittest.TestCase):
     def test_profile_order_list_rebuilds_visible_rows_through_worker(self) -> None:
         import profile.ui.profile_order_list as order_list_module
         from profile.ui.profile_order_list import ProfileOrderList
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileOrderList.__new__(ProfileOrderList)
         page._view_state_runtime = Mock()
@@ -92,7 +92,7 @@ class ProfileOrderWorkerArchitectureTests(unittest.TestCase):
 
     def test_profile_order_load_queue_uses_shared_latest_worker_state(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._order_load_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -124,7 +124,7 @@ class ProfileOrderWorkerArchitectureTests(unittest.TestCase):
 
     def test_profile_order_move_queue_uses_shared_queued_worker_state(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._order_move_runtime = SimpleNamespace(is_running=Mock(return_value=False))

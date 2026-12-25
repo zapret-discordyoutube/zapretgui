@@ -11,7 +11,7 @@ from PyQt6.QtCore import QTimer
 
 from app.page_names import PageName
 from donater.premium_display import premium_display_from_ui_state
-from ui.launch_control import launch_phase_from_state
+from winws_runtime.launch_control import launch_phase_from_state
 from ui.launch_title_badge import LaunchTitleBadge
 from ui.navigation.text_sync import resolve_ui_language
 from ui.subscription_title_badge import SubscriptionTitleBadge

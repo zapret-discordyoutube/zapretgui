@@ -80,7 +80,7 @@ class StatusMessageContractTests(unittest.TestCase):
         import inspect
 
         from main.window_actions import WindowActionsMixin
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         class Window(WindowActionsMixin):
             pass

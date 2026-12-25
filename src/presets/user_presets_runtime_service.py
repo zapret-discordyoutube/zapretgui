@@ -10,10 +10,10 @@ from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
 
 from log.log import log
 from presets.icon_color import normalize_preset_icon_color
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.performance_metrics import log_ui_timing_since
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from app.performance_metrics import log_ui_timing_since
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 def _log_user_presets_timing(label: str, started_at: float, *, extra: str = "") -> None:

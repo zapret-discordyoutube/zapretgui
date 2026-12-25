@@ -134,46 +134,29 @@ class UserPresetActivationGuardTests(unittest.TestCase):
         page._request_preset_activation.assert_not_called()
         page._show_error.assert_not_called()
 
-    def test_feature_worker_skips_duplicate_selected_preset_activation(self) -> None:
+    def test_choosing_the_stored_preset_again_does_not_activate_it(self) -> None:
         feature = PresetsFeature()
 
         with (
             patch.object(PresetsFeature, "get_stored_source_preset_file_name", return_value="Default.txt"),
             patch.object(PresetsFeature, "activate_preset_file") as activate_preset_file,
         ):
-            worker = feature.create_preset_activate_worker(
-                1,
-                launch_method="zapret2_mode",
-                file_name="default.TXT",
-                display_name="Default",
-                activate_error_level="error",
-                activate_error_mode="friendly",
-            )
-            result = worker._activate_preset(file_name="default.TXT", display_name="Default")
+            result = feature.choose_preset("zapret2_mode", "default.TXT")
 
         activate_preset_file.assert_not_called()
-        self.assertTrue(result.ok)
-        self.assertEqual(result.activated_file_name, "Default.txt")
+        self.assertEqual(result, ("Default.txt", True))
 
-    def test_feature_worker_still_activates_when_duplicate_guard_cannot_read_selection(self) -> None:
+    def test_choosing_still_activates_when_the_stored_choice_cannot_be_read(self) -> None:
         feature = PresetsFeature()
 
         with (
             patch.object(PresetsFeature, "get_stored_source_preset_file_name", side_effect=RuntimeError("settings busy")),
             patch.object(PresetsFeature, "activate_preset_file") as activate_preset_file,
         ):
-            worker = feature.create_preset_activate_worker(
-                1,
-                launch_method="zapret2_mode",
-                file_name="Other.txt",
-                display_name="Other",
-                activate_error_level="error",
-                activate_error_mode="friendly",
-            )
-            result = worker._activate_preset(file_name="Other.txt", display_name="Other")
+            result = feature.choose_preset("zapret2_mode", "Other.txt")
 
         activate_preset_file.assert_called_once_with("zapret2_mode", "Other.txt")
-        self.assertTrue(result.ok)
+        self.assertEqual(result, ("Other.txt", False))
 
 
 if __name__ == "__main__":

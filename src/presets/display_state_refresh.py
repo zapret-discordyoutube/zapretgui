@@ -6,8 +6,8 @@ from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal
 
 from log.log import log
 from settings.mode import is_preset_launch_method, normalize_launch_method
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class PresetProfileStrategySummaryWorker(QThread):

@@ -8,14 +8,14 @@ import unittest
 SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
 
 ALLOWED_UI_IMPORTS = {
-    "ui.latest_value_worker_state",
+    "core.background.latest_value_worker_state",
     "app.ui_texts",
-    "ui.one_shot_worker_runtime",
-    "ui.queued_worker_state",
+    "core.background.one_shot_worker_runtime",
+    "core.background.queued_worker_state",
     # Инфраструктура запуска воркеров, а не страницы: гейт параллелизма и
     # проверка потокового контракта.
-    "ui.background_worker_gate",
-    "ui.ui_thread_guard",
+    "core.background.background_worker_gate",
+    "core.background.ui_thread_guard",
 }
 
 

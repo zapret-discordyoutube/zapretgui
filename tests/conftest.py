@@ -333,7 +333,7 @@ def _background_worker_gate_reset():
     очередь вместо старта."""
     yield
     try:
-        from ui.background_worker_gate import reset_background_worker_gate
+        from core.background.background_worker_gate import reset_background_worker_gate
     except ImportError:
         return
     reset_background_worker_gate(None)

@@ -195,7 +195,7 @@ class WorkerRuntimeStopTests(unittest.TestCase):
     def test_stop_reports_forced_termination(self) -> None:
         from unittest.mock import Mock
 
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         runtime = OneShotWorkerRuntime()
         hung = Mock()

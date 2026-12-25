@@ -37,8 +37,8 @@ from blockcheck.ui.helpers import (
     collect_extra_domains,
     remove_domain_chip,
 )
-from ui.performance_metrics import log_ui_timing_since
-from blockcheck.page_run_workflow import (
+from app.performance_metrics import log_ui_timing_since
+from blockcheck.ui.page_run_workflow import (
     request_blockcheck_stop,
     reset_blockcheck_running_ui,
     start_blockcheck_page_run,
@@ -49,10 +49,10 @@ from ui.widgets.log_report_view import LogReport
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.combo_accessibility import set_combo_items_accessibility
 from ui.segmented_accessibility import set_segmented_items_accessibility
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 from ui.latest_worker_lane import LatestWorkerLane
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from app.ui_texts import tr as tr_catalog
 
 from qfluentwidgets import (

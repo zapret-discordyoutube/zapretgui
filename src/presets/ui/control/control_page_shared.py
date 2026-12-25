@@ -4,11 +4,11 @@ from PyQt6.QtCore import QTimer
 from typing import TYPE_CHECKING
 
 from presets.ui.control.control_page_runtime_shared import set_toggle_checked
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 if TYPE_CHECKING:
     from app.state_store import MainWindowStateStore
-    from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+    from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 # Блоки настроек главной страницы. Они лежат ниже края окна и собираются
@@ -36,7 +36,7 @@ _TOUR_TARGET_BLOCKS = {
 class ControlPageActionMixin:
     """Общие действия для страниц управления.
 
-    Сами пуск и остановка живут в едином пульте ui.launch_control.LaunchControl:
+    Сами пуск и остановка живут в едином пульте winws_runtime.launch_control.LaunchControl:
     страница только передаёт ему нажатия.
     """
 
@@ -123,7 +123,7 @@ class ControlPageActionMixin:
     def _ensure_external_open_url_runtime(self) -> OneShotWorkerRuntime:
         runtime = self.__dict__.get("_external_open_url_runtime")
         if runtime is None:
-            from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+            from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
             runtime = OneShotWorkerRuntime()
             self._external_open_url_runtime = runtime

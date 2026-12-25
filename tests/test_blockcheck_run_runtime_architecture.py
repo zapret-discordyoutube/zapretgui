@@ -2,9 +2,9 @@ import inspect
 import unittest
 from unittest.mock import Mock
 
-from blockcheck import page_run_workflow
+from blockcheck.ui import page_run_workflow
 from blockcheck.ui.page import BlockcheckPage
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class BlockcheckRunRuntimeArchitectureTest(unittest.TestCase):

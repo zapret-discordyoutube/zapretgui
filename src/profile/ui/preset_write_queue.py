@@ -5,7 +5,7 @@ from PyQt6.QtCore import QTimer
 from qfluentwidgets import InfoBar
 
 from log.log import log
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 class PresetWriteQueue:

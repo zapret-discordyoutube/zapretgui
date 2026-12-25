@@ -6,7 +6,7 @@ from typing import Any, Callable, Protocol
 
 from log.log import log
 from presets.user_presets_page_plans import UserPresetListPlan, build_preset_rows_plan
-from ui.performance_metrics import log_ui_timing
+from app.performance_metrics import log_ui_timing
 
 
 @dataclass(frozen=True, slots=True)

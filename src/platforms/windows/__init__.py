@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from platforms.base import Cap, Platform
 from platforms.windows.autostart import WindowsGuiAutostart
+from platforms.windows.command_channel import WindowsCommandChannel
 from platforms.windows.desktop import WindowsDesktop
 from platforms.windows.dns_adapters import WindowsDns
 from platforms.windows.engine import WindowsEngine
@@ -37,6 +38,7 @@ PLATFORM = Platform(
     updates=WindowsUpdates(),
     engine=WindowsEngine(),
     working_set=WindowsWorkingSet(),
+    command_channel=WindowsCommandChannel(),
     capabilities=frozenset(
         {
             Cap.BFE,

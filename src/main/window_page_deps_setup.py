@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-def build_window_page_deps_sources(*, features, state, page_actions, launch_control=None) -> PageDepsSources:
+def build_window_page_deps_sources(*, features, state, page_actions, launch_control=None, commands=None) -> PageDepsSources:
     from ui.page_deps.common import PageDepsSources
 
     return PageDepsSources(
@@ -26,6 +26,7 @@ def build_window_page_deps_sources(*, features, state, page_actions, launch_cont
         ui_state_store=state.ui,
         actions={
             "after_launch_method_changed": page_actions.after_launch_method_changed,
+            "commands": commands,
             "launch_control": launch_control,
             "notify": page_actions.notify,
             "on_animations_changed": page_actions.on_animations_changed,
@@ -52,7 +53,7 @@ def build_window_page_deps_sources(*, features, state, page_actions, launch_cont
     )
 
 
-def attach_window_ui_root(window, *, features, state, page_actions) -> None:
+def attach_window_ui_root(window, *, features, state, page_actions, commands) -> None:
     import time as _time
 
     from main.runtime_state import log_startup_metric as emit_startup_metric
@@ -72,6 +73,7 @@ def attach_window_ui_root(window, *, features, state, page_actions) -> None:
         features=features,
         state=state,
         page_actions=page_actions,
+        commands=commands,
     )
     runtime_bootstrap_deps = WindowRuntimeBootstrapDeps(
         runtime_feature=features.runtime,
@@ -90,6 +92,7 @@ def attach_window_ui_root(window, *, features, state, page_actions) -> None:
             state=state,
             page_actions=page_actions,
             launch_control=launch_control,
+            commands=commands,
         ),
         runtime_bootstrap_deps,
     )
@@ -99,10 +102,12 @@ def attach_window_ui_root(window, *, features, state, page_actions) -> None:
     )
 
 
-def _build_window_launch_control(window, *, features, state, page_actions):
-    """Один пульт пуска/остановки на окно: для страниц, заголовка и трея."""
+def _build_window_launch_control(window, *, features, state, page_actions, commands):
+    """Пульт пуска/остановки отдаётся ядру; страницы, заголовок и трей получают кнопки, которые дают команды."""
     from app.page_names import PageName
-    from ui.launch_control import build_launch_control
+    from ui.command_workers import preset_activate_worker_factory
+    from ui.launch_commands import LaunchCommands
+    from winws_runtime.launch_control import build_launch_control
 
     def _stop_conflicting_checks() -> bool:
         from ui.window_adapter import send_page_command
@@ -117,7 +122,7 @@ def _build_window_launch_control(window, *, features, state, page_actions):
             )
         )
 
-    launch_control = build_launch_control(
+    core_control = build_launch_control(
         runtime_feature=features.runtime,
         ui_state_store=state.ui,
         stop_conflicting_checks=_stop_conflicting_checks,
@@ -125,8 +130,18 @@ def _build_window_launch_control(window, *, features, state, page_actions):
         request_exit=page_actions.request_exit,
         parent=window,
     )
-    features.tray.configure(launch_control=launch_control)
-    return launch_control
+    features.runtime.configure_launch_control(core_control)
+    launch_commands = LaunchCommands(
+        commands=commands,
+        launch_control=core_control,
+        set_status=page_actions.set_status,
+        parent=window,
+    )
+    features.tray.configure(
+        launch_control=launch_commands,
+        create_preset_activate_worker=preset_activate_worker_factory(commands),
+    )
+    return launch_commands
 
 
 __all__ = ["attach_window_ui_root", "build_window_page_deps_sources"]

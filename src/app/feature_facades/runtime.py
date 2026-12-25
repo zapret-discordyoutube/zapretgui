@@ -30,6 +30,7 @@ class RuntimeFeature:
     objects: RuntimeObjects = field(init=False)
     events: RuntimeEvents = field(init=False)
     commands: RuntimeCommandPort = field(init=False)
+    launch_control: Any = field(init=False, default=None)  # winws_runtime.launch_control.LaunchControl
 
     def __post_init__(
         self,
@@ -91,6 +92,9 @@ class RuntimeFeature:
 
     def init_launch_runtime_api(self) -> None:
         self.commands.init_launch_runtime_api()
+
+    def configure_launch_control(self, control) -> None:
+        self.launch_control = control
 
     def configure_notifications(self, *, notify) -> None:
         self.ui_port.configure_notifications(notify=notify)

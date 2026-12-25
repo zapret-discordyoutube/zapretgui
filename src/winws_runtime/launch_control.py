@@ -1,9 +1,10 @@
 """Единый пульт «запустить / остановить Zapret».
 
 Одна дверь для всех мест, где пользователь включает или выключает обход:
-точка в карточке «Статус работы», метка статуса в заголовке окна и меню трея.
-Пульт сам ничего не запускает — он вызывает готовые команды runtime_feature,
-а текущую фазу читает из общего UI-store. Логика «подождать, пока движок
+точка в карточке «Статус работы», метка статуса в заголовке окна, меню трея,
+zapret-cli. Нажимать на него можно только командами (cli.commands.launch): кнопки окна отдают
+те же команды. Пульт — часть ядра и окна не знает. Сам он ничего не запускает:
+вызывает готовые команды runtime_feature, а текущую фазу читает из общего UI-store. Логика «подождать, пока движок
 будет готов» и «сначала остановить подбор стратегии» живёт только здесь.
 """
 
@@ -39,24 +40,6 @@ def launch_phase_from_state(state) -> str:
         getattr(state, "launch_phase", ""),
         bool(getattr(state, "launch_running", False)),
     )
-
-
-# Цвет точки состояния — одинаковый в карточке, в заголовке окна и в трее.
-PHASE_COLOR_RUNNING = "#6ccb5f"
-PHASE_COLOR_BUSY = "#f5a623"
-PHASE_COLOR_FAILED = "#ff6b6b"
-
-
-def phase_color(phase: str) -> str | None:
-    """Цвет точки для фазы; None — остановлен (точки нет или она серая)."""
-    normalized = normalize_launch_phase(phase)
-    if normalized == "running":
-        return PHASE_COLOR_RUNNING
-    if normalized in BUSY_LAUNCH_PHASES:
-        return PHASE_COLOR_BUSY
-    if normalized == "failed":
-        return PHASE_COLOR_FAILED
-    return None
 
 
 def mode_label_for_launch_method(method: str) -> str:
@@ -164,7 +147,10 @@ class LaunchControl(QObject):
     def stop_and_exit(self) -> None:
         log("Остановка winws и закрытие программы...", "INFO")
         self._cancel_retry()
-        self._request_exit(stop_dpi=True)
+        self.exit_program(stop_dpi=True)
+
+    def exit_program(self, *, stop_dpi: bool) -> None:
+        self._request_exit(stop_dpi=bool(stop_dpi))
 
     # ---- ожидание готовности движка -----------------------------------
 
@@ -270,6 +256,5 @@ __all__ = [
     "launch_phase_from_state",
     "mode_label_for_launch_method",
     "normalize_launch_phase",
-    "phase_color",
     "toggle_action_for_phase",
 ]

@@ -5,7 +5,7 @@ import time
 from app.page_names import PageName
 from log.log import log
 from main.post_startup_gate import bind_startup_gate, is_startup_host_alive
-from ui.performance_metrics import log_ui_timing_since
+from app.performance_metrics import log_ui_timing_since
 
 
 TELEGRAM_PROXY_PAGE_WARMUP_DELAY_MS = 3_000

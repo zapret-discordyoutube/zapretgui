@@ -62,7 +62,7 @@ class PresetSummaryRefreshRuntimeTests(unittest.TestCase):
 
     def test_summary_refresh_queue_lives_in_latest_worker_state(self) -> None:
         from presets.display_state_refresh import PresetProfileStrategySummaryRefreshRuntime
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = PresetProfileStrategySummaryRefreshRuntime.__new__(
             PresetProfileStrategySummaryRefreshRuntime

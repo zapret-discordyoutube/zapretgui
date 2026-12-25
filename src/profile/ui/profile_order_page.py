@@ -10,10 +10,10 @@ from profile.ui.profile_order_list import ProfileOrderList
 from PyQt6.QtCore import QTimer
 from qfluentwidgets import BodyLabel, BreadcrumbBar, InfoBar
 from settings.mode import ZAPRET1_MODE, ZAPRET2_MODE
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 from app.ui_texts import tr as tr_catalog
 from ui.accessibility import set_breadcrumb_accessibility, set_state_text
 

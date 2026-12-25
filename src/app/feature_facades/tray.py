@@ -5,8 +5,8 @@ from typing import Any
 
 from PyQt6.QtCore import QTimer
 
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 @dataclass(slots=True, weakref_slot=True)  # QTimer.singleShot держит слабую ссылку на владельца метода
@@ -17,6 +17,7 @@ class TrayFeature:
     _presets_feature: Any = None
     _ui_state_store: Any = None
     _launch_control: Any = None
+    _create_preset_activate_worker: Any = None
     _ui_state_unsubscribe: Any = None
     _preset_snapshot: Any = None
     _preset_snapshot_runtime: OneShotWorkerRuntime = field(default_factory=OneShotWorkerRuntime)
@@ -35,13 +36,17 @@ class TrayFeature:
 
         return tray_commands
 
-    def configure(self, *, notify=None, log_startup_metric=None, launch_control=None) -> None:
+    def configure(
+        self, *, notify=None, log_startup_metric=None, launch_control=None, create_preset_activate_worker=None
+    ) -> None:
         if notify is not None:
             self._notify = notify
         if log_startup_metric is not None:
             self._log_startup_metric = log_startup_metric
         if launch_control is not None:
             self._launch_control = launch_control
+        if create_preset_activate_worker is not None:
+            self._create_preset_activate_worker = create_preset_activate_worker
 
     def init(self) -> None:
         self._init_manager()
@@ -135,39 +140,26 @@ class TrayFeature:
 
     # ---- пуск и остановка ---------------------------------------------
 
-    def toggle_dpi(self) -> None:
-        control = self._launch_control
-        if control is not None:
-            control.toggle()
-            return
-        from ui.launch_control import toggle_action_for_phase
+    # Меню трея — тоже кнопки окна: пульт (ui.launch_commands) отдаёт команды программы.
 
-        action = toggle_action_for_phase(self.launch_phase())
-        if action == "start":
-            self._runtime_feature.start()
-        elif action == "stop":
-            self._runtime_feature.stop()
+    def toggle_dpi(self) -> None:
+        if self._launch_control is not None:
+            self._launch_control.toggle()
 
     def start_dpi(self) -> None:
         if self._launch_control is not None:
             self._launch_control.start()
-        else:
-            self._runtime_feature.start()
 
     def stop_dpi(self) -> None:
         if self._launch_control is not None:
             self._launch_control.stop()
-        else:
-            self._runtime_feature.stop()
 
     def restart_dpi(self) -> None:
         if self._launch_control is not None:
             self._launch_control.restart()
-        else:
-            self._runtime_feature.restart()
 
     def launch_phase(self) -> str:
-        from ui.launch_control import launch_phase_from_state, normalize_launch_phase
+        from winws_runtime.launch_control import launch_phase_from_state, normalize_launch_phase
 
         store = self._ui_state_store
         if store is not None:
@@ -270,7 +262,7 @@ class TrayFeature:
 
     def activate_preset(self, file_name: str, display_name: str) -> bool:
         snapshot = self._preset_snapshot
-        if self._presets_feature is None or snapshot is None or not snapshot.launch_method:
+        if self._create_preset_activate_worker is None or snapshot is None or not snapshot.launch_method:
             return False
         if snapshot.is_selected(file_name):
             return False
@@ -285,7 +277,7 @@ class TrayFeature:
         )
         self._push_launch_status()
         self._preset_activate_runtime.start_qthread_worker(
-            worker_factory=lambda request_id: self._presets_feature.create_preset_activate_worker(
+            worker_factory=lambda request_id: self._create_preset_activate_worker(
                 request_id,
                 launch_method=method,
                 file_name=str(file_name or ""),

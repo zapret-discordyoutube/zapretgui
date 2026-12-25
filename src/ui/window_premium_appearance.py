@@ -23,7 +23,7 @@ class WindowPremiumAppearance:
         ui_state_store,
         create_reset_worker: Callable[[], object],
     ) -> None:
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         self._window = window
         self._ui_state_store = ui_state_store

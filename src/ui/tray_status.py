@@ -5,7 +5,8 @@ from __future__ import annotations
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter
 
-from ui.launch_control import mode_label_for_launch_method, normalize_launch_phase, phase_color
+from ui.launch_colors import phase_color
+from winws_runtime.launch_control import mode_label_for_launch_method, normalize_launch_phase
 from ui.tray_menu.model import tray_status_text
 
 try:

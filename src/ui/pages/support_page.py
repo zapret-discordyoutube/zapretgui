@@ -7,8 +7,8 @@ from PyQt6.QtCore import QTimer
 from qfluentwidgets import InfoBar, PrimaryPushSettingCard, PushSettingCard, SettingCardGroup
 
 from app.ui_texts import tr as tr_catalog
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from ui.pages.support_page_accessibility import apply_support_page_accessibility
 from ui.theme import get_theme_tokens, get_themed_qta_icon
 

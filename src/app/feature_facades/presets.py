@@ -375,6 +375,21 @@ class PresetsFeature:
     def activate_preset_file(self, launch_method: str, file_name: str):
         return self._commands().activate_preset_file(launch_method, file_name, preset_services=self._preset_services())
 
+    def choose_preset(self, launch_method: str, file_name: str) -> tuple[str, bool]:
+        """Выбор пресета человеком: (имя файла, был ли он уже выбран)."""
+        wanted = str(file_name or "").strip()
+        try:
+            # Сохранённый выбор, а не действующий: если выбранный файл
+            # пропал и работает запасной пресет, щелчок по запасному
+            # должен закрепить его, а не считаться «уже выбран».
+            stored = str(self.get_stored_source_preset_file_name(launch_method) or "")
+        except Exception:
+            stored = ""
+        if stored and stored.casefold() == wanted.casefold():
+            return stored, True
+        self.activate_preset_file(launch_method, wanted)
+        return wanted, False
+
     def connect_preset_signals(self, launch_method: str, **callbacks) -> None:
         return self._commands().connect_preset_signals(launch_method, preset_services=self._preset_services(), **callbacks)
 
@@ -773,75 +788,6 @@ class PresetsFeature:
             _reset_all_presets,
             action=action,
             file_path=file_path,
-            parent=parent,
-        )
-
-    def create_preset_activate_worker(
-        self,
-        request_id: int,
-        *,
-        launch_method: str,
-        file_name: str,
-        display_name: str,
-        activate_error_level: str,
-        activate_error_mode: str,
-        parent=None,
-    ):
-        from presets.user_presets_action_results import UserPresetActivationResult
-        from presets.user_presets_action_workers import UserPresetActivateWorker
-
-        def _activate_preset(*, file_name: str, display_name: str) -> UserPresetActivationResult:
-            preset_file_name = str(file_name or "").strip()
-            preset_display_name = str(display_name or preset_file_name).strip() or preset_file_name
-            try:
-                try:
-                    # Сохранённый выбор, а не действующий: если выбранный файл
-                    # пропал и работает запасной пресет, щелчок по запасному
-                    # должен закрепить его, а не считаться «уже выбран».
-                    selected_file_name = self.get_stored_source_preset_file_name(launch_method)
-                except Exception:
-                    selected_file_name = ""
-                if selected_file_name and selected_file_name.casefold() == preset_file_name.casefold():
-                    return UserPresetActivationResult(
-                        ok=True,
-                        log_level="DEBUG",
-                        log_message=f"Пресет '{preset_display_name}' уже выбран",
-                        infobar_level=None,
-                        infobar_title="",
-                        infobar_content="",
-                        activated_file_name=selected_file_name,
-                    )
-                self.activate_preset_file(launch_method, preset_file_name)
-                return UserPresetActivationResult(
-                    ok=True,
-                    log_level="INFO",
-                    log_message=f"Активирован пресет '{preset_display_name}'",
-                    infobar_level=None,
-                    infobar_title="",
-                    infobar_content="",
-                    activated_file_name=preset_file_name,
-                )
-            except Exception as exc:
-                content = (
-                    f"Не удалось активировать пресет '{preset_display_name}'"
-                    if str(activate_error_mode or "") == "friendly"
-                    else f"Ошибка: {exc}"
-                )
-                return UserPresetActivationResult(
-                    ok=False,
-                    log_level="ERROR",
-                    log_message=f"Ошибка активации пресета: {exc}",
-                    infobar_level=activate_error_level,
-                    infobar_title="Ошибка",
-                    infobar_content=content,
-                    activated_file_name=None,
-                )
-
-        return UserPresetActivateWorker(
-            request_id,
-            _activate_preset,
-            file_name=file_name,
-            display_name=display_name,
             parent=parent,
         )
 

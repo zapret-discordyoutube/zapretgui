@@ -52,7 +52,7 @@ import hosts.commands as hosts_commands
 import log.commands as log_commands
 from log.ui.page import LogsPage
 import blockcheck.page_runtime as blockcheck_page_runtime
-import blockcheck.page_run_workflow as blockcheck_page_run_workflow
+import blockcheck.ui.page_run_workflow as blockcheck_page_run_workflow
 import blockcheck.worker as blockcheck_worker
 from blockcheck.ui.page import BlockcheckPage
 from blockcheck.ui.strategy_scan_page import StrategyScanPage
@@ -63,7 +63,7 @@ import donater.ui.pairing_workflow as premium_ui_pairing_workflow
 import donater.ui.page_plans as premium_page_plans
 from donater.ui.page import PremiumPage
 import donater.ui.page_lifecycle as premium_page_lifecycle
-from settings.dpi.page import DpiSettingsPage
+from settings.ui.dpi_page import DpiSettingsPage
 from ui.pages.about_page import AboutPage
 from ui.pages.appearance_page import AppearancePage
 from ui.pages.base_page import BasePage
@@ -1837,7 +1837,7 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
     def test_profile_folder_action_queue_uses_shared_queued_worker_state(self) -> None:
         from types import SimpleNamespace
 
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = PresetSetupPageBase.__new__(PresetSetupPageBase)
         page._profile_folder_action_runtime = SimpleNamespace(is_running=lambda: False)
@@ -1942,7 +1942,7 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
 
     def test_profile_list_filter_rebuild_runs_through_worker_runtime(self) -> None:
         import profile.ui.profiles_list as profiles_list_module
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         page = ProfilesList.__new__(ProfilesList)
         page._view_state_runtime = Mock()
@@ -3362,8 +3362,8 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertIn("self._build_manage_tab", switch_source)
 
     def test_common_one_shot_worker_runtime_is_used_by_shared_pages(self) -> None:
-        self.assertIsNotNone(importlib.util.find_spec("ui.one_shot_worker_runtime"))
-        runtime = importlib.import_module("ui.one_shot_worker_runtime")
+        self.assertIsNotNone(importlib.util.find_spec("core.background.one_shot_worker_runtime"))
+        runtime = importlib.import_module("core.background.one_shot_worker_runtime")
 
         runtime_source = inspect.getsource(runtime)
         hosts_source = inspect.getsource(HostsPage)

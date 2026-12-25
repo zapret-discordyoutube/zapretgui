@@ -9,7 +9,7 @@ from PyQt6.QtCore import QFileSystemWatcher, QTimer, QObject, QThread, pyqtSigna
 
 from settings.mode import is_preset_launch_method, normalize_launch_method
 from log.log import log
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 PRESET_SWITCH_REFRESH_DEBOUNCE_MS = 180

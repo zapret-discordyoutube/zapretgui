@@ -10,7 +10,7 @@ from main.post_startup_gate import bind_startup_gate, is_startup_host_alive
 from main.post_startup_threading import enqueue_subsystem_task, schedule_after
 from settings.mode import ZAPRET2_MODE, is_preset_launch_method, normalize_launch_method
 from ui.navigation_pages import resolve_preset_setup_page_for_method, resolve_profile_setup_page_for_method
-from ui.performance_metrics import log_ui_timing_since
+from app.performance_metrics import log_ui_timing_since
 
 
 DEFAULT_PROFILE_WARMUP_METHOD = ZAPRET2_MODE

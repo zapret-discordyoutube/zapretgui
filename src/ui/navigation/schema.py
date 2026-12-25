@@ -221,7 +221,7 @@ PAGE_ROUTE_SPECS: dict[PageName, PageRouteSpec] = {
     ),
     PageName.DPI_SETTINGS: PageRouteSpec(
         page_name=PageName.DPI_SETTINGS,
-        module_name="settings.dpi.page",
+        module_name="settings.ui.dpi_page",
         class_name="DpiSettingsPage",
         route_key="DpiSettingsPage",
         is_top_level=True,

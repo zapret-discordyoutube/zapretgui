@@ -9,7 +9,7 @@ from PyQt6.QtGui import QColor
 
 from .base_page import BasePage
 import settings.appearance as appearance_settings
-from ui.performance_metrics import log_ui_timing_since
+from app.performance_metrics import log_ui_timing_since
 from ui.pages.appearance_page_lower_build import (
     build_holiday_sections,
     build_opacity_section,
@@ -36,9 +36,9 @@ from ui.fluent_widgets import (
     insert_widget_into_setting_card_group,
     refresh_setting_card_group_height,
 )
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from app.state_store import AppUiState, MainWindowStateStore
 from ui.theme import get_cached_qta_pixmap, get_theme_tokens
 from ui.accessibility import set_control_accessibility, set_state_text

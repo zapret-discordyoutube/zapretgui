@@ -23,8 +23,8 @@ from donater.ui.pairing_workflow import (
     apply_pair_code_result_ui,
     apply_pair_code_start_ui,
 )
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.message_box_accessibility import set_message_box_button_accessibility
 from donater.ui.page_lifecycle import (
     activate_premium_page,

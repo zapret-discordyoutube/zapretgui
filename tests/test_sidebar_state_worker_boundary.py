@@ -8,7 +8,7 @@ class SidebarStateWorkerBoundaryTests(unittest.TestCase):
     def test_sidebar_expanded_state_save_goes_through_program_settings_feature(self) -> None:
         from app.feature_facades.program_settings import ProgramSettingsFeature
         import program_settings.workers as workers
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
         import ui.navigation.sidebar_builder as sidebar_builder
         from ui.window_bootstrap_runtime import WindowRuntimeBootstrapDeps, initialize_build_ui_state
         from ui.window_ui_session import WindowUiSession

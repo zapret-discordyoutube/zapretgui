@@ -21,7 +21,7 @@ class ControlTopSummaryWorkerQueueTests(unittest.TestCase):
         self.assertNotIn("self.top_summary_start_scheduled = False", init_source)
 
     def test_preset_switch_delayed_reloads_use_shared_latest_worker_state(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = create_refresh_runtime()
         runtime_source = inspect.getsource(ModeControlRefreshRuntime.__init__)
@@ -61,7 +61,7 @@ class ControlTopSummaryWorkerQueueTests(unittest.TestCase):
                 self.assertIn("take_pending_for_scheduled_start", run_additional_source)
 
     def test_top_summary_profile_retry_state_lives_in_refresh_runtime(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = create_refresh_runtime()
         runtime_source = inspect.getsource(ModeControlRefreshRuntime.__init__)
@@ -88,7 +88,7 @@ class ControlTopSummaryWorkerQueueTests(unittest.TestCase):
                 self.assertIn("top_summary_profile_retry_state.reset()", loaded_source)
 
     def test_preset_apply_delayed_reloads_use_shared_latest_worker_state(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = create_refresh_runtime()
         runtime_source = inspect.getsource(ModeControlRefreshRuntime.__init__)

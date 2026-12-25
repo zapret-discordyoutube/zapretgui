@@ -8,7 +8,7 @@ from qfluentwidgets import FluentIcon
 
 from presets.ui.common.user_presets_accessibility import apply_user_presets_accessibility
 from ui.fluent_widgets import set_tooltip
-from ui.performance_metrics import log_ui_timing
+from app.performance_metrics import log_ui_timing
 
 
 def set_widget_text_if_changed(widget, text: str) -> bool:

@@ -36,8 +36,8 @@ from updater.ui.settings_build import (
     build_servers_settings_section,
     build_servers_telegram_section,
 )
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.widgets.win11_controls import Win11ToggleRow
 from qfluentwidgets import (
     CaptionLabel, FluentIcon, PushSettingCard, SettingCardGroup, InfoBar,

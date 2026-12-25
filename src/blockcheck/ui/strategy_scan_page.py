@@ -44,10 +44,10 @@ from blockcheck.ui.strategy_scan_page_runtime_helpers import (
     apply_language_plan_ui,
     set_support_status,
 )
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.log_limits import BLOCKCHECK_LOG_VIEW_MAX_LINES
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from log.log_limits import BLOCKCHECK_LOG_VIEW_MAX_LINES
 from ui.widgets.log_report_view import LogReport
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.popup_menu import exec_popup_menu
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.combo_accessibility import set_combo_items_accessibility

@@ -513,6 +513,37 @@ def run_show_watcher(callback: Callable[[], None], wait_fn: Callable[[], int]) -
     return thread
 
 
+class CommandConnection(Protocol):
+    """One caller of a command: a plain byte stream."""
+
+    def recv(self, size: int) -> bytes:
+        """Up to ``size`` bytes; empty when the caller is gone."""
+
+    def send(self, data: bytes) -> None:
+        """Sends everything or raises OSError."""
+
+    def close(self) -> None: ...
+
+
+class CommandChannel(Protocol):
+    """The door for commands to the running program (package ``cli``).
+
+    The program works with the rights of an administrator, so the door opens only for a caller who already has the same rights
+    (Windows) or is the same user (Linux). Nothing of it is reachable from the network.
+    """
+
+    def open(self) -> str:
+        """The running program: takes the channel. Empty when it worked, otherwise the reason."""
+
+    def accept(self) -> CommandConnection | None:
+        """Waits for the next caller. None after ``close``; OSError when the wait failed."""
+
+    def connect(self) -> CommandConnection:
+        """The caller's side. OSError when no program listens."""
+
+    def close(self) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Platform:
     name: str
@@ -532,6 +563,7 @@ class Platform:
     updates: Updates
     engine: Engine
     working_set: WorkingSet
+    command_channel: CommandChannel
     capabilities: frozenset[str] = frozenset()
 
     def has(self, capability: str) -> bool:

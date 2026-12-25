@@ -24,7 +24,7 @@ class _Runtime:
 class RawPresetWriteSerializationTests(unittest.TestCase):
     def test_raw_preset_write_queue_state_lives_in_queued_worker_state(self) -> None:
         import inspect
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = PresetRawEditorPage.__new__(PresetRawEditorPage)
         module_source = inspect.getsource(
@@ -37,7 +37,7 @@ class RawPresetWriteSerializationTests(unittest.TestCase):
 
         self.assertTrue(hasattr(PresetRawEditorPage, "_raw_preset_write_state_obj"))
         self.assertIsInstance(PresetRawEditorPage._raw_preset_write_state_obj(page), QueuedWorkerState)
-        self.assertIn("from ui.queued_worker_state import QueuedWorkerState", module_source)
+        self.assertIn("from core.background.queued_worker_state import QueuedWorkerState", module_source)
         self.assertIn("_raw_preset_write_state = QueuedWorkerState", init_source)
         self.assertIn("_raw_preset_write_state_obj().pending", queue_source)
         self.assertIn("state.pop_next()", start_source)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from platforms.base import Cap, NoWorkingSet, Platform
 from platforms.linux.autostart import LinuxGuiAutostart
+from platforms.linux.command_channel import LinuxCommandChannel
 from platforms.linux.desktop import LinuxDesktop
 from platforms.linux.dns import LinuxDns
 from platforms.linux.engine import LinuxEngine
@@ -37,5 +38,6 @@ PLATFORM = Platform(
     updates=LinuxUpdates(),
     engine=LinuxEngine(),
     working_set=NoWorkingSet(),
+    command_channel=LinuxCommandChannel(),
     capabilities=frozenset({Cap.PACKAGE_UPDATE}),
 )

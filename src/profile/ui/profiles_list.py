@@ -13,8 +13,8 @@ from profile.ui.profile_list_filter_state import ProfileListFilterState
 from profile.ui.profile_list_model import ProfileListModel
 from profile.ui.profile_list_view import ProfileListView
 from profile.ui.widgets.profile_type_selector import ProfileTypeSelector
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.smooth_scroll import apply_page_smooth_scroll_preference, apply_smooth_scroll_mode
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.widgets.fluent_scrollbar import install_fluent_scrollbars

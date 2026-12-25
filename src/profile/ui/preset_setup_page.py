@@ -37,11 +37,11 @@ from ui.pages.base_page import BasePage
 from app.ui_texts import tr as tr_catalog
 from config.urls import PROFILE_INFO_URL
 from ui.accessibility import set_control_accessibility, set_state_text
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 from ui.message_box_accessibility import set_message_box_button_accessibility
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.performance_metrics import log_ui_timing_since
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from app.performance_metrics import log_ui_timing_since
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 def preset_setup_title_for_payload(payload, default_title: str = "Настройка пресета") -> str:

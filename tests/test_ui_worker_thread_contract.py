@@ -31,8 +31,8 @@ class OneShotWorkerThreadContractTests(unittest.TestCase):
         from PyQt6.QtCore import QObject, pyqtSignal
         from PyQt6.QtWidgets import QApplication
 
-        from ui.background_worker_gate import BackgroundWorkerGate, reset_background_worker_gate
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.background_worker_gate import BackgroundWorkerGate, reset_background_worker_gate
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         app = QApplication.instance() or QApplication([])
         reset_background_worker_gate(BackgroundWorkerGate(limit=4))
@@ -70,8 +70,8 @@ class OneShotWorkerThreadContractTests(unittest.TestCase):
         from PyQt6.QtCore import QObject, pyqtSignal
         from PyQt6.QtWidgets import QApplication
 
-        from ui.background_worker_gate import BackgroundWorkerGate, reset_background_worker_gate
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.background_worker_gate import BackgroundWorkerGate, reset_background_worker_gate
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         app = QApplication.instance() or QApplication([])
         reset_background_worker_gate(BackgroundWorkerGate(limit=4))
@@ -166,7 +166,7 @@ class WorkerStartWiringTests(unittest.TestCase):
         # доставлялся обратно в GUI-поток. Фиксируем сам способ подключения.
         import inspect
 
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         source = inspect.getsource(OneShotWorkerRuntime.start_qobject_worker)
 
@@ -186,7 +186,7 @@ class WorkerStartWiringTests(unittest.TestCase):
     def test_launcher_checks_thread_contract(self) -> None:
         import inspect
 
-        from ui.ui_thread_guard import build_background_worker_launcher
+        from core.background.ui_thread_guard import build_background_worker_launcher
 
         source = inspect.getsource(build_background_worker_launcher)
 
@@ -195,13 +195,13 @@ class WorkerStartWiringTests(unittest.TestCase):
 
 class UiThreadGuardTests(unittest.TestCase):
     def setUp(self) -> None:
-        from ui.ui_thread_guard import reset_gui_thread_marker
+        from core.background.ui_thread_guard import reset_gui_thread_marker
 
         reset_gui_thread_marker()
         self.addCleanup(reset_gui_thread_marker)
 
     def test_reports_violation_once_per_context(self) -> None:
-        from ui.ui_thread_guard import ensure_background_thread, mark_gui_thread
+        from core.background.ui_thread_guard import ensure_background_thread, mark_gui_thread
 
         mark_gui_thread()
         records: list[tuple[str, str]] = []
@@ -220,7 +220,7 @@ class UiThreadGuardTests(unittest.TestCase):
         self.assertIn("ERROR", records[0][1])
 
     def test_background_thread_passes(self) -> None:
-        from ui.ui_thread_guard import ensure_background_thread, mark_gui_thread
+        from core.background.ui_thread_guard import ensure_background_thread, mark_gui_thread
 
         mark_gui_thread()
         result: list[bool] = []

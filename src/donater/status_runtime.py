@@ -36,7 +36,7 @@ from donater.subscription_ui import (
     apply_subscription_starting_to_ui,
 )
 from log.log import log
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class PremiumStatusRuntime(QObject):

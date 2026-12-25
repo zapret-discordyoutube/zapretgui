@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from PyQt6.QtWidgets import QSizePolicy
 from qfluentwidgets import FluentIcon
 from ui.accessibility import set_control_accessibility, set_state_text
-from ui.log_limits import (
+from log.log_limits import (
     ERROR_LOG_VIEW_MAX_LINES,
     MAIN_LOG_VIEW_MAX_LINES,
     apply_text_line_limit,

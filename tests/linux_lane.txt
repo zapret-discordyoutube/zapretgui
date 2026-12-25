@@ -37,3 +37,7 @@ tests/test_dns_local_proxy_capability.py
 tests/test_updater_package_update.py
 tests/test_blockcheck_helper_session.py
 tests/test_blockcheck_platform_browsers.py
+tests/test_e2e_cli_program.py
+tests/test_cli_commands.py
+tests/test_cli_channel.py
+tests/test_cli_window_buttons.py

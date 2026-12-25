@@ -427,27 +427,12 @@ class ReviewFollowUpTests(unittest.TestCase):
 
         feature = PresetsFeature.__new__(PresetsFeature)
         activate = Mock()
-        captured = {}
-
-        def _worker(_request_id, activate_fn, **_kwargs):
-            captured["activate"] = activate_fn
-            return None
 
         # Сохранён пропавший gone.txt, работает (и показан активным) Fallback.txt.
         with patch.object(PresetsFeature, "get_stored_source_preset_file_name", lambda _self, _m: "gone.txt"), patch.object(
             PresetsFeature, "get_selected_source_preset_file_name", lambda _self, _m: "Fallback.txt"
-        ), patch.object(PresetsFeature, "activate_preset_file", lambda _self, *a: activate(*a)), patch(
-            "presets.user_presets_action_workers.UserPresetActivateWorker", _worker
-        ):
-            feature.create_preset_activate_worker(
-                1,
-                launch_method="zapret2_mode",
-                file_name="Fallback.txt",
-                display_name="Fallback",
-                activate_error_level="error",
-                activate_error_mode="plain",
-            )
-            captured["activate"](file_name="Fallback.txt", display_name="Fallback")
+        ), patch.object(PresetsFeature, "activate_preset_file", lambda _self, *a: activate(*a)):
+            self.assertEqual(feature.choose_preset("zapret2_mode", "Fallback.txt"), ("Fallback.txt", False))
 
         # Щелчок закрепляет выбор, а не считается «уже выбран».
         activate.assert_called_once_with("zapret2_mode", "Fallback.txt")
@@ -456,7 +441,7 @@ class ReviewFollowUpTests(unittest.TestCase):
 class ProfileFolderMoveStepsTests(unittest.TestCase):
     def test_repeated_move_steps_are_not_collapsed(self) -> None:
         from profile.ui.profile_folder_controller import ProfileFolderController
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         state = QueuedWorkerState(None)
         page = SimpleNamespace(_profile_folder_action_state_obj=lambda: state)

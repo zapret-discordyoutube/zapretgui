@@ -35,7 +35,8 @@ PAGES_PER_READ = 64
 _FRAMES_SHOWN = 3
 _THREADS_SHOWN = 14
 # вершина стека потока, который просто ждёт своей очереди
-WAITING_FUNCTIONS = frozenset({"wait", "get", "sleep", "select", "_worker", "run_forever", "_run_once", "wait_fn", "_readerthread"})
+WAITING_FUNCTIONS = frozenset({"wait", "get", "sleep", "select", "_worker", "run_forever", "_run_once", "wait_fn", "_readerthread",
+                               "accept"})  # accept: the listener of zapret-cli waits for a caller
 _THREAD_RE = re.compile(r"^(?:Current thread|Thread) (0x[0-9a-fA-F]+)(?: \[([^\]]*)\])? \(most recent call first\)")
 _FRAME_RE = re.compile(r'^\s+File "([^"]*)", line (\d+) in (.+)$')
 

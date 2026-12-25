@@ -13,7 +13,7 @@ from typing import Any
 
 from app_notifications import advisory_notification
 from log.log import log
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 _REPAIR_LOG_LEVEL = "🩹 REPAIR"

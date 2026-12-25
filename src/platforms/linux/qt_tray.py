@@ -11,7 +11,7 @@ from PyQt6.QtCore import QObject, Qt, QTimer
 from PyQt6.QtGui import QAction, QIcon, QImage, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from ui.launch_control import normalize_launch_phase
+from winws_runtime.launch_control import normalize_launch_phase
 from ui.tray_status import build_tray_tooltip, render_status_icon_image, tray_icon_dot_color
 
 try:

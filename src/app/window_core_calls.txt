@@ -1,0 +1,17 @@
+# Files of the window that still reach the core past the commands (src/cli/), with the number of such lines.
+# Only shrinks. Layers: core <- cli <- window (src/app/ARCHITECTURE.md).
+# Regenerate: python -m app.architecture_checks --refresh-layer-lists
+src/blockcheck/ui/page_run_workflow.py 1
+src/blockcheck/ui/strategy_scan_page_results_workflow.py 2
+src/blockcheck/ui/strategy_scan_page_runtime_helpers.py 1
+src/hosts/ui/page.py 1
+src/profile/ui/winws2_editor_language.py 1
+src/telegram_proxy/ui/diagnostics_workflow.py 4
+src/telegram_proxy/ui/page_runtime.py 1
+src/ui/page_deps/presets.py 71
+src/ui/page_deps/system.py 33
+src/ui/ui_freeze_watchdog.py 1
+src/ui/window_bootstrap_runtime.py 6
+src/ui/window_geometry_runtime.py 1
+src/updater/ui/page.py 7
+src/updater/ui/update_dialog.py 1

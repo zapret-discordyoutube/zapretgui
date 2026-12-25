@@ -66,25 +66,25 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.ZAPRET2_PRESET_SETUP: PageDepsSpec(
         build_preset_setup_page_kwargs,
         features=("profile", "external_actions", "hosts"),
-        actions=("open_profile_setup", "show_page"),
+        actions=("open_profile_setup", "show_page", "commands"),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET1_PRESET_SETUP: PageDepsSpec(
         build_preset_setup_page_kwargs,
         features=("profile", "external_actions", "hosts"),
-        actions=("open_profile_setup", "show_page"),
+        actions=("open_profile_setup", "show_page", "commands"),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET2_PROFILE_SETUP: PageDepsSpec(
         build_profile_setup_page_kwargs,
         features=("profile", "hosts"),
-        actions=("show_page", "on_profile_setup_changed"),
+        actions=("show_page", "on_profile_setup_changed", "commands"),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET1_PROFILE_SETUP: PageDepsSpec(
         build_profile_setup_page_kwargs,
         features=("profile", "hosts"),
-        actions=("show_page", "on_profile_setup_changed"),
+        actions=("show_page", "on_profile_setup_changed", "commands"),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET2_PRESET_PROGRAMS: PageDepsSpec(
@@ -108,25 +108,25 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.ZAPRET2_USER_PRESETS: PageDepsSpec(
         build_user_presets_page_kwargs,
         features=("presets", "external_actions"),
-        actions=("open_preset_raw_editor", "notify"),
+        actions=("open_preset_raw_editor", "notify", "commands"),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET1_USER_PRESETS: PageDepsSpec(
         build_user_presets_page_kwargs,
         features=("presets", "external_actions"),
-        actions=("open_preset_raw_editor", "notify"),
+        actions=("open_preset_raw_editor", "notify", "commands"),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET2_PRESET_RAW_EDITOR: PageDepsSpec(
         build_preset_raw_editor_page_kwargs,
         features=("presets", "runtime"),
-        actions=("show_page",),
+        actions=("show_page", "launch_control"),
         include_ui_state_store=True,
     ),
     PageName.ZAPRET1_PRESET_RAW_EDITOR: PageDepsSpec(
         build_preset_raw_editor_page_kwargs,
         features=("presets", "runtime"),
-        actions=("show_page",),
+        actions=("show_page", "launch_control"),
         include_ui_state_store=True,
     ),
     PageName.DPI_SETTINGS: PageDepsSpec(

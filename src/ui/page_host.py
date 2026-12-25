@@ -15,7 +15,7 @@ from ui.navigation.schema import (
     is_page_mode_open_allowed,
 )
 from app.page_names import PageName
-from ui.performance_metrics import log_page_timing
+from app.performance_metrics import log_page_timing
 from ui.page_registry import get_page_performance_profile
 from ui.startup_ui_metrics import (
     record_startup_page_init_metric,

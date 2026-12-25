@@ -51,6 +51,20 @@ class _NoSingleInstance:
         return None
 
 
+class _NoCommandChannel:
+    def open(self) -> str:
+        return "на этой системе команд нет"
+
+    def accept(self):
+        return None
+
+    def connect(self):
+        raise OSError("на этой системе команд нет")
+
+    def close(self) -> None:
+        return None
+
+
 class _NoServices:
     def is_running(self, name: str) -> bool:
         return False
@@ -259,6 +273,7 @@ PLATFORM = Platform(
     updates=_NoUpdates(),
     engine=FactoryEngine(),
     working_set=NoWorkingSet(),
+    command_channel=_NoCommandChannel(),
 )
 
 

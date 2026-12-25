@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 @dataclass(slots=True)

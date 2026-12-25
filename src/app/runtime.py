@@ -15,6 +15,7 @@ class AppRuntime:
     paths: Any
     state: AppStateAccess
     features: AppFeatures
+    commands: Any = None  # cli.bus.CommandBus: the only door to the core for the window and for zapret-cli
 
 
 def build_app_runtime(*, initial_ui_state=None, feature_deps_factory: Callable[[AppStateAccess], Any]) -> AppRuntime:
@@ -48,8 +49,11 @@ def build_app_runtime(*, initial_ui_state=None, feature_deps_factory: Callable[[
         "StartupAppRuntimeFeatures",
         f"{(_time.perf_counter() - t_features) * 1000:.0f}ms",
     )
+    from cli.assembly import build_command_bus
+
     return AppRuntime(
         paths=paths,
         state=state,
         features=features,
+        commands=build_command_bus(features=features, state=state),
     )

@@ -10,10 +10,10 @@ from presets.ui.control.control_page_runtime_shared import (
     run_confirmation_dialog,
     show_action_result_plan,
 )
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 
 if TYPE_CHECKING:
-    from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+    from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class ControlPageWindowsFeatureMixin:
@@ -52,7 +52,7 @@ class ControlPageWindowsFeatureMixin:
     def _ensure_defender_admin_check_runtime(self) -> OneShotWorkerRuntime:
         runtime = self.__dict__.get("_defender_admin_check_runtime")
         if runtime is None:
-            from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+            from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
             runtime = OneShotWorkerRuntime()
             self._defender_admin_check_runtime = runtime
@@ -270,7 +270,7 @@ class ControlPageWindowsFeatureMixin:
     def _ensure_internet_cleanup_runtime(self) -> OneShotWorkerRuntime:
         runtime = self.__dict__.get("_internet_cleanup_runtime")
         if runtime is None:
-            from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+            from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
             runtime = OneShotWorkerRuntime()
             self._internet_cleanup_runtime = runtime

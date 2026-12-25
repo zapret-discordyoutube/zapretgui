@@ -53,8 +53,8 @@ class ExternalPageActionWorkerBoundaryTests(unittest.TestCase):
 
         import ui.pages.support_page as support_page
 
-        self.assertIsNotNone(importlib.util.find_spec("ui.queued_worker_state"))
-        from ui.queued_worker_state import QueuedWorkerState
+        self.assertIsNotNone(importlib.util.find_spec("core.background.queued_worker_state"))
+        from core.background.queued_worker_state import QueuedWorkerState
 
         init_source = inspect.getsource(SupportPage.__init__)
         request_source = inspect.getsource(SupportPage._request_support_open_action)
@@ -71,7 +71,7 @@ class ExternalPageActionWorkerBoundaryTests(unittest.TestCase):
 
     def test_about_open_queue_state_uses_shared_ui_helper(self) -> None:
         import ui.pages.about_page as about_page
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         init_source = inspect.getsource(AboutPage.__init__)
         request_source = inspect.getsource(AboutPage._request_about_open_action)

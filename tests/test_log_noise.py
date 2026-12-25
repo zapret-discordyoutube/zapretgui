@@ -128,7 +128,7 @@ def test_a_freeze_says_where_the_window_stood(monkeypatch):
     from reports.issues import pattern_of
     from ui import ui_freeze_watchdog as watchdog
 
-    monkeypatch.setattr("ui.ui_thread_guard.gui_thread_id", lambda: 1)
+    monkeypatch.setattr("core.background.ui_thread_guard.gui_thread_id", lambda: 1)
     monkeypatch.setattr(watchdog, "thread_places", lambda _ident, _depth: [(r"C:\Zapret\_internal\main\entry.py", 372, "main")])
     assert watchdog._gui_place() == " — внутри Qt или Windows"
     monkeypatch.setattr(watchdog, "thread_places", lambda _ident, _depth: [(r"C:\Zapret\_internal\ui\cards.py", 9, "build")])

@@ -4,8 +4,8 @@ from typing import Callable
 
 from PyQt6.QtCore import QThread, Qt
 
-from ui.background_worker_gate import BackgroundWorkerTicket, background_worker_gate
-from ui.ui_thread_guard import build_background_worker_launcher
+from core.background.background_worker_gate import BackgroundWorkerTicket, background_worker_gate
+from core.background.ui_thread_guard import build_background_worker_launcher
 
 
 def _verify_worker_affinity(worker, thread: QThread) -> None:
@@ -51,7 +51,7 @@ class OneShotWorkerRuntime:
 
     Старт проходит через общий гейт: параллельно работает ограниченное число
     фоновых воркеров, остальные ждут очереди, чтобы не отнимать GIL у
-    GUI-потока (см. ui/background_worker_gate.py).
+    GUI-потока (см. core/background/background_worker_gate.py).
     """
 
     def __init__(self) -> None:

@@ -36,7 +36,8 @@ from config import zapret_dns
 from diagnostics.history import format_time
 from dns import page_plans as dns_page_plans
 from dns import custom_servers
-from dns import doh_switch, joke_confirm, joke_effects
+from dns import doh_switch, joke_confirm
+from dns.ui import joke_effects
 from dns.custom_servers import CUSTOM_DNS_CATEGORY, build_dns_providers_with_custom
 from dns.dns_providers import (
     DNS_PROVIDERS,

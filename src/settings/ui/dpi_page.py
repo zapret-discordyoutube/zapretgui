@@ -1,4 +1,4 @@
-# settings/dpi/page.py
+# settings/ui/dpi_page.py
 """Страница настроек DPI"""
 
 from PyQt6.QtCore import Qt, QTimer
@@ -20,8 +20,8 @@ from ui.fluent_widgets import (
     SettingsCard,
 )
 from ui.accessibility import set_state_text
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from app.ui_texts import tr as tr_catalog
 from ui.theme import get_theme_tokens
 from ui.widgets.win11_controls import (

@@ -538,7 +538,7 @@ class ProfileOrderPageTests(unittest.TestCase):
             def isRunning(self) -> bool:
                 return False
 
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page.launch_method = "zapret2_mode"
@@ -595,7 +595,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_order_page_invalidates_running_load_before_refresh_after_move(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         class _RunningWorker:
             def isRunning(self) -> bool:
@@ -635,7 +635,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_order_page_reload_waits_while_restart_is_scheduled(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._cleanup_in_progress = False
@@ -652,7 +652,7 @@ class ProfileOrderPageTests(unittest.TestCase):
     def test_stale_order_load_worker_finished_does_not_schedule_reload(self) -> None:
         import profile.ui.profile_order_page as order_page
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._cleanup_in_progress = False
@@ -675,7 +675,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_order_page_defers_list_apply_after_load_worker_signal(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         payload = SimpleNamespace(items=(_item("A", key="profile:a"),))
         callbacks = []
@@ -706,7 +706,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_pending_order_payload_apply_is_ignored_after_reload_is_requested(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         class _RunningWorker:
             def isRunning(self) -> bool:
@@ -746,7 +746,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_order_page_replays_queued_moves_after_running_move_worker_finishes(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         class _RunningWorker:
             def isRunning(self) -> bool:
@@ -850,7 +850,7 @@ class ProfileOrderPageTests(unittest.TestCase):
     def test_stale_profile_order_move_worker_finished_does_not_start_pending_move(self) -> None:
         import profile.ui.profile_order_page as order_page
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._cleanup_in_progress = False
@@ -888,7 +888,7 @@ class ProfileOrderPageTests(unittest.TestCase):
     def test_stale_profile_order_move_worker_object_does_not_start_pending_move(self) -> None:
         import profile.ui.profile_order_page as order_page
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._cleanup_in_progress = False
@@ -923,7 +923,7 @@ class ProfileOrderPageTests(unittest.TestCase):
     def test_order_page_move_error_ignored_when_new_move_is_pending(self) -> None:
         import profile.ui.profile_order_page as order_page
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._order_move_runtime = OneShotWorkerRuntime()
@@ -950,7 +950,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_order_page_replaces_pending_move_for_same_profile(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         class _RunningWorker:
             def isRunning(self) -> bool:
@@ -1101,7 +1101,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_profile_order_move_waits_while_restart_is_scheduled(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         class _Worker:
             def __init__(self) -> None:
@@ -1148,7 +1148,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_order_page_cleanup_stops_order_workers(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+        from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         class _Worker:
             def __init__(self) -> None:
@@ -1180,7 +1180,7 @@ class ProfileOrderPageTests(unittest.TestCase):
 
     def test_order_page_remaps_pending_moves_after_preset_file_rebuild(self) -> None:
         from profile.ui.profile_order_page import ProfileOrderPageBase
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = ProfileOrderPageBase.__new__(ProfileOrderPageBase)
         page._order_list = Mock()

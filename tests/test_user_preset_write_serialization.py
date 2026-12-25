@@ -42,7 +42,7 @@ class _ActivationWorker(_Worker):
 class UserPresetWriteSerializationTests(unittest.TestCase):
     def test_preset_write_queue_lives_in_queued_worker_state(self) -> None:
         import inspect
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = UserPresetsPageBase.__new__(UserPresetsPageBase)
         module_source = inspect.getsource(
@@ -56,7 +56,7 @@ class UserPresetWriteSerializationTests(unittest.TestCase):
         cleanup_source = inspect.getsource(UserPresetsPageBase._stop_action_workers_for_cleanup)
 
         self.assertIsInstance(UserPresetsPageBase._preset_write_state_obj(page), QueuedWorkerState)
-        self.assertIn("from ui.queued_worker_state import QueuedWorkerState", module_source)
+        self.assertIn("from core.background.queued_worker_state import QueuedWorkerState", module_source)
         self.assertIn("_preset_write_state = QueuedWorkerState", init_source)
         self.assertIn("_preset_write_state_obj()", queue_source)
         self.assertIn("state.pop_next()", pop_source)

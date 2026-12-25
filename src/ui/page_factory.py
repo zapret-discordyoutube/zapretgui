@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QWidget
 from ui.navigation.schema import get_page_route_key
 from app.page_names import PageName
 from ui.page_composition import build_page_deps, validate_page_deps_builder_coverage
-from ui.performance_metrics import log_page_timing
+from app.performance_metrics import log_page_timing
 
 
 @dataclass(frozen=True, slots=True)

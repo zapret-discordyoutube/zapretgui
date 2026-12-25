@@ -18,10 +18,10 @@ from ui.accessibility import (
     set_control_accessibility,
     set_state_text,
 )
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.latest_value_worker_state import LatestValueWorkerState
 from ui.message_box_accessibility import set_message_box_button_accessibility
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 from ui.popup_menu import exec_popup_menu
 from log.log import log
 from presets.ui.common.raw_preset_text_editor import RawPresetTextEditor

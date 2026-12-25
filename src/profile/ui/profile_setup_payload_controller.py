@@ -12,7 +12,7 @@ request_id живут на странице — поведенческие те�
 
 from __future__ import annotations
 
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 
 
 def _page_module():

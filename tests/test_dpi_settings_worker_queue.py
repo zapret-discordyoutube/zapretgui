@@ -15,8 +15,8 @@ if str(PROJECT_SRC) not in sys.path:
 
 class DpiSettingsWorkerQueueTests(unittest.TestCase):
     def test_dpi_settings_queue_uses_shared_queued_worker_state(self) -> None:
-        from settings.dpi.page import DpiSettingsPage
-        from ui.queued_worker_state import QueuedWorkerState
+        from settings.ui.dpi_page import DpiSettingsPage
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = DpiSettingsPage.__new__(DpiSettingsPage)
         page._dpi_settings_runtime = SimpleNamespace(is_running=Mock(return_value=False))
@@ -34,8 +34,8 @@ class DpiSettingsWorkerQueueTests(unittest.TestCase):
         self.assertIn("_dpi_settings_state_obj().reset()", cleanup_source)
 
     def test_dpi_settings_pending_restarts_after_event_loop_turn(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
+        import settings.ui.dpi_page as dpi_page
+        from settings.ui.dpi_page import DpiSettingsPage
 
         page = DpiSettingsPage.__new__(DpiSettingsPage)
         page._cleanup_in_progress = False
@@ -55,8 +55,8 @@ class DpiSettingsWorkerQueueTests(unittest.TestCase):
         page._start_dpi_settings_worker.assert_called_once_with(("apply_launch_method", "zapret2_mode"))
 
     def test_stale_dpi_settings_worker_finished_does_not_start_pending_action(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
+        import settings.ui.dpi_page as dpi_page
+        from settings.ui.dpi_page import DpiSettingsPage
 
         page = DpiSettingsPage.__new__(DpiSettingsPage)
         page._cleanup_in_progress = False
@@ -73,8 +73,8 @@ class DpiSettingsWorkerQueueTests(unittest.TestCase):
         self.assertEqual(page._dpi_settings_pending, [("apply_launch_method", "zapret2_mode")])
 
     def test_stale_dpi_settings_worker_object_finished_does_not_start_pending_action(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
+        import settings.ui.dpi_page as dpi_page
+        from settings.ui.dpi_page import DpiSettingsPage
 
         page = DpiSettingsPage.__new__(DpiSettingsPage)
         page._cleanup_in_progress = False
@@ -91,8 +91,8 @@ class DpiSettingsWorkerQueueTests(unittest.TestCase):
         self.assertEqual(page._dpi_settings_pending, [("apply_launch_method", "zapret2_mode")])
 
     def test_dpi_settings_scheduled_start_queues_latest_action(self) -> None:
-        import settings.dpi.page as dpi_page
-        from settings.dpi.page import DpiSettingsPage
+        import settings.ui.dpi_page as dpi_page
+        from settings.ui.dpi_page import DpiSettingsPage
 
         page = DpiSettingsPage.__new__(DpiSettingsPage)
         page._cleanup_in_progress = False
@@ -116,7 +116,7 @@ class DpiSettingsWorkerQueueTests(unittest.TestCase):
         self.assertEqual(page._dpi_settings_pending, [new_payload])
 
     def test_selecting_current_launch_method_does_not_reapply_mode(self) -> None:
-        from settings.dpi.page import DpiSettingsPage
+        from settings.ui.dpi_page import DpiSettingsPage
         from settings.mode import ZAPRET2_MODE
 
         page = DpiSettingsPage.__new__(DpiSettingsPage)

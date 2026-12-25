@@ -1,7 +1,7 @@
 import queue
 import unittest
 
-from ui.log_limits import append_bounded_line, put_latest_bounded
+from log.log_limits import append_bounded_line, put_latest_bounded
 
 
 class UiLogLimitsTests(unittest.TestCase):

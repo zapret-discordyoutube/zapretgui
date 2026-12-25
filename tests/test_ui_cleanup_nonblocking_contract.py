@@ -45,7 +45,7 @@ class UiCleanupNonblockingContractTests(unittest.TestCase):
         )
 
     def test_settings_pages_cleanup_stops_workers_without_gui_wait(self) -> None:
-        from settings.dpi.page import DpiSettingsPage
+        from settings.ui.dpi_page import DpiSettingsPage
         from ui.pages.appearance_page import AppearancePage
 
         dpi_cleanup_source = inspect.getsource(DpiSettingsPage.cleanup)

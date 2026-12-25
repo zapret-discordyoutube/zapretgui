@@ -4,13 +4,13 @@ import unittest
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from ui.background_worker_gate import (
+from core.background.background_worker_gate import (
     BackgroundWorkerGate,
     BackgroundWorkerTicket,
     background_worker_gate,
     reset_background_worker_gate,
 )
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
 
 class _FakeWorker(QObject):

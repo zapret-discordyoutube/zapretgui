@@ -81,7 +81,7 @@ class OrchestraPage(BasePage):
         )
         self._orchestra = orchestra_feature
         self._is_runtime_running = is_runtime_running
-        # the shared start/stop switch of the program (ui.launch_control): the same one as on «Управление Zapret 2» and in the tray
+        # the shared start/stop switch of the program (winws_runtime.launch_control): the same one as on «Управление Zapret 2» and in the tray
         self._launch_control = launch_control
         self._data_bg = Background()
         self._action_bg = Background()
@@ -373,7 +373,7 @@ class OrchestraPage(BasePage):
         control = self._launch_control
         if control is None:
             return
-        from ui.launch_control import toggle_action_for_phase
+        from winws_runtime.launch_control import toggle_action_for_phase
 
         preparing = bool(control.is_preparing())
         action = "" if preparing else toggle_action_for_phase(control.phase())

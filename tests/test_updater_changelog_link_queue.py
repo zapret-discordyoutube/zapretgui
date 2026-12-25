@@ -15,7 +15,7 @@ if str(PROJECT_SRC) not in sys.path:
 
 class UpdaterChangelogLinkQueueTests(unittest.TestCase):
     def test_changelog_link_open_uses_shared_latest_worker_state(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
         from updater.ui.page import ServersPage
 
         page = ServersPage.__new__(ServersPage)

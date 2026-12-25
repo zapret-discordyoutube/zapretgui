@@ -14,7 +14,7 @@ from qfluentwidgets import InfoBar, InfoBarPosition
 from ui.accessibility import set_state_text
 from ui.fluent_dialog import MessageBox
 from ui.message_box_accessibility import set_message_box_button_accessibility
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 from ui.widgets.fluent_item_tooltip import set_fluent_item_tooltip
 

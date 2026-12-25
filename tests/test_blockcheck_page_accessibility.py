@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
 from blockcheck_words import report_with_words
-from blockcheck.page_run_workflow import request_blockcheck_stop, reset_blockcheck_running_ui, start_blockcheck_page_run
+from blockcheck.ui.page_run_workflow import request_blockcheck_stop, reset_blockcheck_running_ui, start_blockcheck_page_run
 from blockcheck.ui.check_results import BlockcheckSummaryPanel
 from blockcheck.ui.page import BlockcheckPage
 

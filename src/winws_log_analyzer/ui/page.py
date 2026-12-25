@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QFileDialog, QTableWidgetItem
 
 from config.runtime_layout import APPLICATION_PATHS
 from ui.fluent_widgets import set_tooltip
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 
 from ..filters import filter_connections

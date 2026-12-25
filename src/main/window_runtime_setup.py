@@ -39,6 +39,7 @@ def attach_app_runtime_to_window(window, app_runtime, *, page_actions_factory) -
         features=features,
         state=app_runtime.state,
         page_actions=page_actions,
+        commands=app_runtime.commands,
     )
     emit_startup_metric(
         "StartupWindowInitUiRootAttach",

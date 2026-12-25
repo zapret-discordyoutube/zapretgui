@@ -29,7 +29,7 @@ class BlockcheckUserDomainRuntimeArchitectureTests(unittest.TestCase):
         self.assertNotIn("worker.start()", start_source)
 
     def test_user_domain_actions_use_shared_queued_worker_state(self) -> None:
-        from ui.queued_worker_state import QueuedWorkerState
+        from core.background.queued_worker_state import QueuedWorkerState
 
         page = BlockcheckPage.__new__(BlockcheckPage)
         page._user_domain_action_runtime = SimpleNamespace(is_running=Mock(return_value=False))

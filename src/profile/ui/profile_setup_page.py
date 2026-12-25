@@ -63,10 +63,10 @@ from ui.accessibility import (
     set_state_text,
 )
 from ui.fluent_widgets import set_tooltip
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 from ui.message_box_accessibility import set_message_box_button_accessibility
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from app.ui_texts import tr as tr_catalog
 from ui.theme import get_theme_tokens
 

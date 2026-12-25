@@ -33,7 +33,7 @@ class TrayOpacityWorkerTests(unittest.TestCase):
 
     def test_tray_opacity_save_uses_shared_latest_worker_state(self) -> None:
         from app.feature_facades.tray import TrayFeature
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         feature = TrayFeature(
             _deps=SimpleNamespace(set_window_opacity=Mock()),

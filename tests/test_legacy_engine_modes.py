@@ -35,7 +35,7 @@ def test_a_click_on_a_mode_without_an_engine_is_ignored_even_while_the_page_has_
     """The Linux report: during a page rebuild no mode is selected yet, and a click reached the launch code as Zapret 1."""
     from types import SimpleNamespace
 
-    from settings.dpi.page import DpiSettingsPage
+    from settings.ui.dpi_page import DpiSettingsPage
 
     monkeypatch.setattr("platforms.current", lambda: _LINUX)
     calls: list[str] = []

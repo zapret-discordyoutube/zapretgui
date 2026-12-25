@@ -13,7 +13,7 @@ request_id живут на странице — поведенческие те�
 
 from __future__ import annotations
 
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 def _page_module():

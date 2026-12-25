@@ -18,8 +18,8 @@ from __future__ import annotations
 from profile.profile_setup_loader import profile_save_result_keys
 from profile.ui.profile_setup_controls import range_expression_from_controls
 from settings.mode import is_preset_launch_method
-from ui.latest_value_worker_state import LatestValueWorkerState
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
+from core.background.queued_worker_state import QueuedWorkerState
 
 
 def _page_module():

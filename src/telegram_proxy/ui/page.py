@@ -17,9 +17,9 @@ from PyQt6.QtWidgets import (
 
 from ui.pages.base_page import BasePage
 from ui.widgets.stagger_float_in import float_in_by_parts
-from ui.log_limits import TELEGRAM_PROXY_LOG_VIEW_MAX_LINES
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.performance_metrics import log_ui_timing_since
+from log.log_limits import TELEGRAM_PROXY_LOG_VIEW_MAX_LINES
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from app.performance_metrics import log_ui_timing_since
 from telegram_proxy.ui.build import (
     build_telegram_proxy_diag_panel,
     build_telegram_proxy_logs_panel,

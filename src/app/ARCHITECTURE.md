@@ -6,6 +6,49 @@
 окно показывает интерфейс, но не собирает приложение и не является общим
 контейнером сервисов.
 
+## Слои: ядро <- cli <- окно
+
+Решение владельца 2026-12-25: «ядро -> cli -> окно, окно вообще ничего само не вызывает».
+
+```text
+ядро      features, runtime, settings, движки      делает работу
+  ^
+cli       src/cli/                                  одна команда = одно действие; единственная дверь к ядру
+  ^
+окно      src/ui/ и папка ui/ каждого модуля        рисует, даёт команду, показывает ответ
+zapret-cli, агенты, проверки                        дают ту же команду снаружи работающей программе
+```
+
+Стрелка — кто кого вызывает. Обратно нельзя: ядро не знает ни команд, ни окна, команды не знают окна.
+
+Путь нажатия «Запустить»:
+
+```text
+src/presets/ui/control/...            кнопка
+  -> src/ui/launch_commands.py        commands.submit("start", flags=("--no-wait",))
+  -> src/cli/bus.py -> dispatcher.py  находит команду в catalog.py, пишет строку «⌨ Команда (окно)» в журнал
+  -> src/cli/commands/launch.py       команда start
+  -> src/winws_runtime/launch_control.py  пульт ядра (в потоке окна: там живут его таймеры)
+```
+
+Путь той же команды снаружи: `exe\zapret-cli.exe start` (Linux: `zapret-cli start`) -> канал платформы
+(`platforms.base.CommandChannel`: именованный канал Windows только для администраторов, сокет Unix только для того же
+пользователя) -> `src/cli/server.py` -> тот же `dispatcher.py`.
+
+Новая кнопка:
+
+1. действие есть в ядре (функция feature, без Qt-виджетов);
+2. команда в `src/cli/commands/<раздел>.py`: `text` для человека, `data` для агента; понятный отказ — `CommandFailed`;
+3. окно вызывает её: `commands.submit(...)` из потока окна или `commands.run(...)` из фонового worker-а
+   (готовые переходники — `src/ui/command_workers.py`);
+4. тест команды (`tests/test_cli_commands.py`) и тест кнопки (`tests/test_cli_window_buttons.py`).
+
+Без команды остаётся только то, что меняет вид самого окна: открыть вкладку, развернуть карточку, прокрутить.
+
+Что ещё ходит мимо команд, записано поимённо и может только убывать: `src/app/window_core_calls.txt` (окно -> ядро) и
+`src/app/core_ui_imports.txt` (ядро -> интерфейс). Границу держат `check_layers` и `check_window_gives_commands`.
+После переноса: `PYTHONPATH=src python -m app.architecture_checks --refresh-layer-lists` (рост списка она не запишет).
+
 ## Запуск
 
 Каноническая цепочка запуска:

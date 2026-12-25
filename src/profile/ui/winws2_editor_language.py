@@ -29,7 +29,7 @@ from profile.winws2_language import (
     diagnose_winws2_text,
     quick_actions_winws2,
 )
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from utils.qt_signal_links import disconnect_link
 
 FILE_FACTS_DELAY_MS = 1000

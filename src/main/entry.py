@@ -229,6 +229,17 @@ def _finish_event_loop_bootstrap(*, app, window, application_controller, start_i
         f"{(_time.perf_counter() - t_bridge) * 1000:.0f}ms",
     )
 
+    # Дверь для команд снаружи (zapret-cli, агенты, проверки): те же команды, что у кнопок.
+    # Ссылка держится на окне, как и мост выше.
+    from cli.assembly import start_command_server
+
+    t_commands = _time.perf_counter()
+    window._command_server = start_command_server(application_controller.app_runtime.commands)
+    emit_startup_metric(
+        "StartupLateBootstrapCommands",
+        f"{(_time.perf_counter() - t_commands) * 1000:.0f}ms",
+    )
+
     # Присутствие окна: приоритет над фоновыми потоками, пока окно на экране,
     # и подготовка памяти к возврату из фона (ui.window_presence). Ссылка
     # держится на окне, как и мост выше.

@@ -11,7 +11,7 @@ from blockcheck.ui.page import BlockcheckPage
 class BlockcheckSupportPrepareQueueTests(unittest.TestCase):
     def test_support_prepare_state_uses_shared_latest_value_helper(self) -> None:
         import blockcheck.ui.page as blockcheck_page
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         init_source = inspect.getsource(BlockcheckPage.__init__)
         request_source = inspect.getsource(BlockcheckPage._request_support_prepare)

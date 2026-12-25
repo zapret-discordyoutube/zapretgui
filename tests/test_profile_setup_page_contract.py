@@ -3663,7 +3663,7 @@ class ProfileSetupPageContractTests(unittest.TestCase):
         self.assertFalse(page._profile_payload_dirty)
 
     def test_hidden_warmed_profile_payload_applies_after_busy_worker_finish_when_page_visible(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = SimpleNamespace(is_running=Mock(return_value=False))
         state = LatestValueWorkerState(runtime, empty_value=False)
@@ -3799,7 +3799,7 @@ class ProfileSetupPageContractTests(unittest.TestCase):
         page._show_empty_state.assert_not_called()
 
     def test_failed_profile_payload_load_is_not_retried_after_worker_finish(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = SimpleNamespace(is_running=Mock(return_value=False))
         state = LatestValueWorkerState(runtime, empty_value=False)
@@ -3828,7 +3828,7 @@ class ProfileSetupPageContractTests(unittest.TestCase):
         self.assertTrue(page._profile_payload_dirty, "payload must stay dirty for the next explicit refresh")
 
     def test_dirty_profile_payload_without_failure_is_retried_after_worker_finish(self) -> None:
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         runtime = SimpleNamespace(is_running=Mock(return_value=False))
         state = LatestValueWorkerState(runtime, empty_value=False)

@@ -33,7 +33,7 @@ from profile.program_lists import (
 )
 from settings.mode import ZAPRET2_MODE
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility, set_state_text
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 
 

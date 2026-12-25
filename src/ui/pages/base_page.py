@@ -19,7 +19,7 @@ from app.ui_texts import tr as tr_catalog, normalize_language
 from ui.accessibility import remove_scrollbar_arrow_buttons_from_tab_order, set_state_text
 from ui.block_build import OPEN_BUDGET_MS, LazyBlock, block_build_queue
 from ui.navigation.history import ScreenState
-from ui.performance_metrics import log_page_timing
+from app.performance_metrics import log_page_timing
 from ui.smooth_scroll import (
     apply_editor_smooth_scroll_preference,
     apply_page_smooth_scroll_preference,

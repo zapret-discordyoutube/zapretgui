@@ -3,7 +3,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QThread, Qt
 
 from log.log import log
-from ui.ui_thread_guard import build_background_worker_launcher
+from core.background.ui_thread_guard import build_background_worker_launcher
 
 
 

@@ -76,7 +76,7 @@ class UserPresetsRowsWorkerArchitectureTests(unittest.TestCase):
 
     def test_runtime_service_uses_shared_state_for_rows_plan_queue(self) -> None:
         import presets.user_presets_runtime_service as runtime_service
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         service = runtime_service.UserPresetsRuntimeService()
         service_source = inspect.getsource(runtime_service.UserPresetsRuntimeService)
@@ -93,7 +93,7 @@ class UserPresetsRowsWorkerArchitectureTests(unittest.TestCase):
 
     def test_runtime_service_uses_shared_state_for_full_metadata_load_queue(self) -> None:
         import presets.user_presets_runtime_service as runtime_service
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         service = runtime_service.UserPresetsRuntimeService()
         init_source = inspect.getsource(runtime_service.UserPresetsRuntimeService.__init__)
@@ -233,7 +233,7 @@ class UserPresetsRowsWorkerArchitectureTests(unittest.TestCase):
 
     def test_dir_diff_uses_shared_worker_state_helpers(self) -> None:
         import presets.user_presets_runtime_service as runtime_service
-        from ui.latest_value_worker_state import LatestValueWorkerState
+        from core.background.latest_value_worker_state import LatestValueWorkerState
 
         service = runtime_service.UserPresetsRuntimeService()
         init_source = inspect.getsource(runtime_service.UserPresetsRuntimeService.__init__)

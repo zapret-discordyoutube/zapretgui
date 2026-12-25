@@ -1,0 +1,5 @@
+#!/bin/sh
+# Gives one command to the Zapret window that is already running: zapret-cli status, zapret-cli start, zapret-cli help.
+export PYTHONUTF8=1
+export LC_CTYPE=C.UTF-8
+exec /opt/zapretgui/_internal/zapretgui --cli "$@"

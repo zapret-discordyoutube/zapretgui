@@ -40,7 +40,7 @@ from ui.code_editor.editor import CodeEditor
 from ui.code_editor.find_bar import FindReplaceBar
 from ui.code_editor.find_controller import FindController
 from ui.fluent_widgets import SettingsCard
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 from ui.theme import get_cached_qta_pixmap
 from ui.theme_semantic import get_semantic_palette

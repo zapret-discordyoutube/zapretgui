@@ -67,6 +67,7 @@ class RawPresetEditorDependencyBoundaryTests(unittest.TestCase):
             page_name=PageName.ZAPRET2_PRESET_RAW_EDITOR,
             presets_feature=presets,
             runtime_feature=Mock(),
+            launch_control=Mock(),
             show_page=Mock(),
             ui_state_store=Mock(),
         )
@@ -92,10 +93,12 @@ class RawPresetEditorDependencyBoundaryTests(unittest.TestCase):
 
         presets = Mock()
         runtime = Mock()
+        launch = Mock()
         kwargs = build_preset_raw_editor_page_kwargs(
             page_name=PageName.ZAPRET2_PRESET_RAW_EDITOR,
             presets_feature=presets,
             runtime_feature=runtime,
+            launch_control=launch,
             show_page=Mock(),
             ui_state_store=Mock(),
         )
@@ -103,8 +106,8 @@ class RawPresetEditorDependencyBoundaryTests(unittest.TestCase):
         self.assertIn("runtime_actions", kwargs)
         self.assertNotIn("runtime_feature", kwargs)
         actions = kwargs["runtime_actions"]
-        self.assertIs(actions.start, runtime.start)
-        self.assertIs(actions.stop, runtime.stop)
+        self.assertIs(actions.start, launch.start)
+        self.assertIs(actions.stop, launch.stop)
         self.assertIs(actions.is_available, runtime.is_available)
 
 

@@ -15,7 +15,7 @@ from logging.handlers import RotatingFileHandler
 from typing import Optional
 
 from config.runtime_layout import APPLICATION_PATHS
-from ui.log_limits import TELEGRAM_PROXY_PENDING_MAX_LINES, append_bounded_line
+from log.log_limits import TELEGRAM_PROXY_PENDING_MAX_LINES, append_bounded_line
 
 
 _LOG_FILENAME = "tg_proxy.log"

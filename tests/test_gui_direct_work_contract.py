@@ -26,7 +26,7 @@ GUI_ROOTS = (
 )
 
 GUI_SHELL_PATTERNS = (
-    "blockcheck/page_run_workflow.py",
+    "blockcheck/ui/page_run_workflow.py",
     "dns/page_*workflow.py",
     "ui/navigation/**/*.py",
     "ui/page_*.py",

@@ -85,11 +85,11 @@ from ui.presets_menu.model import PresetListModel
 from ui.onboarding.menu_preview import create_menu_preview, place_menu_preview, remove_menu_preview
 from ui.presets_menu.toolbar import PresetsToolbarLayout
 from ui.presets_menu.common import tr_text as _tr_text
-from ui.latest_value_worker_state import LatestValueWorkerState
+from core.background.latest_value_worker_state import LatestValueWorkerState
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.message_box_accessibility import set_message_box_button_accessibility
-from ui.one_shot_worker_runtime import OneShotWorkerRuntime
-from ui.queued_worker_state import QueuedWorkerState
+from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from core.background.queued_worker_state import QueuedWorkerState
 from config.urls import PRESET_INFO_URL
 from app_notifications import advisory_notification
 
