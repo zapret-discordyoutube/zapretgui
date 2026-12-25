@@ -18,6 +18,7 @@ import threading
 from dataclasses import dataclass
 from typing import Optional, Callable
 
+from telegram_proxy.loop_wakeup import is_wakeup_lost, revive_wakeup
 from telegram_proxy.wss_proxy import CloudflareFallbackConfig, TelegramWSProxy, ProxyStats, UpstreamProxyConfig
 from telegram_proxy.proxy.upstream_controller import UpstreamRuntimeSnapshot
 
@@ -93,6 +94,16 @@ def _install_loop_exception_handler(
             pass
 
     def _handler(current_loop: asyncio.AbstractEventLoop, context: dict) -> None:
+        if is_wakeup_lost(context):
+            revived = revive_wakeup(current_loop)
+            if on_log is not None:
+                try:
+                    exception = context.get("exception")
+                    on_log(f"Telegram Proxy: Windows оборвала внутреннюю связь прокси ({type(exception).__name__}: {exception}), "
+                           + ("связь заведена заново" if revived else "заново она пока не заводится, пробуем через секунду"))
+                except Exception:
+                    pass
+            return
         if _is_failed_accept(context) and on_failed_accept is not None:
             # клиент ушёл, пока его принимали ([WinError 64]); asyncio после этого закрывает слушающий сокет,
             # и прокси переставал принимать соединения (автоотчёты 2026-12-21): порт открывается заново

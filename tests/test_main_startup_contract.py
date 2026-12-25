@@ -452,6 +452,7 @@ class StartupRuntimeSetupTests(unittest.TestCase):
             patch.object(entry, "require_packaged_application"),
             patch.object(entry, "shell_bootstrap", return_value=False),
             patch.object(entry, "application_bootstrap", return_value=App()),
+            patch("main.interrupt_signals.install_interrupt_handlers"),
             patch.object(entry, "is_qt_event_diagnostic_enabled", return_value=False),
             patch.object(application_controller_module, "ApplicationController", Controller),
             patch.object(window_module, "LupiDPIApp", object()),
