@@ -151,7 +151,7 @@ def apply_dns(guids: list[str], ipv4: list[str], ipv6: list[str]) -> DnsCommandR
     with timed_step(f"проверка сервера {', '.join(ipv4 or ipv6 or []) or 'автоматический'}"):
         reach = check_servers(list(ipv4 or []), list(ipv6 or []), templates)
     if reach.blocked:
-        log(f"DNS: {reach.blocked}", "WARNING")
+        log(f"DNS: {reach.blocked}", "INFO")  # ответ человеку: сервер закрыт на его линии, DNS остался прежним
         return DnsCommandResult(success=False, message=reach.blocked, affected_count=0, total_count=len(guids))
     errors: list[str] = []
     try:

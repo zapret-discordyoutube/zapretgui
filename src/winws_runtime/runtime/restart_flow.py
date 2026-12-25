@@ -376,7 +376,7 @@ def handle_presets_switch_finished(runtime_owner, success, error_message, genera
             from winws_runtime.health.game_protection import keeps_running_text, refusing_protection
 
             text = keeps_running_text(refusing_protection() or "от читов", "Новый пресет применится сам")
-            log(f"Смена пресета отложена: {text}", "WARNING")
+            log(f"Смена пресета отложена: {text}", "INFO")  # обход работает, пресет применится сам
             set_runtime_owner_status(runtime_owner, text)
             show_launch_warning_top(runtime_owner, text)
         else:

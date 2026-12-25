@@ -170,7 +170,7 @@ def find_foreign_windivert_service_paths() -> List[str]:
             foreign_paths.append(driver_path)
             log(
                 f"Служба {service_name} указывает на чужой драйвер WinDivert: {driver_path}",
-                "WARNING",
+                "INFO",  # сведение к разбору: о беде говорит сам отказ запуска
             )
 
     return foreign_paths
