@@ -114,6 +114,51 @@ def test_the_window_follows_a_mode_somebody_else_changed(monkeypatch) -> None:
     assert shown == ["zapret1_mode"]
 
 
+# ---- telegram proxy
+
+
+def test_the_proxy_page_and_the_tray_give_commands_and_the_start_takes_every_saved_field() -> None:
+    from dataclasses import fields, replace
+
+    from app.feature_facades.telegram_proxy import build_telegram_proxy_feature
+    from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
+
+    manager = SimpleNamespace(is_running=False, port=1, calls=[])
+
+    def _start(**config):
+        manager.calls.append(("start", config))
+        manager.is_running = True
+        return True
+
+    def _stop(name):
+        manager.calls.append(name)
+        manager.is_running = False
+
+    manager.start_proxy = _start
+    manager.stop_proxy = lambda: _stop("stop")
+    manager._stop_runtime_only = lambda: _stop("quiet stop")
+    names = ("port", "mode", "host", "upstream_config", "cloudflare_config", "mtproxy_secret", "dc_endpoint_overrides", "pool_size", "buffer_kb",
+             "fake_tls_domain", "proxy_protocol")
+    config = SimpleNamespace(**{name: f"saved {name}" for name in names})
+    enabled = []
+    feature = replace(
+        build_telegram_proxy_feature(), get_proxy_manager=lambda: manager, get_start_config=lambda: config, set_enabled=enabled.append,
+    )
+    assert fields(feature)
+    bus = _bus(telegram_proxy=feature)
+    page = TelegramProxyCommands(bus, feature)
+
+    assert _finished(page.create_start_worker(manager=manager)) == [True]
+    assert manager.calls == [("start", vars(config))]
+    page.create_stop_runtime_worker(manager=manager).run()
+    page.create_stop_runtime_worker(manager=manager, emit_status=True).run()
+    assert manager.calls[1:] == ["quiet stop", "stop"] and enabled == [], "the page remembers «enabled» itself"
+
+    bus.submit("telegram toggle")
+    bus.submit("telegram toggle")
+    assert enabled == [True, False] and manager.is_running is False
+
+
 # ---- hosts
 
 

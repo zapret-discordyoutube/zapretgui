@@ -203,12 +203,12 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.TELEGRAM_PROXY: PageDepsSpec(
         build_telegram_proxy_page_kwargs,
         features=("runtime", "telegram_proxy"),
-        actions=("show_page",),
+        actions=("show_page", "commands"),
     ),
     PageName.TELEGRAM_PROXY_ADVANCED: PageDepsSpec(
         build_telegram_proxy_advanced_page_kwargs,
         features=("telegram_proxy",),
-        actions=("show_page",),
+        actions=("show_page", "commands"),
     ),
     PageName.ORCHESTRA: PageDepsSpec(
         build_orchestra_page_kwargs,

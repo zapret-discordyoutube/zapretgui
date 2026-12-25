@@ -77,8 +77,6 @@ class TelegramProxyWorkerArchitectureTests(unittest.TestCase):
             run_diagnostics=Mock(),
             append_log_line=Mock(),
             consume_auto_deeplink_request=Mock(),
-            _tray_start_runtime=start_runtime or SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock()),
-            _tray_stop_runtime=stop_runtime or SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock()),
         )
 
     def test_runtime_workflow_receives_worker_factories_not_full_feature(self) -> None:
@@ -196,6 +194,7 @@ class TelegramProxyWorkerArchitectureTests(unittest.TestCase):
             page_name=PageName.TELEGRAM_PROXY,
             runtime_feature=runtime_feature,
             telegram_proxy_feature=Mock(),
+            commands=Mock(),
             show_page=Mock(),
         )
 
@@ -231,27 +230,6 @@ class TelegramProxyWorkerArchitectureTests(unittest.TestCase):
             "telegram_proxy.runtime.commands",
             inspect.getsource(telegram_proxy_workers.TelegramProxyCloudflareCheckWorker.run),
         )
-
-    def test_start_worker_loads_start_config_outside_ui_thread(self) -> None:
-        from telegram_proxy.ui import proxy_runtime_workflow
-
-        runtime_source = inspect.getsource(proxy_runtime_workflow.start_proxy_runtime)
-        feature_source = inspect.getsource(TelegramProxyFeature)
-        toggle_source = inspect.getsource(TelegramProxyFeature.toggle_async)
-        worker_source = inspect.getsource(telegram_proxy_workers.TelegramProxyStartWorker.run)
-
-        self.assertNotIn("telegram_proxy.settings", runtime_source)
-        self.assertNotIn("build_upstream_config", runtime_source)
-        self.assertIn("load_start_config=self.get_start_config", feature_source)
-        # Трей не читает настройки в UI-потоке: это делает worker запуска.
-        self.assertNotIn("get_start_config", toggle_source)
-        self.assertIn("_tray_start_runtime", feature_source)
-        self.assertIn("_create_tray_start_worker", toggle_source)
-        self.assertIn("start_qthread_worker", toggle_source)
-        self.assertNotIn("worker.start()", toggle_source)
-        self.assertNotIn("_tray_start_worker =", feature_source)
-        self.assertIn("self._load_start_config()", worker_source)
-        self.assertNotIn("telegram_proxy.runtime.commands", worker_source)
 
     def test_page_start_runtime_passes_only_manager_to_start_worker(self) -> None:
         from telegram_proxy.ui import proxy_runtime_workflow
@@ -342,163 +320,6 @@ class TelegramProxyWorkerArchitectureTests(unittest.TestCase):
             "Выбрано: Великобритания · Сейчас используется: Норвегия (резерв)",
         )
 
-    def test_tray_toggle_stops_proxy_through_worker_runtime(self) -> None:
-        feature_source = inspect.getsource(TelegramProxyFeature)
-        toggle_source = inspect.getsource(TelegramProxyFeature.toggle_async)
-
-        self.assertIn("_tray_stop_runtime", feature_source)
-        self.assertIn("create_stop_runtime_worker", feature_source)
-        self.assertIn("_create_tray_stop_worker", toggle_source)
-        self.assertIn("_tray_stop_runtime.start_qthread_worker", toggle_source)
-        self.assertNotIn("manager.stop_proxy()", toggle_source)
-        self.assertNotIn("self.set_enabled(False)", toggle_source)
-
-    def test_feature_cleanup_does_not_wait_for_tray_toggle_workers(self) -> None:
-        start_runtime = SimpleNamespace(stop=Mock())
-        stop_runtime = SimpleNamespace(stop=Mock())
-        manager = SimpleNamespace(cleanup=Mock(), is_running=False)
-        feature = self._make_feature(
-            manager=manager,
-            start_runtime=start_runtime,
-            stop_runtime=stop_runtime,
-        )
-        feature._tray_toggle_state.pending_count = 2
-        feature._tray_toggle_state.start_scheduled = True
-
-        feature.cleanup()
-
-        start_runtime.stop.assert_called_once_with(
-            blocking=False,
-            warning_prefix="Telegram Proxy tray start worker",
-        )
-        stop_runtime.stop.assert_called_once_with(
-            blocking=False,
-            warning_prefix="Telegram Proxy tray stop worker",
-        )
-        self.assertEqual(feature._tray_toggle_state.pending_count, 0)
-        self.assertFalse(feature._tray_toggle_state.start_scheduled)
-        manager.cleanup.assert_called_once_with()
-
-    def test_tray_toggle_running_proxy_starts_stop_runtime(self) -> None:
-        class _Runtime:
-            def __init__(self) -> None:
-                self.started = None
-
-            def is_running(self) -> bool:
-                return False
-
-            def start_qthread_worker(self, **kwargs) -> None:
-                self.started = kwargs
-
-        manager = Mock()
-        manager.is_running = True
-        stop_runtime = _Runtime()
-        enabled_values = []
-        feature = TelegramProxyFeature(
-            start_proxy_if_enabled_async=Mock(),
-            get_proxy_manager=Mock(return_value=manager),
-            get_start_config=Mock(),
-            set_enabled=lambda value: enabled_values.append(bool(value)),
-            build_upstream_config=Mock(),
-            load_page_initial_state=Mock(),
-            save_settings_action=Mock(),
-            check_relay_reachable=Mock(),
-            check_relay_http=Mock(),
-            check_cloudflare_connectivity=Mock(),
-            get_cloudflare_dns_records_text=Mock(),
-            get_cloudflare_worker_code=Mock(),
-            get_fake_tls_nginx_config=Mock(),
-            build_diagnostics_start_plan=Mock(),
-            build_diagnostics_poll_plan=Mock(),
-            build_diagnostics_finish_plan=Mock(),
-            copy_text=Mock(),
-            open_log_file=Mock(),
-            open_external_link=Mock(),
-            run_telegram_hosts_action=Mock(),
-            run_diagnostics=Mock(),
-            append_log_line=Mock(),
-            consume_auto_deeplink_request=Mock(),
-            _tray_stop_runtime=stop_runtime,
-        )
-
-        feature.toggle_async()
-
-        manager.stop_proxy.assert_not_called()
-        self.assertEqual(enabled_values, [])
-        self.assertIsNotNone(stop_runtime.started)
-        self.assertEqual(stop_runtime.started.get("loaded_signal_name"), "stopped")
-        worker = stop_runtime.started["worker_factory"](1)
-
-        worker.run()
-
-        manager.stop_proxy.assert_called_once_with()
-        self.assertEqual(enabled_values, [False])
-
-    def test_tray_toggle_queues_while_start_worker_runs(self) -> None:
-        start_runtime = SimpleNamespace(is_running=Mock(return_value=True), start_qthread_worker=Mock())
-        stop_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock())
-        manager = Mock()
-        manager.is_running = False
-        feature = self._make_feature(
-            manager=manager,
-            start_runtime=start_runtime,
-            stop_runtime=stop_runtime,
-        )
-
-        feature.toggle_async()
-
-        start_runtime.start_qthread_worker.assert_not_called()
-        stop_runtime.start_qthread_worker.assert_not_called()
-        self.assertEqual(feature._tray_toggle_state.pending_count, 1)
-
-    def test_tray_toggle_pending_restarts_after_event_loop_turn(self) -> None:
-        start_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock(), request_id=1)
-        stop_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock())
-        manager = Mock()
-        manager.is_running = False
-        feature = self._make_feature(
-            manager=manager,
-            start_runtime=start_runtime,
-            stop_runtime=stop_runtime,
-        )
-        feature._tray_toggle_state.pending_count = 1
-        worker = SimpleNamespace(_request_id=1, _tray_toggle_runtime="start")
-        single_shot = Mock(side_effect=lambda _delay, _callback: None)
-
-        with patch.object(telegram_proxy_feature_module, "QTimer", SimpleNamespace(singleShot=single_shot), create=True):
-            feature._on_tray_toggle_worker_finished(worker)
-
-        single_shot.assert_called_once()
-        self.assertEqual(single_shot.call_args.args[0], 0)
-        start_runtime.start_qthread_worker.assert_not_called()
-
-        single_shot.call_args.args[1]()
-
-        start_runtime.start_qthread_worker.assert_called_once()
-        self.assertEqual(feature._tray_toggle_state.pending_count, 0)
-
-    def test_stale_tray_toggle_worker_finish_does_not_schedule_pending_toggle(self) -> None:
-        start_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock(), request_id=2)
-        stop_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock(), request_id=1)
-        manager = Mock()
-        manager.is_running = False
-        feature = self._make_feature(
-            manager=manager,
-            start_runtime=start_runtime,
-            stop_runtime=stop_runtime,
-        )
-        feature._tray_toggle_state.pending_count = 1
-        stale_worker = SimpleNamespace(_request_id=1, _tray_toggle_runtime="start")
-        single_shot = Mock()
-
-        with patch.object(telegram_proxy_feature_module, "QTimer", SimpleNamespace(singleShot=single_shot), create=True):
-            feature._on_tray_toggle_worker_finished(stale_worker)
-
-        single_shot.assert_not_called()
-        start_runtime.start_qthread_worker.assert_not_called()
-        stop_runtime.start_qthread_worker.assert_not_called()
-        self.assertEqual(feature._tray_toggle_state.pending_count, 1)
-
     def test_copy_logs_uses_cached_text_without_reading_log_widget(self) -> None:
         from telegram_proxy.ui import page as telegram_proxy_page_module
         from telegram_proxy.ui.page import TelegramProxyPage
@@ -573,85 +394,6 @@ class TelegramProxyWorkerArchitectureTests(unittest.TestCase):
             success_content="Конфиг Nginx для Fake TLS",
         )
         page._show_success_message.assert_not_called()
-
-    def test_start_worker_reads_every_start_field_from_store_config(self) -> None:
-        manager = Mock()
-        manager.start_proxy.return_value = True
-        upstream_config = object()
-        cloudflare_config = object()
-        load_start_config = Mock(
-            return_value=telegram_proxy_commands.TelegramProxyStartConfig(
-                host="0.0.0.0",
-                port=1443,
-                mode="mtproxy",
-                upstream_config=upstream_config,
-                cloudflare_config=cloudflare_config,
-                mtproxy_secret="aabbccddeeff00112233445566778899",
-                dc_endpoint_overrides={4: "149.154.167.220"},
-                pool_size=6,
-                buffer_kb=512,
-                fake_tls_domain="front.example.com",
-                proxy_protocol=True,
-            )
-        )
-        worker = telegram_proxy_workers.TelegramProxyStartWorker(
-            manager=manager,
-            load_start_config=load_start_config,
-        )
-
-        worker.run()
-
-        load_start_config.assert_called_once_with()
-        manager.start_proxy.assert_called_once_with(
-            port=1443,
-            mode="mtproxy",
-            host="0.0.0.0",
-            upstream_config=upstream_config,
-            cloudflare_config=cloudflare_config,
-            mtproxy_secret="aabbccddeeff00112233445566778899",
-            dc_endpoint_overrides={4: "149.154.167.220"},
-            pool_size=6,
-            buffer_kb=512,
-            fake_tls_domain="front.example.com",
-            proxy_protocol=True,
-        )
-
-    def test_tray_start_passes_fake_tls_and_proxy_protocol_from_store(self) -> None:
-        # Раньше трей брал конфиг в UI-потоке и терял fake_tls_domain/proxy_protocol.
-        start_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock())
-        manager = Mock()
-        manager.is_running = False
-        manager.start_proxy.return_value = True
-        feature = self._make_feature(manager=manager, start_runtime=start_runtime)
-        object.__setattr__(
-            feature,
-            "get_start_config",
-            Mock(
-                return_value=telegram_proxy_commands.TelegramProxyStartConfig(
-                    host="127.0.0.1",
-                    port=1353,
-                    mode="mtproxy",
-                    upstream_config=None,
-                    cloudflare_config=None,
-                    mtproxy_secret="aabbccddeeff00112233445566778899",
-                    dc_endpoint_overrides={},
-                    pool_size=4,
-                    buffer_kb=256,
-                    fake_tls_domain="front.example.com",
-                    proxy_protocol=True,
-                )
-            ),
-        )
-
-        feature.toggle_async()
-
-        feature.get_start_config.assert_not_called()
-        worker = start_runtime.start_qthread_worker.call_args.kwargs["worker_factory"](1)
-        worker.run()
-
-        kwargs = manager.start_proxy.call_args.kwargs
-        self.assertEqual(kwargs["fake_tls_domain"], "front.example.com")
-        self.assertTrue(kwargs["proxy_protocol"])
 
     def test_external_links_are_queued_while_worker_runs(self) -> None:
         from telegram_proxy.ui.page import TelegramProxyPage

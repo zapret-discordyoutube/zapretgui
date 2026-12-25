@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import time
 
+from collections.abc import Callable
+
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from log.log import log
@@ -28,39 +30,19 @@ class TelegramProxyInitialStateWorker(QThread):
 
 
 class TelegramProxyStartWorker(QThread):
-    """Запускает прокси с настройками, прочитанными из хранилища в этом же потоке.
-
-    Страница и трей не передают значения полей: всё, что уйдёт в прокси,
-    берётся из settings.sqlite3 в момент запуска.
-    """
-
     completed = pyqtSignal(bool)
 
-    def __init__(self, *, manager, load_start_config, parent=None):
+    def __init__(self, *, start: Callable[[], bool], parent=None):
         super().__init__(parent)
-        self._manager = manager
-        self._load_start_config = load_start_config
+        self._start_proxy = start
 
     def run(self) -> None:
         try:
-            config = self._load_start_config()
-            ok = self._manager.start_proxy(
-                port=config.port,
-                mode=config.mode,
-                host=config.host,
-                upstream_config=config.upstream_config,
-                cloudflare_config=config.cloudflare_config,
-                mtproxy_secret=config.mtproxy_secret,
-                dc_endpoint_overrides=config.dc_endpoint_overrides,
-                pool_size=config.pool_size,
-                buffer_kb=config.buffer_kb,
-                fake_tls_domain=config.fake_tls_domain,
-                proxy_protocol=config.proxy_protocol,
-            )
+            ok = bool(self._start_proxy())
         except Exception as exc:
             log(f"TelegramProxyStartWorker: ошибка запуска proxy: {exc}", "WARNING")
             ok = False
-        self.completed.emit(bool(ok))
+        self.completed.emit(ok)
 
 
 class TelegramProxyUpstreamApplyWorker(QThread):
@@ -88,29 +70,13 @@ class TelegramProxyUpstreamApplyWorker(QThread):
 class TelegramProxyStopRuntimeWorker(QThread):
     stopped = pyqtSignal()
 
-    def __init__(
-        self,
-        *,
-        manager,
-        emit_status: bool = False,
-        set_enabled=None,
-        enabled_after_stop=None,
-        parent=None,
-    ):
+    def __init__(self, *, stop: Callable[[], object], parent=None):
         super().__init__(parent)
-        self._manager = manager
-        self._emit_status = bool(emit_status)
-        self._set_enabled = set_enabled
-        self._enabled_after_stop = enabled_after_stop
+        self._stop_proxy = stop
 
     def run(self) -> None:
         try:
-            if self._emit_status:
-                self._manager.stop_proxy()
-            else:
-                self._manager._stop_runtime_only()
-            if self._set_enabled is not None and self._enabled_after_stop is not None:
-                self._set_enabled(bool(self._enabled_after_stop))
+            self._stop_proxy()
         except Exception as exc:
             log(f"TelegramProxyStopRuntimeWorker: ошибка остановки proxy: {exc}", "WARNING")
         self.stopped.emit()

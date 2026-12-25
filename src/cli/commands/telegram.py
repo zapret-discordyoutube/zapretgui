@@ -1,0 +1,135 @@
+"""telegram status / start / stop / restart / settings / set / unblock: the built-in proxy for Telegram."""
+
+from __future__ import annotations
+
+import time
+
+from cli.model import EXIT_USAGE, Command, CommandCall, CommandFailed, CommandResult
+
+SAVE_WAIT_S = 5.0
+_SECRET = ("mtproxy_secret", "upstream_password")
+_SWITCH = {"on": True, "off": False}
+# The word a person types -> (the action of the core, the field of its state, how the value is written).
+SETTINGS = {
+    "host": ("host", "host", "text"),
+    "port": ("port", "port", "number"),
+    "mode": ("proxy_mode", "mode", "text"),
+    "secret": ("mtproxy_secret", "mtproxy_secret", "text"),
+    "fake-tls-domain": ("fake_tls_domain", "fake_tls_domain", "text"),
+    "upstream": ("upstream_enabled", "upstream_enabled", "switch"),
+    "upstream-udp": ("upstream_udp_enabled", "upstream_udp_enabled", "switch"),
+    "cloudflare": ("cloudflare_enabled", "cloudflare_enabled", "switch"),
+    "cloudflare-domains": ("cloudflare_domains", "cloudflare_domains", "text"),
+    "cloudflare-worker": ("cloudflare_worker_enabled", "cloudflare_worker_enabled", "switch"),
+    "cloudflare-worker-domains": ("cloudflare_worker_domains", "cloudflare_worker_domains", "text"),
+    "pool-size": ("pool_size", "pool_size", "number"),
+    "buffer-kb": ("buffer_kb", "buffer_kb", "number"),
+    "open-link-at-start": ("auto_deeplink", "auto_deeplink", "switch"),
+}
+
+
+def _state(core):
+    return core.telegram_proxy.load_page_initial_state().settings
+
+
+def status(core, _call: CommandCall) -> CommandResult:
+    manager = core.telegram_proxy.get_proxy_manager()
+    settings = _state(core)
+    running = bool(manager.is_running)
+    port = manager.port if running else settings.port
+    data = {"running": running, "host": manager.host if running else settings.host, "port": port, "mode": manager.mode if running else settings.mode}
+    return CommandResult(f"Telegram Proxy {'работает' if running else 'выключен'}, порт {port}, режим {data['mode']}", data)
+
+
+def _wait_for_saves(core) -> None:
+    """The start reads the settings from the storage: the values of the page must be there first."""
+    until = time.monotonic() + SAVE_WAIT_S
+    while core.telegram_proxy.has_pending_settings_saves() and time.monotonic() < until:
+        time.sleep(0.05)
+
+
+def start(core, call: CommandCall) -> CommandResult:
+    proxy = core.telegram_proxy
+    if not call.from_window and proxy.is_running():
+        return CommandResult("Telegram Proxy уже работает.", {"running": True, "already": True})
+    if not call.from_window:
+        _wait_for_saves(core)
+    if not proxy.start_now():
+        raise CommandFailed("Telegram Proxy не запустился: причина в журнале прокси (tg_proxy.log).", data={"running": False})
+    if not call.has("--step"):
+        proxy.set_enabled(True)
+    return CommandResult("Telegram Proxy запущен.", {"running": True, "port": proxy.get_proxy_manager().port})
+
+
+def stop(core, call: CommandCall) -> CommandResult:
+    proxy = core.telegram_proxy
+    proxy.stop_now(tell=not call.has("--quiet"))
+    if not call.has("--step"):
+        proxy.set_enabled(False)
+    return CommandResult("Telegram Proxy остановлен.", {"running": False})
+
+
+def restart(core, call: CommandCall) -> CommandResult:
+    core.telegram_proxy.stop_now(tell=False)
+    return start(core, CommandCall(from_window=True))
+
+
+def toggle(core, call: CommandCall) -> CommandResult:
+    return stop(core, call) if core.telegram_proxy.is_running() else start(core, CommandCall())
+
+
+def _shown(name: str, value: object) -> object:
+    if name in _SECRET:
+        return "задан" if value else ""
+    return list(value) if isinstance(value, tuple) else value
+
+
+def list_settings(core, _call: CommandCall) -> CommandResult:
+    state = _state(core)
+    rows = {name: _shown(field, getattr(state, field)) for name, (_action, field, _kind) in SETTINGS.items()}
+    words = {True: "on", False: "off"}
+    width = max(map(len, rows))
+    text = "\n".join(f"{name.ljust(width)}  {words[value] if isinstance(value, bool) else value}" for name, value in rows.items())
+    return CommandResult(text, {"settings": rows})
+
+
+def set_setting(core, call: CommandCall) -> CommandResult:
+    if call.attachment is not None:  # the queue of the page: it lives in the window thread and keeps the order of the saves
+        core.telegram_proxy.request_settings_save(**call.attachment)
+        return CommandResult("")
+    name = call.words[0].casefold() if call.words else ""
+    if name not in SETTINGS or len(call.words) < 2:
+        raise CommandFailed(f"telegram set <имя> <значение>. Имена: {', '.join(SETTINGS)}.", code=EXIT_USAGE)
+    action, _field, kind = SETTINGS[name]
+    value = " ".join(call.words[1:])
+    if kind == "switch":
+        if value not in _SWITCH:
+            raise CommandFailed(f"{name}: on или off.", code=EXIT_USAGE)
+        core.telegram_proxy.save_settings_action(action, enabled=_SWITCH[value])
+    elif kind == "number":
+        if not value.isdigit():
+            raise CommandFailed(f"{name}: нужно число.", code=EXIT_USAGE)
+        core.telegram_proxy.save_settings_action(action, port=int(value), value=int(value))
+    else:
+        core.telegram_proxy.save_settings_action(action, host=value, value=value)
+    shown = _shown(SETTINGS[name][1], getattr(_state(core), SETTINGS[name][1]))
+    tail = " Подействует после telegram restart." if core.telegram_proxy.is_running() else ""
+    return CommandResult(f"{name} сохранён.{tail}", {"name": name, "value": shown})
+
+
+def hosts(core, call: CommandCall) -> CommandResult:
+    """The Telegram names in the hosts file; the words are the ones of the page."""
+    result = core.telegram_proxy.run_telegram_hosts_action(call.text)
+    return CommandResult(str(getattr(result, "message", "") or ""), {"success": bool(getattr(result, "success", True))}, payload=result)
+
+
+COMMANDS = (
+    Command(("telegram", "status"), "встроенный прокси для Telegram: работает ли, порт, режим", status),
+    Command(("telegram", "start"), "запустить прокси для Telegram", start, flags=("--step",), changes=True),
+    Command(("telegram", "stop"), "остановить прокси для Telegram", stop, flags=("--step", "--quiet"), changes=True),
+    Command(("telegram", "restart"), "перезапустить прокси для Telegram", restart, changes=True),
+    Command(("telegram", "settings"), "настройки прокси (секрет и пароль не показываются)", list_settings),
+    Command(("telegram", "set"), "изменить настройку прокси", set_setting, usage="<имя> <значение>", takes_words=True, changes=True, private_after=1),
+    Command(("telegram", "toggle"), "включить или выключить прокси", toggle, hidden=True, changes=True),
+    Command(("telegram", "hosts"), "имена Telegram в hosts", hosts, takes_words=True, hidden=True, changes=True),
+)

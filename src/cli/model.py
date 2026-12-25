@@ -81,6 +81,7 @@ class Command:
     options: tuple[str, ...] = ()  # switches that take a value: "--mode"
     changes: bool = False  # changes something, not only tells
     writes: bool = False  # writes presets: such commands run one at a time
+    private_after: int | None = None  # the journal shows only so many free words: the rest may be a secret
     hidden: bool = False  # a small service of the window itself: works, but the help does not name it
 
     @property

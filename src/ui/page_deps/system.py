@@ -10,6 +10,7 @@ from app.page_names import PageName
 from dns.ui.dns_commands import DnsCommands
 from hosts.ui.hosts_commands import HostsCommands
 from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
+from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
@@ -407,6 +408,7 @@ def build_telegram_proxy_page_kwargs(
     page_name: PageName,
     runtime_feature,
     telegram_proxy_feature,
+    commands,
     show_page,
 ) -> dict:
     _ = page_name
@@ -415,16 +417,16 @@ def build_telegram_proxy_page_kwargs(
         return bool(runtime_feature.is_running())
 
     return {
-        "telegram_proxy_feature": telegram_proxy_feature,
+        "telegram_proxy_feature": TelegramProxyCommands(commands, telegram_proxy_feature),
         "get_zapret_running": _get_zapret_running,
         "open_advanced_settings": lambda: show_page(PageName.TELEGRAM_PROXY_ADVANCED, allow_internal=True),
     }
 
 
-def build_telegram_proxy_advanced_page_kwargs(*, page_name: PageName, telegram_proxy_feature, show_page) -> dict:
+def build_telegram_proxy_advanced_page_kwargs(*, page_name: PageName, telegram_proxy_feature, commands, show_page) -> dict:
     _ = page_name
     return {
-        "telegram_proxy_feature": telegram_proxy_feature,
+        "telegram_proxy_feature": TelegramProxyCommands(commands, telegram_proxy_feature),
         "open_telegram_proxy": lambda: show_page(PageName.TELEGRAM_PROXY, up=True),
     }
 

@@ -141,6 +141,7 @@ def _build_window_launch_control(window, *, features, state, page_actions, comma
     features.tray.configure(
         launch_control=launch_commands,
         create_preset_activate_worker=preset_activate_worker_factory(commands),
+        toggle_telegram_proxy=lambda: commands.submit("telegram toggle"),
     )
     return launch_commands
 

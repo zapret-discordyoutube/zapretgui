@@ -18,6 +18,7 @@ class TrayFeature:
     _ui_state_store: Any = None
     _launch_control: Any = None
     _create_preset_activate_worker: Any = None
+    _toggle_telegram_proxy: Any = None
     _ui_state_unsubscribe: Any = None
     _preset_snapshot: Any = None
     _preset_snapshot_runtime: OneShotWorkerRuntime = field(default_factory=OneShotWorkerRuntime)
@@ -37,7 +38,8 @@ class TrayFeature:
         return tray_commands
 
     def configure(
-        self, *, notify=None, log_startup_metric=None, launch_control=None, create_preset_activate_worker=None
+        self, *, notify=None, log_startup_metric=None, launch_control=None, create_preset_activate_worker=None,
+        toggle_telegram_proxy=None,
     ) -> None:
         if notify is not None:
             self._notify = notify
@@ -45,6 +47,8 @@ class TrayFeature:
             self._log_startup_metric = log_startup_metric
         if launch_control is not None:
             self._launch_control = launch_control
+        if toggle_telegram_proxy is not None:
+            self._toggle_telegram_proxy = toggle_telegram_proxy
         if create_preset_activate_worker is not None:
             self._create_preset_activate_worker = create_preset_activate_worker
 
@@ -320,7 +324,8 @@ class TrayFeature:
             pass
 
     def toggle_telegram_proxy(self) -> None:
-        self._telegram_proxy_feature.toggle_async()
+        if self._toggle_telegram_proxy is not None:
+            self._toggle_telegram_proxy()
 
     def toggle_discord_restart(self, *, status_callback=None, confirm_disable=None) -> bool:
         if self._discord_restart_toggle_runtime.is_running():

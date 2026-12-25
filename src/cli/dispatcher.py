@@ -99,11 +99,18 @@ class Dispatcher:
         spent = (time.monotonic() - started) * 1000
         source = "окно" if from_window else "zapret-cli"
         log(
-            f"⌨ Команда ({source}) «{' '.join(words)[:200]}»: код {code}, {spent:.0f} мс" + (f" | {_first_line(text)}" if code else ""),
+            f"⌨ Команда ({source}) «{self._for_journal(words)[:200]}»: код {code}, {spent:.0f} мс" + (f" | {_first_line(text)}" if code else ""),
             # the window reads its pages all the time: only what changes something is worth a line of the usual journal
             "DEBUG" if quiet and from_window else "INFO",
         )
         return CommandOutcome(name=name, code=code, text=text, data=data, payload=payload, error=error)
+
+    @staticmethod
+    def _for_journal(args: list[str]) -> str:
+        command, rest = find([arg for arg in args if not arg.startswith("--")])
+        if command is None or command.private_after is None or len(rest) <= command.private_after:
+            return " ".join(args)
+        return " ".join((*command.path, *rest[: command.private_after], "…"))
 
     @staticmethod
     def _name(args) -> str:

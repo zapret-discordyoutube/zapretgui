@@ -74,16 +74,18 @@ class TelegramProxyAdvancedRouteTests(unittest.TestCase):
         advanced_kwargs = build_telegram_proxy_advanced_page_kwargs(
             page_name=PageName.TELEGRAM_PROXY_ADVANCED,
             telegram_proxy_feature=feature,
+            commands=Mock(),
             show_page=show_page,
         )
         main_kwargs = build_telegram_proxy_page_kwargs(
             page_name=PageName.TELEGRAM_PROXY,
             runtime_feature=Mock(),
             telegram_proxy_feature=feature,
+            commands=Mock(),
             show_page=show_page,
         )
 
-        self.assertIs(advanced_kwargs["telegram_proxy_feature"], feature)
+        self.assertIs(advanced_kwargs["telegram_proxy_feature"]._core, feature)
         advanced_kwargs["open_telegram_proxy"]()
         # Строка пути «Telegram Proxy» — шаг «наверх»: назад, если пришли оттуда.
         show_page.assert_called_once_with(PageName.TELEGRAM_PROXY, up=True)

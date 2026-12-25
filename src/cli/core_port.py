@@ -22,6 +22,7 @@ class CliCore:
     dns: Any = None
     dpi_settings: Any = None
     program_settings: Any = None
+    telegram_proxy: Any = None
 
     @property
     def launch_control(self):

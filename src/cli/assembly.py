@@ -17,6 +17,7 @@ def build_command_bus(*, features, state) -> CommandBus:
         dns=features.dns,
         dpi_settings=features.dpi_settings,
         program_settings=features.program_settings,
+        telegram_proxy=features.telegram_proxy,
         ui_state=state.ui,
     )
     return CommandBus(Dispatcher(core))

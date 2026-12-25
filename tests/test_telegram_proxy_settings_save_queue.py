@@ -225,30 +225,6 @@ class TelegramProxySettingsSaveQueueTests(unittest.TestCase):
         self.assertEqual(kwargs["port"], 1443)
         self.assertEqual(kwargs["context_extra"], {"restart": "now"})
 
-    def test_tray_start_waits_for_pending_saves(self) -> None:
-        start_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock())
-        stop_runtime = SimpleNamespace(is_running=Mock(return_value=False), start_qthread_worker=Mock())
-        manager = SimpleNamespace(is_running=False, cleanup=Mock())
-        feature = _make_feature(
-            manager=manager,
-            _tray_start_runtime=start_runtime,
-            _tray_stop_runtime=stop_runtime,
-        )
-        driver = _QueueDriver(feature)
-
-        feature.request_settings_save("port", port=1443, restart="now")
-        feature.toggle_async()
-
-        start_runtime.start_qthread_worker.assert_not_called()
-        self.assertEqual(feature._tray_toggle_state.pending_count, 1)
-
-        with patch.object(telegram_proxy_feature_module, "QTimer", _run_single_shot_now(), create=True):
-            driver.complete_current("now")
-
-        start_runtime.start_qthread_worker.assert_called_once()
-        self.assertEqual(feature._tray_toggle_state.pending_count, 0)
-
-
 def _page_with_feature(feature) -> TelegramProxyPage:
     page = TelegramProxyPage.__new__(TelegramProxyPage)
     page._cleanup_in_progress = False

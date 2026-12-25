@@ -162,6 +162,34 @@ def test_the_settings_of_the_program_are_changed_and_remembered(program) -> None
     assert program.call("mode", "set", "nothing")["code"] == 2
 
 
+def test_the_telegram_proxy_really_listens_and_its_secret_stays_out_of_the_journal(program) -> None:
+    import socket
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    def _open() -> bool:
+        with socket.socket() as client:
+            client.settimeout(2)
+            return client.connect_ex(("127.0.0.1", port)) == 0
+
+    secret = "0123456789abcdef0123456789abcdef"
+    assert program.call("telegram", "stop")["ok"], "it may have started together with the program"
+    assert program.call("telegram", "set", "host", "127.0.0.1")["ok"]
+    assert program.call("telegram", "set", "port", str(port))["data"]["value"] == port
+    answer = program.call("telegram", "set", "secret", secret)
+    assert answer["ok"] and secret not in json.dumps(answer)
+    assert not _open()
+    assert program.call("telegram", "start")["ok"], program.call("log", "40")["message"]
+    status = program.call("telegram", "status")["data"]
+    assert status["running"] is True and status["port"] == port and _open()
+    assert program.call("telegram", "restart")["ok"] and _open()
+    assert program.call("telegram", "stop")["ok"]
+    assert program.call("telegram", "status")["data"]["running"] is False and not _open()
+    assert secret not in "\n".join(program.call("log", "2000")["data"]["lines"])
+
+
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:
         answers = list(pool.map(lambda _index: program.call("status"), range(10)))

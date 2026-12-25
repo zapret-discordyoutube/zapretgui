@@ -11,12 +11,6 @@ from core.background.queued_worker_state import QueuedWorkerState
 
 
 @dataclass(slots=True)
-class TelegramProxyTrayToggleState:
-    pending_count: int = 0
-    start_scheduled: bool = False
-
-
-@dataclass(slots=True)
 class TelegramProxySettingsSaveState:
     """Общая очередь сохранения настроек Telegram Proxy.
 
@@ -61,9 +55,6 @@ class TelegramProxyFeature:
     run_diagnostics: Callable
     append_log_line: Callable
     consume_auto_deeplink_request: Callable
-    _tray_start_runtime: OneShotWorkerRuntime = field(default_factory=OneShotWorkerRuntime)
-    _tray_stop_runtime: OneShotWorkerRuntime = field(default_factory=OneShotWorkerRuntime)
-    _tray_toggle_state: TelegramProxyTrayToggleState = field(default_factory=TelegramProxyTrayToggleState)
     _settings_save_state: TelegramProxySettingsSaveState = field(default_factory=TelegramProxySettingsSaveState)
 
     def is_running(self) -> bool:
@@ -113,11 +104,34 @@ class TelegramProxyFeature:
 
         enqueue_subsystem_task("telegram_proxy", "TrayTelegramProxyStatus", prepare)
 
+    def start_now(self) -> bool:
+        """Запускает прокси с настройками из хранилища. Вызывать из фонового потока."""
+        config = self.get_start_config()
+        return bool(
+            self.get_proxy_manager().start_proxy(
+                port=config.port,
+                mode=config.mode,
+                host=config.host,
+                upstream_config=config.upstream_config,
+                cloudflare_config=config.cloudflare_config,
+                mtproxy_secret=config.mtproxy_secret,
+                dc_endpoint_overrides=config.dc_endpoint_overrides,
+                pool_size=config.pool_size,
+                buffer_kb=config.buffer_kb,
+                fake_tls_domain=config.fake_tls_domain,
+                proxy_protocol=config.proxy_protocol,
+            )
+        )
+
+    def stop_now(self, *, tell: bool = True) -> None:
+        """Останавливает прокси. tell=False — это шаг перезапуска: окну и трею о нём не сообщают."""
+        manager = self.get_proxy_manager()
+        if tell:
+            manager.stop_proxy()
+        else:
+            manager._stop_runtime_only()
+
     def cleanup(self) -> None:
-        self._tray_toggle_state.pending_count = 0
-        self._tray_toggle_state.start_scheduled = False
-        self._tray_start_runtime.stop(blocking=False, warning_prefix="Telegram Proxy tray start worker")
-        self._tray_stop_runtime.stop(blocking=False, warning_prefix="Telegram Proxy tray stop worker")
         save_state = self._settings_save_state
         save_state.runtime.stop(blocking=False, warning_prefix="Telegram Proxy settings save worker")
         save_state.runtime.cancel()
@@ -130,40 +144,12 @@ class TelegramProxyFeature:
         except Exception:
             pass
 
-    def create_start_worker(self, *, manager, parent=None):
-        from telegram_proxy.runtime.workers import TelegramProxyStartWorker
-
-        return TelegramProxyStartWorker(
-            manager=manager,
-            load_start_config=self.get_start_config,
-            parent=parent,
-        )
-
     def create_upstream_apply_worker(self, *, manager, parent=None):
         from telegram_proxy.runtime.workers import TelegramProxyUpstreamApplyWorker
 
         return TelegramProxyUpstreamApplyWorker(
             manager=manager,
             build_upstream_config=self.build_upstream_config,
-            parent=parent,
-        )
-
-    def create_stop_runtime_worker(
-        self,
-        *,
-        manager,
-        emit_status: bool = False,
-        set_enabled=None,
-        enabled_after_stop=None,
-        parent=None,
-    ):
-        from telegram_proxy.runtime.workers import TelegramProxyStopRuntimeWorker
-
-        return TelegramProxyStopRuntimeWorker(
-            manager=manager,
-            emit_status=bool(emit_status),
-            set_enabled=set_enabled,
-            enabled_after_stop=enabled_after_stop,
             parent=parent,
         )
 
@@ -238,13 +224,25 @@ class TelegramProxyFeature:
             parent=parent,
         )
 
-    def create_hosts_worker(self, request_id: int, *, action: str, parent=None):
+    @staticmethod
+    def create_start_worker(*, start: Callable[[], bool], parent=None):
+        from telegram_proxy.runtime.workers import TelegramProxyStartWorker
+
+        return TelegramProxyStartWorker(start=start, parent=parent)
+
+    @staticmethod
+    def create_stop_runtime_worker(*, stop: Callable[[], object], parent=None):
+        from telegram_proxy.runtime.workers import TelegramProxyStopRuntimeWorker
+
+        return TelegramProxyStopRuntimeWorker(stop=stop, parent=parent)
+
+    def create_hosts_worker(self, request_id: int, *, action: str, run_action=None, parent=None):
         from telegram_proxy.runtime.workers import TelegramHostsWorker
 
         return TelegramHostsWorker(
             request_id,
             action=action,
-            run_hosts_action_fn=self.run_telegram_hosts_action,
+            run_hosts_action_fn=run_action or self.run_telegram_hosts_action,
             parent=parent,
         )
 
@@ -393,8 +391,6 @@ class TelegramProxyFeature:
                 from log.log import log
 
                 log(f"Telegram Proxy: ошибка обработчика сохранения настроек: {exc}", "WARNING")
-        if self._tray_toggle_state.pending_count > 0 and not self._tray_toggle_is_busy():
-            self._schedule_tray_toggle_start()
 
     def create_page_initial_state_worker(self, request_id: int, *, parent=None):
         from telegram_proxy.runtime.workers import TelegramProxyInitialStateWorker
@@ -404,117 +400,6 @@ class TelegramProxyFeature:
             load_page_initial_state=self.load_page_initial_state,
             parent=parent,
         )
-
-    def toggle_async(self) -> None:
-        try:
-            if self._tray_toggle_is_busy():
-                self._queue_tray_toggle()
-                return
-            manager = self.get_proxy_manager()
-            if manager.is_running:
-                self._tray_stop_runtime.start_qthread_worker(
-                    worker_factory=lambda request_id: self._create_tray_stop_worker(
-                        request_id,
-                        manager=manager,
-                    ),
-                    on_finished=self._on_tray_toggle_worker_finished,
-                    signal_includes_request_id=False,
-                    loaded_signal_name="stopped",
-                )
-                return
-
-            if self.has_pending_settings_saves():
-                # Запуск прочитает настройки из хранилища, поэтому ждём,
-                # пока очередь сохранений допишет последние значения.
-                self._queue_tray_toggle()
-                return
-            self._tray_start_runtime.start_qthread_worker(
-                worker_factory=lambda request_id: self._create_tray_start_worker(
-                    request_id,
-                    manager=manager,
-                ),
-                on_finished=self._on_tray_toggle_worker_finished,
-                signal_includes_request_id=False,
-                loaded_signal_name="completed",
-            )
-        except Exception as exc:
-            from log.log import log
-
-            log(f"Telegram Proxy toggle error: {exc}", "WARNING")
-
-    def _tray_toggle_is_busy(self) -> bool:
-        return (
-            self._tray_start_runtime.is_running()
-            or self._tray_stop_runtime.is_running()
-            or bool(self._tray_toggle_state.start_scheduled)
-        )
-
-    def _queue_tray_toggle(self) -> None:
-        self._tray_toggle_state.pending_count += 1
-
-    def _on_tray_toggle_worker_finished(self, _worker) -> None:
-        if not self._is_current_tray_toggle_worker_finish(_worker):
-            return
-        if self._tray_toggle_state.pending_count > 0:
-            self._schedule_tray_toggle_start()
-
-    def _create_tray_start_worker(self, request_id: int, **kwargs):
-        worker = self.create_start_worker(**kwargs)
-        self._mark_tray_toggle_worker(worker, request_id, "start")
-        return worker
-
-    def _create_tray_stop_worker(self, request_id: int, *, manager):
-        worker = self.create_stop_runtime_worker(
-            manager=manager,
-            emit_status=True,
-            set_enabled=self.set_enabled,
-            enabled_after_stop=False,
-        )
-        self._mark_tray_toggle_worker(worker, request_id, "stop")
-        return worker
-
-    def _mark_tray_toggle_worker(self, worker, request_id: int, runtime_name: str) -> None:
-        try:
-            worker._request_id = int(request_id)
-            worker._tray_toggle_runtime = str(runtime_name)
-        except Exception:
-            pass
-
-    def _is_current_tray_toggle_worker_finish(self, worker) -> bool:
-        runtime_name = getattr(worker, "_tray_toggle_runtime", None)
-        runtime = None
-        if runtime_name == "start":
-            runtime = self._tray_start_runtime
-        elif runtime_name == "stop":
-            runtime = self._tray_stop_runtime
-        else:
-            for candidate in (self._tray_start_runtime, self._tray_stop_runtime):
-                current_worker = getattr(candidate, "worker", None)
-                if current_worker is not None and worker is current_worker:
-                    return True
-            return False
-
-        request_id = getattr(worker, "_request_id", None)
-        if request_id is None:
-            current_worker = getattr(runtime, "worker", None)
-            return current_worker is not None and worker is current_worker
-        try:
-            return int(request_id) == int(getattr(runtime, "request_id", -1))
-        except (TypeError, ValueError):
-            return False
-
-    def _schedule_tray_toggle_start(self) -> None:
-        if self._tray_toggle_state.start_scheduled:
-            return
-        self._tray_toggle_state.start_scheduled = True
-        QTimer.singleShot(0, self._run_scheduled_tray_toggle)
-
-    def _run_scheduled_tray_toggle(self) -> None:
-        self._tray_toggle_state.start_scheduled = False
-        if self._tray_toggle_state.pending_count <= 0:
-            return
-        self._tray_toggle_state.pending_count -= 1
-        self.toggle_async()
 
 
 def build_telegram_proxy_feature() -> TelegramProxyFeature:
