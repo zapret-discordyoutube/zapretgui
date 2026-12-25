@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import http.client
 import os
+import ssl
 import threading
 import time
 import urllib.error
@@ -24,8 +25,6 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-
-from utils.tls_context import client_context
 
 from . import store
 from .manifest import file_sha256, safe_relative_path
@@ -116,8 +115,30 @@ class _Ranking:
             self._strikes[index] = 0
 
 
+_tls_lock = threading.Lock()
+_tls_contexts: dict[bool, ssl.SSLContext] = {}
+
+
+def _tls_context(verify: bool) -> ssl.SSLContext:
+    """Один на программу: чтение хранилища сертификатов Windows на каждый файл в каждом потоке занимало все ядра (22.0.1.95).
+
+    Свой, а не общий с остальной программой: ядро одно на Zapret 2 GUI и Zapret KVN и от их модулей не зависит.
+    """
+    with _tls_lock:
+        context = _tls_contexts.get(verify)
+        if context is None:
+            if verify:
+                context = ssl.create_default_context()
+            else:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+            _tls_contexts[verify] = context
+        return context
+
+
 def _opener(source: Source) -> urllib.request.OpenerDirector:
-    context = client_context(bool(source.verify_ssl))
+    context = _tls_context(bool(source.verify_ssl))
     proxies = {"http": source.proxy, "https": source.proxy} if source.proxy else {}
     return urllib.request.build_opener(urllib.request.ProxyHandler(proxies), urllib.request.HTTPSHandler(context=context))
 
