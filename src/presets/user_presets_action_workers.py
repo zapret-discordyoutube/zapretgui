@@ -135,7 +135,10 @@ class UserPresetBulkActionWorker(QThread):
             else:
                 raise ValueError(f"Неизвестное массовое действие preset: {self._action}")
         except Exception as exc:
-            log(f"UserPresetBulkActionWorker: действие {self._action} не выполнено: {exc}", "ERROR")
+            from presets.preset_file_ops import NotAPresetError
+
+            level = "INFO" if isinstance(exc, NotAPresetError) else "ERROR"
+            log(f"UserPresetBulkActionWorker: действие {self._action} не выполнено: {exc}", level)
             self.failed.emit(self._request_id, self._action, str(exc), context)
             return
         self.completed.emit(self._request_id, self._action, result, context)

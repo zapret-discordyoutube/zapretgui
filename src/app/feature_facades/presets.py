@@ -1411,7 +1411,9 @@ class PresetsFeature:
         new_text = read_preset_file_text(file_path)
         validation_error = validate_preset_source_text(new_text, engine=scope)
         if validation_error:
-            raise ValueError(f"Файл не похож на пресет: {validation_error}")
+            from presets.preset_file_ops import NotAPresetError
+
+            raise NotAPresetError(f"Файл не похож на пресет: {validation_error}")
 
         manifest = self.get_preset_manifest_by_file_name(launch_method, bound_file_name)
         display_name = str(getattr(manifest, "name", "") or Path(bound_file_name).stem)

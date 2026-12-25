@@ -28,6 +28,32 @@ LOG_FILE_TEXT = (
 )
 
 
+class WrongFileIsNoProgramErrorTests(unittest.TestCase):
+    def test_a_wrong_file_is_told_to_the_person_and_stays_out_of_the_error_list(self) -> None:
+        from unittest.mock import patch
+
+        from presets import user_presets_action_workers as workers
+        from presets.preset_file_ops import import_from_file
+
+        with tempfile.TemporaryDirectory() as folder:
+            wrong = Path(folder) / "readme.txt"
+            wrong.write_text(LOG_FILE_TEXT, encoding="utf-8")
+
+            def run(path: str, action):
+                failed = []
+                worker = workers.UserPresetBulkActionWorker(
+                    1, import_preset_from_file=action, reset_all_presets=Mock(), action="import", file_path=path)
+                worker.failed.connect(lambda *args: failed.append(args[2]))
+                with patch.object(workers, "log") as journal:
+                    worker.run()
+                return failed, [call.args[1] for call in journal.call_args_list]
+
+            failed, levels = run(str(wrong), lambda file_path: import_from_file(SimpleNamespace(engine="winws2"), Path(file_path)))
+            self.assertIn("не похож на пресет", failed[0])
+            self.assertEqual(levels, ["INFO"])
+            self.assertEqual(run(str(wrong), Mock(side_effect=OSError("диск")))[1], ["ERROR"])
+
+
 class ValidatePresetSourceTextTests(unittest.TestCase):
     def _validate(self, text: str, engine: str = "winws2") -> str:
         from presets.preset_text_ops import validate_preset_source_text

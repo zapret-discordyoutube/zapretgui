@@ -153,6 +153,10 @@ def create_preset(backend, name: str, *, from_current: bool = True):
     return created
 
 
+class NotAPresetError(ValueError):
+    """Человек выбрал не тот файл. Он видит это на странице, а в списке ошибок программы таким случаям не место."""
+
+
 def import_from_file(backend, src_path: Path, name: str | None = None):
     src = Path(src_path)
     if not src.exists():
@@ -163,7 +167,7 @@ def import_from_file(backend, src_path: Path, name: str | None = None):
     source_text = read_preset_file_text(src)
     validation_error = validate_preset_source_text(source_text, engine=backend.engine)
     if validation_error:
-        raise ValueError(f"Файл не похож на пресет: {validation_error}")
+        raise NotAPresetError(f"Файл не похож на пресет: {validation_error}")
     preset_name = _unique_preset_name(backend, preset_name)
     rewritten = _rewrite_preset_headers(
         source_text,

@@ -1210,7 +1210,7 @@ class UserPresetsPageBase(BasePage):
             return
         if action != "import" and self._has_pending_preset_write_action():
             return
-        log(f"Ошибка массового действия preset ({action}): {error}", "ERROR")
+        log(f"Ошибка массового действия preset ({action}): {error}", "INFO")  # об ошибке уже написал поток действия
         error_key = "error.import_exception" if action == "import" else "error.reset_all_exception"
         default = "Не удалось импортировать пресет: {error}" if action == "import" else "Ошибка восстановления пресетов: {error}"
         InfoBar.error(
