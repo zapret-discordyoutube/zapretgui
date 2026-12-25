@@ -7,6 +7,9 @@ from main.post_startup_threading import enqueue_subsystem_task, schedule_after
 # Как часто спрашивать шлюз проб, не пора ли. При запуске программы проверки идут всегда (владелец 2026-12-18);
 # дальше интервал решает шлюз: utils.probe_gate.ZAPRET_DNS_ADDRESS (сутки).
 ZAPRET_DNS_TICK_MS = 3600 * 1000
+# Адреса чужих серверов (33 сервера, сотни соединений) ждут, пока запуск закончится: вместе с ним они на 8–10 секунд
+# занимали все ядра, и окно стояло (отчёты 22.0.1.108, 2026-12-25). Нажатие плитки DNS спрашивает адрес само, сразу.
+PROVIDER_START_DELAY_MS = 90 * 1000
 
 
 def install_zapret_dns_server_watch(
@@ -86,7 +89,10 @@ def install_zapret_dns_server_watch(
             _refresh_address(at_start)
         except Exception as exc:
             log(f"Zapret DNS: плановая задача не выполнена: {exc}", "WARNING")
-        # Вторая проверка независима от первой: сбой одной не отменяет другую.
+
+    def _run_providers(at_start: bool = False) -> None:
+        if not is_startup_host_alive(startup_host):
+            return
         try:
             _refresh_provider_addresses(at_start)
         except Exception as exc:
@@ -96,14 +102,20 @@ def install_zapret_dns_server_watch(
         if is_startup_host_alive(startup_host):
             enqueue_subsystem_task("dns", "ZapretDnsServerWatch", lambda: _run(at_start))
 
+    def _enqueue_providers(at_start: bool = False) -> None:
+        if is_startup_host_alive(startup_host):
+            enqueue_subsystem_task("dns", "ProviderDnsWatch", lambda: _run_providers(at_start))
+
     def _on_tick() -> None:
         if not is_startup_host_alive(startup_host):
             return
         _enqueue()
+        _enqueue_providers()
         schedule_after(ZAPRET_DNS_TICK_MS, _on_tick)
 
     def _start() -> None:
         _enqueue(at_start=True)
+        schedule_after(PROVIDER_START_DELAY_MS, lambda: _enqueue_providers(at_start=True))
         schedule_after(ZAPRET_DNS_TICK_MS, _on_tick)
 
     bind_startup_gate(

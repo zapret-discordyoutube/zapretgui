@@ -432,6 +432,7 @@ class PresetLaunchService:
             handoff = bool(getattr(runner, "handoff", False))
 
             from winws_runtime.health.game_protection import is_filter_refusal
+            from winws_runtime.runners.spawn_failure import is_leaving_driver
 
             attempts = 2  # отказ Windows принять фильтры вторая попытка не лечит: его ждёт protection_wait
             for attempt in range(1, attempts + 1):
@@ -468,6 +469,13 @@ class PresetLaunchService:
                         stop_previous_engines_runtime(0)
                         # завершённый движок, которого Windows не закрывает, не остановить: новый запускается рядом
                         runner.handoff = bool(leaving_engine_pids())
+                    elif handoff and is_leaving_driver((getattr(runner, "last_exit_info", None) or {}).get("exit_code")):
+                        # драйвер выгружают, а держит его прежний движок: рядом с ним новый не запустится
+                        from winws_runtime.runtime.system_ops import stop_previous_engines_runtime
+
+                        log("Драйвер обхода выгружается, его держит прежний движок — останавливаем его", "INFO")
+                        stop_previous_engines_runtime(0)
+                        handoff = runner.handoff = False
                     if start_reason:
                         log(
                             f"Оркестратор не стартовал (попытка {attempt}/{attempts}): {start_reason}. Повторяем...",

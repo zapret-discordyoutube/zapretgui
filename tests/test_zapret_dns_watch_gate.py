@@ -68,18 +68,22 @@ class _Dns:
         return []
 
 
-def _launch(gate: _Gate, dns: _Dns) -> None:
-    """Один запуск программы: ставит наблюдателя и сразу выполняет его задачу в этом же потоке."""
+def _launch(gate: _Gate, dns: _Dns, *, wait_ms: int = watch.PROVIDER_START_DELAY_MS) -> None:
+    """Один запуск программы: ставит наблюдателя и выполняет в этом же потоке то, чему срок настал за wait_ms."""
+    timers: list = []
     host = SimpleNamespace(startup_interactive_ready=None, startup_state=SimpleNamespace(interactive_logged=True))
     with (
         patch.object(watch, "bind_startup_gate", lambda _signal, start, is_ready=None: start()),
         patch.object(watch, "enqueue_subsystem_task", lambda _queue, _name, task: task()),
-        patch.object(watch, "schedule_after", lambda *_a, **_k: None),
+        patch.object(watch, "schedule_after", lambda delay, task: timers.append((delay, task))),
         patch.object(watch, "is_startup_host_alive", lambda _host: True),
     ):
         watch.install_zapret_dns_server_watch(
             host, dns_feature=dns, hosts_feature=None, log_startup_metric=lambda *_a, **_k: None
         )
+        for delay, task in list(timers):
+            if delay <= wait_ms:
+                task()
 
 
 class ZapretDnsWatchGateTests(unittest.TestCase):
@@ -102,6 +106,13 @@ class ZapretDnsWatchGateTests(unittest.TestCase):
         _launch(self.gate, quick)
         self.assertEqual(quick.provider_calls, 1)
         self.assertIn("dns_provider_addresses", self.gate.stored)
+
+    def test_the_long_check_does_not_run_together_with_the_start(self) -> None:
+        # 22.0.1.108: 33 servers asked at the first second took all cores and the window stood for 8-10 s
+        dns = _Dns()
+        _launch(self.gate, dns, wait_ms=30_000)
+        self.assertEqual(dns.provider_calls, 0)
+        self.assertIn("zapret_dns_address", self.gate.stored)  # the quick check of our own server does not wait
 
     def test_every_launch_checks_the_provider_addresses(self) -> None:
         # owner 2026-12-18: DNS and hosts learn the current addresses at every start; the day interval only

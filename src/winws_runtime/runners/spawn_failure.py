@@ -87,6 +87,18 @@ _HARD_1058_CAUSE_MARKERS = (
 )
 
 
+# 433, ERROR_NO_SUCH_DEVICE: the driver was told to stop and leaves only when its last user closes it
+_ERROR_NO_SUCH_DEVICE = 433
+
+
+def is_leaving_driver(exit_code) -> bool:
+    """Драйвер уже выгружают, но его ещё держат: новый движок к нему не попадёт, пока старый работает."""
+    try:
+        return int(exit_code) == _ERROR_NO_SUCH_DEVICE
+    except (TypeError, ValueError):
+        return False
+
+
 class SpawnFailureKind(Enum):
     TRANSIENT_DLL_INIT = "transient_dll_init"
     WINDIVERT_CONFLICT = "windivert_conflict"

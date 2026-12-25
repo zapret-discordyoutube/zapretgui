@@ -163,6 +163,31 @@ class NetworkCallsTests(unittest.TestCase):
         self.assertEqual(found, ["203.0.113.5"])
         self.assertLess(time.monotonic() - started, 2.0)
 
+    def test_an_answer_of_the_first_reference_leaves_the_others_alone(self) -> None:
+        asked = []
+
+        def answer(resolver, host, rtype, **_kwargs):
+            asked.append(resolver)
+            return DnsQueryResult(status=STATUS_OK, rcode=0, records=(DnsRecord(host, rtype, 60, "203.0.113.5"),))
+
+        with patch.object(doh_lookup, "query_doh", side_effect=answer), patch.object(
+            doh_lookup, "resolve_addrinfo", side_effect=OSError("нет сети")
+        ):
+            self.assertEqual(doh_lookup.resolve_candidates("dns.example.com", ipv6=False), ["203.0.113.5"])
+
+        self.assertEqual(asked, ["1.1.1.1"])
+
+    def test_system_dns_alone_is_enough_when_every_reference_is_silent(self) -> None:
+        release = threading.Event()
+        self.addCleanup(release.set)
+        system = [(2, 1, 6, "", ("203.0.113.6", 443))]
+        started = time.monotonic()
+        with patch.object(doh_lookup, "query_doh", side_effect=lambda *_a, **_k: release.wait(5) and SILENT), patch.object(
+            doh_lookup, "resolve_addrinfo", return_value=system
+        ):
+            self.assertEqual(doh_lookup.resolve_candidates("dns.example.com", ipv6=False), ["203.0.113.6"])
+        self.assertLess(time.monotonic() - started, 3.0)
+
     def test_system_dns_failure_is_not_an_error(self) -> None:
         with patch.object(doh_lookup, "query_doh", return_value=SILENT), patch.object(
             doh_lookup, "resolve_addrinfo", side_effect=OSError("нет сети")

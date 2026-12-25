@@ -252,6 +252,51 @@ class Winws2PresetSwitchTests(unittest.TestCase):
 
             self.assertEqual(runner._last_applied_base_launch_args, ("@new_config.txt",))
 
+    def _runner_with_leaving_driver(self, preset_path: Path, *, others: bool):
+        from winws_runtime.runners.zapret2_runner import Winws2StrategyRunner
+
+        runner = object.__new__(Winws2StrategyRunner)
+        runner._state_lock = threading.RLock()
+        runner.running_process = Mock(pid=111)
+        runner.current_launch_label, runner._preset_file_path = "Old", "old.txt"
+        runner.current_strategy_args = ["--wf-tcp-out=443"]
+        runner._last_applied_base_launch_args = ("@old_config.txt",)
+        runner._last_spawn_exit_code, runner._last_spawn_stderr = 433, "windivert: error opening filter"
+        runner._set_last_error, runner.is_running = Mock(), Mock(return_value=True)
+        artifact = SimpleNamespace(validation_ok=True, validation_report="", preset_path=str(preset_path), cache_key=None,
+                                   normalized_text="--wf-tcp-out=80\n", launch_args=("@new_config.txt",))
+        runner._compile_preset_artifact = Mock(return_value=artifact)
+        runner._refresh_artifact_if_source_changed_locked = Mock(return_value=artifact)
+        runner._artifact_for_handoff_locked = Mock(return_value=artifact)
+        runner._spawn_process_locked = Mock(return_value=False)
+        runner._others_hold_driver = Mock(return_value=others)
+        order: list[str] = []
+        runner._stop_process_only_locked = Mock(side_effect=lambda: order.append("stop") or True)
+        runner._start_from_preset_file_locked = Mock(side_effect=lambda *a, **k: order.append("start") or True)
+        return runner, order
+
+    def test_driver_held_only_by_our_old_engine_is_let_go_first(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            preset_path = Path(tmp_dir) / "selected.txt"
+            preset_path.write_text("--wf-tcp-out=80", encoding="utf-8")
+            runner, order = self._runner_with_leaving_driver(preset_path, others=False)
+            old = runner.running_process
+
+            self.assertTrue(runner.switch_preset_file_fast(str(preset_path), "Selected"))
+
+            self.assertEqual(order, ["stop", "start"])
+            self.assertIs(runner.running_process, old)  # the old engine was back in place before it was stopped
+
+    def test_driver_held_by_another_program_keeps_the_old_engine(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            preset_path = Path(tmp_dir) / "selected.txt"
+            preset_path.write_text("--wf-tcp-out=80", encoding="utf-8")
+            runner, order = self._runner_with_leaving_driver(preset_path, others=True)
+
+            self.assertFalse(runner.switch_preset_file_fast(str(preset_path), "Selected"))
+
+            self.assertEqual(order, [])
+
     def test_same_filter_exit_message_is_retryable_conflict(self) -> None:
         from winws_runtime.runners.zapret2_runner import Winws2StrategyRunner
 

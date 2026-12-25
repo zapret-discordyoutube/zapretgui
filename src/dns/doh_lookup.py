@@ -21,8 +21,9 @@ Windows не умеет «просто строку» https://имя/dns-query: 
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
 from dns.custom_servers import DohTemplate
@@ -45,6 +46,10 @@ MAX_CANDIDATES = 8
 PLAIN_TIMEOUT_S = 1.5
 # Сколько ещё ждать остальных ответов после первого удачного: успевают AAAA и DNS системы.
 ANSWER_GRACE_S = 0.4
+# Эталонные серверы спрашиваются по очереди: следующий — если прежний молчит столько секунд.
+NEXT_REFERENCE_S = 0.35
+# DNS системы ответил, а эталоны молчат: дольше их не ждём.
+REFERENCE_PATIENCE_S = 1.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +78,6 @@ def _is_ipv6(address: str) -> bool:
 def resolve_candidates(host: str, *, ipv6: bool, cancel: SocketCancel | None = None) -> list[str]:
     """Адреса имени сервера: сначала от эталонных серверов по DoH, затем от DNS системы."""
     rtypes = (TYPE_A, TYPE_AAAA) if ipv6 else (TYPE_A,)
-    questions = [(resolver.address, rtype) for resolver in REFERENCE_RESOLVERS for rtype in rtypes]
 
     def ask(question: tuple[str, int]) -> tuple[str, ...]:
         address, rtype = question
@@ -86,21 +90,36 @@ def resolve_candidates(host: str, *, ipv6: bool, cancel: SocketCancel | None = N
             return ()
         return tuple(str(item[4][0]) for item in found)
 
-    # Закрытый на линии эталонный сервер молчит до тайм-аута. Ждать всех незачем:
-    # хватит первого, кто назвал адреса, — каждый кандидат всё равно проверяется.
-    pool = ThreadPoolExecutor(max_workers=len(questions) + 1)
+    def named(future: Future) -> bool:
+        return future.done() and future.exception() is None and bool(future.result())
+
+    # Закрытый на линии эталонный сервер молчит до тайм-аута, поэтому хватит первого, кто назвал адреса: каждый
+    # кандидат всё равно проверяется. Спрашивать всех сразу незачем: у 33 серверов проверки при запуске это были
+    # сотни рукопожатий TLS, и программа на 8–10 секунд занимала все ядра (22.0.1.108, 2026-12-25).
+    waiting = list(REFERENCE_RESOLVERS)
+    asked: list[Future] = []
+    pool = ThreadPoolExecutor(max_workers=len(waiting) * len(rtypes) + 1)
     try:
-        futures = [pool.submit(ask, question) for question in questions]
-        futures.append(pool.submit(ask_system))
-        pending = set(futures)
-        while pending:
-            done, pending = wait(pending, return_when=FIRST_COMPLETED)
-            if any(future.exception() is None and future.result() for future in done):
+        system = pool.submit(ask_system)
+        started = time.monotonic()
+        while True:
+            if waiting:
+                resolver = waiting.pop(0)
+                asked.extend(pool.submit(ask, (resolver.address, rtype)) for rtype in rtypes)
+            until = time.monotonic() + NEXT_REFERENCE_S
+            while (pending := {f for f in asked if not f.done()}) and (left := until - time.monotonic()) > 0:
+                wait(pending, timeout=left, return_when=FIRST_COMPLETED)
+                if any(map(named, asked)):
+                    break
+            if any(map(named, asked)) or not (waiting or pending):
                 break
-        if pending:
-            wait(pending, timeout=ANSWER_GRACE_S)
+            if named(system) and time.monotonic() - started >= REFERENCE_PATIENCE_S:
+                break
+        # успевают AAAA и DNS системы; эталоны молчат все — остаётся он один, его и ждём
+        wait([*asked, system], timeout=ANSWER_GRACE_S if any(map(named, [*asked, system])) else ENCRYPTED_TIMEOUT_S)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+    futures = [*asked, system]
     result: list[str] = []
     for future in futures:
         if not future.done() or future.cancelled() or future.exception() is not None:

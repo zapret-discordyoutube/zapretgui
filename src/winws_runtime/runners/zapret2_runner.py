@@ -23,6 +23,7 @@ from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
 from .spawn_failure import (
     STATUS_DLL_INIT_FAILED,
     classify_spawn_failure,
+    is_leaving_driver,
     is_random_crash,
     is_silent_exit,
 )
@@ -1371,6 +1372,8 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                         strategy_name=old_strategy_name,
                         strategy_args=old_strategy_args,
                     )
+                    if is_leaving_driver(self._last_spawn_exit_code) and not self._others_hold_driver():
+                        return self._switch_after_driver_leaves_locked(preset_path, strategy_name)
                     if not self._should_retry_fast_switch_spawn_exit_code(
                         int(self._last_spawn_exit_code or -1)
                     ):
@@ -1415,6 +1418,24 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             if success:
                 self._last_applied_base_launch_args = tuple(artifact.launch_args)
         return success
+
+    @staticmethod
+    def _others_hold_driver() -> bool:
+        from winws_runtime.health.launch_conflicts import find_windivert_holder_processes
+
+        return bool(find_windivert_holder_processes())
+
+    def _switch_after_driver_leaves_locked(self, preset_path: str, strategy_name: str) -> bool:
+        """Драйвер другой программы выгружают, и держит его только наш прежний движок.
+
+        Человек запускал рядом чужую сборку zapret, наш движок работал через её драйвер; сборку закрыли, и драйвер
+        ждёт, пока его отпустят. Новый движок рядом со старым не запустится ни с какой попытки (22.0.1.108, 2026-12-25:
+        два человека не могли сменить пресет) — сначала останавливается старый.
+        """
+        log("Драйвер обхода выгружается, и держит его только прежний движок: останавливаем его и запускаем новый", "INFO")
+        if not self._stop_process_only_locked():
+            return False
+        return self._start_from_preset_file_locked(preset_path, strategy_name, force_cleanup=True, retry_count=1)
 
     def _fast_switch_process_init_retry_allowed(self, exit_code: int) -> bool:
         """Hook общего fast-switch retry: winws2 повторяет и DLL-init провалы."""

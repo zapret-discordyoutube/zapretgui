@@ -60,6 +60,26 @@ def test_after_the_new_engine_starts_the_old_one_stops_by_pid_and_browsers_keep_
     reset.assert_not_called()
 
 
+def test_a_leaving_driver_held_by_the_old_engine_is_let_go_before_the_second_try():
+    runner, order = _Runner(), []
+    runner.handoff = True
+
+    def start() -> bool:
+        order.append(("start", runner.handoff))
+        runner.last_start_error, runner.last_exit_info = "код: 433", {"exit_code": 433}
+        return len(order) > 1
+
+    runner.start = start
+    with (
+        patch("winws_runtime.runtime.system_ops.stop_previous_engines_runtime", side_effect=lambda pid: order.append(("stop", pid))),
+        patch("winws_runtime.runtime.system_ops.stop_moved_engines_runtime"),
+        patch("winws_runtime.runtime.process_probe.moved_engine_paths", return_value=[]),
+        patch("winws_runtime.runtime.stale_connections.reset_browser_connections"),
+    ):
+        assert _service(runner)._start_orchestra()
+    assert order == [("start", True), ("stop", 0), ("start", False)]
+
+
 def test_runtime_config_lets_the_new_engine_run_next_to_the_old_one(tmp_path):
     from orchestra.orchestra_runner import OrchestraRunner
 
