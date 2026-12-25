@@ -243,9 +243,9 @@ def _ask_windows_for_dumps(wanted: bool = True) -> None:
     try:
         from platforms.windows import crash_dumps
 
-        (crash_dumps.enable if wanted else crash_dumps.disable)((Path(sys.executable).name,))
+        (crash_dumps.enable if wanted else crash_dumps.disable)((crash_dumps.program_name(),))
     except Exception as e:
-        log(f"Снимки падений не {'включены' if wanted else 'выключены'}: {type(e).__name__}: {e}", "DEBUG")
+        log(f"Снимки падений не {'включены' if wanted else 'выключены'}: {type(e).__name__}: {e}", "INFO")
 
 
 def _app_info() -> dict:

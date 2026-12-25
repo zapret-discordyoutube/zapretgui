@@ -12,6 +12,8 @@ from pathlib import Path
 
 _KEY = r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
 _COUNT, _MINI = 2, 1
+# Nuitka отвечает на sys.executable «python.exe», и 22.0.1.103 просила снимки не для себя, а для чужих программ на Python
+_WRONG_NAME = "python.exe"
 
 
 def folder() -> Path:
@@ -20,12 +22,19 @@ def folder() -> Path:
     return Path(APPLICATION_PATHS.crash_logs_dir) / "dumps"
 
 
+def program_name() -> str:
+    from config.runtime_layout import APPLICATION_PATHS
+
+    return APPLICATION_PATHS.executable.name
+
+
 def enable(names: tuple[str, ...], where: Path | None = None) -> bool:
     """Попросить Windows о снимках. Нужны права администратора; True — просьба записана."""
     import winreg
 
     target = where or folder()
     target.mkdir(parents=True, exist_ok=True)
+    disable((_WRONG_NAME,), target)
     for name in names:
         access = winreg.KEY_READ | winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY
         with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, f"{_KEY}\\{name}", 0, access) as key:
@@ -82,4 +91,4 @@ def stack_text(summary: dict) -> str:
     return " < ".join(summary.get("stack") or [])
 
 
-__all__ = ["disable", "enable", "find", "folder", "stack_text", "take"]
+__all__ = ["disable", "enable", "find", "folder", "program_name", "stack_text", "take"]

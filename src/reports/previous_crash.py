@@ -169,7 +169,7 @@ def _dumped(pid: int) -> dict:
         return {}
     from platforms.windows import crash_dumps
 
-    return crash_dumps.take(crash_dumps.find(Path(sys.executable).name, pid=pid))
+    return crash_dumps.take(crash_dumps.find(crash_dumps.program_name(), pid=pid))
 
 
 def find(path: Path, *, alive=_alive, fault=_windows_fault, dumped=_dumped) -> dict | None:

@@ -19,12 +19,14 @@ import datetime
 import os
 import sys
 import traceback
+from pathlib import Path
 from typing import Callable
 
 from config.runtime_layout import (
     APPLICATION_PATHS,
     InvalidInstallLayout,
     RUNTIME_DIR_NAME,
+    RUNTIME_EXE_NAME,
     SourceApplicationLaunchForbidden,
     require_packaged_application,
     require_valid_install_layout,
@@ -64,7 +66,7 @@ def _check_launch() -> None:
         raise LaunchBlocked(
             INSTALL_LAYOUT_TITLE,
             "Zapret.exe запущен не из своей папки:\n"
-            f"{sys.executable}\n\n"
+            f"{Path(sys.executable).with_name(RUNTIME_EXE_NAME)}\n\n"
             f"Программа должна лежать в папке {RUNTIME_DIR_NAME} внутри папки установки. "
             "Запустите Zapret через ярлык на рабочем столе или в меню «Пуск». "
             "Если ярлык не помогает, переустановите Zapret.",
@@ -106,7 +108,7 @@ def _write_startup_crash_report(exc: BaseException) -> str:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write("\n=== Падение при запуске ===\n")
             handle.write(f"Время: {datetime.datetime.now().isoformat(timespec='seconds')}\n")
-            handle.write(f"Программа: {sys.executable}\n\n")
+            handle.write(f"Программа: {APPLICATION_PATHS.executable}\n\n")
             traceback.print_exception(type(exc), exc, exc.__traceback__, file=handle)
     except OSError:
         return ""

@@ -7,6 +7,7 @@ import time
 
 from config.build_info import APP_VERSION
 
+from config.runtime_layout import APPLICATION_PATHS
 from log.log import log
 from platforms import MessageKind, current as current_platform
 
@@ -93,7 +94,7 @@ def shell_bootstrap(argv: list[str] | None = None) -> bool:
 
     privileges = current_platform().privileges
     if privileges.gui_needs_elevation and not privileges.is_elevated():
-        if not privileges.relaunch_elevated(sys.executable, args[1:]):
+        if not privileges.relaunch_elevated(str(APPLICATION_PATHS.executable), args[1:]):
             current_platform().messages.show(
                 "Zapret",
                 "Не удалось запросить права администратора.",

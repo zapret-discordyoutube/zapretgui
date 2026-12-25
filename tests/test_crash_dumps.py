@@ -112,3 +112,38 @@ def test_a_run_from_sources_asks_for_nothing(monkeypatch):
     monkeypatch.setattr("config.runtime_layout.is_packaged_runtime", lambda: True)
     public._ask_windows_for_dumps()
     assert len(asked) == 1
+
+
+def test_the_program_asks_under_its_own_name_and_takes_back_the_wrong_one(tmp_path, monkeypatch):
+    """Собранная программа на sys.executable отвечает «python.exe»: 22.0.1.103 просила снимки чужих программ на Python."""
+    from platforms.windows import crash_dumps
+    from reports import public
+
+    keys = _registry(monkeypatch)
+    crash_dumps.enable(("python.exe",), tmp_path)
+    monkeypatch.setattr("sys.platform", "win32")
+    monkeypatch.setattr("sys.executable", r"C:\Zapret\Dev\_internal\python.exe")
+    monkeypatch.setattr("config.runtime_layout.is_packaged_runtime", lambda: True)
+    monkeypatch.setattr(crash_dumps, "folder", lambda: tmp_path)
+    public._ask_windows_for_dumps()
+    assert [path.rsplit("\\", 1)[1] for path in keys] == ["Zapret.exe"]
+    public._ask_windows_for_dumps(False)
+    assert not keys
+
+
+def test_somebody_elses_request_for_python_stays(tmp_path, monkeypatch):
+    from platforms.windows import crash_dumps
+
+    keys = _registry(monkeypatch)
+    crash_dumps.enable(("python.exe",), tmp_path / "developer")
+    crash_dumps.enable(("Zapret.exe",), tmp_path / "ours")
+    assert len(keys) == 2
+
+
+def test_kaspersky_is_told_the_file_that_exists(monkeypatch):
+    from startup import kaspersky
+
+    monkeypatch.setattr("sys.executable", r"C:\Zapret\Dev\_internal\python.exe")
+    monkeypatch.setattr(kaspersky, "_check_kaspersky_warning_disabled", lambda: False)
+    notice = str(kaspersky.build_kaspersky_notification())
+    assert "Zapret.exe" in notice and "python.exe" not in notice

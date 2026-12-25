@@ -1,7 +1,5 @@
 # startup/kaspersky.py
 from __future__ import annotations
-import os
-import sys
 
 from app_notifications import advisory_notification, notification_action
 from config.runtime_layout import APPLICATION_PATHS
@@ -11,8 +9,9 @@ from utils.antivirus_probe import is_kaspersky_present
 def _resolve_kaspersky_paths() -> tuple[str, str]:
     """Возвращает путь к exe и рабочую папку приложения."""
     base_dir = str(APPLICATION_PATHS.root)
-    # Исходники не являются режимом запуска; защитнику всегда передаётся текущий exe.
-    exe_path = os.path.abspath(sys.executable)
+    # не sys.executable: собранная программа отвечает на него «python.exe», а такого файла нет, и до 22.0.1.104
+    # в исключения Kaspersky советовали добавить именно его
+    exe_path = str(APPLICATION_PATHS.executable)
     return exe_path, base_dir
 
 
