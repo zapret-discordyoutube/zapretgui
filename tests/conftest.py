@@ -71,6 +71,16 @@ def _tests_do_not_measure_the_real_network(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _each_test_has_its_own_command_bus():
+    """A test that builds the window hands its stand-in commands to the whole process (ui.given_commands); the next test must
+    not press its buttons on them."""
+    yield
+    given = sys.modules.get("ui.given_commands")
+    if given is not None:
+        given.use_commands(None)
+
+
+@pytest.fixture(autouse=True)
 def _tests_see_the_windows_release_files(monkeypatch, request):
     """The update tests describe the Windows installer (``.exe``, the signed list). Outside Windows the platform would pick
     its own package file, so the release file kind of the platform object is pinned to Windows here. Tests of the package

@@ -24,6 +24,7 @@ class FakeControl:
     def __init__(self, store) -> None:
         self.store = store
         self.calls: list[str] = []
+        self.settling = lambda: False
         self.script: dict[str, list[str]] = {
             "start": ["starting", "running"],
             "stop": ["stopping", "stopped"],
@@ -35,6 +36,9 @@ class FakeControl:
 
     def is_preparing(self) -> bool:
         return False
+
+    def is_settling(self) -> bool:
+        return self.settling()
 
     def _play(self, name: str) -> None:
         self.calls.append(name)
@@ -166,6 +170,16 @@ def test_a_start_given_while_the_old_mode_is_still_closing_waits_for_the_new_byp
     world.control._play = play
     answer = _json(world, "start")
     assert answer["ok"] and answer["data"]["phases"] == ["stopped", "starting", "running"]
+
+
+def test_start_answers_when_the_start_itself_is_over(world, monkeypatch) -> None:
+    over = threading.Event()
+    world.control.settling = lambda: not over.is_set()
+    threading.Timer(0.5, over.set).start()
+    assert _json(world, "start")["data"]["seconds"] >= 0.4
+    monkeypatch.setattr(launch, "SETTLE_S", 0.2)
+    world.control.settling = lambda: True
+    assert _json(world, "restart")["ok"], "a start that never settles does not hang the command"
 
 
 def test_a_start_that_ends_stopped_is_still_a_failure(world, monkeypatch) -> None:

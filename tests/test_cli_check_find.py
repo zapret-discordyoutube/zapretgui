@@ -54,6 +54,9 @@ class Switch:
     def is_preparing(self) -> bool:
         return False
 
+    def is_settling(self) -> bool:
+        return False
+
     def start(self) -> None:
         self.pressed.append("start")
         self.now = "running"

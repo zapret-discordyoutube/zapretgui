@@ -11,6 +11,8 @@ DEFAULT_TIMEOUT_S = 60.0
 # The switch accepted the command, and no phase followed for this long: the start was refused before it began.
 NO_REACTION_S = 8.0
 POLL_S = 0.1
+# «running» is seen a moment before the start itself ends; a command given in that moment would meet a half-made start.
+SETTLE_S = 5.0
 EXIT_HEAD_START_S = 0.3
 
 
@@ -74,7 +76,7 @@ def _run_and_wait(core, call: CommandCall, action, *, goal: str, failed: frozens
             waited = time.monotonic() - started
             phases = watch.phases()
             last = phases[-1] if phases else ""
-            if last == goal:
+            if last == goal and not (control.is_settling() and watch.quiet_s() < SETTLE_S):
                 data = {**_state_data(core), "seconds": round(waited, 2), "phases": phases}
                 return CommandResult(f"{done_text} за {waited:.1f} с.", data)
             waits_for_start = goal == "running" and _old_stop(phases)

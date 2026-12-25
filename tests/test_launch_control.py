@@ -80,6 +80,29 @@ class LaunchControlTests(unittest.TestCase):
         runtime.start.assert_called_once_with()
         self.assertFalse(control.is_preparing())
 
+    def test_start_waits_until_the_old_bypass_has_stopped(self) -> None:
+        # win10 2026-12-25: «mode set» and at once «start» → the stop and the start ran side by side
+        from winws_runtime.launch_control import LaunchControl
+
+        runtime = _runtime()
+        state = SimpleNamespace(launch_phase="stopping", launch_running=False)
+        control = LaunchControl(runtime_feature=runtime, ui_state_store=SimpleNamespace(snapshot=lambda: state), request_exit=Mock())
+        control.start()
+        self.assertTrue(control.is_preparing())
+        control._retry_start()
+        runtime.start.assert_not_called()
+        state.launch_phase = "stopped"
+        control._retry_start()
+        runtime.start.assert_called_once_with()
+        self.assertFalse(control.is_preparing())
+
+        state.launch_phase = "stopping"
+        control.start()
+        control.stop()
+        state.launch_phase = "stopped"
+        control._retry_start()
+        runtime.start.assert_called_once_with()  # the last word was «stop»
+
     def test_toggle_is_ignored_while_preparing_and_stop_cancels_waiting(self) -> None:
         from winws_runtime import launch_control as module
 

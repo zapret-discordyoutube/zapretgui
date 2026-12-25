@@ -102,6 +102,13 @@ class LaunchControl(QObject):
     def is_preparing(self) -> bool:
         return self._retry_pending
 
+    def is_settling(self) -> bool:
+        """The phase is already there, the work behind it is not over: «running» is seen before the start itself ends."""
+        try:
+            return bool(self._runtime.transition_pipeline_in_progress())
+        except Exception:
+            return False
+
     def preparing_text(self) -> str:
         return self._preparing_text if self._retry_pending else ""
 
@@ -126,6 +133,9 @@ class LaunchControl(QObject):
                 "Останавливаем подбор стратегии перед запуском Zapret...",
                 reason="conflict_stop",
             )
+            return
+        if self._old_bypass_is_closing():
+            self._queue_retry("Ждём, пока остановится прежний обход...", reason="old_stop")
             return
         if not self._runtime_available():
             self._queue_retry()
@@ -163,6 +173,11 @@ class LaunchControl(QObject):
             return bool(self._runtime.is_available())
         except Exception:
             return False
+
+    def _old_bypass_is_closing(self) -> bool:
+        """A start given now would race the stop: the stop ends the new engine or calls it stopped (win10 2026-12-25, «mode set»
+        and at once «start»). The stop already waits for a start in the same way (runtime.stop_flow)."""
+        return normalize_launch_phase(self.phase()) == "stopping"
 
     def _conflicting_checks_running(self) -> bool:
         if not callable(self._stop_conflicting_checks):
@@ -216,6 +231,14 @@ class LaunchControl(QObject):
                 self._finish_retry(
                     "Подбор стратегии ещё останавливается. Дождитесь остановки и запустите Zapret снова."
                 )
+                return
+            QTimer.singleShot(RUNTIME_START_RETRY_MS, self._retry_start)
+            return
+
+        if self._old_bypass_is_closing():
+            self._retry_count += 1
+            if self._retry_count >= RUNTIME_START_CONFLICT_STOP_MAX_RETRIES:
+                self._finish_retry("Прежний обход не остановился за минуту. Запустите Zapret снова.")
                 return
             QTimer.singleShot(RUNTIME_START_RETRY_MS, self._retry_start)
             return
