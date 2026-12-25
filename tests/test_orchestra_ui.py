@@ -947,6 +947,8 @@ def test_a_late_engine_says_who_took_the_time():
     waited_disk = format_event({**base, "ms": 900, "busy": 880, "orch": 0, "own": 9, "cpu": 20, "send": 12, "files": 850})
     assert "(в том числе проверка файлов списков 850 мс)" in waited_disk and "отправка" not in waited_disk
     assert "память" not in waited_disk  # движок до 22.0.1.105 о ней не говорил
+    adapters = format_event({**base, "ms": 900, "busy": 880, "orch": 0, "own": 9, "cpu": 20, "names": 300, "net": 520})
+    assert "(в том числе поиск программы соединения 300 мс, вопрос Windows о сетевых адаптерах 520 мс)" in adapters
     memory = format_event({**base, "ms": 900, "busy": 880, "orch": 0, "own": 9, "cpu": 20, "disk": 5200, "ram": 97})
     assert "память компьютера занята на 97 %" in memory and "диск отвечал на проверку файла 5200 мс, движок его не ждал" in memory
     assert "диск отвечал" not in format_event({**base, "ms": 900, "busy": 880, "orch": 0, "own": 9, "cpu": 20, "disk": 3, "ram": 60})
