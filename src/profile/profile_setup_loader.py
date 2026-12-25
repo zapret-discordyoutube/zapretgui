@@ -517,7 +517,7 @@ class ProfileUserProfileCreateWorker(QThread):
             created_items = self._load_user_profile_items(str(profile_id or ""))
             created_item = created_items[0] if created_items else None
         except Exception as exc:
-            log(f"ProfileUserProfileCreateWorker: не удалось создать пользовательский profile: {exc}", "ERROR")
+            log(f"ProfileUserProfileCreateWorker: не удалось создать пользовательский profile: {exc}", "INFO" if isinstance(exc, ValueError) else "ERROR")  # ValueError: the form was filled in wrong, the page says how
             self.failed.emit(self._request_id, str(exc))
             return
         self.created.emit(self._request_id, str(profile_id or ""), created_item)
@@ -557,7 +557,7 @@ class ProfileUserProfileUpdateWorker(QThread):
             )
             updated_items = self._load_user_profile_items(self._profile_id)
         except Exception as exc:
-            log(f"ProfileUserProfileUpdateWorker: не удалось изменить пользовательский profile: {exc}", "ERROR")
+            log(f"ProfileUserProfileUpdateWorker: не удалось изменить пользовательский profile: {exc}", "INFO" if isinstance(exc, ValueError) else "ERROR")  # ValueError: the form was filled in wrong, the page says how
             self.failed.emit(self._request_id, str(exc))
             return
         self.updated.emit(self._request_id, self._profile_id, int(changed or 0), updated_items)

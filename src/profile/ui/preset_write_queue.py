@@ -650,7 +650,7 @@ class PresetWriteQueue:
             return
         if page._has_pending_user_profile_operation():
             return
-        log(f"{page.__class__.__name__}: не удалось создать пользовательский profile: {error}", "ERROR")
+        log(f"{page.__class__.__name__}: не удалось создать пользовательский profile: {error}", "INFO")  # the worker has said whether it is an error of ours
         InfoBar.error(title="Ошибка", content=str(error), parent=page.window())
 
     def _on_user_profile_create_worker_finished(self, worker) -> None:
@@ -729,7 +729,7 @@ class PresetWriteQueue:
             return
         if page._has_pending_user_profile_operation():
             return
-        log(f"{page.__class__.__name__}: не удалось изменить пользовательский profile: {error}", "ERROR")
+        log(f"{page.__class__.__name__}: не удалось изменить пользовательский profile: {error}", "INFO")
         InfoBar.error(title="Ошибка", content=str(error), parent=page.window())
 
     def _on_user_profile_update_worker_finished(self, worker) -> None:

@@ -311,6 +311,20 @@ def test_the_tiles_of_hosts_reach_the_core_as_they_were_pressed(hosts) -> None:
     ]
 
 
+@pytest.mark.parametrize("success", (True, False))
+def test_a_service_without_working_addresses_is_named_and_not_a_crash(hosts, success) -> None:
+    """22.0.1.107: ``refused`` is a tuple of names, and the command read it as a dict: people saw an error of the program."""
+    from hosts.state import HostsApplyResult
+    from hosts.ui.hosts_commands import HostsCommands
+
+    result = HostsApplyResult(success=success, message="Discord: у выбранного профиля сейчас нет рабочих адресов.", refused=("Discord",), snapshot=hosts.snapshot)
+    hosts.core._answers["apply_hosts_changes"] = result
+    assert _finished(HostsCommands(hosts.bus).create_apply_worker(1, {"Discord": "hosts"}, None, False)) == [result]
+    code, text = hosts.bus.dispatcher.execute(["hosts", "on", "Discord", "--json"])
+    answer = json.loads(text)
+    assert code == (0 if success else 1) and answer["data"]["refused"] == ["Discord"] and "нет рабочих адресов" in answer["message"]
+
+
 def test_a_refused_write_of_hosts_comes_back_to_the_page_as_the_same_result(hosts) -> None:
     from hosts.ui.hosts_commands import HostsCommands
 

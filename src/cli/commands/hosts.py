@@ -46,11 +46,10 @@ def peek(core, _call: CommandCall) -> CommandResult:
 
 def _apply(core, changes: dict, *, adobe: bool | None = None, clear: bool = False, done: str) -> CommandResult:
     result = core.hosts.apply_hosts_changes(changes, adobe, clear=clear)
-    data = {"changes": changes, "refused": dict(result.refused or {}), "message": result.message}
+    data = {"changes": changes, "refused": list(result.refused), "message": result.message}
     if not result.success:
         raise CommandFailed(result.message or "Записать hosts не удалось.", data=data, payload=result)
-    refused = "; ".join(f"{name}: {why}" for name, why in data["refused"].items())
-    text = done if not refused else f"Записано не всё. {refused}"
+    text = done if not data["refused"] else f"Записано не всё. {result.message or ', '.join(data['refused'])}"
     return CommandResult(text, data, payload=result)
 
 
