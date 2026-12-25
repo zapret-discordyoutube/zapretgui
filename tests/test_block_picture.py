@@ -80,9 +80,13 @@ def test_a_site_that_answers_slowly_is_not_called_blocked():
     late = {"t": 2, "ev": "late", "pool": "tls", "host": "discord.com", "strategy": "alt9"}
     text = "\n".join(summary_lines([fail, late], now=10))
     assert "сайты с блокировкой" not in text and "ни одна не сработала" not in text
-    assert "отвечают медленно, но не заблокированы: discord.com ×1" in text
+    assert "отвечают поздно, но не закрыты: discord.com ×1" in text and "сам сайт" not in text
     # a real cut of another strategy stays a block, the taken back failure is only mentioned
     cut = dict(fail, strategy="alt5", why="retrans")
     text = "\n".join(summary_lines([fail, late, cut, dict(cut, t=3)], now=10))
     assert "запрос не доходит (по имени) ×2" in text and "обрыв по объёму" not in text
-    assert "медленных ответов: 1" in text and "отвечают медленно" not in text
+    assert "поздних ответов: 1" in text and "отвечают поздно" not in text
+    # the server itself said that it had not answered yet; since then such a request is waited for and ends as a success
+    waited = {"t": 3, "ev": "success", "pool": "tls", "host": "discord.com", "strategy": "alt9", "held": 9300, "said": "held"}
+    text = "\n".join(summary_lines([fail, dict(late, said="held"), waited], now=10))
+    assert "discord.com ×2, из них медлил сам сайт: 2" in text and "сайты с блокировкой" not in text

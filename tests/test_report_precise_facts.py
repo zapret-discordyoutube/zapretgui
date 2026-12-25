@@ -38,12 +38,36 @@ def test_a_request_the_server_held_is_visible():
     ok = {**base, "ev": "success", "why": "dialogue", "wait": -1, "held": 9300}
     lost = {**base, "ev": "fail", "why": "stalled", "wait": 4100, "ask_resent": 3}
     kept = {**lost, "wait": 20100, "ask_resent": 0}
-    assert "сервер держал запрос 9,3 с" in details_text(ok)
+    assert "ответа ждали 9,3 с" in details_text(ok)
     assert "запрос не доходил, повторов 3" in details_text(lost)
     assert "запрос до сервера дошёл" in details_text(kept)
     assert "дош" not in details_text({k: v for k, v in kept.items() if k != "ask_resent"})  # an older engine
     rows = _rows([(1201, ok), (1202, lost)])
     assert rows[0]["held"] == 9300 and rows[1]["again"] == 3
+
+
+def test_what_the_server_said_when_it_was_asked():
+    # owner 2026-12-25: «ты уверен, что это сайт, а не ТСПУ?» - a late answer alone proves neither
+    from orchestra.native_events import block_kind, details_text, format_event, late_text, unjudged_text
+
+    base = {"t": 0, "pool": "tls", "host": "discord.com", "strategy": "s", "ip": "162.159.138.232", "port": 443, "req": 1, "asked": 2}
+    late = {**base, "ev": "late", "dur": 7100}
+    held, lost, unheard = dict(late, said="held"), dict(late, said="lost", missing=1448), dict(late, said="unheard", missing=700)
+    assert "медлил сам сайт" in late_text(held) and "дороге" not in late_text(held)
+    assert "терялся по дороге" in late_text(lost) and "терялся по дороге" in late_text(unheard)
+    for unknown in (dict(late, said=""), {k: v for k, v in late.items() if k != "asked"}):  # nothing seen, an older engine
+        assert "не видно" in late_text(unknown) and "медленный сервер" not in late_text(unknown) and "сам сайт" not in late_text(unknown)
+    assert format_event(lost).count("по дороге") == 1  # said once in a line
+    fail = {**base, "ev": "fail", "why": "stalled", "wait": 4100, "ask_resent": 0}
+    assert "не дошёл (не хватает 1 КБ)" in details_text(dict(fail, said="lost", missing=1448))
+    assert "не хватает 517 Б" in details_text(dict(fail, said="lost", missing=517))
+    assert "ответа не видно" in details_text(dict(fail, said="")) and "запрос до сервера дошёл" in details_text(dict(fail, said=""))
+    assert "не блокировка" in block_kind(dict(fail, said="held")) and "ТСПУ" in block_kind(dict(fail, said="lost"))
+    assert "ещё не отвечал" in unjudged_text({"why": "server_slow", "n": 1})
+    ok = {**base, "ev": "success", "why": "complete", "held": 9300, "said": "held"}
+    assert "ответа ждали 9,3 с · сервер подтвердил" in details_text(ok)
+    rows = _rows([(1201, ok), (1202, ok), (1203, dict(fail, said="lost")), (1204, dict(fail, said=""))])
+    assert rows[0]["said_held"] == 2 and (rows[1]["said_lost"], rows[1]["said_none"]) == (1, 1)
 
 
 def test_the_persons_actions_are_reported_without_the_site(monkeypatch):

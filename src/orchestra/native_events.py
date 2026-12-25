@@ -131,7 +131,7 @@ BLOCK_KIND = {
     "rst": "фильтр провайдера или сам сервер",
     "alert": "фильтр подменил ответ или сервер отказал",
     "throttled": "замедление: скорость упирается в потолок",
-    "stalled": "поток замер после части ответа: так режет ТСПУ по объёму",
+    "stalled": "поток замер после части ответа: похоже на обрыв по объёму, как у ТСПУ",
     "udp_no_answer": "протокол режут целиком (часто QUIC)",
     "udp_cut": "фильтр пропускает первые пакеты и режет поток дальше (так режут игры и VPN)",
     "quic_stuck": "QUIC пропущен только до рукопожатия: браузер ждёт его около 10 с и уходит на TCP — страница открывается с задержкой",
@@ -291,11 +291,29 @@ def faster_text(event: dict) -> str:
     return ", ".join(parts)
 
 
+def said_text(event: dict) -> str:
+    """Что ответил сам сервер, когда движок его спросил (движок: ask_server). Раньше любой поздний ответ назывался «медленный
+    сервер, а не блокировка», хотя журнал этого не доказывал (вопрос владельца 2026-12-25: «уверен, что это сайт, а не ТСПУ?»)."""
+    said = str(event.get("said") or "")
+    if said == "held":
+        return "сервер подтвердил: запрос получил, ответ ещё не отправлял"
+    if said == "lost":
+        missing = _count(event.get("missing"))
+        size = f" (не хватает {missing} Б)" if 0 < missing < 1024 else f" (не хватает {_kb(missing)})" if missing else ""
+        return f"сервер ответ уже отправил, но он не дошёл{size}: теряется по дороге"
+    if said == "unheard":
+        return "до сервера дошёл не весь запрос: теряется по дороге"
+    return "проверочный вопрос серверу: ответа не видно" if _count(event.get("asked")) > 0 else ""
+
+
 def late_text(event: dict) -> str:
     """A failure taken back (an event «late»): the server answered after the «no answer» verdict."""
     dur = float(event.get("dur") or 0)
     when = f" через {dur / 1000:.1f} с после запроса".replace(".", ",") if dur > 0 else ""
-    return f"сервер всё же ответил{when}: неудача снята, это медленный сервер, а не блокировка"
+    why = {"held": "медлил сам сайт, это не блокировка", "lost": "ответ терялся по дороге: линия или фильтр провайдера",
+           "unheard": "запрос терялся по дороге: линия или фильтр провайдера"}.get(
+        str(event.get("said") or ""), "полной блокировки нет, а кто задержал ответ, сайт или связь, не видно")
+    return f"сервер всё же ответил{when}: неудача снята, {why}"
 
 
 def line_text(event: dict) -> str:
@@ -356,6 +374,7 @@ _UNJUDGED = {
     "short": "ответ слишком короткий, чтобы судить по нему об обходе",
     "tunnel": "соединение открыто до включения VPN и оборвалось вместе с этим",
     "refused": "сервер отказал до первого слова программы: закрыт порт или адрес, стратегия тут ни при чём",
+    "server_slow": "сервер почти минуту держит запрос и сам подтверждает, что ещё не отвечал: так сайты ждут новостей, стратегия тут ни при чём",
 }
 
 
@@ -372,7 +391,7 @@ def hang_text(event: dict) -> str:
     kb, wait = _kb(_count(event.get("in"))), f"{_count(event.get('wait')) / 1000:.1f} с".replace(".", ",")
     if event.get("whole"):  # ничего не оборвано посередине: запрос ушёл, а ответа на него нет
         if str(event.get("ev")) == "resumed":
-            return f"сервер всё же ответил на запрос через {wait}: он медленный, это не блокировка"
+            return f"сервер всё же ответил на запрос через {wait}: полной блокировки нет"
         return (f"запрос ушёл, и {wait} ни байта в ответ, а другие сайты в это время отвечают: движок закрыл это соединение, "
                 "чтобы программа сразу открыла новое, а не ждала")
     if str(event.get("ev")) == "resumed":
@@ -477,6 +496,8 @@ def block_kind(event: dict) -> str:
     if "/" in str(event.get("host") or "") and why in ("silent", "udp_no_answer", "no_answer", "retrans"):
         # адрес без имени: участник раздачи, игрок, узел VPN — чаще всего он просто выключен (2026-12-22: 2/3 таких неудач)
         return "собеседник выключен или недоступен, либо его адрес закрыт"
+    if why == "stalled" and event.get("said") == "held":
+        return "сервер сам держит запрос, это не блокировка"
     return BLOCK_KIND.get(why, "")
 
 
@@ -543,10 +564,13 @@ def details_text(event: dict) -> str:
         # движок с 22.0.1.84: Windows повторяет запрос, который не дошёл; без повторов сервер его получил и держит у себя
         if waiting and event.get("why") == "stalled" and "ask_resent" in event:
             again = _count(event.get("ask_resent"))
-            parts.append(f"запрос не доходил, повторов {again}" if again >= 2 else "запрос до сервера дошёл")
+            if again >= 2 or not event.get("said"):
+                parts.append(f"запрос не доходил, повторов {again}" if again >= 2 else "запрос до сервера дошёл")
     # YouTube держит запрос прямого эфира, пока не готов следующий кусок: раньше это считалось обрывом
     if _count(event.get("held")) >= 2000:
-        parts.append(f"сервер держал запрос {_count(event.get('held')) / 1000:.1f} с".replace(".", ","))
+        parts.append(f"ответа ждали {_count(event.get('held')) / 1000:.1f} с".replace(".", ","))
+    if str(event.get("ev") or "") != "late" and said_text(event):  # у «late» это уже сказано главными словами строки
+        parts.append(said_text(event))
     if event.get("refused"):
         parts.append("программе сразу отказано, чтобы взяла запасной сервер")
     return " · ".join(parts)

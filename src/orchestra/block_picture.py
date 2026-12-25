@@ -86,7 +86,8 @@ class SitePicture:
     locked: str = ""
     alerts: int = 0  # «браузер отверг ответ» among the failures
     refused: bool = False
-    slow: int = 0  # неудачи, снятые поздним ответом сервера
+    slow: int = 0  # поздние ответы: снятые неудачи и ожидания, про которые сервер сам сказал, что думает
+    own: int = 0  # из них медлил сам сайт (так ответил его сервер, движок: ask_server)
     failed: dict[str, list[str]] = field(default_factory=dict)  # стратегия -> виды её неудач, последняя в конце
 
     @property
@@ -116,6 +117,9 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
             site.ok += 1
             site.tried.add(strategy)
             site.worked[strategy] += 1
+            if event.get("said") == "held" and float(event.get("held") or 0) >= 4000:
+                site.slow += 1
+                site.own += 1
         elif kind == "fail":
             site.fail += 1
             site.tried.add(strategy)
@@ -134,6 +138,7 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
                 site.kinds[site.failed[strategy].pop()] -= 1
                 site.kinds = +site.kinds
             site.slow += 1
+            site.own += event.get("said") == "held"
         elif kind == "unreach":
             site.kinds["адрес не принимает соединение"] += 1
         elif kind == "addr_fallback" and event.get("probe"):
@@ -157,13 +162,17 @@ def pictures(events, *, since: float = 0.0) -> list[SitePicture]:
     return list(found.values())
 
 
+def _own(site: SitePicture) -> str:
+    return f", из них медлил сам сайт: {site.own}" if site.own else ""
+
+
 def _line(site: SitePicture) -> str:
     title = POOL_TITLES.get(site.pool, site.pool.upper())
     parts = [f"{site.ok}✓/{site.fail}✗"]
     if site.kinds:
         parts.append("блокировка: " + ", ".join(f"{kind} ×{n}" for kind, n in site.kinds.most_common(3)))
     if site.slow:
-        parts.append(f"медленных ответов: {site.slow} (не блокировка, неудачи сняты)")
+        parts.append(f"поздних ответов: {site.slow}{_own(site)} (неудачами не считаются)")
     if site.tried:
         parts.append(f"перепробовано стратегий: {len(site.tried)}")
     if site.locked:
@@ -210,8 +219,8 @@ def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", 
              f"сайтов {sum('/' not in site.host for site in found)}"]
     lines += [f"[{stamp}] 📊   {text}" for text in _nameless(found)]
     if slow:
-        names = ", ".join(f"{site_label(site.host)} ×{site.slow}" for site in slow[:6])
-        lines.append(f"[{stamp}] 📊   отвечают медленно, но не заблокированы: {names}")
+        names = ", ".join(f"{site_label(site.host)} ×{site.slow}{_own(site)}" for site in slow[:6])
+        lines.append(f"[{stamp}] 📊   отвечают поздно, но не закрыты: {names}")
     if not sites:
         return lines
     sites.sort(key=lambda s: (s.ok > 0, -(s.fail - s.ok), s.host))

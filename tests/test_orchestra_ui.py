@@ -314,7 +314,7 @@ def test_log_shows_a_failure_taken_back_by_a_late_answer():
     assert parsed["ev"] == "late" and parsed["strategy"] == "mgts_http_v1" and parsed["app"] == "qbittorrent.exe"
     assert "bt3.t-ru.org" in parsed["details"]
     row = feed_line(parsed, COLORS)
-    assert row.word == "неудача снята" and row.tone == "good" and "медленный сервер" in row.reason
+    assert row.word == "неудача снята" and row.tone == "good" and "полной блокировки нет" in row.reason
     from orchestra.block_picture import pictures
 
     fail = {"t": 1, "ev": "fail", "pool": "http", "host": "t-ru.org", "strategy": "mgts_http_v1", "why": "silent"}
