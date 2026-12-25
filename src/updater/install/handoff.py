@@ -25,6 +25,8 @@ from . import paths
 
 
 SCHEMA_VERSION = 2
+CLEAR_ATTEMPTS = 6
+CLEAR_PAUSE_S = 0.05
 
 
 class HandoffState(StrEnum):
@@ -195,11 +197,19 @@ def write_record(
 
 
 def clear_record(path: str | Path | None = None) -> None:
-    """Убирает состояние: обновление больше не считается незавершённым."""
-    try:
-        _state_path(path).unlink(missing_ok=True)
-    except OSError as exc:
-        log(f"Не удалось убрать состояние обновления: {exc}", "WARNING")
+    """Убирает состояние: обновление больше не считается незавершённым.
+
+    Этот же файл читает окно «Обновляем Zapret»: несколько раз в секунду он на миг занят, и Windows его не удаляет
+    (3 человека, 22.0.1.105–107). Поэтому несколько попыток."""
+    for attempt in range(CLEAR_ATTEMPTS):
+        try:
+            _state_path(path).unlink(missing_ok=True)
+            return
+        except OSError as exc:
+            if attempt + 1 == CLEAR_ATTEMPTS:
+                log(f"Не удалось убрать состояние обновления: {exc}", "WARNING")
+                return
+        time.sleep(CLEAR_PAUSE_S)
 
 
 __all__ = [

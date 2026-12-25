@@ -43,7 +43,8 @@ class UiFreezeWatchdogTests(unittest.TestCase):
         message, level = records[0]
         self.assertIn("Интерфейс не отвечает", message)
         self.assertIn("blocking_call()", message)
-        self.assertIn("WARNING", level)
+        # предупреждение — в конце, когда известно, программа ли виновата
+        self.assertEqual(level, "INFO")
 
     def test_reports_recovery_with_duration(self) -> None:
         watchdog, records = self._build(freeze_threshold_seconds=0.2)
@@ -55,8 +56,8 @@ class UiFreezeWatchdogTests(unittest.TestCase):
         watchdog.check_once()
 
         self.assertEqual(len(records), 2)
-        self.assertIn("Интерфейс снова отвечает", records[1][0])
-        self.assertIn("INFO", records[1][1])
+        self.assertIn("теперь отвечает", records[1][0])
+        self.assertIn("WARNING", records[1][1])
         self.assertGreater(watchdog.longest_freeze_seconds, 0.0)
 
     def test_recovery_tells_how_busy_the_program_was(self) -> None:
@@ -73,6 +74,43 @@ class UiFreezeWatchdogTests(unittest.TestCase):
         text = records[1][0]
         self.assertIn("программа заняла процессор на 0.1 с, весь компьютер был занят на 10 %", text)
         self.assertIn("обращений за памятью 500", text)
+
+    def _freeze(self, before, after, *, hidden=False):
+        watchdog, records = self._build(freeze_threshold_seconds=2.0, window_shown_fn=lambda: not hidden)
+        watchdog._last_beat = 100.0
+        watchdog._readings.append((99.9, before))
+        watchdog._last_reading = after
+        watchdog.check_once(now=102.1)
+        watchdog._last_beat = 103.0
+        watchdog.check_once(now=103.1)
+        return records
+
+    def test_only_a_freeze_of_our_own_is_a_warning(self) -> None:
+        from log.pause_facts import Reading
+
+        # часы компьютера идут по ядрам: за 3 секунды набежало 12
+        start = Reading(10.0, 100.0, 200.0, 40, 1000, 50.0, 40.0, 0, 0.0, 0, 0.0, 0)
+        quiet = Reading(10.1, 111.0, 212.0, 40, 1100, 53.0, 43.0, 1, 0.0, 0, 0.0, 0)
+        disk = Reading(10.1, 111.0, 212.0, 40, 1100, 53.0, 40.1, 300, 2.8, 0, 0.0, 0)
+        others = Reading(10.1, 100.1, 212.0, 40, 1100, 53.0, 43.0, 1, 0.0, 0, 0.0, 0)
+        ours = Reading(12.9, 100.1, 212.0, 40, 1100, 53.0, 43.0, 1, 0.0, 0, 0.0, 0)
+        self.assertEqual([level for _t, level in self._freeze(start, quiet)], ["INFO", "⚠ WARNING"])
+        self.assertEqual([level for _t, level in self._freeze(start, ours)], ["INFO", "⚠ WARNING"])
+        for after, words in ((disk, "программа ждала диск"), (others, "не хватало процессора")):
+            records = self._freeze(start, after)
+            self.assertEqual([level for _t, level in records], ["INFO", "INFO"])
+            self.assertIn(words, records[1][0])
+        records = self._freeze(start, quiet, hidden=True)
+        self.assertEqual(records[1][1], "INFO")
+        self.assertIn("окно было скрыто", records[1][0])
+
+    def test_the_freeze_is_measured_from_its_beginning(self) -> None:
+        from log.pause_facts import Reading
+
+        # 22.0.1.107 считала с того мига, когда заморозка замечена, и писала «заняла процессор на 0.0 с»
+        start = Reading(10.0, 100.0, 200.0, 40, 1000)
+        text = self._freeze(start, Reading(12.5, 109.0, 212.0, 40, 1500))[1][0]
+        self.assertIn("программа заняла процессор на 2.5 с", text)
 
     def test_long_freeze_reported_repeatedly_but_throttled(self) -> None:
         watchdog, records = self._build(freeze_threshold_seconds=0.2, repeat_seconds=0.4)

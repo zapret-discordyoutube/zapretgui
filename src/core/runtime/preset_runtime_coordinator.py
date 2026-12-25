@@ -589,7 +589,9 @@ class PresetRuntimeCoordinator(QObject):
             log(
                 f"Активный пресет пропал с диска: {desired}. "
                 "DPI продолжает работать на прежних настройках",
-                "WARNING",
+                # не беда: через миг его возвращает редактор или замена встроенной копией; не вернулся — скажет
+                # _ensure_active_preset_watch_armed
+                "INFO",
             )
             return
 
@@ -649,7 +651,8 @@ class PresetRuntimeCoordinator(QObject):
 
         attempts = int(self.__dict__.get("_active_preset_watch_rearm_attempts", 0) or 0)
         if attempts >= PRESET_WATCH_REARM_MAX_ATTEMPTS:
-            log(f"Watcher активного пресета не восстановлен: файл недоступен ({desired})", "DEBUG")
+            if self.__dict__.get("_active_preset_change_waits_for_file", False):
+                log(f"Активный пресет так и не вернулся на диск: {desired}. DPI работает на прежних настройках", "WARNING")
             return
         self._active_preset_watch_rearm_attempts = attempts + 1
         timer = self._active_preset_watch_rearm_timer

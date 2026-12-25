@@ -183,8 +183,10 @@ def _process_memory_counters() -> _ProcessMemoryCounters | None:
     if sys.platform != "win32":
         return None
     try:
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        from platforms.windows.loaded import library
+
+        kernel32 = library("memory_counters", "kernel32")
+        psapi = library("memory_counters", "psapi")
         kernel32.GetCurrentProcess.restype = ctypes.c_void_p
         psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
         counters = _ProcessMemoryCounters()

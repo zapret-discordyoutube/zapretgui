@@ -115,7 +115,7 @@ class DnsApply:
             log(
                 f"DNS: {self._name} отвечает на пробный вопрос движка (NS, имя test.dnscrypt) не «имени нет» — "
                 "движок такой сервер не берёт",
-                "WARNING",
+                "INFO",
             )
         return refused
 
@@ -181,7 +181,7 @@ class DnsApply:
                     return {"plan": failed, "state": self._load_state()}
                 else:
                     # Шифрованный путь не сложился: сервер ставится адресами, и об этом будет сказано.
-                    log(f"DNS: {self._name} ставится без шифрования: {started.message}", "WARNING")
+                    log(f"DNS: {self._name} ставится без шифрования: {started.message}", "INFO")
                     unencrypted = True
                     engine_refused = self._engine_refused_server()
             command_result = self._apply_dns(self._adapters, ipv4, ipv6)

@@ -35,6 +35,28 @@ def _record(**overrides) -> UpdateHandoffRecord:
     return UpdateHandoffRecord(**payload)
 
 
+class HandoffClearTests(unittest.TestCase):
+    def test_a_file_busy_for_a_moment_is_removed_on_the_next_try(self) -> None:
+        # окно «Обновляем Zapret» читает этот файл несколько раз в секунду (WinError 32, 22.0.1.105–107)
+        from unittest.mock import patch
+
+        real, tries = Path.unlink, []
+
+        def unlink(path, missing_ok=False):
+            tries.append(path)
+            if len(tries) < 3:
+                raise PermissionError(13, "занят другим процессом")
+            real(path, missing_ok=missing_ok)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "handoff.json"
+            write_record(_record(), path)
+            with patch.object(Path, "unlink", unlink), patch("updater.install.handoff.log") as journal:
+                clear_record(path)
+            self.assertFalse(path.exists())
+            journal.assert_not_called()
+
+
 class HandoffRecordRoundTripTests(unittest.TestCase):
     def test_record_survives_write_and_read(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

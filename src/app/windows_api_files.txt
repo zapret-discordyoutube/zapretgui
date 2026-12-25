@@ -28,7 +28,7 @@ src/utils/subproc.py 2
 src/utils/winapi_service_types.py 8
 src/windows_features/defender_manager.py 3
 src/windows_features/internet_cleanup_winapi.py 4
-src/windows_features/max_blocker.py 21
+src/windows_features/max_blocker.py 20
 src/winws_runtime/engine/winapi.py 7
 src/winws_runtime/health/launch_conflicts.py 3
 src/winws_runtime/health/windivert_auto_fix.py 1

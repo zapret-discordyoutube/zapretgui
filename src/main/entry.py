@@ -369,9 +369,10 @@ def main() -> None:
     )
     # Наблюдатель за отзывчивостью интерфейса живёт ровно столько, сколько
     # крутится event loop: блокировки GUI-потока попадают в лог со стеком.
+    from core.runtime.presence import window_shown
     from ui.ui_freeze_watchdog import install_ui_freeze_watchdog
 
-    install_ui_freeze_watchdog()
+    install_ui_freeze_watchdog(window_shown)
     from main.interrupt_signals import install_interrupt_handlers
     from main.process_exit import finish_process
 

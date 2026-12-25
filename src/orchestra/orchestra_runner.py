@@ -56,6 +56,9 @@ class _RestartBatch:
 
 
 # изменения одно за другим ждут столько после последнего щелчка и уходят в движок одним перезапуском
+# Журнал только что остановленного оркестратора: поток вывода отпускает файл через доли секунды.
+LOG_DELETE_ATTEMPTS = 10
+LOG_DELETE_PAUSE_S = 0.2
 _RESTART_JOIN_S = 1.5
 _RESTART_JOIN_MAX_S = 6.0
 # паузы перед повтором запуска, пока Windows убирает фильтры WinDivert прошлого запуска
@@ -693,20 +696,28 @@ class OrchestraRunner:
         """
         # Нельзя удалить текущий активный лог
         if log_id == self.current_log_id and self.is_running():
-            log(f"Нельзя удалить активный лог: {log_id}", "WARNING")
+            log(f"Нельзя удалить активный лог: {log_id}", "INFO")
             return False
 
         log_path = self._generate_log_path(log_id)
         if not os.path.exists(log_path):
             return False
 
-        try:
-            os.remove(log_path)
-            log(f"Удалён лог: orchestra_{log_id}.log", "INFO")
-            return True
-        except Exception as e:
-            log(f"Ошибка удаления лога {log_id}: {e}", "ERROR")
-            return False
+        for attempt in range(LOG_DELETE_ATTEMPTS):
+            try:
+                os.remove(log_path)
+                log(f"Удалён лог: orchestra_{log_id}.log", "INFO")
+                return True
+            except PermissionError as e:
+                # сразу после «Остановить» поток вывода ещё дописывает последние строки и держит файл
+                if attempt + 1 == LOG_DELETE_ATTEMPTS:
+                    log(f"Ошибка удаления лога {log_id}: {e}", "ERROR")
+                    return False
+                time.sleep(LOG_DELETE_PAUSE_S)
+            except OSError as e:
+                log(f"Ошибка удаления лога {log_id}: {e}", "ERROR")
+                return False
+        return False
 
     def clear_all_logs(self) -> int:
         """

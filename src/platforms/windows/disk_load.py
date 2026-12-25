@@ -32,7 +32,9 @@ def _ask(path: str, code: int, question: bytes, answer_size: int) -> bytes:
         import ctypes
         from ctypes import wintypes
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        from platforms.windows.loaded import library
+
+        kernel32 = library("disk_load", "kernel32")
         kernel32.CreateFileW.restype = ctypes.c_void_p
         kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
                                          wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
@@ -110,7 +112,9 @@ def process_table() -> ProcessTable | None:
     try:
         import ctypes
 
-        query = ctypes.WinDLL("ntdll").NtQuerySystemInformation
+        from platforms.windows.loaded import library
+
+        query = library("disk_load", "ntdll").NtQuerySystemInformation
         query.restype = ctypes.c_ulong
         size, needed = 1 << 20, ctypes.c_ulong()
         for _attempt in range(4):

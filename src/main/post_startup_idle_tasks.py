@@ -30,6 +30,9 @@
   скрытом окне — по одной, с паузой HIDDEN_WARM_GAP_MS между ними. Это
   решение пользователя от 2026-10-20 (цена: около 50–80 МБ памяти в трее).
 
+* страница «про запас» ждёт и тогда, когда компьютер занят другими программами
+  или памяти почти не осталось (main.computer_pressure).
+
 Страница, которую пользователь открыл раньше очереди, строится как обычно —
 по клику; задача очереди для неё превращается в пустую.
 
@@ -55,6 +58,7 @@ from PyQt6.QtGui import QGuiApplication
 from core.runtime.presence import return_settle_remaining_ms
 from log.log import log
 from main import startup_audit
+from main.computer_pressure import ComputerPressure
 from main.post_startup_threading import gui_build_turn, is_local_lane_busy
 from ui.user_idle import user_idle_ms
 
@@ -81,6 +85,8 @@ HIDDEN_WARM_GAP_MS = 3_000
 SPECULATIVE_IDLE_MS = 20_000
 # Как часто проверять, не отошёл ли человек.
 SPECULATIVE_POLL_MS = 1_000
+# Как часто проверять, не освободился ли компьютер, занятый другими программами.
+PRESSURE_POLL_MS = 1_000
 # Дольше этого задача занятый фон не ждёт: через очередь идут и окна «Что
 # нового» и обновления, и зависшая фоновая задача не должна спрятать их навсегда.
 BACKGROUND_WAIT_MAX_MS = 20_000
@@ -109,6 +115,7 @@ class IdleUiTaskQueue(QObject):
         is_app_active: Callable[[], bool] | None = None,
         mouse_pressed: Callable[[], bool] | None = None,
         return_settle_ms: Callable[[], int] = return_settle_remaining_ms,
+        under_pressure: Callable[[], bool] | None = None,
         clock: Callable[[], float] = time.monotonic,
         parent: QObject | None = None,
     ) -> None:
@@ -120,6 +127,7 @@ class IdleUiTaskQueue(QObject):
         self._is_app_active = is_app_active or _is_app_active
         self._mouse_pressed = mouse_pressed or _is_mouse_pressed
         self._return_settle_ms = return_settle_ms
+        self._under_pressure = under_pressure or ComputerPressure()
         self._clock = clock
         self._started_at = clock()
         self._tasks: list[_IdleTask] = []
@@ -215,6 +223,14 @@ class IdleUiTaskQueue(QObject):
 
     def _retry_delay_ms(self, task: _IdleTask) -> int:
         """0 — задачу можно выполнять сейчас, иначе через сколько проверить снова."""
+        delay = self._moment_delay_ms(task)
+        if delay == 0 and task.speculative and self._safe(self._under_pressure, default=False):
+            # Памяти почти нет или диск занят: сборка про запас остановит окно на секунды ради страницы, которую,
+            # возможно, никто не откроет.
+            return PRESSURE_POLL_MS
+        return delay
+
+    def _moment_delay_ms(self, task: _IdleTask) -> int:
         waited_ms = (self._clock() - task.ready_at) * 1000.0
         if waited_ms < BACKGROUND_WAIT_MAX_MS and self._safe(self._is_background_busy, default=False):
             # Рядом с занятым фоновым потоком сборка идёт в разы дольше, и
@@ -327,6 +343,7 @@ __all__ = [
     "IDLE_REQUIRED_MAX_MS",
     "IDLE_REQUIRED_MS",
     "IdleUiTaskQueue",
+    "PRESSURE_POLL_MS",
     "SPECULATIVE_IDLE_MS",
     "SPECULATIVE_POLL_MS",
     "TASK_GAP_MS",

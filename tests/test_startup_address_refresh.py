@@ -279,7 +279,11 @@ class StartupAddressRefreshInstallTests(unittest.TestCase):
         # адресами (orchestra.fallback_watch, 86ec65e8) тоже ждёт сеть и стоит в той же очереди.
         self.assertEqual(
             queued,
-            [("dns", "HostsAddressCheck"), ("dns", "HostsFallbackWatch"), ("hosts", "HostsAppliedSelectionRefresh")],
+            [
+                # чтение 30 тысяч строк сетей: в потоке окна оно останавливало окно (22.0.1.98–107)
+                ("dns", "AddressGuard"),
+                ("dns", "HostsAddressCheck"), ("dns", "HostsFallbackWatch"), ("hosts", "HostsAppliedSelectionRefresh"),
+            ],
         )
         self.assertEqual(calls, [f"check:{Why.SCHEDULE}", "refresh"])
         # Дальше раз в час спрашиваем шлюз проб; сам интервал (6 ч) решает он. Наблюдение за запасными адресами — раз

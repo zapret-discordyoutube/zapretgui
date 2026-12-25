@@ -109,6 +109,7 @@ def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
 
     ``names`` — номер потока → имя: у потока окна имени в снимке нет, и в журнале он стоял как «0x00003034»."""
     known = {f"0x{ident:08x}": name for ident, name in (names or {}).items()}
+    named = set(known.values())
     threads: list[tuple[str, list[str], str]] = []
     for line in dump.splitlines():
         head = _THREAD_RE.match(line)
@@ -122,9 +123,17 @@ def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
                 file = "/".join(frame[1].replace("\\", "/").split("/")[-2:])
                 places.append(f"{file}:{frame[2]} {frame[3]}")
             threads[-1] = (name, places, top or frame[3].strip())
-    lines = [f"  {name}: {' ← '.join(places)}" for name, places, top in threads if places and top not in WAITING_FUNCTIONS]
+    # поток окна виден всегда: до 22.0.1.108 он пропадал из журнала, если сам ждал, а стояла из-за этого вся программа
+    lines = [f"  {name}: {' ← '.join(places)}" for name, places, top in threads
+             if places and (top not in WAITING_FUNCTIONS or name in named)]
     more = len(lines) - _THREADS_SHOWN
     return lines[:_THREADS_SHOWN] + ([f"  … и ещё потоков: {more}"] if more > 0 else [])
+
+
+def _nobody_worked(dump: str) -> bool:
+    """В снимке есть потоки программы, и каждый ждал своей очереди."""
+    tops = re.findall(r"\(most recent call first\):\s+File \"[^\"]*\", line \d+ in (.+)", dump)
+    return bool(tops) and all(top.strip() in WAITING_FUNCTIONS for top in tops)
 
 
 def _measured(busy: float | None, faults: int | None, disk: float | None, memory: int | None,
@@ -230,6 +239,9 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
         elif disk is not None and disk >= DISK_BUSY_PERCENT:
             what = "очереди к диску, занятому записью," if measured[3] else "чтения с диска"
             short, why = "программа ждала диск", f"поток ждал {what} и не давал работать остальным"
+        elif _nobody_worked(dump):
+            short, why = ("загрузчик Windows был занят", "все потоки программы ждали: обычно в это время антивирус проверяет "
+                          "загружаемую библиотеку, и Windows не даёт начать новые потоки")
         else:
             short, why = "поток ждал и не отдавал управление", "один поток чего-то ждал и не давал работать остальным"
     elif gap >= SNAPSHOT_EXPECTED_S:
@@ -240,5 +252,36 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
     return short, f"{why} ({', '.join(facts)})"
 
 
-__all__ = ["Reading", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "disk_waits", "load_text", "program_table",
+# Причины вне программы: компьютеру не хватило процессора, диска или памяти. Исправлять в программе нечего, в списке ошибок
+# такая остановка только прятала настоящие (22.0.1.104: 14 видов строк из 20 верхних).
+OUTSIDE_CAUSES = frozenset({"не хватало процессора", "диск был занят записью", "программа ждала диск",
+                            "память возвращалась с диска", "не хватало памяти"})
+
+
+def note_event(name: str, result: str, seconds: float, **fields) -> None:
+    """Счёт остановок для базы отчётов: сколько их, по какой причине и как долго — без отдельной ошибки на каждую."""
+    try:
+        from reports.public import submit_feature
+
+        submit_feature("ui", name, result, ms=seconds * 1000.0, **fields)
+    except Exception:
+        pass
+
+
+def busy_percents(before: Reading, after: Reading) -> tuple[float | None, float | None]:
+    """(насколько был занят процессор всего компьютера, насколько — диск программы) между двумя замерами."""
+    return _load(before, after)[2], _disk(before, after)[1]
+
+
+def outside_cause(seconds: float, before: Reading | None, after: Reading | None) -> str:
+    """Что вне программы держало окно эти секунды; пусто — виновата сама программа или замеров нет."""
+    if before is None or after is None or before is after:
+        return ""
+    _facts, used, busy, faults = _load(before, after)
+    if used >= seconds * 0.5:
+        return ""
+    return _measured(busy, faults, _disk(before, after)[1], after.memory_percent, *_disk_work(before, after))[0]
+
+
+__all__ = ["OUTSIDE_CAUSES", "Reading", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
            "read", "thread_lines", "verdict"]

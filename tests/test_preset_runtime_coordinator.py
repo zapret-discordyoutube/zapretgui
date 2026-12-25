@@ -284,6 +284,24 @@ class PresetRuntimeCoordinatorTests(unittest.TestCase):
         )
         self.assertEqual(coordinator._ui_state.content_revision, 1)
 
+    def test_only_a_preset_that_did_not_come_back_is_a_warning(self) -> None:
+        # 22.0.1.104: предупреждение писалось, когда встроенная версия просто заменяла копию пресета
+        from unittest.mock import patch
+
+        from core.runtime import preset_runtime_coordinator as module
+
+        active_path = self._existing_preset_path("Replaced preset.txt")
+        coordinator = self._make_watch_coordinator(active_path, [])
+        coordinator._active_preset_file_watcher = SimpleNamespace(files=lambda: [], addPath=lambda _path: False)
+        coordinator._active_preset_watch_rearm_timer = SimpleNamespace(start=lambda _ms: None)
+        Path(active_path).unlink()
+        with patch.object(module, "log") as journal:
+            coordinator._on_active_preset_file_changed(active_path)
+            self.assertNotIn("WARNING", [call.args[1] for call in journal.call_args_list])
+            for _ in range(module.PRESET_WATCH_REARM_MAX_ATTEMPTS):
+                coordinator._ensure_active_preset_watch_armed()
+            self.assertEqual([call.args[1] for call in journal.call_args_list].count("WARNING"), 1)
+
     def test_unpublished_own_save_does_not_trigger_external_apply(self) -> None:
         from presets.own_write_registry import mark_own_preset_write
 

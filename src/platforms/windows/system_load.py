@@ -13,12 +13,13 @@ def system_load() -> dict:
         import ctypes
         from ctypes import wintypes
 
+        from platforms.windows.loaded import library
         from platforms.windows.working_set import process_page_faults
 
         class _Memory(ctypes.Structure):
             _fields_ = [("length", wintypes.DWORD), ("load", wintypes.DWORD), ("rest", ctypes.c_ulonglong * 7)]
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32 = library("system_load", "kernel32")
         idle, kernel, user = ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong()
         if not kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
             return {}

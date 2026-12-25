@@ -841,7 +841,7 @@ class HostsManager:
             # для того же имени Windows ставит наравне с блоком, а IPv6 — впереди него.
             new_lines, conflicts = _drop_conflicting_foreign_rows(new_lines, desired_rows)
             if conflicts:
-                log(f"Hosts: убраны чужие строки, мешавшие включённым сервисам: {'; '.join(conflicts)}", "WARNING")
+                log(f"Hosts: убраны чужие строки, мешавшие включённым сервисам: {'; '.join(conflicts)}", "INFO")
             _insert_managed_hosts_block(new_lines, desired_rows, keep_empty=keep_block)
 
             updated_content = "".join(new_lines)

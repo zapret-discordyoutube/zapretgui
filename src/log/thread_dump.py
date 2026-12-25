@@ -128,6 +128,8 @@ class FaulthandlerHangTimer:
     def __init__(self, path: Path | str, *, start_thread_fn=_thread.start_new_thread) -> None:
         self._path = Path(path)
         self._file = None
+        # где в файле кончается шапка этого запуска: всё, что выше, писали прошлые запуски
+        self._session_from = 0
         self._armed = False
         self._start_thread_fn = start_thread_fn
         self._armed_at = 0.0
@@ -148,7 +150,7 @@ class FaulthandlerHangTimer:
         handle.write(f"Session started: {datetime.datetime.now()}\n")
         handle.write(f"{'=' * 60}\n\n")
         handle.flush()
-        self._file = handle
+        self._file, self._session_from = handle, os.fstat(handle.fileno()).st_size
         return handle
 
     def take_loader_pause(self) -> float:
@@ -185,10 +187,15 @@ class FaulthandlerHangTimer:
             return 0
 
     def text_since(self, offset: int) -> str:
-        """Снимки, записанные после отметки ``written()``."""
+        """Снимки, записанные после отметки ``written()``, и только этим запуском.
+
+        Пока файл не открыт, отметка — ноль. До 22.0.1.108 первая же остановка после запуска читала файл с начала, принимала
+        шапку «Session started» за снимок и писала «один поток чего-то ждал»."""
+        if self._file is None:
+            return ""
         try:
             with open(self._path, "rb") as handle:
-                handle.seek(max(0, int(offset)))
+                handle.seek(max(0, int(offset), self._session_from))
                 return handle.read(256 * 1024).decode("utf-8", "replace")
         except OSError:
             return ""

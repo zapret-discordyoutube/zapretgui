@@ -163,7 +163,7 @@ def _wait_answer(system, log_from: int = 0) -> bool:
         text = _read(log_path)
         # Движок начал журнал заново и он короче прежнего: старого хвоста уже нет, читаем с начала.
         if NO_SERVERS_MARK in text[log_from if len(text) >= log_from else 0:]:
-            log(f"DNS: шифрованный DNS сообщил, что ни один сервер не годится (через {max(waited, time.monotonic() - started):.1f} с)", "WARNING")
+            log(f"DNS: шифрованный DNS сообщил, что ни один сервер не годится (через {max(waited, time.monotonic() - started):.1f} с)", "INFO")
             return False
         system.sleep(_POLL_S)
         waited += _POLL_S

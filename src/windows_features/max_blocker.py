@@ -46,6 +46,21 @@ _MAX_HOSTS_BEGIN = "# MAX BLOCKED BY ZAPRET GUI"
 _MAX_HOSTS_END = "# END MAX BLOCK"
 
 
+def max_firewall_rules() -> list[tuple[str, ...]]:
+    """Команды netsh: каждой программе MAX — по запрету в обе стороны.
+
+    Брандмауэр Windows принимает только полный путь. До 22.0.1.108 здесь стояло «program=*max.exe»: Windows отвечала отказом,
+    и запрета не было ни у кого."""
+    rules = []
+    for folder in MAX_PATHS:
+        for program in ("max.exe", "oneme.exe"):
+            path = os.path.expandvars(folder) + "\\" + program
+            for name, direction in (("Block MAX Outbound", "out"), ("Block MAX Inbound", "in")):
+                rules.append(('netsh', 'advfirewall', 'firewall', 'add', 'rule', f'name={name}', f'dir={direction}',
+                              f'program={path}', 'action=block', 'enable=yes'))
+    return rules
+
+
 def _remove_max_hosts_block(content: str) -> str:
     """Текст hosts без блока MAX. Блок пишется без пустых строк внутри: если его
     конечную метку стёрли руками, он кончается на первой пустой строке, а
@@ -224,15 +239,11 @@ class MaxBlockerManager:
         Обновляет политики Explorer для немедленного применения изменений
         """
         try:
-            # Способ 1: Через gpupdate
-            subprocess.run(['gpupdate', '/force'], capture_output=True, timeout=5)
-            
-            # Способ 2: Перезапуск Explorer (более агрессивный метод)
-            # Закомментировано, так как может быть слишком навязчиво
-            # subprocess.run(['taskkill', '/F', '/IM', 'explorer.exe'], capture_output=True)
-            # subprocess.run(['start', 'explorer.exe'], shell=True, capture_output=True)
-            
-            # Способ 3: Отправка сообщения об обновлении политик
+            # gpupdate идёт дольше пяти секунд, и ждать его незачем: Explorer узнаёт о политике из сообщения ниже. Раньше
+            # истёкшее ожидание обрывало всю функцию, и сообщение не уходило.
+            subprocess.Popen(['gpupdate', '/force'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
             import ctypes
             from ctypes import wintypes
             
@@ -338,21 +349,17 @@ class MaxBlockerManager:
         Добавляет правила Windows Firewall для блокировки MAX
         """
         try:
-            # Блокируем исходящие соединения для max.exe
-            rules = [
-                ('netsh', 'advfirewall', 'firewall', 'add', 'rule', 
-                 'name=Block MAX Outbound', 'dir=out', 'program=*max.exe', 
-                 'action=block', 'enable=yes'),
-                ('netsh', 'advfirewall', 'firewall', 'add', 'rule',
-                 'name=Block MAX Inbound', 'dir=in', 'program=*max.exe',
-                 'action=block', 'enable=yes'),
-            ]
-            
-            for rule_cmd in rules:
+            refused = 0
+            for rule_cmd in max_firewall_rules():
                 result = subprocess.run(rule_cmd, capture_output=True, text=True, shell=True, encoding='cp866', errors='replace')
                 if result.returncode != 0:
-                    log(f"Ошибка добавления правила firewall: {result.stderr}", "⚠️ WARNING")
-            
+                    # netsh пишет причину в обычный вывод, а не в поток ошибок
+                    answer = " ".join((result.stderr or result.stdout or "").split())
+                    log(f"Ошибка добавления правила firewall: {answer or f'код {result.returncode}'}", "⚠️ WARNING")
+                    refused += 1
+
+            if refused:
+                return False
             log("Правила блокировки MAX добавлены в Windows Firewall", "✅ INFO")
             return True
             

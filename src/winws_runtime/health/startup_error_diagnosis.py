@@ -194,6 +194,16 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
         diagnostics.append("   Решение: Переустановите программу")
         return "\n".join(diagnostics)
 
+    # ========== Windows запретила файл (Smart App Control, политика организации) ==========
+    if error_code == 4551:
+        diagnostics.append("🛡 WINDOWS ЗАПРЕТИЛА ЗАПУСК ФАЙЛА")
+        diagnostics.append("")
+        diagnostics.append("❌ Причина: Включено «Интеллектуальное управление приложениями» Windows 11 или политика организации")
+        diagnostics.append("   Решение: Откройте «Безопасность Windows» → «Управление приложениями и браузером» → "
+                           "«Параметры интеллектуального управления приложениями» и выберите «Выкл.»")
+        diagnostics.append(f"   Ответ Windows: {error_str}")
+        return "\n".join(diagnostics)
+
     # ========== OSError с кодом ==========
     if isinstance(error, OSError) and error_code:
         diagnostics.append(f"⚠️ СИСТЕМНАЯ ОШИБКА (код {error_code})")

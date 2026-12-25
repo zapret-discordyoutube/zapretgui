@@ -130,7 +130,10 @@ class UpdateInstallService(QObject):
                 log(f"Обновление пропущено: {error}", "INFO")
             except Exception as exc:
                 error = str(exc) or type(exc).__name__
-                log(f"Обновление не установлено: {error}", "🔁❌ ERROR")
+                # подробности — в скобках: база отчётов складывает строки по началу, и одна беда «серверы не ответили»
+                # расходилась на восемь видов по порядку перечисления серверов
+                reason, _dot, details = error.partition(". ")
+                log(f"Обновление не установлено: {reason}{f' ({details})' if details else ''}", "🔁❌ ERROR")
                 self._remember_failure(str(requested_version or ""), exc)
             emit(self._task_done, generation, error)
 

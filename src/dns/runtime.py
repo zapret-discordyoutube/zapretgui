@@ -171,7 +171,7 @@ def apply_dns(guids: list[str], ipv4: list[str], ipv6: list[str]) -> DnsCommandR
         log(f"DNS: {message}", "WARNING")
     affected = len(guids) - len(errors)
     if reach.doh_closed and affected:
-        log("DNS: шифрованный путь (DoH) до сервера закрыт — Windows спрашивает его обычными запросами", "WARNING")
+        log("DNS: шифрованный путь (DoH) до сервера закрыт — Windows спрашивает его обычными запросами", "INFO")
     return DnsCommandResult(
         success=not errors,
         message=message,

@@ -16,7 +16,9 @@ def slept_seconds() -> float | None:
     try:
         import ctypes
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        from platforms.windows.loaded import library
+
+        kernel32 = library("sleep_time", "kernel32")
         kernel32.GetTickCount64.restype = ctypes.c_ulonglong
         awake = ctypes.c_ulonglong()
         if not kernel32.QueryUnbiasedInterruptTime(ctypes.byref(awake)):

@@ -54,6 +54,32 @@ def test_three_reasons_are_told_apart():
     assert pause_facts.thread_lines(window, {0x1A2C: "поток окна"}) == ["  поток окна: a/b.py:7 run"]
 
 
+def test_threads_that_only_waited_mean_the_loader_was_busy():
+    # 22.0.1.98–107, первый запуск после обновления: в снимке все ждут, а журнал винил «один поток» и не показывал окна
+    dump = ('Thread 0x00000001 [StartupLane] (most recent call first):\n  File "/x/threading.py", line 369 in wait\n'
+            'Current thread 0x00000002 (most recent call first):\n  File "/x/threading.py", line 369 in wait\n'
+            '  File "/x/orchestra/watch.py", line 131 in start_watch\n')
+    R = pause_facts.Reading
+    short, why = pause_facts.verdict(20.0, R(10.0), R(10.2), dump)
+    assert short == "загрузчик Windows был занят" and "антивирус" in why
+    assert short not in pause_facts.OUTSIDE_CAUSES
+    assert pause_facts.thread_lines(dump) == []
+    assert pause_facts.thread_lines(dump, {2: "поток окна"}) == ["  поток окна: x/threading.py:369 wait ← orchestra/watch.py:131 start_watch"]
+
+
+def test_the_first_stop_after_a_start_does_not_read_the_past(tmp_path):
+    path = tmp_path / "hangs.log"
+    path.write_text('Thread 0x1 [old] (most recent call first):\n  File "/x/old.py", line 1 in old\n', encoding="utf-8")
+    timer = FaulthandlerHangTimer(path)
+    mark = timer.written()  # файл ещё не открыт
+    assert timer.text_since(mark) == ""
+    timer.arm(30)
+    try:
+        assert timer.text_since(mark) == ""
+    finally:
+        timer.close()
+
+
 def test_a_stop_from_outside_is_explained_by_the_measurements():
     # 2026-12-22, 22.0.1.73: 30 s with the computer 1 % busy, and the log still blamed the processor first
     R = pause_facts.Reading

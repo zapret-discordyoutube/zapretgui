@@ -47,6 +47,7 @@ class _World:
         self.idle_ms: int | None = 10_000
         self.background_busy = False
         self.return_settle_ms = 0
+        self.under_pressure = False
 
     def build(self) -> IdleUiTaskQueue:
         queue = IdleUiTaskQueue(
@@ -57,6 +58,7 @@ class _World:
             is_app_active=lambda: self.app_active,
             mouse_pressed=lambda: self.mouse_pressed,
             return_settle_ms=lambda: self.return_settle_ms,
+            under_pressure=lambda: self.under_pressure,
             clock=lambda: self.now,
         )
         # Таймер подменён: тест сам решает, когда «сработал» тик, и видит,
@@ -70,6 +72,36 @@ class _World:
 
 def _armed_ms(queue: IdleUiTaskQueue) -> int:
     return int(queue._timer.start.call_args.args[0])
+
+
+class IdleUiTaskQueuePressureTests(unittest.TestCase):
+    """22.0.1.105, жёсткий диск занят на 100 %, память на 92 %: шесть сборок про запас остановили окно на 6–11 с каждая."""
+
+    def test_a_spare_page_waits_while_the_computer_is_busy(self) -> None:
+        for shown in (True, False):
+            with self.subTest(shown=shown):
+                world = _World()
+                world.shown, world.under_pressure = shown, True
+                world.idle_ms = 10 * 60_000
+                queue = world.build()
+                ran: list[str] = []
+                queue.add("page", lambda: ran.append("page"), speculative=True)
+                world.advance(int(HIDDEN_WARM_AFTER_S * 1000) + 1_000)
+                queue._on_timer()
+                self.assertEqual(ran, [])
+                self.assertEqual(_armed_ms(queue), idle_tasks.PRESSURE_POLL_MS)
+                world.under_pressure = False
+                queue._on_timer()
+                self.assertEqual(ran, ["page"])
+
+    def test_a_promised_window_does_not_wait_for_it(self) -> None:
+        world = _World()
+        world.under_pressure = True
+        queue = world.build()
+        ran: list[str] = []
+        queue.add("whats-new", lambda: ran.append("whats-new"))
+        queue._on_timer()
+        self.assertEqual(ran, ["whats-new"])
 
 
 class IdleUiTaskQueueHiddenWarmupTests(unittest.TestCase):

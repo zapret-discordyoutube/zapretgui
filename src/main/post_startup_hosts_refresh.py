@@ -112,10 +112,12 @@ def install_hosts_applied_selection_refresh(
             log(f"Наблюдение за закрытыми адресами не запущено: {exc}", "DEBUG")
 
     def _start_and_schedule() -> None:
+        # Список сетей для этого наблюдения — 30 тысяч строк: в потоке окна его чтение останавливало окно на 2–6 с
+        # (9 человек с 22.0.1.98–107). Первым в очереди: проверка адресов hosts занимает её на минуту.
+        enqueue_subsystem_task("dns", "AddressGuard", _start_address_guard)
         _start_hosts_applied_selection_refresh(at_start=True)
         schedule_after(HOSTS_ADDRESS_CHECK_TICK_MS, _on_periodic_tick)
         _on_fallback_watch_tick()
-        _start_address_guard()
 
     bind_startup_gate(
         startup_host.startup_interactive_ready,

@@ -75,3 +75,12 @@ def test_a_full_disk_is_named(tmp_path):
     windows.winerror = 112
     assert "Освободите место" in write_error_text("Не удалось сохранить установщик", windows, tmp_path)
     assert write_error_text("Не удалось сохранить установщик", DENIED, tmp_path) == "Не удалось сохранить установщик: Отказано в доступе"
+
+
+def test_a_file_forbidden_by_windows_itself_is_named_with_the_way_out():
+    # Smart App Control: до 22.0.1.108 человек читал «Перезагрузите компьютер», и это не помогало
+    error = OSError(22, "Политика управления приложениями заблокировала этот файл")
+    error.winerror = 4551
+    text = diagnosis.diagnosis_sentence(diagnosis.diagnose_startup_error(error, "C:\\Zapret\\exe\\winws2.exe"))
+    assert "Интеллектуальное управление приложениями" in text and "Безопасность Windows" in text
+    assert "Перезагрузите" not in text
