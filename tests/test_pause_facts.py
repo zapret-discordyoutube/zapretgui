@@ -138,7 +138,19 @@ def test_a_short_stop_is_explained_by_the_measurements_too():
     short, why = pause_facts.verdict(4.7, before, R(10.0, 127.0, 500.0, 96, 1075), "")
     assert short == "не хватало памяти" and "остановка короткая" in why and "память занята на 96 %" in why
     assert pause_facts.verdict(9.0, before, R(11.3, 162.0, 500.0, 55, 34613), "")[0] == "память возвращалась с диска"
-    assert pause_facts.verdict(5.0, before, R(10.0, 180.0, 500.0, 50, 1100), "")[0] == "причина не видна"
+    # 22.0.1.108: 0.0 с процессора и сотня обращений за памятью — программа не работала вовсе, а журнал звал это ошибкой
+    held, why = pause_facts.verdict(5.0, before, R(10.0, 180.0, 500.0, 50, 1100), "")
+    assert held in pause_facts.OUTSIDE_CAUSES and held == pause_facts.HELD_FROM_OUTSIDE and "скорее всего" in why
+    assert pause_facts.verdict(5.0, before, R(11.0, 180.0, 500.0, 50, 1100), "")[0] == "причина не видна"
+
+
+def test_a_starved_program_is_not_blamed_for_its_threads():
+    # 22.0.1.108: 15,3 с при занятом на 100 % компьютере и 0.0 с у программы, а журнал винил «один поток»
+    R = pause_facts.Reading
+    before = R(10.0, 100.0, 400.0, 70, 1000)
+    dump = 'Thread 0x00001a2c [tg-proxy-loop] (most recent call first):\n  File "C:\\a\\windows_events.py", line 778 in _poll\n'
+    assert pause_facts.verdict(15.3, before, R(10.0, 100.2, 500.0, 68, 1034), dump)[0] == "не хватало процессора"
+    assert pause_facts.verdict(15.3, before, R(12.0, 100.2, 500.0, 68, 1034), dump)[0] == "поток ждал и не отдавал управление"
 
 
 def test_a_disk_busy_with_writing_is_not_called_reading(monkeypatch):

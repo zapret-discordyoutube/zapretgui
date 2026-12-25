@@ -35,6 +35,9 @@ PAGES_PER_READ = 64
 _FRAMES_SHOWN = 3
 _FRAMES_RE = re.compile(r'^\s+File "', re.MULTILINE)
 HELD_FROM_OUTSIDE = "программу придержали снаружи"
+# 22.0.1.108, 2026-12-25: 0.0 с процессора и 12–148 обращений за памятью за 4–5 с остановки, у всех в фоне, без нажатий
+IDLE_CPU_SHARE = 0.05
+IDLE_FAULTS_PER_S = 100
 _THREADS_SHOWN = 14
 # вершина стека потока, который просто ждёт своей очереди
 WAITING_FUNCTIONS = frozenset({"wait", "get", "sleep", "select", "_worker", "run_forever", "_run_once", "wait_fn", "_readerthread",
@@ -215,14 +218,24 @@ def busiest_programs(before, after) -> str:
     return busiest(before, after)
 
 
-def _antivirus_words() -> str:
-    """Какой антивирус работает: по этим словам видно, один ли он у всех, чью программу придерживают."""
+def antivirus_name() -> str:
+    """Какой антивирус работает: по нему видно, один ли он у всех, чью программу придерживают."""
     try:
         from winws_runtime.health.antivirus_detection import _detect_active_antivirus
 
-        return f"; антивирус: {_detect_active_antivirus() or 'не найден'}"
+        return str(_detect_active_antivirus() or "не найден")
     except Exception:
         return ""
+
+
+def _antivirus_words() -> str:
+    name = antivirus_name()
+    return f"; антивирус: {name}" if name else ""
+
+
+def _did_nothing(gap: float, used: float, faults: int | None) -> bool:
+    """Программа не считала и не трогала память: свой поток, занявший замок, хоть что-то из этого делает."""
+    return used <= gap * IDLE_CPU_SHARE and faults is not None and faults <= gap * IDLE_FAULTS_PER_S
 
 
 def _woke_first(dump: str) -> bool:
@@ -257,12 +270,19 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
         elif _nobody_worked(dump):
             short, why = ("загрузчик Windows был занят", "все потоки программы ждали: обычно в это время антивирус проверяет "
                           "загружаемую библиотеку, и Windows не даёт начать новые потоки")
+        elif busy is not None and busy >= CPU_SHORT_PERCENT and _did_nothing(gap, used, faults):
+            # 15 с при занятом на 100 % компьютере и 0.0 с у программы: ни одному её потоку не дали процессора
+            short, why = _measured(busy, faults, *measured)
         else:
             short, why = "поток ждал и не отдавал управление", "один поток чего-то ждал и не давал работать остальным"
     elif gap >= SNAPSHOT_EXPECTED_S:
         short, why = _stopped_from_outside(busy, faults, *measured)
+    elif not (measured_why := _measured(busy, faults, *measured))[0] and _did_nothing(gap, used, faults):
+        short = HELD_FROM_OUTSIDE
+        why = ("программа в это время ничего не делала, диск и процессор были свободны: скорее всего, её придержали Windows, "
+               f"антивирус или защита игры{_antivirus_words()}")
     else:
-        short, why = _measured(busy, faults, *measured)
+        short, why = measured_why
         short, why = short or "причина не видна", f"остановка короткая, снимка потоков нет{', но ' + why if why else ''}"
     return short, f"{why} ({', '.join(facts)})"
 
@@ -270,7 +290,7 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
 # Причины вне программы: компьютеру не хватило процессора, диска или памяти. Исправлять в программе нечего, в списке ошибок
 # такая остановка только прятала настоящие (22.0.1.104: 14 видов строк из 20 верхних).
 OUTSIDE_CAUSES = frozenset({"не хватало процессора", "диск был занят записью", "программа ждала диск",
-                            "память возвращалась с диска", "не хватало памяти"})
+                            "память возвращалась с диска", "не хватало памяти", HELD_FROM_OUTSIDE})
 
 
 def note_event(name: str, result: str, seconds: float, **fields) -> None:
@@ -298,5 +318,5 @@ def outside_cause(seconds: float, before: Reading | None, after: Reading | None)
     return _measured(busy, faults, _disk(before, after)[1], after.memory_percent, *_disk_work(before, after))[0]
 
 
-__all__ = ["OUTSIDE_CAUSES", "Reading", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
+__all__ = ["HELD_FROM_OUTSIDE", "OUTSIDE_CAUSES", "Reading", "antivirus_name", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
            "read", "thread_lines", "verdict"]
