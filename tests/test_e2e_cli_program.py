@@ -274,6 +274,10 @@ def test_a_profile_is_read_and_changed_in_words(program, tmp_path) -> None:
         # a profile of one's own
         assert program.call("profile", "new", "E2E own", "--protocol", "tcp", "--ports", "8443")["ok"]
         assert program.call("profile", "change", "E2E own", "--to", "E2E mine", "--protocol", "udp", "--ports", "8444")["ok"]
+        assert program.call("profile", "on", "E2E mine")["ok"]
+        assert [row["enabled"] for row in program.call("profile", "list", "E2E mine")["data"]["profiles"]] == [True]
+        assert "E2E mine" in program.call("profile", "show", "E2E mine")["data"]["text"]
+        assert program.call("profile", "delete", "E2E mine")["ok"]
         assert program.call("profile", "forget", "E2E mine")["ok"] and program.call("profile", "forget", "E2E mine")["code"] == 1
 
         # the switches and the rule of the preset

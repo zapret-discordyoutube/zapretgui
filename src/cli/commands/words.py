@@ -154,7 +154,7 @@ def new_profile(core, call: CommandCall) -> CommandResult:
     if not call.words:
         raise CommandFailed("profile new <имя> --protocol tcp|udp --ports 443.", code=EXIT_USAGE)
     made = _core_said(lambda: core.profile.create_user_profile(name=call.text, protocol=protocol, ports=ports))
-    return CommandResult(f"Профиль «{call.text}» создан. Включить: profile on.", {"profile": call.text, "id": str(made)})
+    return CommandResult(f"Профиль «{call.text}» создан. Добавить в пресет: profile on {call.text}.", {"profile": call.text, "id": str(made)})
 
 
 def change_profile(core, call: CommandCall) -> CommandResult:

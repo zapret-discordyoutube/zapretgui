@@ -76,18 +76,26 @@ class FakePresets:
 class FakeProfiles:
     def __init__(self) -> None:
         self.enabled = {"YouTube TCP": True, "Discord": False}
+        self.outside = ["Signal"]
         self.calls: list[tuple] = []
 
     def list_profiles(self, _method):
         items = tuple(
             SimpleNamespace(key=f"key:{name}", display_name=name, profile_name=name, enabled=on, in_preset=True, strategy_name="s1", strategy_id="s1")
             for name, on in self.enabled.items()
+        ) + tuple(
+            SimpleNamespace(key=f"template:{name}", display_name=name, profile_name=name, enabled=False, in_preset=False, strategy_name="", strategy_id="")
+            for name in self.outside
         )
         return SimpleNamespace(items=items, selected_preset_file_name=PRESETS[0])
 
     def set_profile_enabled(self, method, key, enabled, *, filter_kind="", filter_value=""):
         self.calls.append((method, key, enabled, filter_kind, filter_value))
         name = key.removeprefix("key:")
+        if key.startswith("template:") and enabled:
+            name = key.removeprefix("template:")
+            self.outside.remove(name)
+            self.enabled[name] = False
         if name not in self.enabled:
             return None
         self.enabled[name] = enabled
@@ -141,6 +149,32 @@ def test_a_failed_start_is_a_failure_with_the_reason(world) -> None:
 def test_a_start_that_fails_again_is_not_taken_for_the_old_failure(world) -> None:
     world.store.update(launch_phase="failed")
     assert world.run(["start"])[0] == EXIT_OK
+
+
+def test_a_start_given_while_the_old_mode_is_still_closing_waits_for_the_new_bypass(world) -> None:
+    # win10 2026-12-25: «mode set zapret2», then «start» → «не запустился: DPI успешно остановлен», and the bypass came up
+    world.store.update(launch_phase="stopping")
+    world.control.script["start"] = ["stopped", "starting", "running"]
+
+    slow = world.control._play
+
+    def play(name: str) -> None:
+        world.store.update(launch_phase="stopped")
+        world.control.script[name] = ["starting", "running"]
+        threading.Timer(0.4, slow, args=(name,)).start()
+
+    world.control._play = play
+    answer = _json(world, "start")
+    assert answer["ok"] and answer["data"]["phases"] == ["stopped", "starting", "running"]
+
+
+def test_a_start_that_ends_stopped_is_still_a_failure(world, monkeypatch) -> None:
+    world.control.script["start"] = ["starting", "stopped"]
+    assert world.run(["start"])[0] == EXIT_FAILED
+    monkeypatch.setattr(launch, "NO_REACTION_S", 0.2)
+    world.store.update(launch_phase="stopping")
+    world.control.script["start"] = ["stopped"]
+    assert world.run(["start"])[0] == EXIT_FAILED, "the old bypass closed and nothing started after it"
 
 
 def test_restart_does_not_stop_at_the_stopped_phase_in_the_middle(world) -> None:
@@ -201,6 +235,16 @@ def test_presets_are_refused_where_the_mode_has_none(world, monkeypatch) -> None
     monkeypatch.setattr("settings.dpi.launch_method.get_current_launch_method", lambda default="": "orchestra")
     code, text = world.run(["preset", "list"])
     assert code == EXIT_FAILED and "пресетов нет" in text
+
+
+def test_a_profile_that_is_not_in_the_preset_is_added_by_on_and_named_by_the_rest(world) -> None:
+    # win10 2026-12-25: «profile new» said «создан, включить: profile on», and «profile on» did not find it
+    for words in (["profile", "off", "Signal"], ["profile", "show", "Signal"], ["profile", "delete", "signal"]):
+        code, text = world.run(words)
+        assert code == EXIT_FAILED and "profile on Signal" in text
+    assert world.run(["profile", "on", "signal"])[0] == EXIT_OK
+    assert _json(world, "profile", "list", "Signal")["data"]["profiles"][0]["enabled"] is True
+    assert "не найден" in world.run(["profile", "on", "no such"])[1]
 
 
 def test_profiles_are_listed_and_switched(world) -> None:

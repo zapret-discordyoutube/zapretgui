@@ -35,15 +35,29 @@ def list_profiles(core, call: CommandCall) -> CommandResult:
     )
 
 
-def _target(core, method: str, call: CommandCall) -> tuple[str, str]:
-    """(key, name). ``--key`` is exact and may also name a template that is not in the preset yet."""
+def _target(core, method: str, call: CommandCall, *, may_add: bool = False) -> tuple[str, str]:
+    """(key, name). ``--key`` is exact and may also name a template that is not in the preset yet; a name does so only with
+    ``may_add``: «profile on» puts it into the preset, as the switch of the page does, every other command needs it there."""
     key = call.option("--key")
     if key:
         return key, key
     if not call.words:
         raise CommandFailed("Назовите профиль, список: profile list.")
-    items = [item for item in core.profile.list_profiles(method).items if item.in_preset]
-    item = pick_one(call.text, items, names=lambda entry: (entry.display_name, entry.profile_name), what="Профиль")
+    items = list(core.profile.list_profiles(method).items)
+
+    def _pick(in_preset: bool):
+        found = [item for item in items if bool(item.in_preset) is in_preset]
+        return pick_one(call.text, found, names=lambda entry: (entry.display_name, entry.profile_name), what="Профиль")
+
+    try:
+        item = _pick(True)
+    except CommandFailed as refusal:
+        if refusal.data.get("candidates"):
+            raise
+        item = _pick(False)
+        if not may_add:
+            name = str(item.display_name)
+            raise CommandFailed(f"Профиля «{name}» в этом пресете нет. Добавить: profile on {name}.", data={"not_in_preset": name}) from None
     return str(item.key), str(item.display_name)
 
 
@@ -53,7 +67,7 @@ def _gone(name: str) -> CommandFailed:
 
 def _switch(core, call: CommandCall, enabled: bool) -> CommandResult:
     method = core.preset_method(call.option("--mode"))
-    key, name = _target(core, method, call)
+    key, name = _target(core, method, call, may_add=enabled)
     new_key = core.profile.set_profile_enabled(
         method, key, enabled, filter_kind=call.option("--filter-kind"), filter_value=call.option("--filter-value"),
     )
@@ -93,7 +107,7 @@ _FILTER = ("--filter-kind", "--filter-value")
 COMMANDS = (
     Command(("profile", "list"), "профили выбранного пресета (--all: и те, которых в нём нет)", list_profiles,
             usage="[часть имени]", takes_words=True, flags=("--all",), options=("--mode",)),
-    Command(("profile", "on"), "включить профиль", enable, usage="<имя>", takes_words=True, options=(*_ONE, *_FILTER), changes=True, writes=True),
+    Command(("profile", "on"), "включить профиль (которого в пресете нет, добавит)", enable, usage="<имя>", takes_words=True, options=(*_ONE, *_FILTER), changes=True, writes=True),
     Command(("profile", "off"), "выключить профиль", disable, usage="<имя>", takes_words=True, options=(*_ONE, *_FILTER), changes=True, writes=True),
     Command(("profile", "copy"), "сделать копию профиля", copy, usage="<имя>", takes_words=True, options=_ONE, changes=True, writes=True),
     Command(("profile", "delete"), "удалить профиль из пресета", delete, usage="<имя>", takes_words=True, options=_ONE, changes=True, writes=True),

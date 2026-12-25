@@ -70,6 +70,33 @@ def _fields(row) -> str:
     return "  ".join(str(value) for value in plain.values() if value not in ("", None, [], {}))
 
 
+def _overview_text(row) -> str:
+    lines = [
+        "Оркестратор работает" if row.running else "Оркестратор не работает",
+        f"Сайтов знает: {row.sites}, закреплено стратегий: {row.locked}, из них вами: {row.user_locked}",
+        f"С запуска: удач {row.session_successes}, неудач {row.session_failures}, закреплений {row.session_locks}",
+    ]
+    return "\n".join([*lines, f"Последняя ошибка: {row.last_error}"] if row.last_error else lines)
+
+
+def _settings_text(row) -> str:
+    programs = {"only": "только для: ", "skip": "для всех, кроме: "}.get(row.programs_mode)
+    return "\n".join((
+        f"Закреплять после удач: {row.lock_successes}, снимать после неудач: {row.unlock_fails}",
+        f"Подробный журнал: {'включён' if row.debug_log else 'выключен'}",
+        "Программы: " + (programs + ", ".join(row.programs) if programs else "для всех"),
+        "Без обхода, добавили вы: " + (", ".join(row.whitelist_user) or "ничего"),
+        "Без обхода всегда: " + ", ".join(row.whitelist_system),
+    ))
+
+
+def _site_text(row) -> str:
+    fixed = " · закреплена вами" if row.user_locked else " · закреплена" if row.locked else ""
+    banned = f" · запрещено: {', '.join(row.banned)}" if row.banned else ""
+    apps = f" · программы: {', '.join(row.apps)}" if row.apps else ""
+    return f"{row.host}  {row.pool}  {row.strategy or 'ещё не пробовали'}{fixed}  удач {row.successes}, неудач {row.failures}{banned}{apps}"
+
+
 def _two_numbers(args) -> tuple[int, int]:
     lock, unlock = (int(arg) for arg in args)
     if not (1 <= lock <= 10 and 1 <= unlock <= 10):
@@ -175,10 +202,10 @@ def _command(words: str, summary: str, run, *, usage: str = "", changes: bool = 
 
 
 COMMANDS = (
-    _command("status", "оркестратор: сколько сайтов знает и что закреплено", _read("overview", "overview", _fields)),
-    _command("sites", "сайты и стратегии, которые он для них нашёл", _read("sites", "sites", _fields), usage="[часть имени]"),
+    _command("status", "оркестратор: сколько сайтов знает и что закреплено", _read("overview", "overview", _overview_text)),
+    _command("sites", "сайты и стратегии, которые он для них нашёл", _read("sites", "sites", _site_text), usage="[часть имени]"),
     _command("bans", "какие стратегии запрещены", _read("bans", "bans", _fields), usage="[часть имени]"),
-    _command("settings", "правила и список сайтов без обхода", _read("settings", "settings", _fields)),
+    _command("settings", "правила и список сайтов без обхода", _read("settings", "settings", _settings_text)),
     _command("strategies", "стратегии пула", _strategies, usage="<пул>"),
     _command("pin", "закрепить стратегию за сайтом", _act("pin", f"orchestra pin {_POOL}", 3, "Стратегия закреплена."), usage=_POOL, changes=True),
     _command("unpin", "снять закрепление", _act("unpin", "orchestra unpin <сайт> <пул>", 2, "Закрепление снято."), usage="<сайт> <пул>", changes=True),

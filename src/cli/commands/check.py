@@ -263,7 +263,7 @@ def apply(core, call: CommandCall) -> CommandResult:
     with _last_lock:
         found = list(_last_found)
     if not found:
-        raise CommandFailed("Применять нечего: сначала найдите стратегию, check find <сайт>.")
+        raise CommandFailed("Применять нечего: последний подбор не нашёл нужной стратегии, или его ещё не было. Найти: check find <сайт>. Сайту, который открывается и без обхода, стратегия не нужна.")
     chosen = [pick_one(call.text, found, names=lambda item: (item.strategy_name, item.strategy_id), what="Стратегия")] if call.words else _best(found)
     written = [_write(core, item) for item in chosen]
     return CommandResult("\n".join(item.text for item in written), {"applied": [item.data for item in written]})
@@ -380,7 +380,7 @@ def note_video_fix(_core, call: CommandCall) -> CommandResult:
 
 COMMANDS = (
     Command(("check", "note-video-fix"), "запись об исправлении видео", note_video_fix, hidden=True, window_only=True, changes=True),
-    Command(("check", "run"), "BlockCheck: что блокирует провайдер (это несколько минут; --both: с обходом и без него)", run, usage="[сайты]", takes_words=True,
+    Command(("check", "run"), "BlockCheck: что блокирует провайдер, несколько минут (названные сайты добавятся к обычному набору; --both: с обходом и без него)", run, usage="[сайты]", takes_words=True,
             flags=("--full", "--ask-outside", "--both"), changes=True, long=True),
     Command(("check", "find"), "подобрать стратегию для сайта (минуты; обход на это время выключается)", find, usage="<сайт>",
             takes_words=True, flags=("--apply", "--from-start", "--even-if-open"), options=("--protocol", "--mode"), changes=True, long=True),

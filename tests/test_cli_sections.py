@@ -188,6 +188,18 @@ def test_the_switches_of_reports_and_updates_and_the_journal_button() -> None:
 # ---- the orchestrator
 
 
+def test_the_orchestrator_tells_a_person_what_each_number_is() -> None:
+    from cli.commands.orchestra import _overview_text, _settings_text, _site_text
+    from orchestra.control import Overview, Settings, SiteRow
+
+    assert "Сайтов знает: 104, закреплено стратегий: 54" in _overview_text(Overview(True, 104, 54, 0))
+    assert "Последняя ошибка: занято" in _overview_text(Overview(False, 0, 0, 0, last_error="занято"))
+    text = _settings_text(Settings(3, 2, False, ["a.ru"], ["localhost"], "skip", ["game.exe"]))
+    assert "после удач: 3, снимать после неудач: 2" in text and "для всех, кроме: game.exe" in text and "a.ru" in text
+    site = _site_text(SiteRow("youtube.com", "tls", "fake", True, False, 17, 1, ("split",), ("chrome.exe",)))
+    assert site == "youtube.com  tls  fake · закреплена  удач 17, неудач 1 · запрещено: split · программы: chrome.exe"
+
+
 def test_the_pages_of_the_orchestrator_read_and_decide_by_commands() -> None:
     from cli.catalog import COMMANDS
     from cli.commands.orchestra import BY_METHOD

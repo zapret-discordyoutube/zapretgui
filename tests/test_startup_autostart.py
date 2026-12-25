@@ -95,6 +95,20 @@ class StartupAutostartTests(unittest.TestCase):
         self.assertTrue(worker._prepare_request)
         self.assertIsNone(worker.selected_mode)
 
+    def test_start_takes_the_chosen_mode_not_the_mode_of_the_last_run(self) -> None:
+        # win10 2026-12-25: Zapret 2 worked, the person chose the orchestrator (the bypass only stopped), «Запустить» → Zapret 2 again
+        from winws_runtime.runtime import start_flow
+
+        owner = SimpleNamespace(_runtime_service=lambda: SimpleNamespace(snapshot=lambda: SimpleNamespace(launch_method="zapret2_mode")))
+        with (
+            patch.object(start_flow, "normalize_launch_method", side_effect=lambda value, default="": str(value or default)),
+            patch("settings.dpi.launch_method.get_current_launch_method", return_value="orchestra") as chosen,
+        ):
+            self.assertEqual(start_flow._requested_launch_method(owner), "orchestra")
+            self.assertEqual(start_flow._requested_launch_method(owner, "zapret1_mode"), "zapret1_mode")
+            chosen.return_value = ""
+            self.assertEqual(start_flow._requested_launch_method(owner), "zapret2_mode")
+
     def test_startup_worker_resolves_deferred_startup_preset_snapshot(self) -> None:
         from winws_runtime.runtime.start_workers import PresetLaunchStartWorker
 
