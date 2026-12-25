@@ -55,6 +55,22 @@ class UpdaterCommands(_Adapter):
         payload_of(self._commands.peek("update clear-sharing"))
 
 
+class PremiumCommands(_Adapter):
+    def start_pairing(self):
+        return payload_of(self._commands.run("premium pair"))
+
+    def test_connection(self):
+        return payload_of(self._commands.run("premium test"))
+
+    def request_status_refresh(self, *, force: bool = False) -> None:
+        payload_of(self._commands.dispatcher.dispatch(["premium", "refresh", *(() if force else ("--soft",))], from_window=True))
+
+    def create_reset_storage_worker(self, request_id: int, *, parent=None):
+        return self._core.create_reset_storage_worker(
+            request_id, reset_storage=lambda: payload_of(self._commands.run("premium reset")), parent=parent,
+        )
+
+
 class BlockcheckCommands(_Adapter):
     def create_blockcheck_worker(self, **request):
         def _run(worker) -> None:
@@ -87,4 +103,4 @@ class FakesCommands:
         payload_of(self._commands.run("fakes open"))
 
 
-__all__ = ["BlockcheckCommands", "FakesCommands", "LogsCommands", "UpdaterCommands"]
+__all__ = ["BlockcheckCommands", "FakesCommands", "LogsCommands", "PremiumCommands", "UpdaterCommands"]

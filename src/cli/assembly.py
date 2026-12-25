@@ -21,6 +21,7 @@ def build_command_bus(*, features, state) -> CommandBus:
         fakes=features.fakes,
         blockcheck=features.blockcheck,
         orchestra=features.orchestra,
+        premium=features.premium,
         logs=features.logs,
         updater=features.updater,
         ui_state=state.ui,

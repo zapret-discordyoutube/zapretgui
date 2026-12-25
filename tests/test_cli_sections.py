@@ -207,6 +207,31 @@ def test_the_pages_of_the_orchestrator_read_and_decide_by_commands() -> None:
     assert decided == [("pin", ("a.ru", "tls", "стратегия с пробелом")), ("set_rules", (3, 4)), ("whitelist_add", ("a.ru",))]
 
 
+# ---- premium
+
+
+def test_the_premium_page_gets_the_same_answers_and_a_reset_from_outside_asks_first() -> None:
+    from app.state_store import MainWindowStateStore
+    from ui.section_commands import PremiumCommands
+
+    core = Core(
+        start_pairing=(False, "нет связи", None), test_connection=(True, "сервер отвечает"), request_status_refresh=None, reset_premium_storage=None,
+        apply_local_reset=None, is_checker_ready=True,
+    )
+    store = MainWindowStateStore()
+    bus = CommandBus(Dispatcher(CliCore(presets=None, profile=None, runtime=None, ui_state=store, premium=core)), spawn=lambda job: job())
+    page = PremiumCommands(bus, core)
+    assert page.start_pairing() == (False, "нет связи", None) and page.test_connection() == (True, "сервер отвечает") and page.is_checker_ready()
+    page.request_status_refresh(force=True)
+    assert core.calls[-1] == ("request_status_refresh", (), {"force": True})
+    assert bus.dispatcher.execute(["premium", "reset"])[0] == EXIT_FAILED
+    assert "reset_premium_storage" not in [call[0] for call in core.calls]
+    assert bus.dispatcher.execute(["premium", "reset", "--yes"])[0] == 0
+    assert [call[0] for call in core.calls[-2:]] == ["reset_premium_storage", "apply_local_reset"]
+    store.set_subscription(True, 12)
+    assert "12" in bus.dispatcher.execute(["premium", "status"])[1]
+
+
 # ---- hosts
 
 

@@ -12,7 +12,7 @@ from hosts.ui.hosts_commands import HostsCommands
 from orchestra.ui.orchestra_commands import OrchestraCommands
 from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
 from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
-from ui.section_commands import BlockcheckCommands, FakesCommands, LogsCommands, UpdaterCommands
+from ui.section_commands import BlockcheckCommands, FakesCommands, LogsCommands, PremiumCommands, UpdaterCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
@@ -114,11 +114,11 @@ def build_fakes_page_kwargs(*, page_name: PageName, commands, external_actions_f
     }
 
 
-def build_premium_page_kwargs(*, page_name: PageName, premium_feature, ui_state_store) -> dict:
+def build_premium_page_kwargs(*, page_name: PageName, premium_feature, commands, ui_state_store) -> dict:
     _ = page_name
     return {
         "deps": PremiumPageDeps(
-            premium_feature=premium_feature,
+            premium_feature=PremiumCommands(commands, premium_feature),
             subscription_state_store=ui_state_store,
         ),
     }

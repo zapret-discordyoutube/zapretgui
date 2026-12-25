@@ -128,10 +128,10 @@ class PremiumFeature:
             parent=parent,
         )
 
-    def create_reset_storage_worker(self, request_id: int, *, parent=None):
+    def create_reset_storage_worker(self, request_id: int, *, reset_storage, parent=None):
         from donater.reset_worker import PremiumResetStorageWorker
 
-        return PremiumResetStorageWorker(request_id, reset_storage=self.reset_premium_storage, parent=parent)
+        return PremiumResetStorageWorker(request_id, reset_storage=reset_storage, parent=parent)
 
     def create_premium_worker_thread(self, task):
         return self._commands().create_premium_worker_thread(task)

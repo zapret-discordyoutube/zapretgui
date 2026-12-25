@@ -154,6 +154,7 @@ PAGE_DEPS_BUILDERS: dict[PageName, PageDepsSpec] = {
     PageName.PREMIUM: PageDepsSpec(
         build_premium_page_kwargs,
         features=("premium",),
+        actions=("commands",),
         include_ui_state_store=True,
     ),
     PageName.SUPPORT: PageDepsSpec(build_support_page_kwargs, features=("external_actions",)),

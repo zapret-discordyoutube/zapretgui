@@ -26,6 +26,7 @@ class CliCore:
     fakes: Any = None
     blockcheck: Any = None
     orchestra: Any = None
+    premium: Any = None
     logs: Any = None
     updater: Any = None
 

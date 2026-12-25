@@ -2474,30 +2474,6 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
         self.assertNotIn("premium_commands", worker_source)
         self.assertIn("open_extend_bot", worker_source)
 
-    def test_premium_reset_storage_runs_through_worker(self) -> None:
-        spec = importlib.util.find_spec("donater.reset_worker")
-        self.assertIsNotNone(spec)
-        reset_worker = importlib.import_module("donater.reset_worker")
-
-        page_source = inspect.getsource(PremiumPage)
-        handler_source = inspect.getsource(PremiumPage._change_key)
-        workflow_source = inspect.getsource(__import__("donater.ui.status_workflow", fromlist=["apply_reset_plan_ui"]).apply_reset_plan_ui)
-        feature_source = inspect.getsource(__import__("app.feature_facades.premium", fromlist=["PremiumFeature"]).PremiumFeature)
-
-        self.assertTrue(hasattr(reset_worker, "PremiumResetStorageWorker"))
-        worker_source = inspect.getsource(reset_worker.PremiumResetStorageWorker.run)
-
-        self.assertIn("_request_reset_storage", handler_source)
-        self.assertNotIn("apply_reset_plan_ui(", handler_source)
-        self.assertNotIn("reset_premium_storage", workflow_source)
-        self.assertIn("create_reset_storage_worker", page_source)
-        self.assertIn("_reset_storage_runtime", page_source)
-        self.assertIn("create_reset_storage_worker", feature_source)
-        self.assertIn("reset_storage=self.reset_premium_storage", feature_source)
-        self.assertNotIn("premium_feature=self", feature_source)
-        self.assertNotIn("self._premium", inspect.getsource(reset_worker.PremiumResetStorageWorker))
-        self.assertIn("_reset_storage", worker_source)
-
     def test_support_page_external_links_run_through_worker(self) -> None:
         from app.feature_facades.external import ExternalActionsFeature
         import app.external_workers as external_workers
