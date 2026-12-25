@@ -234,7 +234,7 @@ COMMANDS = (
     Command(("reports", "auto"), "включить или выключить отчёты", reports_switch, usage="on|off", takes_words=True, changes=True),
     Command(("reports", "send"), "отправить журнал разработчикам сейчас", reports_send, changes=True),
     Command(("update", "status"), "версия и настройки обновлений", update_status),
-    Command(("update", "check"), "есть ли новая версия", update_check),
+    Command(("update", "check"), "есть ли новая версия", update_check, changes=True),
     Command(("update", "install"), "поставить новую версию, если она есть: программа перезапустится (--tray: откроется в трее)", update_install,
             takes_words=True, flags=("--tray",), changes=True),
     Command(("support", "prepare"), "архив журналов для обращения в поддержку: откроет папку и сайт (--check: с отчётами BlockCheck)",

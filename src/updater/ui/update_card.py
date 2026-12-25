@@ -347,7 +347,8 @@ class UpdateStatusCard(CardWidget):
 
         if plan.check_enabled is not None:
             self.check_btn.setEnabled(plan.check_enabled)
-            self._update_accessibility()
+        # Последним: кнопку после проверки включает stop_loading(), и до него программа чтения с экрана слышала «недоступно».
+        self._update_accessibility()
 
     def set_details_action(self, text: str) -> None:
         """Кнопка открытия окна обновления; пустой текст прячет её."""
