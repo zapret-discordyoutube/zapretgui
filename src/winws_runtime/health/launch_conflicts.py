@@ -134,7 +134,7 @@ def find_windivert_holder_processes() -> List[Dict[str, str]]:
             )
             log(
                 f"Обнаружен чужой процесс с WinDivert.dll: {proc_name} (PID {pid}, {exe_path})",
-                "WARNING",
+                "INFO",  # предупреждение о нём одно, с кнопкой: runtime_parts.observe_foreign_processes
             )
     except Exception as e:
         log(f"Ошибка поиска процессов с WinDivert.dll: {e}", "DEBUG")

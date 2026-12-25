@@ -21,7 +21,7 @@ class LinuxTray:
         try:
             from log.log import log
 
-            log(f"Системный трей недоступен. {GNOME_HINT}", "WARNING")
+            log(f"Системный трей недоступен. {GNOME_HINT}", "INFO")
         except Exception:
             pass
         return NoTrayManager(

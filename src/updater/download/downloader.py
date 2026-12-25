@@ -149,7 +149,7 @@ def download_artifact(
         except (UpdateCancelled, LocalWriteError):
             raise
         except UpdatePipelineError as exc:
-            log(f"GitHub не отдал установщик ({exc}) — качаем с наших серверов", "WARNING")
+            log(f"GitHub не отдал установщик ({exc}) — качаем с наших серверов", LOG_LEVEL)
         sources = sources[1:]
     suspects = _download_and_verify(sources, target, artifact, token=token, on_progress=on_progress)
     if not suspects:

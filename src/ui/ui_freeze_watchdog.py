@@ -78,6 +78,27 @@ def _format_gui_stack() -> str:
     return "".join(lines).rstrip()
 
 
+def _gui_place() -> str:
+    """Чем занят поток окна, одной короткой фразой в начале сообщения: по ней зависания разных причин в базе отчётов не
+    складываются в одно (22.0.1.103: 44 человека одной строкой, и ни слова, на чём стояло окно). Имена через двоеточие:
+    слова с точкой база считает адресами и прячет."""
+    from main.post_startup_idle_tasks import running_task_name
+    from ui.ui_thread_guard import gui_thread_id
+
+    try:
+        ident = gui_thread_id()
+        top = thread_places(ident, 1) if ident is not None else []
+    except Exception:
+        return ""
+    if not top:
+        return ""
+    file_name, _line, function = top[0]
+    module = file_name.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".py")
+    place = "внутри Qt или Windows" if (module, function) == ("entry", "main") else f"{module}:{function}"
+    task = running_task_name().replace(".", ":")
+    return f" — {place}" + (f", подготовка {task}" if task else "")
+
+
 # Сколько верхних кадров стека берётся в один замер и сколько мест показывать в итоге.
 _SAMPLE_DEPTH = 4
 _SAMPLE_PLACES_SHOWN = 6
@@ -426,7 +447,7 @@ class UiFreezeWatchdog(QObject):
         headline = (
             f"Рывок интерфейса: кадр задержан на {self._format_stall(stall)}"
             if self._is_jitter_mode()
-            else f"Интерфейс не отвечает {stall:.1f}с"
+            else f"Интерфейс не отвечает {stall:.1f}с{_gui_place()}"
         )
         self._log(
             f"{headline}. Стек GUI-потока:\n{self._stack_fn()}"
@@ -469,7 +490,7 @@ class UiFreezeWatchdog(QObject):
         headline = (
             f"Интерфейс всё ещё стоит ({self._format_stall(stall)})"
             if self._is_jitter_mode()
-            else f"Интерфейс всё ещё не отвечает ({stall:.1f}с)"
+            else f"Интерфейс всё ещё не отвечает {stall:.1f}с{_gui_place()}"
         )
         self._log(
             f"{headline}. Стек GUI-потока:\n{self._stack_fn()}"

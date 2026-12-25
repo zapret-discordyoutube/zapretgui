@@ -434,7 +434,7 @@ class RuntimeEvents:
             message = f"{message} Автоперезапуск отключён до ручного запуска."
         # Single user-facing publication for this death event (ERROR → toast). Windows is shutting down: nobody reads
         # a toast, and it is not a failure of ours.
-        log(message, "WARNING" if resolution.kind == "session_end" else "ERROR")
+        log(message, "INFO" if resolution.kind == "session_end" else "ERROR")
         self.runtime_service.mark_start_failed(message)
 
     def wait_for_game_protection(self, action: str) -> bool:

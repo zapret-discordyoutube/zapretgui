@@ -187,7 +187,7 @@ class StrategyRunnerBase(ABC):
             exit_code = None
         log(
             f"Watched winws process exited unexpectedly (code: {exit_code}); notifying runtime",
-            "WARNING",
+            "INFO",
         )
         self.notify_unexpected_process_exit()
 
@@ -771,7 +771,11 @@ class StrategyRunnerBase(ABC):
         is_running = poll_result is None
 
         if not is_running and self.current_launch_label:
-            log(f"Strategy process exited (code: {poll_result})", "WARNING")
+            # не тревога: о неожиданном конце скажет разбор причины, а выключение Windows и вовсе не беда. Опрос идёт
+            # много раз, строка нужна одна (список ошибок 22.0.1.103)
+            if getattr(self, "_exit_logged", None) is not self.running_process:
+                self._exit_logged = self.running_process
+                log(f"Strategy process exited (code: {poll_result})", "INFO")
 
         return is_running
 

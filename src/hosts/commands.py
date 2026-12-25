@@ -368,7 +368,7 @@ def _report_switch(manager, *, before, target, asked, adobe, refused, success, m
     if skipped:
         notes.append(f"молчащие посредники пропущены: {', '.join(skipped)}")
     tail = "".join(f" · {note}" for note in notes)
-    log(f"Hosts, переключение: {listed} — {outcome}{tail} · {seconds:.1f} с", "INFO" if success else "WARNING")
+    log(f"Hosts, переключение: {listed} — {outcome}{tail} · {seconds:.1f} с", "INFO")  # причину неудачи уже сказал тот, у кого не вышло
 
     if success and shown is not None:
         # Плитка обязана показать ровно то, что записано. Расхождение — ошибка программы, её видно сразу.

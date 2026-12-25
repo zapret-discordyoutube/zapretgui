@@ -263,9 +263,12 @@ class IdleUiTaskQueue(QObject):
         started_at = time.perf_counter()
         try:
             with gui_build_turn():
+                _running.append(task.name)
                 task.callback()
         except Exception as exc:
             log(f"Отложенная задача интерфейса {task.name} не выполнена: {exc}", "DEBUG")
+        finally:
+            _running.clear()
         self._last_task_ms = (time.perf_counter() - started_at) * 1000.0
 
     @staticmethod
@@ -274,6 +277,14 @@ class IdleUiTaskQueue(QObject):
             return fn()
         except Exception:
             return default
+
+
+_running: list[str] = []
+
+
+def running_task_name() -> str:
+    """Какую отложенную задачу поток окна выполняет сейчас; спрашивает сторож зависаний из своего потока."""
+    return (_running[-1:] or [""])[0]
 
 
 def _is_app_active() -> bool:

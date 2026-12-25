@@ -362,7 +362,7 @@ def safe_write_hosts_file(content):
         log("Нет прав на запись в файл hosts. Используйте кнопку «Восстановить права доступа».", "WARNING")
         return False
     except Exception as e:
-        log(f"Ошибка при записи файла hosts: {e}")
+        log(f"Файл hosts не записан: {type(e).__name__}: {e}", "WARNING")
         return False
     
 def _filter_desired_hosts_rows(domain_ip_rows, *, allow_ipv6: bool) -> tuple[list[tuple[str, str]], bool]:
@@ -774,7 +774,7 @@ class HostsManager:
         if not self.apply_service_dns_selections(service_dns, required=()):
             self.refresh_write_failed = True
             reason = self.last_status or "не удалось переписать hosts"
-            log(f"Hosts при запуске: не удалось обновить адреса: {reason}", "WARNING")
+            log(f"Hosts при запуске: не удалось обновить адреса: {reason}", "INFO")
             return False, reason
         log("Hosts при запуске: устаревшие адреса в блоке ZapretGUI заменены по свежему каталогу", "INFO")
         return True, reason

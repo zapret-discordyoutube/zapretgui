@@ -83,3 +83,56 @@ def test_the_address_replacement_is_blamed_only_for_a_wrong_filter(monkeypatch, 
     runner.last_exit_info = {"exit_code": code, "recent_output": [output]}
     runner._refuse_redirects_if_filter_refused()
     assert bool(getattr(runner, "_redirects_refused", False)) is blamed
+
+
+def _another_place(text):
+    global_logger.log(text, "WARNING")
+
+
+def test_the_same_words_from_another_place_are_a_retelling(said, monkeypatch):
+    # 22.0.1.103: строка состояния окна повторяла отказ запуска слово в слово и стояла в базе второй бедой
+    places = iter(["runner._publish", "window_actions.set_status", "runner._publish"])
+    monkeypatch.setattr("log.log._place_of_caller", lambda: next(places))
+    text = "winws2 не запустился. Найдена причина: фильтры заняты."
+    global_logger.log(text, "ERROR")
+    _another_place(text)
+    global_logger.log(text, "ERROR")
+    assert _troubles(said) == [text, text]
+
+
+def test_an_engine_closed_by_windows_shutdown_is_said_once_and_quietly(monkeypatch):
+    from types import SimpleNamespace
+
+    from winws_runtime.runners import runner_base
+
+    rows = []
+    monkeypatch.setattr(runner_base, "log", lambda text, level="INFO": rows.append(level))
+    runner = SimpleNamespace(running_process=SimpleNamespace(poll=lambda: 0x40010004), current_launch_label="Пресет")
+    for _ in range(3):
+        assert runner_base.StrategyRunnerBase.is_running(runner) is False
+    assert rows == ["INFO"]
+
+
+@pytest.mark.parametrize("line, complaint", [
+    ("(nonfatal) cannot apply dupsid tls mod. payload is not valid tls.", False),
+    ("windivert: error opening filter: A device which does not exist was specified.", True),
+])
+def test_what_the_engine_calls_nonfatal_is_no_error(line, complaint):
+    from orchestra.orchestra_runner import _ENGINE_COMPLAINT
+
+    assert bool(_ENGINE_COMPLAINT.match(line)) is complaint
+
+
+def test_a_freeze_says_where_the_window_stood(monkeypatch):
+    from main import post_startup_idle_tasks as idle
+    from reports.issues import pattern_of
+    from ui import ui_freeze_watchdog as watchdog
+
+    monkeypatch.setattr("ui.ui_thread_guard.gui_thread_id", lambda: 1)
+    monkeypatch.setattr(watchdog, "thread_places", lambda _ident, _depth: [(r"C:\Zapret\_internal\main\entry.py", 372, "main")])
+    assert watchdog._gui_place() == " — внутри Qt или Windows"
+    monkeypatch.setattr(watchdog, "thread_places", lambda _ident, _depth: [(r"C:\Zapret\_internal\ui\cards.py", 9, "build")])
+    monkeypatch.setattr(idle, "_running", ["page.HOSTS"])
+    assert watchdog._gui_place() == " — cards:build, подготовка page:HOSTS"
+    patterns = {pattern_of(f"Интерфейс не отвечает {s}с{watchdog._gui_place()}. Стек GUI-потока:") for s in ("2.4", "3.1")}
+    assert len(patterns) == 1 and "cards:build" in patterns.pop()

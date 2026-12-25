@@ -34,6 +34,15 @@ _VERBOSE_LOG_ENV = "ZAPRET_GUI_VERBOSE_LOGS"
 _VERBOSE_LOG_FLAGS = {"--verbose-log", "--debug-log", "--diag-log"}
 
 
+def _place_of_caller() -> str:
+    try:
+        from reports.issues import place_of_caller
+
+        return place_of_caller()
+    except Exception:
+        return ""
+
+
 def _is_truthy(value: str) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
@@ -729,16 +738,17 @@ class Logger:
         """Та же беда другими словами — не новая беда. Отказ запуска писали трое подряд: «winws2 не запустился: …»,
         «Не удалось запустить пресет: winws2 не запустился: …», «Ошибка асинхронного запуска DPI: …», и в базе отчётов
         одна причина становилась тремя ошибками (2026-12-25). Повтор, внутри которого есть уже сказанное, пишется как
-        обычная строка."""
+        обычная строка. Те же слова из другого места программы — тоже повтор."""
         if level in ("INFO", "DEBUG") or not self._is_trouble(level):
             return level
         now = time.monotonic()
-        self._said = [(at, text) for at, text in getattr(self, "_said", ()) if now - at <= _ECHO_S]
-        if any(text in message and text != message for _at, text in self._said):
+        place = _place_of_caller()
+        self._said = [row for row in getattr(self, "_said", ()) if now - row[0] <= _ECHO_S]
+        if any(text in message and (text != message.rstrip(" .") or said_at != place) for _at, text, said_at in self._said):
             return "INFO"
         first = message.strip().split("\n", 1)[0].rstrip(" .")
         if len(first) >= _ECHO_CHARS:
-            self._said = [*self._said[-20:], (now, first)]
+            self._said = [*self._said[-20:], (now, first, place)]
         return level
 
     @staticmethod

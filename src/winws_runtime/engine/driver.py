@@ -305,7 +305,7 @@ def ensure_driver_startable(
     log(
         f"Служба драйвера {name} мешает запуску: state={info.state}, "
         f"start_type={info.start_type}, blocker={blocker}",
-        "WARNING",
+        "INFO",
     )
     return DriverPreflight(ok=False, blocker=blocker, service=name, message=message)
 

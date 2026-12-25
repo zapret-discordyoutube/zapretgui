@@ -72,7 +72,7 @@ def _driver_still_busy(exit_code, output) -> bool:
 
 # жалобы самого winws2 идут в базу отчётов (reports.issues). «desync ERROR» стоит следом за строкой с причиной и её не
 # называет, «orchestra: {…}» — события, а не слова
-_ENGINE_COMPLAINT = re.compile(r"(?i)^(?!orchestra: \{)(?!desync ERROR\. passing)(?=.*\b(?:error|failed|fatal|cannot|could not|unable|invalid|out of memory|no space)\b)")
+_ENGINE_COMPLAINT = re.compile(r"(?i)^(?!orchestra: \{)(?!\(nonfatal\))(?!desync ERROR\. passing)(?=.*\b(?:error|failed|fatal|cannot|could not|unable|invalid|out of memory|no space)\b)")
 
 
 def _report_engine_line(line: str) -> None:
@@ -102,7 +102,7 @@ def _check_driver_before_start() -> None:
 
     result = ensure_windivert_ready_before_spawn()
     if not result.ready:
-        log(f"Оркестратор: драйвер не готов к запуску: {result.description}", "WARNING")
+        log(f"Оркестратор: драйвер не готов к запуску: {result.description}", "INFO")
 
 
 def _driver_diagnosis(exit_code, output):
@@ -2045,7 +2045,7 @@ class OrchestraRunner:
             self._game_wait = ProtectionWait(self._restart_after_game)
         if not self._game_wait.waiting():
             text = keeps_running_text(protection, "Изменение применится само")
-            log(f"Перезапуск оркестратора отложен: {text}", "WARNING")
+            log(f"Перезапуск оркестратора отложен: {text}", "INFO")
             self._emit(f"[INFO] {text}")
         return self._game_wait.arm()
 

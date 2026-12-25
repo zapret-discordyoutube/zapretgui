@@ -477,7 +477,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         """Кладёт весь стартовый вывод winws2 в общий лог при неудачном старте."""
         text = str(output or "").strip()
         if not text:
-            log(f"{ENGINE_WINWS2} не оставил стартового вывода", "WARNING")
+            log(f"{ENGINE_WINWS2} не оставил стартового вывода", "INFO")
             return
         if len(text) > _STARTUP_OUTPUT_LOG_LIMIT:
             # версия движка стоит в начале, а причина отказа — в конце: у пресета с десятками списков до неё 5 КБ,
@@ -1134,7 +1134,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                     log(
                         f"{ENGINE_WINWS2} жив, но не сообщил о готовности за "
                         f"{start_outcome.elapsed:.1f} с; считаем запуск состоявшимся",
-                        "WARNING",
+                        "INFO",
                     )
                 else:
                     log(
