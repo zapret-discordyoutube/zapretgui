@@ -32,6 +32,9 @@ _ERROR_BAD_PATHNAME = 161
 # ERROR_NO_SUCH_DEVICE: сетевой стек/WFP ещё переинициализируется — типично
 # сразу после переключения сети или выхода из сна.
 _ERROR_NO_SUCH_DEVICE = 433
+# Антивирус счёл драйвер угрозой: файл не открывается (225) или уже удалён (226).
+_ERROR_VIRUS_INFECTED = 225
+_ERROR_VIRUS_DELETED = 226
 _ERROR_INVALID_IMAGE_HASH = 577
 _ERROR_DRIVER_FAILED_PRIOR_UNLOAD = 654
 _ERROR_SERVICE_DISABLED = 1058
@@ -123,6 +126,17 @@ WINDIVERT_ERROR_TABLE: dict[int, WinDivertErrorRecord] = {
                 "Закройте другие программы обхода блокировок и повторите запуск через несколько секунд. "
                 "Если не помогает — перезагрузите компьютер"
             ),
+        ),
+        *(
+            WinDivertErrorRecord(
+                code=code,
+                cause="Антивирус считает драйвер обхода (WinDivert) угрозой и не даёт его открыть",
+                solution=(
+                    "Добавьте папку Zapret в исключения антивируса, верните Monkey64.sys из карантина и запустите снова. "
+                    "Драйвер меняет сетевые пакеты, поэтому антивирусы часто принимают его за вредный"
+                ),
+            )
+            for code in (_ERROR_VIRUS_INFECTED, _ERROR_VIRUS_DELETED)
         ),
         WinDivertErrorRecord(
             code=_ERROR_INVALID_IMAGE_HASH,

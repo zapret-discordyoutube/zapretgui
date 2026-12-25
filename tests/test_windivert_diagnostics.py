@@ -71,7 +71,7 @@ def _system_state(*, adapters=True, antivirus="", conflict=None, probe=None):
 
 # Коды из AC2 плюс дополнительные коды диагностики exit-кодов.
 _REQUIRED_TABLE_CODES = (
-    5, 433, 577, 654, 1058, 1060, 1068, 1072, 1275, 8, 31, 87, 161, 1067, 0x80320009, 0x8032000A,
+    5, 225, 226, 433, 577, 654, 1058, 1060, 1068, 1072, 1275, 8, 31, 87, 161, 1067, 0x80320009, 0x8032000A,
 )
 
 # Коды, для которых пользовательский текст обязан называть причину и решение (AC8).
@@ -114,11 +114,21 @@ class DescribeWindivertErrorTests(unittest.TestCase):
     def test_exit_diagnosis_uses_table_base_texts(self) -> None:
         from winws_runtime.health.process_health_check import diagnose_winws_exit
 
-        for code in (1275, 654, 1067):
+        for code in (1275, 654, 1067, 225, 226):
             diagnosis = diagnose_winws_exit(code, "")
             self.assertIsNotNone(diagnosis)
             self.assertEqual(diagnosis.cause, WINDIVERT_ERROR_TABLE[code].cause)
             self.assertEqual(diagnosis.solution, WINDIVERT_ERROR_TABLE[code].solution)
+
+
+    def test_a_driver_taken_by_the_antivirus_is_explained_in_russian(self) -> None:
+        # 22.0.1.104: человек видел «This file contains a virus or potentially unwanted software»
+        from winws_runtime.health.process_health_check import diagnose_winws_exit
+
+        said = "windivert: error opening filter: This file contains a virus or potentially unwanted software and cannot be opened"
+        diagnosis = diagnose_winws_exit(1, said)
+        self.assertIn("Антивирус", diagnosis.cause)
+        self.assertIn("исключения", diagnosis.solution)
 
 
 class DriverServiceCheckBeforeSpawnTests(unittest.TestCase):
