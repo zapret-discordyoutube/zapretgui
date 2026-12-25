@@ -210,6 +210,32 @@ def test_fakes_and_update_settings(program, tmp_path) -> None:
     assert program.call("update", "skip")["ok"] and program.call("update", "status")["data"]["skipped_version"] == ""
 
 
+def test_a_preset_of_ones_own_and_a_ready_strategy(program, tmp_path) -> None:
+    start = program.call("preset", "current")["data"]["preset"]
+    made = program.call("preset", "copy", start, "--to", "e2e copy")["data"]["preset"]
+    assert program.call("preset", "select", made)["ok"]
+
+    rows = program.call("profile", "strategies", "Twitch")["data"]["strategies"]
+    other = next(row for row in rows if not row["selected"] and row["id"] not in {"none", "custom"})
+    before = program.preset_text()
+    assert program.call("profile", "strategy", "Twitch", "--set", other["id"])["ok"]
+    after = {row["id"]: row["selected"] for row in program.call("profile", "strategies", "Twitch")["data"]["strategies"]}
+    assert after[other["id"]] is True and program.preset_text() != before
+
+    target = tmp_path / "saved.txt"
+    saved = program.call("preset", "export", made, "--to", str(target))
+    assert saved["ok"], saved["message"]
+    target = Path(saved["data"]["file"])
+    assert target.stat().st_size > 1000
+    renamed = program.call("preset", "rename", made, "--to", "e2e renamed")["data"]["preset"]
+    assert program.call("preset", "current")["data"]["preset"] == renamed
+    added = program.call("preset", "import", "e2e import", "--from", str(target))["data"]["preset"]
+    assert program.call("preset", "select", start)["ok"]
+    for name in (renamed, added):
+        assert program.call("preset", "delete", name)["ok"]
+    assert program.call("preset", "list", "e2e")["data"]["presets"] == []
+
+
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:
         answers = list(pool.map(lambda _index: program.call("status"), range(10)))

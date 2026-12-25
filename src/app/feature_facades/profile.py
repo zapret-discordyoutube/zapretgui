@@ -387,34 +387,6 @@ class ProfileFeature:
             parent=parent,
         )
 
-    def create_profile_strategy_apply_worker(
-        self,
-        request_id: int,
-        launch_method: str,
-        *,
-        profile_key: str,
-        strategy_id: str,
-        parent=None,
-    ):
-        from profile.profile_setup_loader import ProfileStrategyApplyWorker
-
-        clean_launch_method = str(launch_method or "")
-
-        def _apply_strategy(*, profile_key: str, strategy_id: str):
-            return self.apply_strategy_to_profile(clean_launch_method, profile_key, strategy_id)
-
-        def _load_profile_setup(profile_key: str):
-            return self.get_profile_setup(clean_launch_method, profile_key)
-
-        return ProfileStrategyApplyWorker(
-            request_id,
-            _apply_strategy,
-            _load_profile_setup,
-            profile_key,
-            strategy_id,
-            parent,
-        )
-
     def create_profile_strategy_feedback_save_worker(
         self,
         request_id: int,

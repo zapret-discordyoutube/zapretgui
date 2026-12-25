@@ -33,10 +33,11 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
             "create_profile_strategy_grouping_save_worker",
         )
 
+        commands = {"create_profile_enabled_save_worker", "create_profile_strategy_apply_worker"}
         for factory_name in worker_factories:
             self.assertIn(factory_name, init_source)
             self.assertIn(factory_name, deps_source)
-            if factory_name != "create_profile_enabled_save_worker":  # a command: ui.command_workers builds its worker
+            if factory_name not in commands:  # ui.command_workers builds the worker of a command
                 self.assertIn(factory_name, feature_source)
             self.assertIn(f"_{factory_name}_fn", page_source)
 
@@ -55,7 +56,7 @@ class ProfileSetupWorkerArchitectureTests(unittest.TestCase):
         )
 
         for factory_name in worker_factories:
-            if factory_name == "create_profile_enabled_save_worker":
+            if factory_name in commands:
                 # включение профиля — команда программы, а не вызов ядра (tests/test_cli_window_buttons.py)
                 self.assertIsNot(kwargs[factory_name], getattr(profile_feature, factory_name))
                 continue

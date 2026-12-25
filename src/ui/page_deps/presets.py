@@ -11,6 +11,7 @@ from ui.command_workers import (
     preset_activate_worker_factory,
     profile_context_action_worker_factory,
     profile_enabled_save_worker_factory,
+    profile_strategy_apply_worker_factory,
 )
 from ui.navigation_pages import (
     resolve_preset_raw_editor_back_page_for_method,
@@ -213,7 +214,9 @@ def build_profile_setup_page_kwargs(
         ),
         "create_profile_user_update_worker": profile_feature.create_profile_user_update_worker,
         "create_profile_user_delete_worker": profile_feature.create_profile_user_delete_worker,
-        "create_profile_strategy_apply_worker": profile_feature.create_profile_strategy_apply_worker,
+        "create_profile_strategy_apply_worker": profile_strategy_apply_worker_factory(
+            commands, load_profile_setup=profile_feature.get_profile_setup
+        ),
         "create_profile_strategy_feedback_save_worker": profile_feature.create_profile_strategy_feedback_save_worker,
         "create_profile_strategy_open_group_save_worker": profile_feature.create_profile_strategy_open_group_save_worker,
         "create_profile_strategy_grouping_save_worker": profile_feature.create_profile_strategy_grouping_save_worker,

@@ -6,6 +6,8 @@ in the command: nothing here changes a preset or a profile.
 
 from __future__ import annotations
 
+from cli.bus import payload_of
+
 
 def _run(commands, name: str, **options):
     """The answer of the command; an unexpected failure comes back as the original exception."""
@@ -127,7 +129,22 @@ def profile_context_action_worker_factory(commands, *, list_profiles):
     return _create
 
 
+def profile_strategy_apply_worker_factory(commands, *, load_profile_setup):
+    """A click on a ready strategy: profile strategy."""
+
+    def _create(request_id: int, launch_method: str, *, profile_key: str, strategy_id: str, parent=None):
+        from profile.profile_setup_loader import ProfileStrategyApplyWorker
+
+        def _apply(*, profile_key: str, strategy_id: str):
+            return payload_of(commands.run("profile strategy", options={"--mode": launch_method, "--key": profile_key, "--id": strategy_id}))
+
+        return ProfileStrategyApplyWorker(request_id, _apply, lambda key: load_profile_setup(launch_method, key), profile_key, strategy_id, parent)
+
+    return _create
+
+
 __all__ = [
+    "profile_strategy_apply_worker_factory",
     "preset_activate_worker_factory",
     "profile_context_action_worker_factory",
     "profile_enabled_save_worker_factory",

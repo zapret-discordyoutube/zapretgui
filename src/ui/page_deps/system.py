@@ -11,7 +11,7 @@ from dns.ui.dns_commands import DnsCommands
 from hosts.ui.hosts_commands import HostsCommands
 from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
 from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
-from ui.section_commands import FakesCommands, LogsCommands, UpdaterCommands
+from ui.section_commands import BlockcheckCommands, FakesCommands, LogsCommands, UpdaterCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
@@ -378,7 +378,7 @@ def build_blockcheck_page_kwargs(
         return True, name[:-4] if name.endswith(".txt") else name
 
     return {
-        "blockcheck_feature": blockcheck_feature,
+        "blockcheck_feature": BlockcheckCommands(commands, blockcheck_feature),
         "dns_feature": DnsCommands(commands),
         # Кнопка «Включить пресет без QUIC» у строки итога про видео YouTube.
         "activate_preset": _activate_preset if presets_feature is not None else None,

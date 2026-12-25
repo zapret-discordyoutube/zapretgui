@@ -24,6 +24,7 @@ class CliCore:
     program_settings: Any = None
     telegram_proxy: Any = None
     fakes: Any = None
+    blockcheck: Any = None
     logs: Any = None
     updater: Any = None
 

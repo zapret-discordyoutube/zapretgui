@@ -48,9 +48,12 @@ class BlockcheckWorker(QObject):
         remember_run: Callable[[dict, str | None], dict] | None = None,
         check_dns_servers: Callable[..., dict] | None = None,
         ask_outside: bool = False,
+        run_by_command: Callable[["BlockcheckWorker"], object] | None = None,
         parent=None,
     ):
         super().__init__(parent)
+        # Со страницы проверку ведёт команда «check run»: она зовёт run_check() в этом же потоке.
+        self._run_by_command = run_by_command
         self._scope = str(scope or "main")
         self._user_domains = list(user_domains or [])
         self._report_path = report_path
@@ -81,6 +84,12 @@ class BlockcheckWorker(QObject):
             return None
 
     def run(self):
+        if self._run_by_command is None:
+            self.run_check()
+        else:
+            self._run_by_command(self)
+
+    def run_check(self):
         # Флаг «Стоп» здесь не сбрасывается: проверку могли остановить, пока
         # она ждала очереди фоновых задач. Обработчик создаётся на каждую
         # проверку заново.

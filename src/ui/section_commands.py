@@ -55,6 +55,16 @@ class UpdaterCommands(_Adapter):
         payload_of(self._commands.peek("update clear-sharing"))
 
 
+class BlockcheckCommands(_Adapter):
+    def create_blockcheck_worker(self, **request):
+        def _run(worker) -> None:
+            outcome = self._commands.run("check run", attachment=worker)
+            if not outcome.ok and outcome.name == "check run" and not outcome.data.get("stopped") and "уже идёт" in outcome.text:
+                worker.finished.emit({"failed": True, "error": outcome.text})  # an agent's check is running
+
+        return self._core.create_blockcheck_worker(run_by_command=_run, **request)
+
+
 class FakesCommands:
     def __init__(self, commands) -> None:
         self._commands = commands
@@ -77,4 +87,4 @@ class FakesCommands:
         payload_of(self._commands.run("fakes open"))
 
 
-__all__ = ["FakesCommands", "LogsCommands", "UpdaterCommands"]
+__all__ = ["BlockcheckCommands", "FakesCommands", "LogsCommands", "UpdaterCommands"]
