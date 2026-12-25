@@ -33,6 +33,8 @@ PAGING_FAULTS = 5000
 # отчёт 22.0.1.96, 10049 обращений и 21 чтение, а журнал писал «Windows убрала память программы на диск»
 PAGES_PER_READ = 64
 _FRAMES_SHOWN = 3
+_FRAMES_RE = re.compile(r'^\s+File "', re.MULTILINE)
+HELD_FROM_OUTSIDE = "программу придержали снаружи"
 _THREADS_SHOWN = 14
 # вершина стека потока, который просто ждёт своей очереди
 WAITING_FUNCTIONS = frozenset({"wait", "get", "sleep", "select", "_worker", "run_forever", "_run_once", "wait_fn", "_readerthread",
@@ -161,7 +163,7 @@ def _stopped_from_outside(busy: float | None, faults: int | None, *measured) -> 
     if short:
         return short, stopped + why
     if busy is not None and faults is not None:
-        return "программу придержали снаружи", (
+        return HELD_FROM_OUTSIDE, (
             stopped + "процессор был свободен, память с диска не возвращалась, значит, программу придержали антивирус, "
             "режим экономии Windows или другая программа")
     return "программу остановила Windows", (
@@ -213,6 +215,16 @@ def busiest_programs(before, after) -> str:
     return busiest(before, after)
 
 
+def _antivirus_words() -> str:
+    """Какой антивирус работает: по этим словам видно, один ли он у всех, чью программу придерживают."""
+    try:
+        from winws_runtime.health.antivirus_detection import _detect_active_antivirus
+
+        return f"; антивирус: {_detect_active_antivirus() or 'не найден'}"
+    except Exception:
+        return ""
+
+
 def _woke_first(dump: str) -> bool:
     """Снимок снят в миг пробуждения: окно уже ожило и перевзводит сам сторожевой таймер (отчёты 22.0.1.95).
 
@@ -231,8 +243,11 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
     measured = (disk, after.memory_percent, *_disk_work(before, after))
     if used >= gap * CROWD_CORES:
         short, why = "потоки толпились у общего замка", "слишком много потоков работало сразу, и они мешали друг другу"
-    elif _woke_first(dump):
+    elif _woke_first(dump) or dump.strip() and not _FRAMES_RE.search(dump):
+        # снимок начат, но ни одного места в коде в нём нет: нативный поток-таймер сам стоял и проснулся вместе со всеми.
+        # До 22.0.1.109 такая строка винила «один поток», и причину искали внутри программы (отчёты 22.0.1.98–108)
         short, why = _stopped_from_outside(busy, faults, *measured)
+        why += _antivirus_words() if short == HELD_FROM_OUTSIDE else ""
     elif dump.strip():
         if used >= gap * 0.5:
             short, why = "поток считал и не отдавал управление", "один поток считал без остановки и не давал работать остальным"

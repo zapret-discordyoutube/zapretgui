@@ -54,6 +54,15 @@ def test_three_reasons_are_told_apart():
     assert pause_facts.thread_lines(window, {0x1A2C: "поток окна"}) == ["  поток окна: a/b.py:7 run"]
 
 
+def test_a_snapshot_without_a_single_frame_means_the_timer_itself_stood(monkeypatch):
+    # отчёты 22.0.1.108: 11,9 с, процессор и диск свободны, в снимке одна строка «Timeout», а журнал винил «один поток»
+    monkeypatch.setattr(pause_facts, "_antivirus_words", lambda: "; антивирус: Kaspersky")
+    R = pause_facts.Reading
+    before, after = R(10.0, 100.0, 400.0, 60, 1000), R(10.6, 130.0, 440.0, 60, 2000)
+    short, why = pause_facts.verdict(11.9, before, after, "Timeout (0:00:08)!\n")
+    assert short == pause_facts.HELD_FROM_OUTSIDE and "антивирус: Kaspersky" in why and "один поток" not in why
+
+
 def test_threads_that_only_waited_mean_the_loader_was_busy():
     # 22.0.1.98–107, первый запуск после обновления: в снимке все ждут, а журнал винил «один поток» и не показывал окна
     dump = ('Thread 0x00000001 [StartupLane] (most recent call first):\n  File "/x/threading.py", line 369 in wait\n'
