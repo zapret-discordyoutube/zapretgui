@@ -19,15 +19,10 @@ class WindowActionsMixin:
         при сборке приложения. Само окно не получает доступ к общему store.
         """
         normalized_text = str(text or "")
-        level = "INFO"
+        # обычная остановка — не предупреждение: каждое теперь уходит в базу отчётов (автоотчёты 2026-12-25)
         lower_text = normalized_text.lower()
-        if "работает" in lower_text or "запущен" in lower_text or "успешно" in lower_text:
-            level = "INFO"
-        elif "останов" in lower_text or "ошибка" in lower_text or "выключен" in lower_text:
-            level = "WARNING"
-        elif "внимание" in lower_text or "предупреждение" in lower_text:
-            level = "WARNING"
-        log(normalized_text, level)
+        trouble = not lower_text.startswith("✅") and any(word in lower_text for word in ("❌", "ошибк", "внимание", "предупреждение"))
+        log(normalized_text, "WARNING" if trouble else "INFO")
 
         sink = getattr(self, "_status_message_sink", None)
         if callable(sink):

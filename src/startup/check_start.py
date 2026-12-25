@@ -537,7 +537,7 @@ def check_proxy_warning() -> tuple[bool, str]:
         return False, ""
 
     proxy_info = f" ({proxy_server})" if proxy_server else ""
-    log(f"Обнаружен включенный ручной прокси-сервер{proxy_info}", level="WARNING")
+    log(f"Обнаружен включенный ручной прокси-сервер{proxy_info}", level="INFO")
     return True, (
         f"Обнаружен включенный ручной прокси-сервер{proxy_info}.\n\n"
         "Он может мешать работе Zapret.\n"

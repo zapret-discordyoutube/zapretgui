@@ -464,7 +464,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             text_kept = f"{text[:head]} […] {text[-(_STARTUP_OUTPUT_LOG_LIMIT - head):]}"
         else:
             text_kept = text
-        log(f"{ENGINE_WINWS2} startup output ({len(text)} B): {text_kept.replace(chr(10), ' | ')}", "WARNING")
+        log(f"{ENGINE_WINWS2} startup output ({len(text)} B): {text_kept.replace(chr(10), ' | ')}", "INFO")
 
     def _publish_silent_exit_error(self, exit_code, *, lifetime_seconds: float | None = None) -> None:
         """Диагноз молчаливого отказа: только то, что удалось проверить."""
@@ -1143,27 +1143,28 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 exit_code = -1
             lifetime_seconds = max(0.0, time.monotonic() - spawned_at)
             # A single failed attempt is not yet a failed operation: retries may
-            # follow, so log at WARNING and defer user-facing publication to
+            # follow, so log at INFO and defer the one ERROR (the program reports every
+            # WARNING and ERROR by itself, with the lines around it) to
             # _publish_final_launch_failure at the end of the whole operation.
             if preset_switch:
                 if self._should_retry_fast_switch_spawn_exit_code(int(exit_code or -1)):
                     log(
                         f"{self._format_windows_process_init_failure(exit_code)}. "
                         "Процесс завершился сразу после старта",
-                        "WARNING",
+                        "INFO",
                     )
                 else:
-                    log(f"Preset switch failed: process exited (code: {exit_code})", "WARNING")
+                    log(f"Preset switch failed: process exited (code: {exit_code})", "INFO")
             else:
-                log(f"Strategy '{strategy_name}' exited immediately (code: {exit_code})", "WARNING")
+                log(f"Strategy '{strategy_name}' exited immediately (code: {exit_code})", "INFO")
 
             stderr_output = self._read_startup_output_file(startup_output_path)
             startup_summary = self._summarize_startup_output(stderr_output)
             if startup_summary:
-                log(f"Error: {startup_summary[:500]}", "WARNING")
+                log(f"Error: {startup_summary[:500]}", "INFO")
             # Полный вывод — единственный шанс разобрать обращение постфактум:
             # файл tmp/winws2_startup_output перезаписывается следующим стартом,
-            # а лог остаётся у пользователя. Путь отказа редкий, WARNING оправдан.
+            # а лог остаётся у пользователя.
             self._log_full_startup_output(stderr_output)
 
             self._last_spawn_exit_code = int(exit_code)
@@ -1609,7 +1610,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             log(
                 "WinDivert conflict detected, retrying after recovery "
                 f"({retry_count + 1}/{self._WINDIVERT_CONFLICT_MAX_RETRIES})",
-                "WARNING",
+                "INFO",
             )
             return self._relaunch_after_failed_spawn_locked(
                 preset_path,

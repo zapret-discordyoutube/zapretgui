@@ -2059,8 +2059,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Reports to the developers",
     },
     "page.logs.reports.desc": {
-        "ru": "Программа сама отправляет разработчикам итоги подбора стратегий, ошибки и журнал при сбое. Из этих отчётов сервер узнаёт, какие стратегии работают у каждого провайдера, и программа сразу пробует их первыми — для отдельных сайтов и для целых подсетей.",
-        "en": "The app sends the developers its strategy results, errors and the log after a failure. From these reports the server learns which strategies work for each provider, and the app tries them first — for single sites and for whole subnets.",
+        "ru": "Программа сама отправляет разработчикам итоги подбора стратегий, все ошибки и предупреждения и журнал при сбое. Из этих отчётов сервер узнаёт, какие стратегии работают у каждого провайдера, и программа сразу пробует их первыми — для отдельных сайтов и для целых подсетей.",
+        "en": "The app sends the developers its strategy results, every error and warning, and the log after a failure. From these reports the server learns which strategies work for each provider, and the app tries them first — for single sites and for whole subnets.",
     },
     "page.logs.reports.toggle.title": {
         "ru": "Отправлять отчёты автоматически",

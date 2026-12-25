@@ -58,7 +58,7 @@ def ensure_required_files_fast(*, active_preset_path: str = ""):
         _log(
             "Не найдены обязательные итоговые списки: "
             f"{', '.join(missing_files)}; выполняем полную подготовку",
-            "WARNING",
+            "INFO",  # первый запуск после установки: так и должно быть
         )
         if active_preset_path:
             return bool(ensure_required_files(active_preset_path=active_preset_path))

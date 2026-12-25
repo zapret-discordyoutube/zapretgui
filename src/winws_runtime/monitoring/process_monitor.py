@@ -130,3 +130,10 @@ class ProcessMonitorThread(QThread):
         self._running = False
         self._stop_requested.set()
         self.quit()
+
+    def requestInterruption(self):  # noqa: N802
+        """Выход из программы просит потоки остановиться этим вызовом, а пауза ждёт своё событие: при скрытом окне поток
+        не успевал проснуться, и в 21 отчёте из 344 стояло «При выходе не остановились фоновые потоки» (2026-12-25)."""
+        self._running = False
+        self._stop_requested.set()
+        super().requestInterruption()

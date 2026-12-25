@@ -19,6 +19,10 @@ from log.log_kinds import WINWS_DEBUG_LOG_PATTERNS
 from config.runtime_layout import APPLICATION_PATHS
 from utils.exit_steps import register_exit_step
 
+# столько секунд после ошибки её пересказ («Не удалось запустить пресет: <та же причина>») не считается новой ошибкой
+_ECHO_S = 10.0
+_ECHO_CHARS = 25
+
 
 LOGS_FOLDER = str(APPLICATION_PATHS.logs_dir)
 
@@ -713,18 +717,44 @@ class Logger:
     def log(self, message, level="INFO", component=None):
         if not self._should_emit_level(level):
             return
+        level = self._echo_level(str(message), str(level))
         prefix = f"[{component}][{level}]" if component else f"[{level}]"
         self._store.publish(f"[{datetime.now():%H:%M:%S}] {prefix} {message}\n")
         if self._should_notify_ui_error(level):
             self._notify_ui_error(str(message), str(level))
-        upper = str(level).upper()
-        if "ERROR" in upper or "CRITICAL" in upper:
-            try:
-                from reports.public import submit_log_error
+        if level != "INFO" and level != "DEBUG":
+            self._report_issue(level, message, component)
 
-                submit_log_error("critical" if "CRITICAL" in upper else "error", str(message))
-            except Exception:
-                pass
+    def _echo_level(self, message: str, level: str) -> str:
+        """Та же беда другими словами — не новая беда. Отказ запуска писали трое подряд: «winws2 не запустился: …»,
+        «Не удалось запустить пресет: winws2 не запустился: …», «Ошибка асинхронного запуска DPI: …», и в базе отчётов
+        одна причина становилась тремя ошибками (2026-12-25). Повтор, внутри которого есть уже сказанное, пишется как
+        обычная строка."""
+        if level in ("INFO", "DEBUG") or not self._is_trouble(level):
+            return level
+        now = time.monotonic()
+        self._said = [(at, text) for at, text in getattr(self, "_said", ()) if now - at <= _ECHO_S]
+        if any(text in message and text != message for _at, text in self._said):
+            return "INFO"
+        first = message.strip().split("\n", 1)[0].rstrip(" .")
+        if len(first) >= _ECHO_CHARS:
+            self._said = [*self._said[-20:], (now, first)]
+        return level
+
+    @staticmethod
+    def _is_trouble(level: str) -> bool:
+        upper = level.upper()
+        return any(word in upper for word in ("ERROR", "CRITICAL", "WARN", "ОШИБ", "КРИТ"))
+
+    @staticmethod
+    def _report_issue(level, message, component=None) -> None:
+        """Предупреждения и ошибки уходят в базу отчётов (reports.issues): какие из строк это, решает она."""
+        try:
+            from reports.public import submit_log_issue
+
+            submit_log_issue(str(level), str(message), str(component or ""))
+        except Exception:
+            pass
 
     def log_exception(self, e, context=""):
         """Log an exception with its traceback"""
@@ -733,8 +763,13 @@ class Logger:
             msg = f"Exception in {context}: {str(e)}" if context else str(e)
             self._store.publish(f"[{datetime.now():%H:%M:%S}] [ERROR] {msg}\n{tb}\n")
             self._notify_ui_error(msg, "ERROR")
+            self._report_issue("ERROR", f"{msg}\n{tb}")
         except Exception:
             self._notify_ui_error(str(e), "ERROR")
+
+    def recent_text(self, max_chars: int = 200_000) -> str:
+        """Последние строки журнала из памяти, без чтения файла."""
+        return self._store.snapshot(max_chars=max_chars).text
 
     def get_log_content(self) -> str:
         try:

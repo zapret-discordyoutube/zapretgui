@@ -370,7 +370,7 @@ def test_hints_become_engine_lines(tmp_path):
 def test_public_functions_do_nothing_until_started(monkeypatch):
     monkeypatch.setattr(public, "_service", None)
     public.submit_engine_event(_event())
-    public.submit_log_error("error", "x")
+    public.submit_log_issue("error", "x")
     public.request_log_upload("crash")
     public.submit_scan("x", "tcp", "found")
 

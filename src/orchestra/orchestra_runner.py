@@ -15,6 +15,7 @@
 
 import glob
 import os
+import re
 import shlex
 import subprocess
 import threading
@@ -67,6 +68,17 @@ def _driver_still_busy(exit_code, output) -> bool:
     kind = classify_spawn_failure(int(exit_code or 0) & 0xFFFFFFFF, "\n".join(map(str, output or ()))).kind
     return kind == SpawnFailureKind.WINDIVERT_CONFLICT
 
+
+
+# жалобы самого winws2 идут в базу отчётов (reports.issues). «desync ERROR» стоит следом за строкой с причиной и её не
+# называет, «orchestra: {…}» — события, а не слова
+_ENGINE_COMPLAINT = re.compile(r"(?i)^(?!orchestra: \{)(?!desync ERROR\. passing)(?=.*\b(?:error|failed|fatal|cannot|could not|unable|invalid|out of memory|no space)\b)")
+
+
+def _report_engine_line(line: str) -> None:
+    from reports.public import submit_engine_line
+
+    submit_engine_line(ENGINE_WINWS2, line)
 
 
 def _send_engine_report(code: int, summary: dict) -> None:
@@ -1243,6 +1255,8 @@ class OrchestraRunner:
                     self._startup_ready = True
                     self._startup_signal.set()
                     continue
+                if _ENGINE_COMPLAINT.match(line):
+                    _report_engine_line(line)
                 if self._looks_like_error_output_line(line) and (self._is_startup_phase() or "orchestra" in line):
                     self._forward_startup_raw_output(datetime.now().strftime("%H:%M:%S"), line)
         except Exception as e:
@@ -1436,9 +1450,12 @@ class OrchestraRunner:
             return
         from orchestra.address_redirect import active
 
-        tail = " ".join(str(line) for line in (getattr(self, "last_exit_info", None) or {}).get("recent_output") or [])
+        info = getattr(self, "last_exit_info", None) or {}
+        output = [str(line) for line in info.get("recent_output") or []]
         pairs = active(self._redirects_path())
-        if pairs and "error opening filter" in tail:
+        # «заняты» (0x8032000A) Windows отвечает на любой фильтр: подмена ни при чём, а раньше её винили и выключали
+        # до конца работы (журнал владельца 2026-12-22)
+        if pairs and "error opening filter" in " ".join(output) and not _driver_still_busy(info.get("exit_code"), output):
             self._redirects_refused = True
             log(f"Оркестратор: фильтр WinDivert не принял подмену {len(pairs)} закрытых адресов — запуск без неё",
                 "WARNING")

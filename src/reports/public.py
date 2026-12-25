@@ -17,6 +17,8 @@ from log.log import log
 TICK_S = 30
 HINTS_EVERY_S = 6 * 3600
 RETRY_S = 300
+SOON_S = 6          # новая ошибка уходит через столько секунд: за это время в журнал ложатся и строки после неё
+SOON_GAP_S = 20     # и не чаще: у сервера предел 30 пачек за 10 минут с одной установки
 BATCH_EVENTS = 400
 
 _service = None
@@ -73,6 +75,8 @@ class Service:
         self._stop = threading.Event()
         self._log_requests: list[tuple[str, dict]] = []
         self._lock = threading.Lock()
+        self._soon = False
+        self._stepped_at = 0.0
         self._next_send = 0.0
         self._next_hints = 0.0
         self._batch = BATCH_EVENTS
@@ -80,6 +84,11 @@ class Service:
 
     # из любых потоков ------------------------------------------------------------------------------------------
     def wake(self) -> None:
+        self._wake.set()
+
+    def send_soon(self) -> None:
+        """Новая ошибка или предупреждение: не ждать очередного шага."""
+        self._soon = True
         self._wake.set()
 
     def request_log(self, trigger: str, summary: dict | None = None) -> None:
@@ -100,7 +109,7 @@ class Service:
         self._stop.set()
         self._wake.set()
         try:
-            self.queue.append(self.collector.take(force=True))
+            self.queue.append(self._with_context(self.collector.take(force=True)))
         except Exception:
             pass
 
@@ -127,12 +136,30 @@ class Service:
                 log(f"Автоотчёты: шаг не удался: {e}", "DEBUG")
             self._wake.wait(TICK_S)
             self._wake.clear()
+            if self._soon:
+                self._soon = False
+                self._stop.wait(max(SOON_S, SOON_GAP_S - (self.clock() - self._stepped_at)))
+
+    def _with_context(self, rows: list[dict]) -> list[dict]:
+        """К первой за запуск ошибке каждого вида — строки журнала вокруг неё."""
+        fresh = [row for row in rows if row.pop("fresh", False)]
+        if fresh:
+            from log.log import global_logger
+            from reports.issues import context_of
+
+            global_logger.flush_pending()
+            journal = global_logger.recent_text()
+            for row in fresh:
+                around = context_of(row["message"], journal)
+                if around:
+                    row["around"] = around
+        return rows
 
     def step(self) -> None:
-        now = self.clock()
+        now = self._stepped_at = self.clock()
         if self.collector.stuck():
             self.request_log("stuck", {"hosts": self.collector.stuck_hosts()})
-        self.queue.append(self.collector.take())
+        self.queue.append(self._with_context(self.collector.take()))
         self._snapshot_requested_logs()
         if now < self._next_send:
             return
@@ -282,17 +309,34 @@ def submit_exception(exc_type, exc_value, exc_tb) -> None:
     service.request_log("crash", {"error": name})
 
 
-def submit_log_error(level: str, message: str) -> None:
+def submit_log_issue(level: str, message: str, place: str = "") -> None:
+    """Строка журнала WARNING, ERROR или CRITICAL: в базу отчётов, первая за запуск — через несколько секунд."""
     service = _service
     if service is None or getattr(_reentry, "on", False):
         return
     _reentry.on = True
     try:
+        from reports.issues import place_of_caller, severity
         from reports.sanitize import clean
 
-        service.collector.add_log_error(level, clean(str(message)))
+        kind = severity(level)
+        if kind and service.collector.add_log_error(kind, clean(str(message)), place or place_of_caller()):
+            service.send_soon()
     finally:
         _reentry.on = False
+
+
+def submit_engine_line(engine: str, line: str) -> None:
+    """Жалоба самого движка обхода (ошибка Lua, отказ драйвера): раньше она оставалась только в журнале сеанса."""
+    service = _service
+    if service is None:
+        return
+    from reports.issues import pattern_of
+    from reports.sanitize import clean
+
+    text = clean(str(line))
+    if service.collector.add_error("engine.error", text, [engine, pattern_of(text)]):
+        service.send_soon()
 
 
 _FEATURE_FIELDS = 8
@@ -368,5 +412,5 @@ _reentry = threading.local()
 
 __all__ = [
     "enabled", "install_code", "request_log_upload", "send_log_now", "set_enabled", "start", "stop", "submit_address",
-    "submit_engine_event", "submit_exception", "submit_feature", "submit_log_error", "submit_scan",
+    "submit_engine_event", "submit_exception", "submit_feature", "submit_engine_line", "submit_log_issue", "submit_scan",
 ]

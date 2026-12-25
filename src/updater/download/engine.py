@@ -419,7 +419,7 @@ class MultiSourceDownload:
 
     def _drop(self, state: _SourceState, reason: str, *, rejected: bool) -> None:
         if not state.dead:
-            log(f"Источник {state.name} не подошёл: {reason}", "WARNING")
+            log(f"Источник {state.name} не подошёл: {reason}", "INFO")  # есть другие; не подошёл ни один — скажет ошибка
         state.dead = True
         state.rejected = state.rejected or rejected
         state.reason = reason
@@ -438,7 +438,7 @@ class MultiSourceDownload:
                 raise
             except Exception as exc:
                 state.reason = str(exc) if isinstance(exc, _SourceRejected) else short_error(exc)
-                log(f"Источник {state.name} не подошёл: {state.reason}", "WARNING")
+                log(f"Источник {state.name} не подошёл: {state.reason}", "INFO")
                 continue
             self._left = 0
             return

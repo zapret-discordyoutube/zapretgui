@@ -15,13 +15,12 @@ import threading
 import time
 from collections import Counter
 
+from reports.issues import IssueBook, pattern_of
+
 WINDOW_S = 600
 STUCK_HOSTS = 5
 STUCK_FAILS = 3
 _RESULTS = {"success": "ok", "fail": "fail", "late": "late"}
-_DIGITS = re.compile(r"\d+")
-# пути к файлам в тексте ошибки: одна и та же ошибка у разных людей с разными папками — одна подпись
-_WIN_PATH = re.compile(r"(?i)\b[a-z]:[\\/][^\s'\")]*")
 
 
 def subnet_of(ip: str) -> str:
@@ -71,7 +70,7 @@ class Collector:
         self._offset = random.uniform(0, window_s) if offset is None else offset
         self._lock = threading.Lock()
         self._rollup: dict[tuple, list] = {}  # ключ -> [сколько, времена ответа, подробности]
-        self._errors: dict[tuple, dict] = {}
+        self._issues = IssueBook(clock=clock)
         self._plain: list[dict] = []
         self._fails: dict[str, list[float]] = {}
         self._oks: dict[str, float] = {}
@@ -115,29 +114,25 @@ class Collector:
                 # открываются (автоотчёты 2026-12-22: 18 из 29 журналов «ничего не находит» были о них)
                 self._fails.setdefault(host, []).append(now)
 
-    def add_error(self, kind: str, message: str, frames: list[str]) -> None:
-        sig = (str(kind or "error")[:80], tuple(str(f)[:160] for f in frames[-12:]))
+    def add_error(self, kind: str, message: str, frames: list[str], *, warning: bool = False) -> bool:
+        """True — в этом запуске такого ещё не было (отправить сразу)."""
         with self._lock:
-            slot = self._errors.get(sig)
-            if slot is None:
-                self._errors[sig] = {"kind": "error", "type": sig[0], "message": str(message or "")[:400],
-                                     "frames": list(sig[1]), "count": 1}
-            else:
-                slot["count"] += 1
+            return self._issues.add("warning" if warning else "error", str(kind or "error")[:80], str(message or ""),
+                                    [str(f)[:160] for f in frames[-12:]])
 
-    def add_log_error(self, level: str, message: str) -> None:
-        """Строка журнала уровня ERROR/CRITICAL: подпись — текст без чисел (разные адреса и времена — одна ошибка)."""
+    def add_log_error(self, level: str, message: str, place: str = "") -> bool:
+        """Строка журнала WARNING/ERROR/CRITICAL: подпись — место в коде и текст без имён, адресов и чисел."""
         full = str(message or "")
-        text = full.split("\n", 1)[0][:200]
-        frames = [_DIGITS.sub("#", _WIN_PATH.sub("<path>", text))]
+        text = full.split("\n", 1)[0][:300]
+        frames = ([place] if place else []) + [pattern_of(text)]
         if "Traceback (most recent call last)" in full:
             # запись с исключением (asyncio «Exception in callback …» и т. п.): без последней строки стека не видно,
             # что случилось. Автоотчёты 2026-12-21: 431 раз «…_call_connection_lost()» у одного человека — и ни слова
             # о самой ошибке
             last = [line.strip() for line in full.splitlines() if line.strip()][-1][:200]
             text = f"{text} → {last}"
-            frames += frames_of_text(full) + [_DIGITS.sub("#", _WIN_PATH.sub("<path>", last))[:160]]
-        self.add_error(f"log.{level.lower()}", text, frames)
+            frames += frames_of_text(full) + [pattern_of(last)]
+        return self.add_error(f"log.{level.lower()}", text, frames, warning=level.lower() == "warning")
 
     def add_feature(self, area: str, name: str, result: str, fields: dict, ms: float = 0.0) -> None:
         """Событие любой части программы (пресеты, hosts, DNS …): одинаковые за окно — одна строка со счётчиком."""
@@ -186,15 +181,14 @@ class Collector:
                 if times:
                     row["ms"] = int(statistics.median(times))
                 out.append(row)
-            out.extend(self._errors.values())
-            self._errors.clear()
+            out.extend(self._issues.take(force=force))
             out.extend(self._plain)
             self._plain.clear()
         return out
 
     def has_errors(self) -> bool:
         with self._lock:
-            return bool(self._errors)
+            return self._issues.pending()
 
     def stuck_hosts(self, limit: int = 8) -> list[str]:
         """Сайты, на которых за окно были только неудачи (для сводки журнала «оркестратор ничего не находит»)."""

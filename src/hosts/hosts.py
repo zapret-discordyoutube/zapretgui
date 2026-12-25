@@ -705,7 +705,7 @@ class HostsManager:
             log(
                 f"apply_service_dns_selections: молчащие посредники не записаны, сервисы идут через остальные: "
                 f"{', '.join(dead)}",
-                "WARNING",
+                "INFO",  # сделано всё нужное; о сервисах, которым это мешает, сказано выше
             )
 
         return self.apply_domain_ip_rows(selected_rows, keep_block=requested_any_profile)

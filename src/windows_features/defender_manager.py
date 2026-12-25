@@ -35,13 +35,15 @@ class WindowsDefenderManager:
     
     def __init__(self, status_callback: Optional[Callable] = None):
         self.status_callback = status_callback or (lambda x: None)
+        self._refused = 0
         
     def _set_status(self, message: str):
         """Обновляет статус в GUI"""
         self.status_callback(message)
         
     def _run_reg_command(self, command: str) -> bool:
-        """Выполняет команду реестра с правами администратора"""
+        """Выполняет команду реестра с правами администратора. Отказ запоминается в ``_refused``: часть настроек Windows
+        бережёт сама, и четыре красные ошибки подряд у каждого, кто выключает Defender, ни о чём не говорили."""
         try:
             # Проверяем, запущена ли программа с правами администратора
             from platforms import current as current_platform
@@ -59,7 +61,8 @@ class WindowsDefenderManager:
                 if reason:
                     # the command is named: «Access is denied» alone did not say which setting Windows protects
                     # (reports of 22.0.1.88)
-                    log(f"Команда Defender не выполнена (код {result.returncode}): {command} — {reason}", "❌ ERROR")
+                    log(f"Команда Defender не выполнена (код {result.returncode}): {command} — {reason}", "INFO")
+                    self._refused += 1
                 return False
         except Exception as e:
             log(f"Ошибка при выполнении команды реестра: {e}", "❌ ERROR")
@@ -132,6 +135,7 @@ class WindowsDefenderManager:
         
         success_count = 0
         total = len(commands)
+        self._refused = 0
         
         self._set_status("Отключение Windows Defender...")
         log("Начинаем отключение Windows Defender", "INFO")
@@ -147,18 +151,19 @@ class WindowsDefenderManager:
         if stop_result.returncode == 0:
             log("✅ Служба WinDefend остановлена", "INFO")
         else:
-            log(f"⚠️ Не удалось остановить службу WinDefend: {stop_result.stderr or 'Служба уже остановлена'}", "WARNING")
+            log(f"Службу WinDefend Windows не даёт остановить или она уже остановлена (код {stop_result.returncode})", "INFO")
         
         # Отключаем автозапуск службы
         disable_result = subprocess.run('sc config WinDefend start=disabled', shell=True, capture_output=True, text=True, encoding='cp866', errors='replace')
         if disable_result.returncode == 0:
             log("✅ Автозапуск службы WinDefend отключен", "INFO")
         else:
-            log(f"⚠️ Не удалось отключить автозапуск WinDefend: {disable_result.stderr}", "WARNING")
+            log(f"Автозапуск WinDefend Windows не даёт менять (код {disable_result.returncode})", "INFO")
         
         success = success_count > 0
         if success:
-            log(f"Windows Defender отключен: {success_count}/{total} команд выполнено успешно", "✅ INFO")
+            kept = f", {self._refused} настроек Windows защищает сама (защита от подделки)" if self._refused else ""
+            log(f"Windows Defender отключен: {success_count}/{total} команд выполнено успешно{kept}", "✅ INFO")
         else:
             log("Не удалось отключить Windows Defender", "❌ ERROR")
             
@@ -196,7 +201,7 @@ class WindowsDefenderManager:
             success_count += 1
             log("✅ Автозапуск службы WinDefend включен", "INFO")
         else:
-            log(f"⚠️ Не удалось включить автозапуск WinDefend: {enable_result.stderr}", "WARNING")
+            log(f"Автозапуск WinDefend Windows не даёт менять (код {enable_result.returncode})", "INFO")
             
         # Запускаем службу
         self._set_status("Запуск службы Windows Defender...")
@@ -205,7 +210,7 @@ class WindowsDefenderManager:
             success_count += 1
             log("✅ Служба WinDefend запущена", "INFO")
         else:
-            log(f"⚠️ Не удалось запустить службу WinDefend: {start_result.stderr or 'Возможно, требуется перезагрузка'}", "WARNING")
+            log(f"Служба WinDefend не запустилась сразу (код {start_result.returncode}): поможет перезагрузка", "INFO")
             
         success = success_count > 0
         if success:

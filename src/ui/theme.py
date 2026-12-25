@@ -73,6 +73,8 @@ _DEFAULT_CARD_DISABLED_GRADIENT_STOPS_LIGHT = ("#F3F7FD", "#E6EEF9")
 _QTA_PIXMAP_CACHE_MAX = 512
 # Значки, которые не удалось нарисовать: о каждом в журнал пишется один раз.
 _QTA_FAILED_ICONS: set[str] = set()
+# значки, которых в шрифте нет, но которые остались в старых каталогах hosts у людей: рисуется глобус, без предупреждения
+_QTA_REPLACED = {"fa5b.adobe": "fa5s.globe"}
 _QTA_PIXMAP_CACHE: OrderedDict[tuple[str, str, int], QPixmap] = OrderedDict()
 
 _THEME_DYNAMIC_LAYER_BEGIN = "/* __THEME_DYNAMIC_LAYER_BEGIN__ */"
@@ -1068,6 +1070,7 @@ def get_cached_qta_pixmap(
         return QPixmap()
 
     safe_size = max(1, int(size))
+    icon_name = _QTA_REPLACED.get(str(icon_name or ""), icon_name)
     resolved_color = resolve_icon_color(color, theme_name=theme_name, muted_fallback=muted_fallback)
     key = (str(icon_name or ""), resolved_color, safe_size)
 

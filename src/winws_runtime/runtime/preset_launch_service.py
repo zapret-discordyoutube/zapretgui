@@ -471,12 +471,12 @@ class PresetLaunchService:
                     if start_reason:
                         log(
                             f"Оркестратор не стартовал (попытка {attempt}/{attempts}): {start_reason}. Повторяем...",
-                            "WARNING",
+                            "INFO",  # итог скажет последняя попытка
                         )
                     else:
                         log(
                             f"Оркестратор не стартовал (попытка {attempt}/{attempts}). Повторяем...",
-                            "WARNING",
+                            "INFO",
                         )
                     continue
 

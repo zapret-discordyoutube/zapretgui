@@ -527,15 +527,15 @@ class Winws1StrategyRunner(StrategyRunnerBase):
             if exit_code is None:
                 exit_code = -1
             # A single failed attempt is not yet a failed operation: retries may
-            # follow, so log at WARNING and defer user-facing publication to
+            # follow, so log at INFO and defer user-facing publication to
             # _publish_final_launch_failure at the end of the whole operation.
             stderr_output = self._read_startup_output_file(startup_output_path)
             if stderr_output:
-                log(f"Error: {stderr_output[:500]}", "WARNING")
+                log(f"Error: {stderr_output[:500]}", "INFO")
 
             self._last_spawn_exit_code = int(exit_code)
             self._last_spawn_stderr = str(stderr_output or "")
-            log(f"Strategy '{strategy_name}' exited immediately (code: {exit_code})", "WARNING")
+            log(f"Strategy '{strategy_name}' exited immediately (code: {exit_code})", "INFO")
             self._set_runner_state_locked(
                 PresetRunnerState.FAILED,
                 preset_path=artifact.preset_path,

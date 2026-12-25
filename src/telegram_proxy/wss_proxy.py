@@ -749,7 +749,8 @@ class TelegramWSProxy:
                 timeout=CONNECT_TIMEOUT,
             )
         except Exception as exc:
-            log.warning("[%s] passthrough connect failed: %s", label, exc)
+            # чужой адрес не ответил: прокси тут только передаёт соединение
+            log.info("[%s] passthrough connect failed: %s", label, exc or type(exc).__name__)
             return
         apply_socket_options(remote_writer.transport, self.buffer_size)
         await self._relay_raw(reader, writer, remote_reader, remote_writer, "")

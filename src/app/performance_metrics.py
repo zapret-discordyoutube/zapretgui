@@ -30,11 +30,18 @@ def _rounded_ms(elapsed_ms: float) -> int:
 
 
 def _metric_level(elapsed_ms: int, *, budget_ms: int | None, important: bool) -> str:
-    if budget_ms is not None and elapsed_ms > int(budget_ms):
-        return "WARNING"
-    if important or elapsed_ms >= SLOW_UI_METRIC_THRESHOLD_MS:
+    # «дольше нормы» — замер, а не сбой: медленные страницы идут в отчёты числами (_report_slow), а не предупреждениями
+    if important or elapsed_ms >= SLOW_UI_METRIC_THRESHOLD_MS or (budget_ms is not None and elapsed_ms > int(budget_ms)):
         return UI_PERFORMANCE_LOG_LEVEL
     return "DEBUG"
+
+
+def _report_slow(name: str, stage: str, elapsed_ms: int, budget_ms: int) -> None:
+    """Страница открылась дольше нормы: в базу отчётов событием ui/slow со средним временем (zr-report features --area ui)."""
+    from reports.public import submit_feature
+
+    times = elapsed_ms / max(1, budget_ms)
+    submit_feature("ui", "slow", "5x" if times >= 5 else "2x" if times >= 2 else "over", ms=elapsed_ms, page=name, stage=stage)
 
 
 def log_ui_timing(
@@ -70,6 +77,8 @@ def log_ui_timing(
         parts.append(f"detail={extra_text}")
 
     try:
+        if budget_ms is not None and rounded > int(budget_ms):
+            _report_slow(name_text, stage_text, rounded, int(budget_ms))
         log(
             "⏱ UiMetric: " + " ".join(parts),
             _metric_level(rounded, budget_ms=budget_ms, important=bool(important)),

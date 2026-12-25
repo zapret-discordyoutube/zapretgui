@@ -120,7 +120,7 @@ class WindowGeometryRuntime:
                 if _looks_like_saved_maximized_geometry(width, height):
                     log(
                         "Обнаружена сохранённая normal-геометрия почти во весь экран; используем размер по умолчанию",
-                        "WARNING",
+                        "INFO",
                     )
                     width, height = self.default_width, self.default_height
 
@@ -146,7 +146,7 @@ class WindowGeometryRuntime:
                         screen_geometry.center().x() - self.host.width() // 2,
                         screen_geometry.center().y() - self.host.height() // 2,
                     )
-                    log("Сохраненная позиция за пределами экранов, окно отцентрировано", "WARNING")
+                    log("Сохраненная позиция за пределами экранов, окно отцентрировано", "INFO")
             else:
                 self.host.move(
                     screen_geometry.center().x() - self.host.width() // 2,
@@ -221,7 +221,7 @@ class WindowGeometryRuntime:
                     screen_geometry.center().x() - self.host.width() // 2,
                     screen_geometry.center().y() - self.host.height() // 2,
                 )
-                log("Запомненная позиция за пределами экранов, окно отцентрировано", "WARNING")
+                log("Запомненная позиция за пределами экранов, окно отцентрировано", "INFO")
         except Exception as e:
             log(f"Ошибка применения запомненной геометрии окна: {e}", "ERROR")
 

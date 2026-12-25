@@ -78,8 +78,10 @@ class FailedIconCacheTests(unittest.TestCase):
             return globe
 
         with patch.object(theme, "_render_qta_pixmap", side_effect=render):
-            pixmap = theme.get_cached_qta_pixmap("fa5b.adobe", color="#ffffff", size=14)
-        self.assertEqual(drawn, ["fa5b.adobe", "fa5s.globe"])
+            pixmap = theme.get_cached_qta_pixmap("fa5b.unknown", color="#ffffff", size=14)
+            theme.get_cached_qta_pixmap("fa5b.adobe", color="#ffffff", size=15)
+        self.assertEqual(drawn, ["fa5b.unknown", "fa5s.globe", "fa5s.globe"])
+        self.assertNotIn("fa5b.adobe", theme._QTA_FAILED_ICONS)  # известная замена: без предупреждения в журнале
         self.assertFalse(pixmap.isNull())
         theme._QTA_PIXMAP_CACHE.clear()
 
