@@ -64,6 +64,7 @@ def test_what_the_server_said_when_it_was_asked():
     assert "ответа не видно" in details_text(dict(fail, said="")) and "запрос до сервера дошёл" in details_text(dict(fail, said=""))
     assert "не блокировка" in block_kind(dict(fail, said="held")) and "ТСПУ" in block_kind(dict(fail, said="lost"))
     assert "ещё не отвечал" in unjudged_text({"why": "server_slow", "n": 1})
+    assert "Медлит сам сайт" in unjudged_text({"why": "server_held", "n": 1})
     ok = {**base, "ev": "success", "why": "complete", "held": 9300, "said": "held"}
     assert "ответа ждали 9,3 с · сервер подтвердил" in details_text(ok)
     rows = _rows([(1201, ok), (1202, ok), (1203, dict(fail, said="lost")), (1204, dict(fail, said=""))])
