@@ -722,10 +722,44 @@ def lag_text(event: dict) -> str:
         why = f"обработка заняла {busy} мс, из них подбор стратегий {orch} мс"
     else:
         why = f"сама обработка заняла {busy} мс, остальное время пакеты ждали: Windows не давала движку процессор"
+    # с 22.0.1.105: на что ушло время. Движок часто стоял, хотя сам почти не работал и процессор был свободен (260 строк из 750 в
+    # отчётах до 25.12.2026) — он ждал ответа Windows
+    spent = [f"{name} {_count(event.get(key))} мс" for key, name in (("send", "отправка пакетов"), ("files", "проверка файлов списков"))
+             if _count(event.get(key)) >= 20]
+    why += f" (в том числе {', '.join(spent)})" if spent else ""
     more = f", таких задержек с прошлой строки: {n}" if n > 1 else ""
     load = f"процессор компьютера занят на {cpu} % · " if isinstance(cpu, int) and cpu >= 0 else ""
+    # отчёты 2026-12-25: движок стоял до 21 с при свободном процессоре — диск был занят, а он ждал проверки файла списка.
+    # С 22.0.1.105 её ждёт отдельный поток
+    ram, disk = _count(event.get("ram")), _count(event.get("disk"))
+    load += f"память компьютера занята на {ram} % · " if ram else ""
+    load += f"диск отвечал на проверку файла {disk} мс, движок его не ждал · " if disk >= 200 else ""
     return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | {load}пакетов {_count(event.get('packets'))} · "
             f"новых соединений {_count(event.get('fresh'))}{more}")
+
+
+def load_text(event: dict) -> str:
+    """Движок под нагрузкой (движок, engine_load): скорость, задержка и работа потоков отправки. По этой строке видно, чем был
+    занят компьютер, когда что-то тормозило (владелец 2026-12-25: «в логах писать будем всё»)."""
+    secs, threads, waits, errors = (_count(event.get(key)) for key in ("sec", "threads", "waits", "errors"))
+    text = (f"{secs} с под нагрузкой: {_count(event.get('mbit'))} Мбит/с через движок, {_count(event.get('packets'))} пакетов в секунду; "
+            f"дольше всего пакет ждал {_count(event.get('ms'))} мс")
+    text += f" | поток движка занят на {_count(event.get('engine'))} %, все потоки вместе на {_count(event.get('all'))} % одного ядра"
+    if threads:
+        text += f" · потоков отправки {threads}, через них {_count(event.get('by_threads'))} % пакетов, очередь до {_count(event.get('queue'))} пачек"
+        text += f", движок ждал места в ней {waits} раз" if waits else ""
+        moved = _count(event.get("moved"))
+        text += f", переводов между потоками {moved}" if moved else ""
+    cost = _count(event.get("send10"))  # десятые доли микросекунды: предел скорости одного потока на этом компьютере
+    text += f" · отправка одного пакета {cost / 10:.1f} мкс".replace(".", ",") if cost else ""
+    ram = _count(event.get("ram"))
+    text += f" · память компьютера занята на {ram} %" if ram else ""
+    copies = _count(event.get("copies"))
+    text += f" · копий для анализа {copies} в секунду" if copies else ""
+    text += f" · НЕ ОТПРАВЛЕНО пачек: {errors} (код {_count(event.get('code'))})" if errors else ""
+    bursts = _count(event.get("n"))
+    text += f" · коротких всплесков до этого: {bursts}" if bursts else ""
+    return text + (" · нагрузка закончилась" if event.get("over") else "")
 
 
 def server_text(event: dict) -> str:
@@ -861,6 +895,8 @@ def format_event(event: dict) -> str | None:
     if kind == "unjudged":
         where = details_text({key: event.get(key) for key in ("sni", "in", "out", "dur", "ip", "port")})
         return f"[{stamp}] ❔ NO VERDICT: {host} [{pool}]{app_tag(event)} strategy={strategy} — {unjudged_text(event)}" + (f" | {where}" if where else "")
+    if kind == "load":
+        return f"[{stamp}] ⚙ ENGINE LOAD: {load_text(event)}"
     if kind == "lag":
         return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
     if kind == "storm":

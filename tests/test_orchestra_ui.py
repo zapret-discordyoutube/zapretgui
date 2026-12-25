@@ -944,6 +944,12 @@ def test_a_late_engine_says_who_took_the_time():
     # the last bulk was short, the engine itself was busy all the time before it (stand 2026-12-25: busy 8, own 328)
     itself = format_event({**base, "ms": 330, "busy": 8, "orch": 3, "own": 328, "cpu": 12})
     assert "движок не успевал сам: он работал 328 мс" in itself and "Windows не давала" not in itself
+    waited_disk = format_event({**base, "ms": 900, "busy": 880, "orch": 0, "own": 9, "cpu": 20, "send": 12, "files": 850})
+    assert "(в том числе проверка файлов списков 850 мс)" in waited_disk and "отправка" not in waited_disk
+    assert "память" not in waited_disk  # движок до 22.0.1.105 о ней не говорил
+    memory = format_event({**base, "ms": 900, "busy": 880, "orch": 0, "own": 9, "cpu": 20, "disk": 5200, "ram": 97})
+    assert "память компьютера занята на 97 %" in memory and "диск отвечал на проверку файла 5200 мс, движок его не ждал" in memory
+    assert "диск отвечал" not in format_event({**base, "ms": 900, "busy": 880, "orch": 0, "own": 9, "cpu": 20, "disk": 3, "ram": 60})
     really = format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": 490, "cpu": 40})
     assert "обработка заняла 500 мс, из них подбор стратегий 450 мс" in really and "занят на 40 %" in really
     assert "занят на" not in format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": -1, "cpu": -1})
@@ -1156,3 +1162,19 @@ def test_the_glyph_of_a_strategy_outside_the_catalog_comes_from_its_own_lines():
     assert runner.strategy_family("fake-quic_google-all_1e58") == "fake"
     assert runner.strategy_family("send-r2-all+fake_eaa5") == "send"
     assert runner.strategy_family("gone") == "other"
+
+
+def test_the_engine_under_load_tells_speed_delay_and_threads():
+    from orchestra.event_view import feed_line, parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "load", "pool": "", "host": "", "strategy": "", "n": 2, "sec": 60, "over": 1, "mbit": 812, "packets": 69500,
+             "copies": 300, "ms": 14, "engine": 41, "all": 260, "threads": 3, "by_threads": 96, "queue": 5, "moved": 4, "waits": 0, "errors": 0, "code": 0}
+    text = format_event(event)
+    assert "⚙ ENGINE LOAD: 60 с под нагрузкой: 812 Мбит/с" in text and "ждал 14 мс" in text and "потоков отправки 3, через них 96 %" in text
+    assert "коротких всплесков до этого: 2" in text and text.endswith("нагрузка закончилась") and "НЕ ОТПРАВЛЕНО" not in text and "переводов между потоками 4" in text
+    alone = format_event({**event, "threads": 0, "send10": 218})
+    assert "потоков отправки" not in alone and "отправка одного пакета 21,8 мкс" in alone and "отправка одного" not in text
+    assert "НЕ ОТПРАВЛЕНО пачек: 7 (код 1232)" in format_event({**event, "errors": 7, "code": 1232})
+    # a line of the journal, not of the feed: it is about no site
+    assert parse_log_line(text) is None and feed_line(event, COLORS) is None
