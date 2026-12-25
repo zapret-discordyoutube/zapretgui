@@ -941,6 +941,9 @@ def test_a_late_engine_says_who_took_the_time():
     # "of handling" were Windows holding the engine at 100 % load)
     held = format_event({**base, "ms": 2239, "busy": 2239, "orch": 0, "own": 15, "cpu": 100})
     assert "сам движок работал не больше 15 мс" in held and "процессор компьютера занят на 100 %" in held
+    # the last bulk was short, the engine itself was busy all the time before it (stand 2026-12-25: busy 8, own 328)
+    itself = format_event({**base, "ms": 330, "busy": 8, "orch": 3, "own": 328, "cpu": 12})
+    assert "движок не успевал сам: он работал 328 мс" in itself and "Windows не давала" not in itself
     really = format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": 490, "cpu": 40})
     assert "обработка заняла 500 мс, из них подбор стратегий 450 мс" in really and "занят на 40 %" in really
     assert "занят на" not in format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": -1, "cpu": -1})

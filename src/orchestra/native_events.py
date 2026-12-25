@@ -712,7 +712,11 @@ def lag_text(event: dict) -> str:
     ms, busy, orch = _count(event.get("ms")), _count(event.get("busy")), _count(event.get("orch"))
     n = _count(event.get("n"))
     own, cpu = event.get("own"), event.get("cpu")  # с 22.0.1.83: время процессора у движка и загрузка компьютера
-    if busy * 2 >= ms and isinstance(own, int) and 0 <= own * 2 < busy:
+    if busy * 2 < ms and isinstance(own, int) and own * 2 >= ms:
+        # busy — только последняя пачка; пакет ждал и предыдущие (стенд 2026-12-25: busy 8, own 328 — винили Windows зря)
+        why = (f"движок не успевал сам: он работал {own} мс без передышки, пакетов пришло больше, чем он обрабатывает "
+               f"(последняя пачка {busy} мс, из них подбор стратегий {orch} мс)")
+    elif busy * 2 >= ms and isinstance(own, int) and 0 <= own * 2 < busy:
         why = f"обработка растянулась на {busy} мс, но сам движок работал не больше {own} мс: его держала Windows (занят процессор или диск)"
     elif busy * 2 >= ms:
         why = f"обработка заняла {busy} мс, из них подбор стратегий {orch} мс"
