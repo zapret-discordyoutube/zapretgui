@@ -155,6 +155,21 @@ def test_flush_sends_and_halves_a_refused_batch(tmp_path):
     assert all(p[1]["install_id"] == service.install_id for p in sender.posts)
 
 
+def test_an_error_keeps_the_version_that_wrote_it_through_an_update(tmp_path):
+    old = _service(tmp_path, FakeSender([]))
+    old.app["version"] = "22.0.1.104"
+    old.collector.add_log_error("WARNING", "driver is foreign")
+    old.stop()  # the program is replaced: the row waits in the queue on the disk
+    sender = FakeSender([Answer(202, {})])
+    new = _service(tmp_path, sender)
+    new.app["version"] = "22.0.1.105"
+    new.collector.add_log_error("WARNING", "driver is foreign")
+    new.step()
+    payload = sender.posts[0][1]
+    assert payload["app"]["version"] == "22.0.1.105"
+    assert [event["v"] for event in payload["events"] if event["kind"] == "warning"] == ["22.0.1.104", "22.0.1.105"]
+
+
 def test_log_asked_by_the_server_goes_out_with_the_error_group(tmp_path):
     # 2026-12-21: most error groups had no log; the server now asks for one in its answer to the batch
     log = tmp_path / "zapret_log.txt"

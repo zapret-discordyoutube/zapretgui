@@ -143,7 +143,11 @@ class Service:
                 self._stop.wait(max(SOON_S, SOON_GAP_S - (self.clock() - self._stepped_at)))
 
     def _with_context(self, rows: list[dict]) -> list[dict]:
-        """К первой за запуск ошибке каждого вида — строки журнала вокруг неё."""
+        """К первой за запуск ошибке каждого вида — строки журнала вокруг неё. К каждой — версия, которая её написала:
+        очередь переживает обновление, и строки прежней версии уходили на сервер под номером новой («вернулась в .105»)."""
+        for row in rows:
+            if row.get("kind") in ("error", "warning"):
+                row["v"] = self.app.get("version", "")
         fresh = [row for row in rows if row.pop("fresh", False)]
         if fresh:
             from log.log import global_logger
