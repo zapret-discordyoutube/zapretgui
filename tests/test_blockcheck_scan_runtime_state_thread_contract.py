@@ -92,6 +92,9 @@ def _build_runtime_feature(*, still_running: bool = False):
 
 class BlockcheckScanShutdownWiringTests(unittest.TestCase):
     def test_page_kwargs_pass_worker_variant_of_shutdown_sync(self) -> None:
+        from cli.bus import CommandBus
+        from cli.core_port import CliCore
+        from cli.dispatcher import Dispatcher
         from ui.page_deps.system import build_blockcheck_page_kwargs
         from ui.page_registry import PageName
 
@@ -105,10 +108,12 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
             stop=Mock(name="stop"),
         )
 
+        ui_state = SimpleNamespace(post_to_ui_thread=lambda action: action())
+        core = CliCore(presets=None, profile=None, runtime=runtime_feature, ui_state=ui_state)
         kwargs = build_blockcheck_page_kwargs(
             page_name=PageName.BLOCKCHECK,
             blockcheck_feature=blockcheck_feature,
-            commands=object(),
+            commands=CommandBus(Dispatcher(core)),
             runtime_feature=runtime_feature,
         )
 
@@ -121,14 +126,15 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
             run_by_command=ANY,  # the search itself is the command «check find»
         )
         # Подбор выключает Zapret: окно вернёт его, если он работал до подбора.
-        worker.set_runtime_restore.assert_called_once_with(was_running=True, restore=runtime_feature.start)
-        # «С обходом и без» получает те же команды обхода: узнать, запустить и остановить.
-        self.assertEqual(
-            (kwargs["zapret_is_running"], kwargs["start_zapret"], kwargs["stop_zapret"]),
-            (runtime_feature.is_running, runtime_feature.start, runtime_feature.stop),
-        )
+        worker.set_runtime_restore.assert_called_once_with(was_running=True, restore=kwargs["start_zapret"])
+        # «С обходом и без»: узнать — напрямую, запустить и остановить — командой «check engine».
+        self.assertIs(kwargs["zapret_is_running"], runtime_feature.is_running)
+        self.assertTrue(kwargs["start_zapret"]())
+        self.assertTrue(kwargs["stop_zapret"]())
+        self.assertEqual((runtime_feature.start.call_count, runtime_feature.stop.call_count), (1, 1))
 
     def test_updater_runtime_actions_use_worker_variant_of_shutdown_sync(self) -> None:
+        from app.feature_facades.updater import UpdaterFeature
         from ui.page_deps.system import build_servers_page_kwargs
         from ui.page_registry import PageName
 
@@ -145,7 +151,7 @@ class BlockcheckScanShutdownWiringTests(unittest.TestCase):
             commands=Mock(),
             page_name=PageName.SERVERS,
             runtime_feature=runtime_feature,
-            updater_feature=SimpleNamespace(note_auto_install_missed=lambda *_args: None),
+            updater_feature=UpdaterFeature(),
             external_actions_feature=SimpleNamespace(create_open_url_worker=Mock()),
             show_page=Mock(),
             request_exit=Mock(),

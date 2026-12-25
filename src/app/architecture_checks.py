@@ -1949,7 +1949,7 @@ def check_window_gives_commands(files: list[Path]) -> list[Problem]:
     problems.extend(_scan_lines(
         window_files,
         re.compile(
-            r"\bruntime_feature\.(?:switch_preset|stop_and_exit)\b|\.exit_program\("
+            r"\bruntime_feature\.(?:switch_preset|stop_and_exit|start|stop|restart)\b|\.exit_program\("
             r"|_feature\.(?:choose_preset|set_profile_enabled|duplicate_profile|delete_profile)\b"
         ),
         "это действие уже команда: вызовите её через commands (ui.launch_commands, ui.command_workers)",

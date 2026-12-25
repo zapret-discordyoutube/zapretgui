@@ -7,9 +7,21 @@ from typing import Any
 @dataclass(frozen=True, slots=True, init=False)
 class UpdaterFeature:
     _check_coordinator: Any | None = field(default=None, repr=False, compare=False)
+    _install_service: Any | None = field(default=None, repr=False, compare=False)
 
     def __init__(self, check_coordinator: Any | None = None) -> None:
         object.__setattr__(self, "_check_coordinator", check_coordinator)
+        object.__setattr__(self, "_install_service", None)
+
+    def install_service(self, runtime_actions):
+        """Одна установка на программу, кто бы её ни начал: страница или zapret-cli. Вызывать в потоке окна."""
+        if self._install_service is None:
+            from updater.download.service import UpdateInstallService
+
+            # note_failure зовётся из фонового потока установки: запись в настройки там допустима.
+            service = UpdateInstallService(runtime_actions=runtime_actions, note_failure=self.note_auto_install_missed)
+            object.__setattr__(self, "_install_service", service)
+        return self._install_service
 
     @staticmethod
     def _commands():

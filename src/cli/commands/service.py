@@ -1,4 +1,4 @@
-"""fakes, reports, update: small sections with a few actions each."""
+"""fakes, reports, update, support: small sections with a few actions each."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from cli.model import EXIT_TIMEOUT, EXIT_USAGE, Command, CommandCall, CommandFai
 from cli.names import pick_one
 
 SEND_TIMEOUT_S = 60.0
+INSTALL_TIMEOUT_S = 900.0  # tens of megabytes through a slow line
 _SWITCH = {"on": True, "off": False}
 
 
@@ -107,7 +108,20 @@ def update_status(core, _call: CommandCall) -> CommandResult:
     return CommandResult(f"Версия {APP_VERSION}, автообновление {'включено' if data['auto_update'] else 'выключено'}", data)
 
 
-def update_check(core, _call: CommandCall) -> CommandResult:
+def _start_from_page(core, call: CommandCall, busy: str) -> CommandResult:
+    """The page has prepared the start itself (its table, its window) and listens to the progress."""
+    if not core.in_window_thread(call.attachment):
+        raise CommandFailed(busy)
+    return CommandResult("Начато.")
+
+
+def update_check(core, call: CommandCall) -> CommandResult:
+    if call.attachment is not None:
+        return _start_from_page(core, call, "Проверка обновлений уже идёт.")
+    return _check_for_update(core)
+
+
+def _check_for_update(core) -> CommandResult:
     from config.build_info import APP_VERSION
 
     updater = core.updater
@@ -124,6 +138,65 @@ def update_check(core, _call: CommandCall) -> CommandResult:
     found = str(result.get("version") or "") if result.get("has_update") else ""
     text = f"Есть новая версия {found}, у вас {APP_VERSION}." if found else f"Новой версии нет, у вас {APP_VERSION}."
     return CommandResult(text, result)
+
+
+def update_install(core, call: CommandCall) -> CommandResult:
+    """Downloads and starts the installer; the program closes and comes back as the new version."""
+    if call.attachment is not None:
+        return _start_from_page(core, call, "Обновление уже ставится.")
+    from updater.runtime_actions import build_update_runtime_actions
+    from utils.qt_signal_links import SignalLinks
+
+    links = SignalLinks()
+    found = _check_for_update(core)
+    version = str(found.data.get("version") or "")
+    if not found.data.get("has_update"):
+        return CommandResult(found.text, {"installing": False, "version": version})
+    done = threading.Event()
+    box: list[str] = []
+
+    def _finish(error: str = "") -> None:
+        box.append(str(error or ""))
+        done.set()
+
+    def _start():
+        actions = build_update_runtime_actions(core.runtime, request_exit=core.launch_control.exit_for_update)
+        service = core.updater.install_service(actions)
+        links.connect(service.launched, _finish)
+        links.connect(service.failed, _finish)
+        return service.start(version, start_in_tray=call.has("--tray"))
+
+    started = core.in_window_thread(_start)
+    try:
+        if not started:
+            raise CommandFailed("Обновление уже ставится.")
+        core.updater.remember_whats_new(version, found.data.get("release_history") or ())
+        if not done.wait(INSTALL_TIMEOUT_S if call.timeout is None else call.timeout):
+            raise CommandFailed(f"Версия {version} ещё скачивается. Она поставится сама.", code=EXIT_TIMEOUT, data={"version": version})
+    finally:
+        core.in_window_thread(links.disconnect_all)
+    if box[0]:
+        raise CommandFailed(f"Обновление не установлено: {box[0]}", data={"version": version})
+    return CommandResult(f"Ставится версия {version}: программа закроется и откроется снова.", {"installing": True, "version": version})
+
+
+# ---- a request for help
+
+
+def support_prepare(core, call: CommandCall) -> CommandResult:
+    """The archive of the journals and the text of the request. The page «BlockCheck» adds its own report."""
+    if call.attachment is not None:
+        about, request = call.attachment
+        makers = {"logs": core.logs.prepare_support_bundle, "check": core.blockcheck.prepare_support, "find": core.blockcheck.prepare_strategy_scan_support}
+        return CommandResult("Обращение подготовлено.", payload=makers[about](**request))
+    if call.has("--check"):
+        made = core.blockcheck.prepare_support(run_log_file=None, mode_label="последние проверки", extra_domains=[]).result
+    else:
+        made = core.logs.prepare_support_bundle(current_log_file=core.logs.get_current_log_file(), orchestra_runner=core.orchestra.runner)
+    archives = [str(path) for path in made.archive_paths or ([made.zip_path] if made.zip_path else [])]
+    if not archives:
+        raise CommandFailed("Архив не создан: журналов нет.")
+    return CommandResult("\n".join(["Архив для обращения:", *archives]), {"archives": archives, "files": [str(path) for path in made.included_files]})
 
 
 _UPDATE_SWITCHES = {
@@ -162,6 +235,10 @@ COMMANDS = (
     Command(("reports", "send"), "отправить журнал разработчикам сейчас", reports_send, changes=True),
     Command(("update", "status"), "версия и настройки обновлений", update_status),
     Command(("update", "check"), "есть ли новая версия", update_check),
+    Command(("update", "install"), "поставить новую версию, если она есть: программа перезапустится (--tray: откроется в трее)", update_install,
+            takes_words=True, flags=("--tray",), changes=True),
+    Command(("support", "prepare"), "архив журналов для обращения в поддержку: откроет папку и сайт (--check: с отчётами BlockCheck)",
+            support_prepare, flags=("--check",), changes=True),
     Command(("update", "set"), "auto, share-lan или share-internet: on или off", update_switch, usage="<имя> <on|off>", takes_words=True, changes=True),
     Command(("update", "skip"), "не предлагать эту версию (без версии: снять пропуск)", update_skip, usage="[версия]", takes_words=True, changes=True),
     Command(("update", "clear-sharing"), "очистить историю раздачи обновлений", sharing_clear, hidden=True, changes=True),

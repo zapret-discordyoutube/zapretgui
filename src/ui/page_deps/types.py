@@ -54,16 +54,6 @@ class PremiumPageDeps:
     subscription_state_store: object
 
 
-@dataclass(frozen=True, slots=True)
-class UpdateRuntimeActions:
-    is_any_running: Callable[..., bool]
-    shutdown_sync: Callable[..., object]
-    is_available: Callable[..., bool]
-    restart: Callable[..., object]
-    mark_stopped: Callable[..., object]
-    request_exit: Callable[..., object]
-
-
 __all__ = [
     "CustomDnsServerPageDeps",
     "DnsPageDeps",
@@ -72,5 +62,4 @@ __all__ = [
     "SharingActivityPageDeps",
     "HostsPageDeps",
     "PremiumPageDeps",
-    "UpdateRuntimeActions",
 ]

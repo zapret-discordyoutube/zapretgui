@@ -174,6 +174,7 @@ class ServersPageDependenciesTests(unittest.TestCase):
     def test_services_receive_runtime_actions_instead_of_full_runtime_feature(self) -> None:
         from PyQt6.QtWidgets import QApplication
 
+        from app.feature_facades.updater import UpdaterFeature
         from app.page_names import PageName
         from ui.page_deps.system import build_servers_page_kwargs
         from updater.ui.page import ServersPage
@@ -192,7 +193,7 @@ class ServersPageDependenciesTests(unittest.TestCase):
             commands=Mock(),
             page_name=PageName.SERVERS,
             runtime_feature=runtime_feature,
-            updater_feature=Mock(),
+            updater_feature=UpdaterFeature(),
             external_actions_feature=Mock(),
             show_page=Mock(),
             request_exit=request_exit,

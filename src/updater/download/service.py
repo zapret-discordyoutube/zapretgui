@@ -27,6 +27,9 @@ from .downloader import CancellationToken, UpdateCancelled, UpdatePipelineError
 from .flow import run_update_install
 
 
+EXIT_HEAD_START_MS = 300
+
+
 class UpdateInstallService(QObject):
     stage_changed = pyqtSignal(str)
     progress = pyqtSignal(int, int, int)
@@ -182,7 +185,8 @@ class UpdateInstallService(QObject):
         log("Установка новой версии запущена; приложение закрывается штатно", "🔁 UPDATE")
         self.launched.emit()
         # Без прощального экрана: человек видит окно обновления, а не «до встречи».
-        QTimer.singleShot(0, lambda: self._runtime_actions.request_exit(stop_dpi=False, farewell=False))
+        # Небольшая пауза — чтобы ответ команде (zapret-cli update install) ушёл раньше, чем закроется программа.
+        QTimer.singleShot(EXIT_HEAD_START_MS, lambda: self._runtime_actions.request_exit(stop_dpi=False, farewell=False))
 
     def _on_task_restart_dpi(self) -> None:
         if self._shutting_down:

@@ -15,6 +15,9 @@ from PyQt6.QtWidgets import QApplication, QWidget
 
 from app.feature_facades.updater import UpdaterFeature
 from app.page_names import PageName
+from cli.bus import CommandBus
+from cli.core_port import CliCore
+from cli.dispatcher import Dispatcher
 from updater.check.flow import CheckOutcome
 
 
@@ -44,8 +47,11 @@ class ServersPageAssemblyTests(unittest.TestCase):
             restart=Mock(),
             objects=SimpleNamespace(runtime_service=None),
         )
+        # the buttons of the page give commands, so the real command layer stands between the page and the services
+        ui_state = SimpleNamespace(post_to_ui_thread=lambda action: action())
+        core = CliCore(presets=None, profile=None, runtime=runtime_feature, ui_state=ui_state, updater=self.feature)
         kwargs = build_servers_page_kwargs(
-            commands=Mock(),
+            commands=CommandBus(Dispatcher(core)),
             page_name=PageName.SERVERS,
             runtime_feature=runtime_feature,
             updater_feature=self.feature,
@@ -66,8 +72,9 @@ class ServersPageAssemblyTests(unittest.TestCase):
             self.downloaded()
             on_stage("Запуск установщика…")
 
-        kwargs["check_service"]._run_check = run_check
-        kwargs["install_service"]._run_install = run_install
+        self.check_service = kwargs["check_service"]._service
+        self.check_service._run_check = run_check
+        kwargs["install_service"]._service._run_install = run_install
         # Страница стоит в окне программы: окно обновления ложится поверх него.
         self.host = QWidget()
         self.host.resize(1200, 800)
@@ -135,7 +142,7 @@ class ServersPageAssemblyTests(unittest.TestCase):
         self.assertFalse(self.page._dialog_wait_timer.isActive())
 
     def test_check_error_is_shown_as_error(self) -> None:
-        self.page._check_service._run_check = lambda *_args, **_kwargs: CheckOutcome(None, "Forgejo: нет ответа")
+        self.check_service._run_check = lambda *_args, **_kwargs: CheckOutcome(None, "Forgejo: нет ответа")
 
         self.page._request_check_updates()
 

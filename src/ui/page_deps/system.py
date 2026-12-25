@@ -12,7 +12,7 @@ from hosts.ui.hosts_commands import HostsCommands
 from orchestra.ui.orchestra_commands import OrchestraCommands
 from settings.ui.settings_commands import DpiSettingsCommands, ProgramSettingsCommands
 from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
-from ui.section_commands import BlockcheckCommands, FakesCommands, LogsCommands, PremiumCommands, UpdaterCommands
+from ui.section_commands import BlockcheckCommands, FakesCommands, LogsCommands, PremiumCommands, UpdaterCommands, UpdateServiceCommands
 from ui.page_deps.types import (
     CustomDnsServerPageDeps,
     DnsPageDeps,
@@ -21,7 +21,6 @@ from ui.page_deps.types import (
     SharingActivityPageDeps,
     HostsPageDeps,
     PremiumPageDeps,
-    UpdateRuntimeActions,
 )
 
 
@@ -153,16 +152,6 @@ def build_support_page_kwargs(*, page_name: PageName, external_actions_feature) 
     }
 
 
-def build_autostart_page_kwargs(*, page_name: PageName, autostart_feature, show_page, notify, ui_state_store) -> dict:
-    _ = page_name
-    return {
-        "autostart_feature": autostart_feature,
-        "open_dpi_settings": lambda: show_page(PageName.DPI_SETTINGS),
-        "notify": notify,
-        "ui_state_store": ui_state_store,
-    }
-
-
 def build_appearance_page_kwargs(
     *,
     page_name: PageName,
@@ -274,12 +263,7 @@ def build_servers_page_kwargs(
 ) -> dict:
     _ = page_name
     from updater.check.service import UpdateCheckService
-    from updater.download.service import UpdateInstallService
-
-    def _mark_runtime_stopped_after_update() -> None:
-        runtime_service = runtime_feature.objects.runtime_service
-        if runtime_service is not None:
-            runtime_service.mark_stopped(clear_error=True)
+    from updater.runtime_actions import build_update_runtime_actions
 
     def _create_changelog_link_open_worker(request_id: int, *, url: str, parent=None):
         return external_actions_feature.create_open_url_worker(
@@ -288,29 +272,16 @@ def build_servers_page_kwargs(
             parent=parent,
         )
 
-    runtime_actions = UpdateRuntimeActions(
-        is_any_running=runtime_feature.is_any_running,
-        # Остановки обновлятора идут из фоновых потоков, поэтому runtime-state
-        # (и UI-подписчиков) обновляет GUI-поток, а не фоновый поток.
-        shutdown_sync=runtime_feature.shutdown_sync_from_worker,
-        is_available=runtime_feature.is_available,
-        restart=runtime_feature.restart,
-        mark_stopped=_mark_runtime_stopped_after_update,
-        request_exit=request_exit,
-    )
+    # Сервисы получают только действия с DPI, а не весь runtime_feature.
+    runtime_actions = build_update_runtime_actions(runtime_feature, request_exit=request_exit)
 
     return {
         "updater_feature": UpdaterCommands(commands, updater_feature),
-        # Сервисы получают только действия с DPI, а не весь runtime_feature.
-        "check_service": UpdateCheckService(
-            updater_feature=updater_feature,
-            runtime_actions=runtime_actions,
+        "check_service": UpdateServiceCommands(
+            commands, UpdateCheckService(updater_feature=updater_feature, runtime_actions=runtime_actions), "update check"
         ),
-        "install_service": UpdateInstallService(
-            runtime_actions=runtime_actions,
-            # Вызывается из фонового потока установки: запись в настройки там допустима.
-            note_failure=updater_feature.note_auto_install_missed,
-        ),
+        # Установка в программе одна: её же начинает команда «update install» снаружи.
+        "install_service": UpdateServiceCommands(commands, updater_feature.install_service(runtime_actions), "update install"),
         "open_about": lambda: show_page(PageName.ABOUT, up=True),
         "open_activity": lambda: show_page(PageName.SHARING_ACTIVITY, allow_internal=True),
         "create_changelog_link_open_worker": _create_changelog_link_open_worker,
@@ -330,6 +301,9 @@ def build_blockcheck_page_kwargs(
     _ = page_name
     blockcheck_commands = BlockcheckCommands(commands, blockcheck_feature)
 
+    def _start_zapret() -> bool:
+        return blockcheck_commands.switch_engine(True)
+
     def _create_strategy_scan_worker(**kwargs):
         # Сканер выполняет pre/post-scan cleanup в своём QThread, поэтому получает
         # worker-вариант остановки: runtime-state и UI-подписчиков обновляет GUI-поток.
@@ -339,7 +313,7 @@ def build_blockcheck_page_kwargs(
         )
         # Подбор останавливает Zapret на время замеров. Если он работал,
         # окно запустит его снова, когда подбор закончится.
-        worker.set_runtime_restore(was_running=runtime_feature.is_running(), restore=runtime_feature.start)
+        worker.set_runtime_restore(was_running=runtime_feature.is_running(), restore=_start_zapret)
         return worker
 
     def _create_geo_sites_worker(request_id: int, *, parent=None):
@@ -360,7 +334,7 @@ def build_blockcheck_page_kwargs(
             return STRATEGY_ZAPRET_OTHER_METHOD
         if runtime_feature.is_running():
             return STRATEGY_ZAPRET_RESTARTING
-        return STRATEGY_ZAPRET_STARTED if runtime_feature.start() else STRATEGY_ZAPRET_FAILED
+        return STRATEGY_ZAPRET_STARTED if _start_zapret() else STRATEGY_ZAPRET_FAILED
 
     def _activate_preset(file_name: str) -> tuple[bool, str]:
         """Кнопка исправления видео в итоге: перейти на встроенный пресет Zapret 2.
@@ -392,9 +366,9 @@ def build_blockcheck_page_kwargs(
         # После «Применить» подбор ждёт запуска Zapret, чтобы проверить сайт через пресет.
         "zapret_is_running": runtime_feature.is_running,
         # Кнопка «Запустить Zapret» у проблем итога запускает выбранный способ запуска.
-        "start_zapret": runtime_feature.start,
+        "start_zapret": _start_zapret,
         # «С обходом и без»: Zapret выключается на вторую проверку и возвращается, как был.
-        "stop_zapret": runtime_feature.stop,
+        "stop_zapret": lambda: blockcheck_commands.switch_engine(False),
         # «Поймали провайдера на подмене DNS» → кнопка ведёт на «Настройка DNS».
         "open_dns_settings": (lambda: show_page(PageName.NETWORK)) if show_page is not None else None,
     }

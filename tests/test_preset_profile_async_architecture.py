@@ -3107,7 +3107,7 @@ class PresetProfileAsyncArchitectureTests(unittest.TestCase):
 
         self.assertIn("create_user_domain_action_worker", page_source)
         self.assertIn("create_user_domain_action_worker", feature_source)
-        self.assertIn("run_user_domain_action=run_user_domain_action or self.run_user_domain_action", feature_source)
+        self.assertIn("run_user_domain_action=self.run_user_domain_action", feature_source)
         self.assertIn("_run_user_domain_action", worker_source)
         self.assertNotIn("blockcheck.commands", worker_source)
         self.assertNotIn("blockcheck.page_runtime", worker_source)

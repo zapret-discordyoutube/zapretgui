@@ -123,6 +123,43 @@ def hosts(core, call: CommandCall) -> CommandResult:
     return CommandResult(str(getattr(result, "message", "") or ""), {"success": bool(getattr(result, "success", True))}, payload=result)
 
 
+def check(core, call: CommandCall) -> CommandResult:
+    """The whole diagnosis of the page: which way to Telegram works."""
+    port, progress = call.attachment or (core.telegram_proxy.get_proxy_manager().port or _state(core).port, None)
+    text = core.telegram_proxy.run_diagnostics(proxy_port=int(port), progress_callback=progress)
+    return CommandResult(text, {"port": int(port)}, payload=text)
+
+
+def check_cloudflare(core, call: CommandCall) -> CommandResult:
+    kind = call.text or "domain"
+    if kind not in ("domain", "worker"):
+        raise CommandFailed("telegram check-cloudflare domain или worker.", code=EXIT_USAGE)
+    state = _state(core) if call.attachment is None else None
+    domains, timeout = call.attachment or (state.cloudflare_worker_domains if kind == "worker" else state.cloudflare_domains, 6.0)
+    result = core.telegram_proxy.check_cloudflare_connectivity(kind, domains, timeout=timeout)
+    entries = [{"host": entry.host, "ok": bool(entry.ok), "error": str(entry.error or "")} for entry in result.entries]
+    lines = [result.summary(), *(f"  {'работает' if row['ok'] else 'не отвечает'}  {row['host']}  {row['error']}".rstrip() for row in entries)]
+    if not result.ok and not call.from_window:
+        raise CommandFailed("\n".join(lines), data={"kind": kind, "entries": entries})
+    return CommandResult("\n".join(lines), {"kind": kind, "entries": entries}, payload=result)
+
+
+def relay(core, call: CommandCall) -> CommandResult:
+    found = core.telegram_proxy.check_relay_reachable(timeout=float(call.attachment or 5.0))
+    text = f"Сервер Telegram отвечает за {found['ms']:.0f} мс." if found.get("reachable") else "Сервер Telegram не отвечает."
+    if not found.get("reachable") and not call.from_window:
+        raise CommandFailed(text, data=dict(found))
+    return CommandResult(text, dict(found), payload=found)
+
+
+def apply_upstream(core, _call: CommandCall) -> CommandResult:
+    """The outer proxy of the settings goes into the running one: the connections of Telegram are not dropped."""
+    proxy = core.telegram_proxy
+    if not proxy.get_proxy_manager().apply_upstream_config(proxy.build_upstream_config()):
+        raise CommandFailed("Внешний прокси не применён: Telegram Proxy не работает.")
+    return CommandResult("Внешний прокси применён без перезапуска.")
+
+
 COMMANDS = (
     Command(("telegram", "status"), "встроенный прокси для Telegram: работает ли, порт, режим", status),
     Command(("telegram", "start"), "запустить прокси для Telegram", start, flags=("--step",), changes=True),
@@ -130,6 +167,10 @@ COMMANDS = (
     Command(("telegram", "restart"), "перезапустить прокси для Telegram", restart, changes=True),
     Command(("telegram", "settings"), "настройки прокси (секрет и пароль не показываются)", list_settings),
     Command(("telegram", "set"), "изменить настройку прокси", set_setting, usage="<имя> <значение>", takes_words=True, changes=True, private_after=1),
+    Command(("telegram", "check"), "диагностика: каким путём Telegram открывается (до минуты)", check),
+    Command(("telegram", "check-cloudflare"), "отвечают ли домены Cloudflare из настроек", check_cloudflare, usage="[domain|worker]", takes_words=True),
+    Command(("telegram", "relay"), "отвечает ли сервер Telegram, к которому идёт прокси", relay),
+    Command(("telegram", "apply-upstream"), "применить внешний прокси из настроек без перезапуска", apply_upstream, changes=True),
     Command(("telegram", "toggle"), "включить или выключить прокси", toggle, hidden=True, changes=True),
     Command(("telegram", "hosts"), "имена Telegram в hosts", hosts, takes_words=True, hidden=True, changes=True),
 )

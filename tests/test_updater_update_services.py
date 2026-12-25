@@ -18,7 +18,7 @@ from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtWidgets import QApplication
 
 from app.feature_facades.updater import UpdaterFeature
-from ui.page_deps.types import UpdateRuntimeActions
+from updater.runtime_actions import UpdateRuntimeActions
 from updater.check.flow import CheckOutcome, run_update_check
 from updater.check.service import UpdateCheckService
 from updater.download import flow as download_flow

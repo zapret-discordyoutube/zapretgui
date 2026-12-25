@@ -253,6 +253,16 @@ def status(_core, _call: CommandCall) -> CommandResult:
     return CommandResult("\n".join(lines), {"running": data})
 
 
+def engine(core, call: CommandCall) -> CommandResult:
+    """Zapret on or off for the sake of a check. Unlike «start», it does not end the check that asks for it."""
+    if call.text not in ("on", "off"):
+        raise CommandFailed("check engine on или off.", code=EXIT_USAGE)
+    turn_on = call.text == "on"
+    if core.in_window_thread(core.runtime.start if turn_on else core.runtime.stop) is False:
+        raise CommandFailed("Zapret не запустился." if turn_on else "Zapret не выключился.")
+    return CommandResult("Zapret запускается." if turn_on else "Zapret останавливается.")
+
+
 def stop(_core, _call: CommandCall) -> CommandResult:
     stopped = running_checks.stop_all()
     return CommandResult("Проверка останавливается." if stopped else "Проверка не идёт.", {"stopped": stopped})
@@ -285,5 +295,6 @@ COMMANDS = (
             takes_words=True, changes=True, writes=True),
     Command(("check", "status"), "идёт ли проверка и на каком она шаге", status),
     Command(("check", "stop"), "остановить проверку или подбор", stop, changes=True),
+    Command(("check", "engine"), "переключить Zapret для проверки", engine, usage="on|off", takes_words=True, hidden=True, changes=True),
     Command(("check", "sites"), "свои сайты для проверки", sites, options=("--add", "--remove"), changes=True),
 )

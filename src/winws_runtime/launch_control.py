@@ -152,6 +152,10 @@ class LaunchControl(QObject):
     def exit_program(self, *, stop_dpi: bool) -> None:
         self._request_exit(stop_dpi=bool(stop_dpi))
 
+    def exit_for_update(self, *, stop_dpi: bool = False, farewell: bool = False) -> None:
+        """Файлы сейчас заменит установщик: без прощального экрана, обход уже остановлен."""
+        self._request_exit(stop_dpi=bool(stop_dpi), farewell=bool(farewell))
+
     # ---- ожидание готовности движка -----------------------------------
 
     def _runtime_available(self) -> bool:

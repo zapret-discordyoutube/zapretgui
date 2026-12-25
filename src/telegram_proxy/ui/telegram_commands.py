@@ -1,36 +1,45 @@
 """What the pages of Telegram Proxy press: commands (cli.commands.telegram).
 
-Starting, stopping, saving a setting and the hosts file are commands. The rest (the manager with its counters and signals, the
-texts, the checks) still comes straight from the core and stands in window_core_calls.txt.
+Starting, stopping, saving a setting, the checks and the hosts file are commands. The manager with its counters and signals and
+the texts are only read.
 """
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from cli.bus import payload_of
+from ui.section_commands import CommandAdapter
 
 
-class TelegramProxyCommands:
-    def __init__(self, commands, core) -> None:
-        self._commands = commands
-        self._core = core
+class TelegramProxyCommands(CommandAdapter):
+    def run_diagnostics(self, *, proxy_port: int, progress_callback=None) -> str:
+        return self._run("telegram check", attachment=(proxy_port, progress_callback))
 
-    def __getattr__(self, name: str):
-        return getattr(self._core, name)
+    def check_cloudflare_connectivity(self, kind: str, domains, *, timeout: float = 6.0):
+        return self._run("telegram check-cloudflare", kind, attachment=(domains, timeout))
+
+    def check_relay_reachable(self, *, timeout: float = 5.0) -> dict:
+        return self._run("telegram relay", attachment=timeout)
+
+    def create_upstream_apply_worker(self, *, manager, parent=None):
+        applied = SimpleNamespace(apply_upstream_config=lambda _config: self._bus.run("telegram apply-upstream").ok)
+        return self._core.create_upstream_apply_worker(manager=applied, parent=parent)
 
     def create_start_worker(self, *, manager=None, parent=None):
         # --step: the page remembers "enabled" itself, together with its other settings
-        return self._core.create_start_worker(start=lambda: self._commands.run("telegram start", flags=("--step",)).ok, parent=parent)
+        return self._core.create_start_worker(start=lambda: self._bus.run("telegram start", flags=("--step",)).ok, parent=parent)
 
     def create_stop_runtime_worker(self, *, manager=None, emit_status: bool = False, parent=None):
         flags = ("--step",) if emit_status else ("--step", "--quiet")
-        return self._core.create_stop_runtime_worker(stop=lambda: payload_of(self._commands.run("telegram stop", flags=flags)), parent=parent)
+        return self._core.create_stop_runtime_worker(stop=lambda: payload_of(self._bus.run("telegram stop", flags=flags)), parent=parent)
 
     def request_settings_save(self, action: str, **values) -> None:
-        payload_of(self._commands.peek("telegram set", attachment={"action": action, **values}))
+        payload_of(self._bus.peek("telegram set", attachment={"action": action, **values}))
 
     def create_hosts_worker(self, request_id: int, *, action: str, parent=None):
         return self._core.create_hosts_worker(
-            request_id, action=action, run_action=lambda word: payload_of(self._commands.run("telegram hosts", word)), parent=parent,
+            request_id, action=action, run_action=lambda word: payload_of(self._bus.run("telegram hosts", word)), parent=parent,
         )
 
 
