@@ -94,8 +94,25 @@ def test_windows_ending_the_session_is_not_a_death(monkeypatch):
     assert sent == [] and not any("закрылся сам" in line for line in runner.emitted)
 
 
+def test_windows_closes_the_engine_a_moment_before_it_says_the_session_ends(monkeypatch):
+    # 22.0.1.103–108: every switch-off of a computer was a warning «закрыла система или другая программа»
+    import utils.session_end as session_end
+
+    monkeypatch.setattr(session_end, "_ending", threading.Event())
+    runner = _runner()
+    process = _Proc(code=session_end.TERMINATED_BY_SYSTEM)
+    runner.running_process = process
+    threading.Timer(0.2, session_end.mark_ending).start()
+    runner._engine_died(process)
+    assert not runner.started.is_set() and not any("закрыла" in line for line in runner.emitted)
+
+
 def test_closed_by_the_system_is_restarted_without_a_report(monkeypatch):
     import utils.session_end as session_end
+
+    import orchestra.orchestra_runner as orchestra_runner
+
+    monkeypatch.setattr(orchestra_runner, "_SESSION_END_WAIT_S", 0.05)
 
     monkeypatch.setattr(time, "sleep", lambda s: None)
     monkeypatch.setattr(session_end, "_ending", threading.Event())

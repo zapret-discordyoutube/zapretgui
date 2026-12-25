@@ -73,6 +73,9 @@ def _driver_still_busy(exit_code, output) -> bool:
 
 
 
+# сколько ждать от Windows слов «сеанс завершается», когда движок уже закрыт: в отчётах — до секунды
+_SESSION_END_WAIT_S = 1.5
+
 # жалобы самого winws2 идут в базу отчётов (reports.issues). «desync ERROR» стоит следом за строкой с причиной и её не
 # называет, «orchestra: {…}» — события, а не слова
 _ENGINE_COMPLAINT = re.compile(r"(?i)^(?!orchestra: \{)(?!\(nonfatal\))(?!desync ERROR\. passing)(?=.*\b(?:error|failed|fatal|cannot|could not|unable|invalid|out of memory|no space)\b)")
@@ -1293,12 +1296,12 @@ class OrchestraRunner:
         code = process.poll()
         from utils.session_end import TERMINATED_BY_SYSTEM, is_ending
 
-        if is_ending() or getattr(self, "_stopping", False):
+        # выключение компьютера: до 22.0.1.110 каждое писалось тревогой «закрыла система или другая программа» (247 человек)
+        if is_ending(_SESSION_END_WAIT_S if code == TERMINATED_BY_SYSTEM else 0.0) or getattr(self, "_stopping", False):
             log(f"Движок обхода остановлен вместе с сеансом Windows (код {code})", "INFO")
             return
         if code == TERMINATED_BY_SYSTEM:
-            # движок закрыла система или другая программа: так Windows закрывает процессы при выходе из сеанса,
-            # и отметка «сеанс завершается» может прийти на миг позже. Обход всё равно поднимается снова
+            # сеанс не кончается: движок закрыла другая программа. Обход поднимается снова
             log(f"Движок обхода закрыла система или другая программа (код {code}) — запускаю его снова", "WARNING")
             self._emit("[WARNING] Движок обхода закрыла система или другая программа — запускаю его снова")
             self._schedule_revive(process)
