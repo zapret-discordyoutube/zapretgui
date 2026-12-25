@@ -350,6 +350,37 @@ def test_the_orchestrator_keeps_the_decisions_of_a_person(program) -> None:
     assert program.call("orchestra", "skip", "add", "example.org")["code"] == 1
     assert program.call("orchestra", "skip", "remove", "example.org")["ok"]
 
+    before = program.call("orchestra", "settings")["data"]["settings"]
+    assert program.call("orchestra", "rules", "4", "5")["ok"] and program.call("orchestra", "rules", "0", "x")["code"] == 2
+    assert program.call("orchestra", "programs", "skip", "game.exe")["ok"] and program.call("orchestra", "programs", "only")["code"] == 2
+    assert program.call("orchestra", "debug", "on")["ok"] and program.call("orchestra", "debug", "maybe")["code"] == 2
+    now = program.call("orchestra", "settings")["data"]["settings"]
+    assert (now["lock_successes"], now["unlock_fails"], now["programs_mode"], now["programs"], now["debug_log"]) == (4, 5, "skip", ["game.exe"], True)
+    assert program.call("orchestra", "programs", "off")["ok"] and program.call("orchestra", "debug", "off")["ok"]
+    assert program.call("orchestra", "settings")["data"]["settings"]["debug_log"] is False
+    assert program.call("orchestra", "rules", str(before["lock_successes"]), str(before["unlock_fails"]))["ok"]
+    assert program.call("orchestra", "stats", "example.org", "tls")["data"]["stats"] == []
+    assert program.call("orchestra", "logs")["ok"] and program.call("orchestra", "log", "absent")["code"] == 1
+    assert program.call("orchestra", "delete-log", "absent")["code"] == 1 and program.call("orchestra", "receive-knowledge")["code"] == 2
+
+
+def test_the_folders_of_the_lists_and_the_past_checks(program) -> None:
+    preset = program.call("preset", "current")["data"]["preset"]
+    for section, item in (("preset", preset), ("profile", "Twitch")):
+        def _names(section=section) -> list[str]:
+            return [row["name"] for row in program.call(section, "folder")["data"]["folders"]]
+
+        before = _names()
+        assert program.call(section, "folder", "new", "E2E папка")["ok"] and "E2E папка" in _names()
+        assert program.call(section, "folder", "put", item, "--folder", "E2E папка")["data"]["moved"] is True
+        assert program.call(section, "folder", "rename", "E2E папка", "--to", "E2E другая")["ok"]
+        assert program.call(section, "folder", "delete", "E2E другая")["ok"] and _names() == before
+        assert program.call(section, "folder", "put", item, "--folder", "нет такой")["code"] == 1
+    for kind in ("sites", "domain", "dns", "servers"):
+        assert program.call("check", "past", kind)["ok"]
+    assert program.call("check", "past", "nothing")["code"] == 2 and program.call("check", "past", "sites", "999")["code"] == 1
+    assert program.call("update", "sharing")["ok"]
+
 
 def test_ten_callers_at_once_all_get_their_answer(program) -> None:
     with ThreadPoolExecutor(10) as pool:

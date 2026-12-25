@@ -268,6 +268,16 @@ def test_a_command_that_needs_an_object_of_a_page_is_refused_from_outside() -> N
         assert _outside(bus, *command.path)["code"] == 2, command.name
 
 
+def test_every_edit_of_a_page_can_be_said_in_words() -> None:
+    from cli.catalog import help_rows
+    from cli.commands.edits import IN_WORDS, PRESET_EDITS, PROFILE_EDITS
+
+    known = {command.name for command in help_rows()}
+    for section, edits in (("profile", PROFILE_EDITS), ("preset", PRESET_EDITS)):
+        assert set(IN_WORDS[section]) == set(edits)
+        assert {word for word in IN_WORDS[section].values() if word} <= known
+
+
 def test_every_visible_command_is_told_in_the_help_only_once() -> None:
     from cli.catalog import COMMANDS
 

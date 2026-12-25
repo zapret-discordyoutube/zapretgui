@@ -291,6 +291,50 @@ def sites(core, call: CommandCall) -> CommandResult:
     return CommandResult("\n".join(names) or "Своих сайтов в проверке нет.", {"sites": names})
 
 
+PAST = {
+    "sites": ("check_history", "проверка сайтов"), "domain": ("domain_history", "проверка сайта"),
+    "dns": ("dns_history", "подмена DNS"), "servers": ("servers_history", "DNS-серверы"),
+}
+
+
+def past(core, call: CommandCall) -> CommandResult:
+    """The past checks of the page, newest first; with a number, the whole report of one of them."""
+    from diagnostics.history import history_rows
+
+    kind, number = (*call.words, "", "")[:2] if call.words else ("sites", "")
+    if kind not in PAST or len(call.words) > 2 or (number and not (number.isascii() and number.isdigit())):
+        raise CommandFailed(f"check past {'|'.join(PAST)} [номер].", code=EXIT_USAGE)
+    runs = list(reversed(getattr(core.blockcheck.load_page_initial_state(), PAST[kind][0])))
+    if not number:
+        rows = [{"number": index, "level": level, "check": title, "result": headline} for index, (level, title, headline) in enumerate(history_rows(reversed(runs)), 1)]
+        return CommandResult("\n".join(f"{row['number']}. {row['check']}: {row['result']}" for row in rows) or "Прошлых проверок нет.", {"kind": kind, "checks": rows})
+    if not 1 <= int(number) <= len(runs):
+        raise CommandFailed(f"Есть проверки с 1 по {len(runs)}." if runs else "Прошлых проверок нет.")
+    file = runs[int(number) - 1].get("log_file")
+    text, report = _past_report(core, kind, file)
+    if not text and not report:
+        raise CommandFailed("Отчёт этой проверки уже удалён.")
+    return CommandResult(text or "Отчёт в --json.", {"kind": kind, "report": report})
+
+
+def _past_report(core, kind: str, file) -> tuple[str, Any]:
+    from utils.dataclass_json import to_plain
+
+    if kind == "sites":
+        report = core.blockcheck.load_past_blockcheck_report(file) or {}
+        sites = [f"{'открывается' if item.get('opens') else 'не открывается'}  {item.get('title') or item.get('name') or ''}" for item in report.get("services") or ()]
+        problems = [str(item.get("title") or item.get("text") or "") for item in report.get("problems") or ()]
+        return "\n".join([*problems, *sites]), report
+    if kind == "domain":
+        return core.dns.load_past_domain_lookup(file), to_plain(core.dns.load_past_domain_lookup_report(file))
+    if kind == "dns":
+        return core.dns.load_past_dns_check_text(file), core.dns.load_past_dns_check_report(file)
+    from dns.server_check_plans import build_text_report
+
+    report = core.dns.load_past_server_check_report(file)
+    return (build_text_report(report) if report is not None else ""), to_plain(report)
+
+
 def note_video_fix(_core, call: CommandCall) -> CommandResult:
     """What was tried for the video of YouTube: the next check compares and says whether it helped."""
     from diagnostics import video_fix_journal
@@ -312,5 +356,6 @@ COMMANDS = (
     Command(("check", "status"), "идёт ли проверка и на каком она шаге", status),
     Command(("check", "stop"), "остановить проверку или подбор", stop, changes=True),
     Command(("check", "engine"), "переключить Zapret для проверки", engine, usage="on|off", takes_words=True, hidden=True, changes=True),
+    Command(("check", "past"), "прошлые проверки и их отчёты: sites, domain, dns, servers", past, usage="[вид] [номер]", takes_words=True),
     Command(("check", "sites"), "свои сайты для проверки", sites, options=("--add", "--remove"), changes=True),
 )

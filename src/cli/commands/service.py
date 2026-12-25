@@ -252,6 +252,21 @@ def update_skip(core, call: CommandCall) -> CommandResult:
     return CommandResult(f"Версия {call.text} больше не предлагается." if call.text else "Пропуск версии снят.", {"skipped_version": call.text})
 
 
+def sharing(core, _call: CommandCall) -> CommandResult:
+    """Who takes the updates from this computer and from whom it takes them."""
+    from utils.dataclass_json import to_plain
+    from zapret_update import share_activity_view as view
+
+    def _words(_key: str, default: str) -> str:
+        return default
+
+    snapshot = core.updater.sharing_activity()
+    lines = view.status_lines(snapshot, _words)
+    if snapshot.get("available"):
+        lines += [view.summary_text(snapshot["summary"], _words), *("  ".join(view.row_texts(event, _words)) for event in snapshot["events"])]
+    return CommandResult("\n".join(lines), to_plain(snapshot))
+
+
 def sharing_clear(core, _call: CommandCall) -> CommandResult:
     core.updater.clear_sharing_activity()
     return CommandResult("История раздачи обновлений очищена.")
@@ -273,6 +288,7 @@ COMMANDS = (
             support_prepare, flags=("--check",), changes=True),
     Command(("update", "set"), "auto, share-lan или share-internet: on или off", update_switch, usage="<имя> <on|off>", takes_words=True, changes=True),
     Command(("update", "skip"), "не предлагать эту версию (без версии: снять пропуск)", update_skip, usage="[версия]", takes_words=True, changes=True),
+    Command(("update", "sharing"), "раздача обновлений: кто брал их у вас и у кого брали вы", sharing),
     Command(("update", "clear-sharing"), "очистить историю раздачи обновлений", sharing_clear, changes=True),
     Command(("update", "news"), "что изменилось в версии (без номера: в этой)", update_news, usage="[версия]", takes_words=True),
     Command(("update", "note-attempt"), "попытка автоустановки", note_attempt, takes_words=True, hidden=True, window_only=True, changes=True),

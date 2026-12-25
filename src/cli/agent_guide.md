@@ -57,7 +57,7 @@ exe\zapret-cli.exe log 100
 - `status` отвечает и тогда, когда окно зависло: `data.window_answers` будет `false`.
 - `stop` выключает обход блокировок, `exit` закрывает программу: без просьбы человека их не давайте.
 - `profile delete`, `profile forget`, `preset delete`, `preset reset`, `preset reset-all` и `preset write` нельзя отменить. Перед опытами сделайте копию: `preset copy <имя>`.
-- `orchestra clear-learned` стирает всё, что оркестратор подобрал сам: только по просьбе человека.
+- `orchestra clear-learned` и `orchestra clear-logs` стирают всё, что оркестратор подобрал сам: только по просьбе человека.
 - `check run` (что блокирует провайдер) и `check find <сайт>` (подбор стратегии) идут минутами. Ход виден в `check status`,
   остановить их: `check stop` из другой консоли. На время подбора обход выключается, потом включается снова, если работал.
 - `check find` ничего не записывает. Найденное записывает в пресет `check apply`, или сразу `check find <сайт> --apply`.

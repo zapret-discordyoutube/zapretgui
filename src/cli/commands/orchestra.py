@@ -33,7 +33,7 @@ def _read(method: str, key: str, line):
     return _run
 
 
-def _act(method: str, usage: str, count: int, done: str, *, refusal: str = ""):
+def _act(method: str, usage: str, count: int, done: str, *, refusal: str = "", read=tuple):
     """A command that decides: ``count`` words for the service, the last one may have spaces.
 
     The service answers "was the engine restarted for this": False means the change waits for the next start. Only where
@@ -47,6 +47,10 @@ def _act(method: str, usage: str, count: int, done: str, *, refusal: str = ""):
             if len(call.words) < count:
                 raise CommandFailed(usage, code=EXIT_USAGE)
             args = (*call.words[: count - 1], " ".join(call.words[count - 1 :])) if count else ()
+            try:
+                args = tuple(read(args))
+            except ValueError as exc:
+                raise CommandFailed(usage, code=EXIT_USAGE) from exc
         try:
             value = getattr(_service(core), method)(*args)
         except ValueError as exc:
@@ -66,6 +70,56 @@ def _fields(row) -> str:
     return "  ".join(str(value) for value in plain.values() if value not in ("", None, [], {}))
 
 
+def _two_numbers(args) -> tuple[int, int]:
+    lock, unlock = (int(arg) for arg in args)
+    if not (1 <= lock <= 10 and 1 <= unlock <= 10):
+        raise ValueError
+    return lock, unlock
+
+
+def _on_off(args) -> tuple[bool]:
+    return ({"on": True, "off": False}[args[0].casefold()],) if args[0].casefold() in {"on", "off"} else _wrong()
+
+
+def _wrong():
+    raise ValueError
+
+
+def _set_programs(core, call: CommandCall) -> CommandResult:
+    """only: the bypass works for these programs; skip: for all but these; off: for all."""
+    if call.attachment is not None:
+        mode, programs = call.attachment
+    else:
+        mode, *names = call.words or ("",)
+        programs = [name for word in names for name in word.split(",") if name]
+        if mode not in {"only", "skip", "off"} or bool(programs) == (mode == "off"):
+            raise CommandFailed(f"orchestra programs {_PROGRAMS}.", code=EXIT_USAGE)
+    value = _service(core).set_programs(mode, programs)
+    return CommandResult("Правило программ записано." + ("" if value else " Подействует при следующем запуске оркестратора."), {"mode": mode, "programs": list(programs)}, payload=value)
+
+
+def _transfer(method: str, usage: str, told):
+    """The knowledge for another computer: a refusal of the server is an answer, not a failure of the program."""
+
+    def _run(core, call: CommandCall) -> CommandResult:
+        from orchestra.knowledge_transfer import TransferError
+
+        args = tuple(call.attachment) if call.attachment is not None else call.words
+        if call.attachment is None and len(args) != (1 if usage else 0):
+            raise CommandFailed(f"orchestra {method.replace('_', '-')} {usage}".rstrip(), code=EXIT_USAGE)
+        try:
+            value = getattr(_service(core), method)(*args)
+        except TransferError as exc:
+            if call.from_window:
+                raise
+            raise CommandFailed(str(exc), data={"reason": exc.reason}) from exc
+        return CommandResult(told(value), _plain(value), payload=value)
+
+    return _run
+
+
+_PROGRAMS = "only|skip ИМЯ.exe,ИМЯ.exe или off"
+_RULES = "<удач до закрепления 1-10> <неудач до снятия 1-10>"
 _POOL = "<сайт> <пул: tls, quic, udp …> <стратегия>"
 # method of the service -> the command (the pages use this table too: orchestra.ui.orchestra_commands)
 BY_METHOD = {
@@ -73,8 +127,8 @@ BY_METHOD = {
     "pool_strategies": "orchestra strategies", "strategy_stats": "orchestra stats", "logs": "orchestra logs", "log_text": "orchestra log",
     "pin": "orchestra pin", "unpin": "orchestra unpin", "ban": "orchestra ban", "unban": "orchestra unban", "forget": "orchestra forget",
     "clear_learned": "orchestra clear-learned", "clear_bans": "orchestra clear-bans", "whitelist_add": "orchestra skip add",
-    "whitelist_remove": "orchestra skip remove", "set_rules": "orchestra set-rules", "set_programs": "orchestra set-programs",
-    "set_debug_log": "orchestra set-debug", "send_knowledge": "orchestra send-knowledge", "receive_knowledge": "orchestra receive-knowledge",
+    "whitelist_remove": "orchestra skip remove", "set_rules": "orchestra rules", "set_programs": "orchestra programs",
+    "set_debug_log": "orchestra debug", "send_knowledge": "orchestra send-knowledge", "receive_knowledge": "orchestra receive-knowledge",
     "delete_log": "orchestra delete-log", "clear_logs": "orchestra clear-logs",
     "open_logs_folder": "orchestra open-logs",
 }
@@ -86,6 +140,25 @@ def _strategies(core, call: CommandCall) -> CommandResult:
         raise CommandFailed("orchestra strategies <пул: tls, quic, udp …>.", code=EXIT_USAGE)
     value = _service(core).pool_strategies(*args)
     return CommandResult("\n".join(f"{item[0]}  {item[1]}" for item in value), {"strategies": _plain(value)}, payload=value)
+
+
+def _stats(core, call: CommandCall) -> CommandResult:
+    args = tuple(call.attachment or call.words)
+    if len(args) != 2:
+        raise CommandFailed("orchestra stats <сайт> <пул: tls, quic, udp …>.", code=EXIT_USAGE)
+    rows = _service(core).strategy_stats(*args)
+    plain = [{"strategy": name, "successes": good, "failures": bad} for name, good, bad in rows]
+    return CommandResult("\n".join(f"{name}  удач {good}, неудач {bad}" for name, good, bad in rows) or "Для этого сайта ничего не пробовали.", {"stats": plain}, payload=rows)
+
+
+def _log(core, call: CommandCall) -> CommandResult:
+    name = call.attachment[0] if call.attachment else call.text
+    if not name:
+        raise CommandFailed("orchestra log <имя>, список: orchestra logs.", code=EXIT_USAGE)
+    text = _service(core).log_text(name)
+    if not text and not call.from_window:
+        raise CommandFailed(f"Журнала «{name}» нет или он пуст.")
+    return CommandResult(text, {"name": name, "text": text}, payload=text)
 
 
 def _command(words: str, summary: str, run, *, usage: str = "", changes: bool = False, hidden: bool = False) -> Command:
@@ -107,16 +180,15 @@ COMMANDS = (
     _command("skip remove", "вернуть сайту обход", _act("whitelist_remove", "orchestra skip remove <сайт>", 1, "Сайт убран.", refusal="Сайт не убран: в вашем списке его нет."), usage="<сайт>", changes=True),
     _command("clear-learned", "забыть всё найденное", _act("clear_learned", "", 0, "Всё найденное забыто."), changes=True),
     _command("clear-bans", "снять все запреты", _act("clear_bans", "", 0, "Запреты сняты."), changes=True),
-    # for the pages only
-    _command("stats", "удачи стратегий", _read("strategy_stats", "stats", _fields), hidden=True),
-    _command("logs", "журналы", _read("logs", "logs", _fields), hidden=True),
-    _command("log", "журнал", _read("log_text", "text", str), hidden=True),
-    _command("set-rules", "правила", _act("set_rules", "", 2, ""), hidden=True, changes=True),
-    _command("set-programs", "программы", _act("set_programs", "", 2, ""), hidden=True, changes=True),
-    _command("set-debug", "подробный журнал", _act("set_debug_log", "", 1, ""), hidden=True, changes=True),
-    _command("send-knowledge", "передать знания", _act("send_knowledge", "", 0, ""), hidden=True, changes=True),
-    _command("receive-knowledge", "принять знания", _act("receive_knowledge", "", 1, ""), hidden=True, changes=True),
-    _command("delete-log", "удалить журнал", _act("delete_log", "", 1, ""), hidden=True, changes=True),
+    _command("rules", "когда закреплять стратегию и когда снимать", _act("set_rules", f"orchestra rules {_RULES}", 2, "Правила записаны.", read=_two_numbers), usage=_RULES, changes=True),
+    _command("programs", "для каких программ работает оркестратор", _set_programs, usage=_PROGRAMS, changes=True),
+    _command("debug", "подробный журнал движка", _act("set_debug_log", "orchestra debug on|off", 1, "Записано.", read=_on_off), usage="on|off", changes=True),
+    _command("stats", "какие стратегии пробовали для сайта: удачи и неудачи", _stats, usage="<сайт> <пул>"),
+    _command("logs", "журналы оркестратора", _read("logs", "logs", lambda row: f"{'*' if row.get('is_current') else ' '} {row['id']}  {row['size_str']}")),
+    _command("log", "журнал по его имени из orchestra logs", _log, usage="<имя>"),
     _command("open-logs", "папка журналов оркестратора", _act("open_logs_folder", "", 0, "Папка открыта."), changes=True),
-    _command("clear-logs", "удалить журналы", _act("clear_logs", "", 0, ""), hidden=True, changes=True),
+    _command("delete-log", "удалить журнал", _act("delete_log", "orchestra delete-log <имя>", 1, "Журнал удалён.", refusal="Такого журнала нет, или он сейчас пишется."), usage="<имя>", changes=True),
+    _command("clear-logs", "удалить все журналы оркестратора", _act("clear_logs", "", 0, "Журналы удалены."), changes=True),
+    _command("send-knowledge", "передать найденное на другой компьютер: выдаёт код", _transfer("send_knowledge", "", lambda sent: f"Код для другого компьютера: {sent.code}. Сайтов: {sent.sites}, код действует {sent.seconds_left // 60} мин."), changes=True),
+    _command("receive-knowledge", "принять найденное на другом компьютере", _transfer("receive_knowledge", "<код>", lambda got: f"Принято сайтов: {got.sites}, новых: {got.added}."), usage="<код>", changes=True),
 )
