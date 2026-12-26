@@ -1081,7 +1081,9 @@ class OrchestraRunner:
         self.debug_log_path = self._generate_log_path(self.current_log_id)
         self._cleanup_old_logs()
 
-        self.stop_event.clear()
+        # своё событие у каждого запуска: чтение прошлого запуска, застрявшее на занятом диске дольше ожидания, после clear()
+        # не узнало бы об остановке, и каждая строка журнала писалась бы дважды
+        self.stop_event = threading.Event()
         self._startup_signal = threading.Event()
         self._startup_ready = False
         with self._events_lock:
@@ -1365,12 +1367,13 @@ class OrchestraRunner:
     _PICTURE_EVERY_S = 300.0
 
     def _read_events(self):
+        stop = self.stop_event
         tail = EventTail(self.events_path)
         started = last_picture = time.time()
         disk_use = DiskUse()
         disk_use.start(int(getattr(self.running_process, "pid", 0) or 0))
         while True:
-            stopping = self.stop_event.wait(_EVENTS_POLL_SEC)
+            stopping = stop.wait(_EVENTS_POLL_SEC)
             for event in tail.read():
                 self._take_event(event)
             now = time.time()

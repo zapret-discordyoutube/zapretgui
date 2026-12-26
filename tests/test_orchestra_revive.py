@@ -141,3 +141,37 @@ def test_closed_by_the_system_is_restarted_without_a_report(monkeypatch):
     runner._engine_died(process)
     assert runner.started.wait(2)
     assert sent == [] and any("закрыла система" in line for line in runner.emitted)
+
+
+def test_the_reader_of_the_last_start_ends_even_when_the_next_start_did_not_wait_for_it(monkeypatch, tmp_path):
+    """A busy disk held the reader longer than _stop_readers waits: the next start gave it a cleared event, and two readers wrote
+    every line of the journal twice."""
+    import threading
+
+    import orchestra.orchestra_runner as module
+
+    runner = module.OrchestraRunner.__new__(module.OrchestraRunner)
+    held, go = threading.Event(), threading.Event()
+    runner.events_path = str(tmp_path / "events.jsonl")
+    runner.running_process = None
+    runner.stop_event = threading.Event()
+    runner._write_picture = lambda **_kw: None
+    runner._write_session_log = lambda _line: None
+
+    def flush(close=False):
+        held.set()
+        go.wait(5)
+
+    runner._flush_session_log = flush
+    monkeypatch.setattr(module, "_EVENTS_POLL_SEC", 0.01)
+    monkeypatch.setattr(module, "_READER_JOIN_TIMEOUT_SEC", 0.05)
+    reader = runner.events_thread = threading.Thread(target=runner._read_events, daemon=True)
+    runner.output_thread = None
+    reader.start()
+    assert held.wait(5)
+    runner._stop_readers()  # gives up waiting
+    assert reader.is_alive()
+    runner.stop_event = threading.Event()  # what _start does
+    go.set()
+    reader.join(5)
+    assert not reader.is_alive()

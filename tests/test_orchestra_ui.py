@@ -1248,6 +1248,10 @@ def test_a_heavy_transfer_past_the_engine_is_said_in_words():
     line = feed_line(event, COLORS, FEED_KINDS)
     assert line.short == "мимо движка" and "87.250.250.1" in line.details
 
+    # только входящая половина адреса (движок .125): обход на месте, это не «сайт работает без обхода»
+    half = format_event({**event, "half": 1})
+    assert "🚀 DIRECT" in half and "обход работает" in half and "без обхода" not in half and parse_log_line(half)["ev"] == "direct"
+
     off = format_event({"t": 0, "ev": "direct_off", "pool": "", "host": "", "strategy": "", "n": 0, "code": "0x0"})
     assert "DIRECT OFF" in off and "ещё одной программой" in off
     assert "0x80320009" in format_event({"t": 0, "ev": "direct_off", "code": "0x80320009"})
