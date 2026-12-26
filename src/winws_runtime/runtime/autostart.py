@@ -84,6 +84,12 @@ def start_dpi_autostart(
         # Автозапуск выключен, но монитор мог ещё не заметить движок от прежней версии: смотрим сами, иначе
         # он так и работал бы со старыми файлами.
         def _decide(left_running: bool) -> None:
+            phase = _current_phase(runtime_feature)
+            if phase in {"starting", "stopping"} or (phase == "running" and not left_running):
+                # «Запустить» нажали, пока шла эта проверка: состояние «остановлен» спорило бы с настоящим запуском
+                # (win10 2026-12-26: команда start ответила «не запустился», а обход через две секунды заработал).
+                log(f"Автозапуск DPI отключён, но обход уже включили вручную ({phase})", "INFO")
+                return
             if left_running:
                 _adopt_leftover_engine(runtime_feature, runtime_snapshot, launch_method)
                 return
@@ -107,6 +113,10 @@ def start_dpi_autostart(
         launch_method=resolved_method,
         _startup_autostart=True,
     )
+
+
+def _current_phase(runtime_feature) -> str:
+    return str(getattr(runtime_feature.objects.runtime_service.snapshot(), "phase", "") or "").strip().lower()
 
 
 def _own_engine_left_running() -> bool:

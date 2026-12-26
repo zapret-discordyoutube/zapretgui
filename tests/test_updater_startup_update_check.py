@@ -40,13 +40,13 @@ class StartupUpdateCheckTests(unittest.TestCase):
             item.start()
             self.addCleanup(item.stop)
 
-    def _check(self, lookup: ReleaseLookup, *, now: float = NOW, signalled: bool = False) -> dict:
+    def _check(self, lookup: ReleaseLookup, *, now: float = NOW, signalled: bool = False, asked: bool = False) -> dict:
         def fake_lookup(channel: str) -> ReleaseLookup:
             self.lookups.append(channel)
             return lookup
 
         with patch("updater.release.resolver.lookup_latest_release", side_effect=fake_lookup):
-            return startup_update_check.check_for_update_sync(now=now, signalled=signalled)
+            return startup_update_check.check_for_update_sync(now=now, signalled=signalled, asked=asked)
 
     def test_failed_check_reports_error_and_does_not_pause_next_launch(self) -> None:
         failed = self._check(ReleaseLookup(None, "Не удалось узнать новейшую версию"))
@@ -82,6 +82,13 @@ class StartupUpdateCheckTests(unittest.TestCase):
 
         self.assertTrue(signalled["has_update"])
         self.assertEqual(self.lookups, ["dev", "dev"])
+
+    def test_a_person_who_asks_gets_a_fresh_answer_despite_the_pause(self) -> None:
+        self._check(ReleaseLookup({"version": "21.1.5.79"}))
+        asked = self._check(ReleaseLookup({"version": "21.1.5.80"}), now=NOW + 60, asked=True)
+
+        self.assertTrue(asked["has_update"])
+        self.assertFalse(asked["auto_install"])  # the command decides itself what to do with the find
 
     def test_pause_is_short(self) -> None:
         self._check(ReleaseLookup({"version": "21.1.5.79"}))

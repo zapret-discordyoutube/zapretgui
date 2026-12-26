@@ -160,10 +160,10 @@ def mark_update_app_ready(version: str) -> bool:
     return bool(_mark(version))
 
 
-def run_startup_update_check(*, signalled: bool = False) -> dict:
+def run_startup_update_check(*, signalled: bool = False, asked: bool = False) -> dict:
     from updater.startup_update_check import check_for_update_sync
 
-    return check_for_update_sync(signalled=bool(signalled))
+    return check_for_update_sync(signalled=bool(signalled), asked=bool(asked))
 
 
 def create_release_watcher(*, on_release, on_queued, on_revoked=None, is_bypass_running=None):

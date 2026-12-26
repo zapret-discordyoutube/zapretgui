@@ -61,6 +61,31 @@ class StartupAutostartTests(unittest.TestCase):
         )
         presets_feature.refresh_launch_summary_in_store.assert_not_called()
 
+    def test_a_start_given_in_the_first_second_is_not_called_stopped(self) -> None:
+        """Autostart is off, «Запустить» comes while the program looks for a left engine (win10, 2026-12-26)."""
+        from winws_runtime.runtime.autostart import start_dpi_autostart
+
+        def run(phase_after: str, *, left_running: bool):
+            now = SimpleNamespace(phase="stopped", running=False, launch_method="orchestra")
+            service = SimpleNamespace(snapshot=lambda: now, mark_stopped=Mock())
+            launch = SimpleNamespace(start_dpi_async=Mock())
+            feature = SimpleNamespace(objects=SimpleNamespace(runtime_service=service, launch_runtime=launch))
+
+            def probe(decide) -> None:
+                now.phase = phase_after
+                decide(left_running)
+
+            start_dpi_autostart(
+                SimpleNamespace(dpi_autostart_initiated=False), runtime_feature=feature, ui_state=object(), launch_method="orchestra", probe=probe,
+            )
+            return service.mark_stopped.called, launch.start_dpi_async.called
+
+        self.assertEqual(run("starting", left_running=False), (False, False))
+        self.assertEqual(run("starting", left_running=True), (False, False))  # the engine of that very start, not a left one
+        self.assertEqual(run("running", left_running=False), (False, False))
+        self.assertEqual(run("stopped", left_running=False), (True, False))
+        self.assertEqual(run("stopped", left_running=True), (False, True))
+
     def test_start_flow_defers_request_preparation_to_worker(self) -> None:
         from winws_runtime.runtime import start_flow
 

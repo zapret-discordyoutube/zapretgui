@@ -32,6 +32,12 @@ def _windows_desktop_platform():
 
 
 class StartupRuntimeSetupTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # the watch of the spare DNS has its own tests (test_dns_spare); the stand-in windows here cannot carry it
+        watch = patch("main.post_startup.install_dns_spare_watch")
+        watch.start()
+        self.addCleanup(watch.stop)
+
     def test_post_interactive_startup_steps_have_no_fixed_gap(self) -> None:
         from main import startup_coordinator
 

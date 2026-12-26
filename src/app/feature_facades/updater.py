@@ -154,8 +154,8 @@ class UpdaterFeature:
     def repair_installation(self, report=None, *, allow_download: bool = True):
         return self._commands().repair_installation(report, allow_download=bool(allow_download))
 
-    def run_startup_update_check(self, *, signalled: bool = False) -> dict:
-        return self._commands().run_startup_update_check(signalled=bool(signalled))
+    def run_startup_update_check(self, *, signalled: bool = False, asked: bool = False) -> dict:
+        return self._commands().run_startup_update_check(signalled=bool(signalled), asked=bool(asked))
 
     def create_release_watcher(self, *, on_release, on_queued, on_revoked=None, is_bypass_running=None):
         """Слушатель очереди обновлений на сервере; все вызовы приходят из фона.

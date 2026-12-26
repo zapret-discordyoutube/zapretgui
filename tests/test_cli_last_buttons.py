@@ -145,7 +145,7 @@ def _updater(installer, *, has_update: bool = True):
     remembered: list = []
     return SimpleNamespace(
         begin_update_check=lambda *, source: 1, finish_update_check=lambda *_a, **_k: True,
-        run_startup_update_check=lambda: {"has_update": has_update, "version": "22.9.9.9", "release_history": ({"version": "22.9.9.9"},), "error": None},
+        run_startup_update_check=lambda *, asked: {"has_update": has_update, "version": "22.9.9.9", "release_history": ({"version": "22.9.9.9"},), "error": None},
         install_service=lambda _actions: installer, remember_whats_new=lambda version, history: remembered.append((version, len(history))), remembered=remembered,
     )
 
@@ -164,6 +164,9 @@ def test_an_agent_installs_the_new_version_and_hears_how_it_went() -> None:
     answer = _outside(_update_bus(updater), "update", "install", "--tray")
     assert answer["ok"] and answer["data"] == {"installing": True, "version": "22.9.9.9"}
     assert installer.started == [("22.9.9.9", None, True)] and updater.remembered == [("22.9.9.9", 1)]
+
+    seen = _outside(_update_bus(_updater(Installer())), "update", "check")["data"]
+    assert seen["version"] == "22.9.9.9" and "release_history" not in seen  # tens of kilobytes: «update news» gives them
 
     broken = _outside(_update_bus(_updater(Installer(error="нет места на диске"))), "update", "install")
     assert broken["code"] == 1 and "нет места" in broken["message"]

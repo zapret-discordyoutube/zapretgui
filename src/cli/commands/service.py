@@ -130,14 +130,15 @@ def _check_for_update(core) -> CommandResult:
         raise CommandFailed("Проверка обновлений уже идёт.")
     result: dict = {"error": "проверка прервана"}
     try:
-        result = dict(updater.run_startup_update_check() or {})
+        result = dict(updater.run_startup_update_check(asked=True) or {})
     finally:
         updater.finish_update_check(result, source="cli", token=token)  # the page shows the same result
     if result.get("error"):
         raise CommandFailed(f"Обновления не проверены: {result['error']}", data=result)
     found = str(result.get("version") or "") if result.get("has_update") else ""
     text = f"Есть новая версия {found}, у вас {APP_VERSION}." if found else f"Новой версии нет, у вас {APP_VERSION}."
-    return CommandResult(text, result)
+    # the notes of ten past versions are tens of kilobytes that an agent would have to read: they are asked with «update news»
+    return CommandResult(text, {name: value for name, value in result.items() if name != "release_history"}, payload=result)
 
 
 def update_install(core, call: CommandCall) -> CommandResult:
@@ -170,7 +171,7 @@ def update_install(core, call: CommandCall) -> CommandResult:
     try:
         if not started:
             raise CommandFailed("Обновление уже ставится.")
-        core.updater.remember_whats_new(version, found.data.get("release_history") or ())
+        core.updater.remember_whats_new(version, found.payload.get("release_history") or ())
         if not done.wait(INSTALL_TIMEOUT_S if call.timeout is None else call.timeout):
             raise CommandFailed(f"Версия {version} ещё скачивается. Она поставится сама.", code=EXIT_TIMEOUT, data={"version": version})
     finally:

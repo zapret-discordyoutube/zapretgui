@@ -89,13 +89,17 @@ def _pause_left(now: float) -> float:
     return max(AUTO_CHECK_PAUSE_SECONDS - elapsed, 0.0)
 
 
-def check_for_update_sync(*, now: float | None = None, signalled: bool = False) -> dict:
+def check_for_update_sync(*, now: float | None = None, signalled: bool = False, asked: bool = False) -> dict:
     """
     Проверяет наличие обновлений синхронно.
 
     ``signalled`` — проверка по разрешению сервера обновиться. Только её
     находка ставится без вопроса, и короткая пауза после недавней проверки ей
     не мешает: иначе разрешение пропало бы зря.
+
+    ``asked`` — проверку попросил человек командой: пауза действует только на
+    автопроверки. Раньше ``update install`` в эти 10 минут отвечала «Новой
+    версии нет», хотя версия вышла (win10, 2026-12-26).
 
     Возвращает dict:
         has_update   : bool      — найдено ли новое обновление
@@ -113,7 +117,7 @@ def check_for_update_sync(*, now: float | None = None, signalled: bool = False) 
     from updater.versions import compare_versions
 
     current = float(now if now is not None else time.time())
-    pause_left = 0.0 if signalled else _pause_left(current)
+    pause_left = 0.0 if signalled or asked else _pause_left(current)
     if pause_left > 0:
         reason = f"обновления уже проверялись {int((AUTO_CHECK_PAUSE_SECONDS - pause_left) // 60)} мин назад"
         log(f"Автопроверка обновлений пропущена: {reason}", "🔁 UPDATE")
@@ -128,7 +132,7 @@ def check_for_update_sync(*, now: float | None = None, signalled: bool = False) 
             "checked_at": _last_successful_check_at(),
         }
 
-    log("Автоматическая проверка обновлений...", "🔁 UPDATE")
+    log("Проверка обновлений по команде..." if asked else "Автоматическая проверка обновлений...", "🔁 UPDATE")
     lookup = lookup_latest_release(CHANNEL)
     if not lookup.ok:
         return {
