@@ -58,6 +58,12 @@ def install_dns_spare_watch(*args, **kwargs):
     return install(*args, **kwargs)
 
 
+def install_provider_notice(*args, **kwargs):
+    from main.post_startup_provider import install_provider_notice as install
+
+    return install(*args, **kwargs)
+
+
 def install_preset_argument_import(*args, **kwargs):
     from main.post_startup_preset_argument import install_preset_argument_import as install
 
@@ -300,6 +306,7 @@ def install_post_startup_tasks(deps: PostStartupDeps) -> None:
         log_startup_metric=deps.log_startup_metric,
     )
     install_dns_spare_watch(startup_host, dns_feature=deps.dns_feature, notify=deps.notify)
+    install_provider_notice(startup_host, notify=deps.notify)
     install_preset_argument_import(startup_host, log_startup_metric=deps.log_startup_metric)
     install_hosts_applied_selection_refresh(
         startup_host,

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from orchestra.defaults import ASKEY_ALL
 from orchestra.native_store import normalize_host
+from orchestra.status import provider_down_since
 
 # Протоколы в порядке показа и их подписи
 POOL_TITLES = {
@@ -67,6 +68,7 @@ class Overview:
     session_failures: int = 0
     session_locks: int = 0
     last_error: str = ""
+    provider_down_since: float = 0.0  # молчат и сайты, которым обход не нужен; 0 — всё в порядке
 
 
 @dataclass
@@ -120,6 +122,7 @@ class OrchestraService:
             session_failures=int(counts.get("fail", 0)),
             session_locks=int(counts.get("lock", 0)),
             last_error=str(getattr(runner, "last_start_error", "") or ""),
+            provider_down_since=provider_down_since(runner),
         )
 
     def sites(self) -> list[SiteRow]:

@@ -5,6 +5,8 @@ The work is in orchestra.control.OrchestraService. A page calls the same command
 
 from __future__ import annotations
 
+import time
+
 from cli.model import EXIT_USAGE, Command, CommandCall, CommandFailed, CommandResult
 
 
@@ -76,6 +78,9 @@ def _overview_text(row) -> str:
         f"Сайтов знает: {row.sites}, закреплено стратегий: {row.locked}, из них вами: {row.user_locked}",
         f"С запуска: удач {row.session_successes}, неудач {row.session_failures}, закреплений {row.session_locks}",
     ]
+    if row.provider_down_since:
+        since = time.strftime("%H:%M", time.localtime(row.provider_down_since))
+        lines.append(f"Похоже, проблема у провайдера: с {since} не открываются и сайты, которым обход не нужен")
     return "\n".join([*lines, f"Последняя ошибка: {row.last_error}"] if row.last_error else lines)
 
 

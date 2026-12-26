@@ -1091,6 +1091,7 @@ class OrchestraRunner:
             self.last_dpi_change_at = self.last_unlock_at = 0.0
             self.vpn_tunnels = {}
             self.provider_page = ""
+            self.__dict__.pop("_provider", None)
             self.session_started_at = time.time()
             self.last_event_at = 0.0
 
@@ -1703,6 +1704,7 @@ class OrchestraRunner:
         if event.get("ev") == "browser_refuses" and self._check_certificate(event):
             return  # строка появится, когда программа посмотрит сертификат сама
         self._remember_event(event)
+        self._watch_provider(event)
         kind = event.get("ev")
         host = str(event.get("host") or "")
         strategy = str(event.get("strategy") or "")
@@ -1721,6 +1723,38 @@ class OrchestraRunner:
         text = format_event(event)
         if text:
             self._emit(text)
+
+    def _watch_provider(self, event: dict) -> None:
+        """Молчат сайты, которым обход не нужен: дело в провайдере (orchestra.provider_watch), и человек об этом узнаёт."""
+        from orchestra import provider_watch
+
+        watch = self.__dict__.get("_provider")
+        if watch is None:
+            rows = self.store.rows("SELECT host, id, ok, fail FROM host_stat WHERE pool='tls' AND id LIKE 'pass%'")
+            watch = self.__dict__["_provider"] = provider_watch.ProviderWatch(provider_watch.proven_from(rows), is_home=self._home_networks())
+        change = watch.note(event)
+        if change is None:
+            return
+        from reports.public import submit_feature
+
+        submit_feature("orchestra", change["ev"], "forgotten" if change["forgotten"] else "", ms=change["sec"] * 1000.0)
+        self._remember_event(change)
+        self._emit(provider_watch.log_line(change))
+        provider_watch.tell(change, vpn=bool(getattr(self, "vpn_tunnels", None)))
+
+    def _home_networks(self) -> Callable[[str], bool]:
+        """Сеть ли это российского сервиса (lists/ipset-ru-white.txt)."""
+        home = getattr(self, "_home_set", None)
+        if home is None:
+            from orchestra.home_networks import load as load_home
+
+            home = self._home_set = load_home(self.paths.shipped_lists_dir / "ipset-ru-white.txt")
+        return home.contains
+
+    def provider_down_since(self) -> float:
+        """С какого времени у провайдера проблема; 0 — её нет."""
+        watch = self.__dict__.get("_provider")
+        return float(watch.down_since) if watch is not None else 0.0
 
     def _repeat_success(self, event: dict, now: float | None = None) -> bool:
         """The same strategy succeeded on the same site for the same program within REPEAT_SUCCESS_QUIET_S: no new line.
@@ -1844,12 +1878,7 @@ class OrchestraRunner:
         # сеть российского сервиса провайдер не закрывает: молчание там — не повод для запасного адреса (iv.okcdn.ru
         # получил его на ПК владельца 2026-12-19)
         try:
-            from orchestra.home_networks import load as load_home
-
-            home = getattr(self, "_home_set", None)
-            if home is None:
-                home = self._home_set = load_home(self.paths.shipped_lists_dir / "ipset-ru-white.txt")
-            if home.contains(bad):
+            if self._home_networks()(bad):
                 return
         except Exception:
             pass
