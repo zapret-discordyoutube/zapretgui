@@ -56,8 +56,8 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
     Args:
         error: Исключение которое произошло
         exe_path: Путь к exe файлу (опционально)
-        only_checking: ошибка случилась при проверке пресета. Рядом может работать прежний движок, это нормально:
-            его не ищем как помеху и не останавливаем
+        only_checking: ошибка случилась при проверке или смене пресета. Рядом работает прежний движок, это нормально:
+            его не ищем как помеху
 
     Returns:
         str: Понятное сообщение об ошибке с рекомендациями
@@ -76,7 +76,7 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
     # ========== WinError 5: Отказано в доступе ==========
     if error_code == 5 or "WinError 5" in error_str or "отказано в доступе" in error_str.lower() or "access is denied" in error_str.lower():
         diagnostics.append("🚫 ОТКАЗАНО В ДОСТУПЕ")
-        diagnostics.append("")
+        diagnostics.append(f"Ответ Windows: {error_str}")
 
         # Проверка 1: Права администратора
         try:
@@ -110,34 +110,22 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
             diagnostics.append("   Решение: Добавьте папку программы в исключения антивируса")
             return "\n".join(diagnostics)
 
-        # Проверка 4: Файл заблокирован другим процессом
+        # Проверка 4: Предыдущий winws ещё работает. Стоит до проверки файла: запущенный exe Windows никому не даёт
+        # открыть на запись, и «файл заблокирован неизвестным процессом» было бы неправдой (отчёт 22.0.1.122).
+        # Останавливать его здесь нельзя: диагностика только называет причину.
+        running_winws = None if only_checking else _check_winws_already_running()
+        if running_winws:
+            diagnostics.append(f"❌ Причина: Уже запущен процесс winws (PID: {running_winws})")
+            diagnostics.append("   Решение: Остановите обход и запустите его снова")
+            return "\n".join(diagnostics)
+
+        # Проверка 5: Файл заблокирован другим процессом
         if exe_path and not only_checking and os.path.exists(exe_path):
             locked_by = _check_file_locked(exe_path)
             if locked_by:
                 diagnostics.append(f"❌ Причина: Файл заблокирован процессом: {locked_by}")
                 diagnostics.append("   Решение: Закройте указанный процесс или перезагрузите компьютер")
                 return "\n".join(diagnostics)
-
-        # Проверка 5: Предыдущий winws ещё работает
-        running_winws = None if only_checking else _check_winws_already_running()
-        if running_winws:
-            diagnostics.append(f"❌ Причина: Уже запущен процесс winws (PID: {running_winws})")
-            diagnostics.append("   Пытаемся автоматически завершить...")
-
-            # Пробуем автоматически завершить (только процессы из нашей папки)
-            try:
-                from winws_runtime.runtime.system_ops import stop_own_winws_processes_runtime
-
-                if stop_own_winws_processes_runtime():
-                    diagnostics.append("   ✅ Процесс завершён. Попробуйте запустить снова")
-                else:
-                    diagnostics.append("   ❌ Не удалось завершить процесс")
-                    diagnostics.append("   Решение: Перезагрузите компьютер")
-            except Exception as kill_err:
-                diagnostics.append(f"   ❌ Ошибка завершения: {kill_err}")
-                diagnostics.append("   Решение: Перезагрузите компьютер")
-
-            return "\n".join(diagnostics)
 
         # Точную причину установить не удалось. Диагностика только называет
         # возможные причины: менять состояние системы «на всякий случай» —

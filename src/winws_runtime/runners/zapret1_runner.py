@@ -17,6 +17,7 @@ from log.log import log
 from settings.mode import ENGINE_WINWS1, EXE_NAME_WINWS1, ZAPRET1_MODE
 
 from .constants import ENGINE_CREATION_FLAGS
+from .engine_spawn import spawn_engine
 from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
 from .spawn_failure import is_random_crash, is_silent_exit
 from .preset_runner_support import (
@@ -468,7 +469,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                 reason="start_from_preset",
             )
             try:
-                self.running_process = subprocess.Popen(
+                self.running_process = spawn_engine(
                     cmd,
                     stdout=startup_stdout,
                     stderr=startup_stderr,
@@ -576,8 +577,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
             return False
         except Exception as e:
             diagnosis = diagnose_startup_error(e, self.winws_exe)
-            for line in diagnosis.split('\n'):
-                log(line, "WARNING")
+            log(diagnosis, "INFO")  # одной строкой: ошибку с этой же причиной говорит конец всей операции
             try:
                 self._set_last_error(diagnosis_sentence(diagnosis), notify=False)
             except Exception:

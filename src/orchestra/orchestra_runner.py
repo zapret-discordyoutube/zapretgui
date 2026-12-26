@@ -187,6 +187,7 @@ def _is_default_whitelist_domain(hostname: str) -> bool:
 # Константы для скрытого запуска процесса
 SW_HIDE = 0
 from winws_runtime.runners.constants import ENGINE_CREATION_FLAGS  # no console, no conhost (owner 2026-12-18)
+from winws_runtime.runners.engine_spawn import spawn_engine
 STARTF_USESHOWWINDOW = 0x00000001
 
 
@@ -1118,7 +1119,7 @@ class OrchestraRunner:
             self.last_start_attempt_ts = time.monotonic()
 
             _check_driver_before_start()  # и метки времени TCP: стратегии с tcp_ts без них ломают соединения
-            self.running_process = subprocess.Popen(
+            self.running_process = spawn_engine(
                 cmd,
                 cwd=self.zapret_path,
                 stdout=subprocess.PIPE,

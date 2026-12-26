@@ -39,6 +39,7 @@ from .preset_runner_support import (
     remember_cache_entry,
 )
 from .constants import ENGINE_CREATION_FLAGS
+from .engine_spawn import spawn_engine
 from winws_runtime.health.engine_crash import report_check_crash
 from winws_runtime.health.process_health_check import (
     diagnose_startup_error,
@@ -1101,7 +1102,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             )
             spawned_at = time.monotonic()
             try:
-                self.running_process = subprocess.Popen(
+                self.running_process = spawn_engine(
                     cmd,
                     stdout=startup_stdout,
                     stderr=startup_stderr,
@@ -1217,9 +1218,9 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             return False
 
         except Exception as e:
-            diagnosis = diagnose_startup_error(e, self.winws_exe)
-            for line in diagnosis.split('\n'):
-                log(line, "WARNING")
+            # в смене пресета прежний движок ещё работает, и это не помеха
+            diagnosis = diagnose_startup_error(e, self.winws_exe, only_checking=preset_switch)
+            log(diagnosis, "INFO")  # одной строкой: ошибку с этой же причиной говорит конец всей операции
             try:
                 self._set_last_error(diagnosis_sentence(diagnosis), notify=False)
             except Exception:
