@@ -371,6 +371,9 @@ def ensure_qt_runtime() -> QApplication:
     from ui.qfluent_style_cache import install_qfluent_style_cache
 
     install_qfluent_style_cache()
+    from ui.kept_styles import keep_library_styles
+
+    keep_library_styles()
     emit_startup_metric(
         "StartupQtFluentStyleCache",
         f"{(_time.perf_counter() - t_style_cache) * 1000:.0f}ms",
