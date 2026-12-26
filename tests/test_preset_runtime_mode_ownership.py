@@ -133,6 +133,29 @@ class PresetRuntimeModeOwnershipTests(unittest.TestCase):
         self.assertEqual(owner.stop_calls, [(True, False)])
         start_worker.assert_not_called()
 
+    def test_switch_of_a_mode_that_was_left_does_not_stop_the_new_one(self) -> None:
+        """A preset of Zapret 2 is chosen, a moment later the mode is changed to the orchestrator: the late preset must not kill it."""
+        from winws_runtime.runtime import restart_flow
+
+        with patch("settings.dpi.launch_method.get_current_launch_method", return_value=ORCHESTRA_MODE):
+            fired = _RuntimeOwner(ORCHESTRA_MODE, running=True)
+            fired._presets_switch_debounce_method = ZAPRET2_MODE
+            restart_flow._fire_debounced_presets_switch(fired)
+
+            queued = _RuntimeOwner(ORCHESTRA_MODE, running=True)
+            queued._presets_switch_method = ZAPRET2_MODE
+            queued._presets_switch_requested_generation = 3
+            queued._presets_switch_completed_generation = 2
+            restart_flow.process_pending_presets_switch(queued)
+
+        for owner in (fired, queued):
+            self.assertEqual(owner.stop_calls, [])
+            self.assertEqual(owner.start_calls, [])
+            self.assertEqual(owner._restart_request_generation, 0)
+        self.assertEqual(fired.service.busy_calls, [])  # the start of the new mode owns the busy state
+        self.assertEqual(queued._presets_switch_completed_generation, 3)
+        self.assertEqual(queued.service.busy_calls, [(False, "")])
+
     def test_method_switch_plan_passes_target_mode_to_restart_owner(self) -> None:
         from winws_runtime.runtime.method_switch_flow import (
             MethodSwitchRuntimePlan,

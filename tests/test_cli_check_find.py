@@ -263,3 +263,9 @@ def test_the_buttons_of_the_page_are_the_same_commands(world) -> None:
         {"strategy_args": "--a", "strategy_name": "Fast", "scan_target": "discord.com", "scan_protocol": "tcp_https", "apply_lines": ("--b",)}
     ]
     assert applied[0].selected_file_name == "Default v1.txt"
+
+
+def test_quic_strategy_is_marked_so_that_two_strategies_of_one_site_do_not_look_like_a_repeat():
+    text = check_commands._found_text([_probe("Usual", 800.0), _probe("Fast", 200.0, protocol="udp_quic")], "rutracker.org")
+    assert "  Fast (QUIC): ответ за 200 мс" in text
+    assert "  Usual: ответ за 800 мс" in text

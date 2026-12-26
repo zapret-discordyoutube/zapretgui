@@ -132,10 +132,17 @@ def _best(results) -> list:
     return [results[index] for index in best_per_protocol(_rows(results))]
 
 
+def _shown_name(item) -> str:
+    """A site may get two strategies at once: for the usual HTTPS and for QUIC. Without the mark they look like a repeat."""
+    from blockcheck.strategy_search.probe_profile import PROTOCOL_QUIC
+
+    return f"{item.strategy_name} (QUIC)" if item.scan_protocol == PROTOCOL_QUIC else str(item.strategy_name)
+
+
 def _found_text(found, target: str) -> str:
     lines = [f"Нашлось надёжных стратегий для {target}: {len(found)}."]
     ordered = sorted(found, key=lambda item: float(item.time_ms or 0) or 1e12)
-    lines += [f"  {item.strategy_name}: ответ за {float(item.time_ms or 0):.0f} мс" for item in ordered[:SHOWN_STRATEGIES]]
+    lines += [f"  {_shown_name(item)}: ответ за {float(item.time_ms or 0):.0f} мс" for item in ordered[:SHOWN_STRATEGIES]]
     if len(ordered) > SHOWN_STRATEGIES:
         lines.append(f"  … и ещё {len(ordered) - SHOWN_STRATEGIES}")
     return "\n".join(lines)
@@ -241,7 +248,7 @@ def _write(core, item) -> CommandResult:
         scan_protocol=item.scan_protocol, apply_lines=tuple(item.apply_lines),
     )
     verb = "обновлён профиль" if result.operation == "updated" else "создан профиль"
-    lines = [f"«{result.strategy_name}» записана в пресет {result.selected_file_name}, {verb}: {result.applied_profile}."]
+    lines = [f"«{_shown_name(item)}» записана в пресет {result.selected_file_name}, {verb}: {result.applied_profile}."]
     lines += [str(warning) for warning in result.blob_warnings]
     right_mode = core.launch_method() == ZAPRET2_MODE
     if not right_mode:
@@ -249,7 +256,7 @@ def _write(core, item) -> CommandResult:
     return CommandResult(
         "\n".join(lines),
         {
-            "strategy": result.strategy_name, "preset": result.selected_file_name, "profile": result.applied_profile,
+            "strategy": result.strategy_name, "protocol": item.scan_protocol, "preset": result.selected_file_name, "profile": result.applied_profile,
             "operation": result.operation, "works_in_current_mode": right_mode,
         },
         payload=result,

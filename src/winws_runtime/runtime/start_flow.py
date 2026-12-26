@@ -65,20 +65,25 @@ def prepare_start_preflight(
     return True
 
 
+def chosen_launch_method() -> str:
+    """The mode the person has chosen (saved in the settings); empty when it cannot be read."""
+    try:
+        from settings.dpi.launch_method import get_current_launch_method
+
+        return normalize_launch_method(get_current_launch_method(), default="")
+    except Exception:
+        return ""
+
+
 def _requested_launch_method(runtime_owner, launch_method=None) -> str:
     explicit = normalize_launch_method(launch_method, default="")
     if explicit:
         return explicit
     # The mode the person has chosen, not the one of the last run: a mode switched while the bypass worked only stops it, the
     # state keeps the old mode, and «Запустить» brought up Zapret 2 on the page of the orchestrator (win10 2026-12-25).
-    try:
-        from settings.dpi.launch_method import get_current_launch_method
-
-        chosen = normalize_launch_method(get_current_launch_method(), default="")
-        if chosen:
-            return chosen
-    except Exception:
-        pass
+    chosen = chosen_launch_method()
+    if chosen:
+        return chosen
     try:
         snapshot = runtime_owner._runtime_service().snapshot()
         return normalize_launch_method(getattr(snapshot, "launch_method", ""), default="")

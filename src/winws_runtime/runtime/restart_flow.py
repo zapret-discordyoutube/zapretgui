@@ -15,6 +15,7 @@ from .lifecycle_feedback import (
     show_launch_warning_top,
     wait_for_game_protection,
 )
+from .start_flow import chosen_launch_method
 from .status_feedback import runtime_owner_status_callback, set_runtime_owner_status
 from .thread_runtime import start_worker_thread
 from .control_workers import PresetSwitchWorker
@@ -31,6 +32,19 @@ def _active_runtime_owner(runtime_owner) -> tuple[bool, str]:
             default="",
         ),
     )
+
+
+def _mode_was_left(target_launch_method: str) -> bool:
+    """A preset chosen in Zapret 2 is applied about a second later. When the person has changed the mode meanwhile, it is
+    stale: it stopped the orchestrator that had just started and ran Zapret 2 instead of it (owner's PC, 2026-12-26)."""
+    chosen = chosen_launch_method()
+    if not chosen or chosen == target_launch_method:
+        return False
+    log(
+        f"Отложенное применение пресета отменено: оно для режима '{target_launch_method}', а сейчас выбран '{chosen}'",
+        "INFO",
+    )
+    return True
 
 
 def _redirect_preset_switch_if_owner_differs(
@@ -54,10 +68,10 @@ def _redirect_preset_switch_if_owner_differs(
         )
     runtime_owner._runtime_service().set_busy(False)
     log(
-        "Быстрое переключение preset запрещено для другого владельца процесса: "
+        "Пресет другого режима: быстрое переключение невозможно, выполняем полный stop+start, "
         f"активный режим '{active_launch_method or 'unknown'}', "
-        f"целевой режим '{target_launch_method}'. Выполняем полный stop+start",
-        "WARNING",
+        f"целевой режим '{target_launch_method}'",
+        "INFO",
     )
     runtime_owner.restart_dpi_async(
         force_full_stop=True,
@@ -102,6 +116,10 @@ def process_pending_presets_switch(runtime_owner) -> None:
         or ""
     ).strip().lower()
     if not is_preset_launch_method(launch_method):
+        runtime_owner._runtime_service().set_busy(False)
+        return
+    if _mode_was_left(launch_method):
+        runtime_owner._presets_switch_completed_generation = target_generation
         runtime_owner._runtime_service().set_busy(False)
         return
 
@@ -225,6 +243,10 @@ def switch_presets_async(runtime_owner, launch_method: str | None = None, *, del
     # полный stop+start, минуя склейку быстрых щелчков.
     if int(delay_ms or 0) > 0:
         _schedule_debounced_presets_switch(runtime_owner, method, int(delay_ms))
+        return
+
+    if _mode_was_left(method):
+        _cancel_debounced_presets_switch(runtime_owner)
         return
 
     if _redirect_preset_switch_if_owner_differs(runtime_owner, method):
