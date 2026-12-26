@@ -555,14 +555,22 @@ def decide_applied_selection_refresh(
 
 
 class HostsManager:
+    # Кто из посредников уже ответил или промолчал этой записи (relay_check.unreachable_relays); None — не запоминать.
+    _relay_answers: dict[str, bool] | None = None
+
     def __init__(self, status_callback=None):
         self.status_callback = status_callback
+        self._relay_answers = {}
         self._last_status: str | None = None
         # Сверка при запуске хотела переписать блок и не смогла (нет прав, файл занят).
         self.refresh_write_failed = False
         # Итог последней записи: кого остановило отсутствие рабочих адресов и какие посредники не записаны.
         self.stranded_services: list[str] = []
         self.skipped_relays: list[str] = []
+
+    def forget_relay_answers(self) -> None:
+        """После проверки адресов: молчавший посредник мог ответить, спросить его заново."""
+        self._relay_answers = {}
 
     def restore_permissions(self):
         """Восстанавливает права доступа к файлу hosts"""
@@ -653,7 +661,7 @@ class HostsManager:
 
         # Посредник, заблокированный провайдером, не открыл бы сервис, а сломал его.
         relays = get_relay_addresses()
-        dead = unreachable_relays(self._new_relay_rows(service_dns), relays, ipv6=is_ipv6_available())
+        dead = unreachable_relays(self._new_relay_rows(service_dns), relays, ipv6=is_ipv6_available(), answers=self._relay_answers)
         dead_keys = {str(address).strip().casefold() for address in dead}
         # У сервиса обычно несколько посредников: молчащий просто не пишется, сервис идёт через остальные.
         # Отказ — только если живого посредника не осталось ни у одного имени.

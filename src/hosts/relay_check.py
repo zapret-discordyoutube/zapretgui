@@ -21,6 +21,8 @@ CONNECT_TIMEOUT_S = 3.0
 RELAY_PORT = 443
 # Одна потеря — ещё не блокировка: молчащий посредник пробуется второй раз.
 RETRY_PAUSE_S = 0.5
+# Почти всё время — ожидание молчащих, поэтому все посредники профиля спрашиваются разом.
+MAX_WORKERS = 24
 # Контроль «интернет вообще есть»: российские адреса, которые не блокируют. Если молчат
 # и они, вина не на провайдере, а на связи — винить посредника было бы неправдой.
 CONTROL_ADDRESSES = ("77.88.8.8", "87.250.250.242")
@@ -61,18 +63,24 @@ def internet_reachable() -> bool:
         return any(pool.map(_connects, CONTROL_ADDRESSES))
 
 
-def unreachable_relays(rows: list[tuple[str, str]], known_relays: set[str], *, ipv6: bool = True) -> list[str]:
+def unreachable_relays(
+    rows: list[tuple[str, str]], known_relays: set[str], *, ipv6: bool = True, answers: dict[str, bool] | None = None
+) -> list[str]:
     """Посредники из строк hosts, с которыми не удалось соединиться.
+
+    ``answers`` — что уже узнали в этой же записи (адрес → соединился ли): молчащий посредник держит проверку 6,5 с,
+    и одна запись спрашивала его до трёх раз.
 
     ``ipv6=False`` — у компьютера нет IPv6: такие посредники не проверяются и
     недоступными не считаются (запись IPv6 в hosts и так отфильтруется).
     """
     relays = [address for address in relay_addresses(rows, known_relays) if ipv6 or ":" not in address]
-    if not relays:
-        return []
-    with ThreadPoolExecutor(max_workers=min(8, len(relays)), thread_name_prefix="hosts-relay") as pool:
-        alive = list(pool.map(_connects, relays))
-    return [address for address, ok in zip(relays, alive) if not ok]
+    known = {} if answers is None else answers
+    asked = [address for address in relays if address not in known]
+    if asked:
+        with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(asked)), thread_name_prefix="hosts-relay") as pool:
+            known.update(zip(asked, pool.map(_connects, asked)))
+    return [address for address in relays if not known[address]]
 
 
 __all__ = ["internet_reachable", "relay_addresses", "unreachable_relays"]

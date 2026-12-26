@@ -22,6 +22,7 @@ Zapret DNS здесь нет: за его адресом следит dns.zapret
 from __future__ import annotations
 
 from urllib.parse import urlsplit
+from zlib import crc32
 
 from dns.doh_name_addresses import doh_host_addresses as _doh_host_addresses
 
@@ -37,6 +38,8 @@ PROFILE_SERVERS: dict[str, str] = {
 }
 
 TIMEOUT_S = 3.0
+MAX_TRIES = 3  # больше адресов подряд одно имя не ждёт
+_answered_by: dict[str, str] = {}  # профиль → адрес сервера, ответивший последним
 
 
 def has_server(profile_id: str) -> bool:
@@ -78,6 +81,13 @@ def ask_profile(
     listed, tls_host, port, path = server
     own = (host_addresses or _doh_host_addresses)(tls_host)
     addresses = list(dict.fromkeys([*own, *listed]))
+    # Ответивший адрес идёт первым: иначе каждое из сотен имён профиля заново ждало молчащий (DNS-AI: 145 имён за 24 с).
+    if len(addresses) > MAX_TRIES:
+        # Адресов у GeoHide девять, и молчать может любой: разные имена начинают с разных, живой находится за одно ожидание.
+        turn = crc32(host.encode("utf-8", "ignore")) % len(addresses)
+        addresses = addresses[turn:] + addresses[:turn]
+    addresses.sort(key=lambda address: address != _answered_by.get(profile_id))
+    addresses = addresses[:MAX_TRIES]
     ask = query or query_doh
     found: list[str] = []
     for rtype in (TYPE_A, TYPE_AAAA) if want_ipv6 else (TYPE_A,):
@@ -87,6 +97,7 @@ def ask_profile(
             except Exception:
                 continue
             if result.answered:
+                _answered_by[profile_id] = address
                 found.extend(str(value).strip().lower() for value in result.values(rtype))
                 break
         else:

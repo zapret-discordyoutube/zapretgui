@@ -64,12 +64,13 @@ hosts и сверка при запуске. Сеть сюда приходит 
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from hosts.address_probe import ALIVE, DEAD, UNKNOWN, Probe
+from hosts.address_probe import ALIVE, DEAD, NO_ANSWER, NO_HELLO, NOT_CONNECTED, UNKNOWN, Probe
 from hosts.engine_verdicts import is_condemned
 from hosts.address_scan import neighbours
 from hosts.catalog_overlay import LEFT_OUT, clean_overlay
@@ -83,6 +84,19 @@ MAX_WORKERS = 24
 # на стенде 2026-10-13 восемнадцать приветствий разом сервер растянул на четыре секунды, а одно
 # не дождалось ответа — и рабочий адрес выглядел сомнительным.
 MAX_PER_ADDRESS = 4
+# После скольких неудач без единой удачи адрес считается молчащим до конца этой проверки.
+SILENT_AFTER = 3
+# То же для DNS-сервера профиля. Больше, потому что на отдельные имена сервер вправе не ответить, а спрашивают его сразу
+# MAX_WORKERS потоков: лишнего времени это не стоит.
+SERVER_SILENT_AFTER = 12
+# Посредник принимает соединение, но на приветствие не отвечает ни для одного из стольких имён: для остальных ответ тот же
+# «неясно» (адрес от него не убирается), а каждое приветствие ждёт 3 с.
+MUTE_AFTER = 8
+# Сколько всего ждать DNS-сервер профиля, когда ответа ждёт человек. Кого спросить не успели, у тех адреса остаются прежние:
+# медленный сервер GeoHide (882 имени) держал проверку больше четырёх минут.
+ASK_BUDGET_S = 12.0
+# Сколько всего пробовать адреса. На кого времени не хватило, тот «неясен», как и без пробы: из hosts он не уходит.
+PROBE_BUDGET_S = 15.0
 # Сколько адресов каждого вида писать имени сервиса с паспортом: первый берёт браузер, второй — запас.
 KEEP_PER_FAMILY = 2
 # Сколько адресов каждого вида сверх каталога проверять у одного имени (копилка и свежие от DNS).
@@ -655,12 +669,28 @@ def _ask_profile_servers(
     if not asked:
         return {}, set()
 
+    # Сервер профиля один на все имена. Молчит он на первые вопросы — остальные сотни имён не ждут каждое своего отказа.
+    talked: set[str] = set()
+    silence: dict[str, int] = {}
+    ask_until = time.monotonic() + ASK_BUDGET_S
+    cut: set[str] = set()  # профили, чей сервер спросили не о всех именах
+
     def _answer(item: tuple[str, str]) -> list[str] | None:
-        try:
-            answer = profile_resolve(item[0], item[1], ipv6)
-        except Exception:
+        profile_id, host = item
+        if profile_id not in talked and silence.get(profile_id, 0) >= SERVER_SILENT_AFTER:
             return None
-        return None if answer is None else [str(address).strip().lower() for address in answer]
+        if time.monotonic() > ask_until:
+            cut.add(profile_id)
+            return None
+        try:
+            answer = profile_resolve(profile_id, host, ipv6)
+        except Exception:
+            answer = None
+        if answer is None:
+            silence[profile_id] = silence.get(profile_id, 0) + 1
+            return None
+        talked.add(profile_id)
+        return [str(address).strip().lower() for address in answer]
 
     with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(asked)), thread_name_prefix="hosts-engine-profile-dns") as pool:
         answers = dict(zip(asked, pool.map(_answer, asked)))
@@ -681,7 +711,8 @@ def _ask_profile_servers(
         usable = [address for address in relays if ipv6 or not _is_v6(address)]
         if usable:
             result[(profile_id, host)] = usable
-        elif not relays:
+        elif not relays and profile_id not in cut:
+            # При неполном опросе новый посредник мог не набрать RELAY_MIN_NAMES имён: убирать по такому ответу нельзя.
             released.add((profile_id, host))
     return result, released
 
@@ -693,10 +724,32 @@ def _probe_all(
     if not units:
         return {}
     gates = {unit[0]: threading.BoundedSemaphore(MAX_PER_ADDRESS) for unit in units.values()}
+    # Соединение с адресом от имени сайта не зависит: не вышло несколько раз и ни разу не вышло — следующие сервисы на том
+    # же адресе ответ уже знают. Раньше мёртвый посредник проверялся заново для каждого из девяноста сервисов по 5,5 с.
+    reached: set[str] = set()
+    failures: dict[str, int] = {}
+    spoke: set[str] = set()
+    mute: dict[str, int] = {}
+    probe_until = time.monotonic() + PROBE_BUDGET_S
 
     def _gated(address: str, host: str, front: str) -> Probe:
         with gates[address]:
-            found = probe(address, host, front)
+            if address not in reached and failures.get(address, 0) >= SILENT_AFTER:
+                return Probe(DEAD, reason=NO_ANSWER)
+            if time.monotonic() > probe_until:
+                found = Probe(UNKNOWN, reason="не успели проверить")
+            elif address not in spoke and mute.get(address, 0) >= MUTE_AFTER:
+                found = Probe(UNKNOWN, reason=NO_HELLO)
+            else:
+                found = probe(address, host, front)
+            if found.verdict == DEAD and found.reason in NOT_CONNECTED:
+                failures[address] = failures.get(address, 0) + 1
+            else:
+                reached.add(address)
+                if found.verdict == UNKNOWN:
+                    mute[address] = mute.get(address, 0) + 1
+                else:
+                    spoke.add(address)
         if found.verdict == UNKNOWN and is_condemned(address, host):
             # «на приветствие нет ответа» + приговор оркестратора (десятки стратегий без ответа): мёртв
             return Probe(DEAD, reason="оркестратор: ни одна стратегия обхода не получила ответа")

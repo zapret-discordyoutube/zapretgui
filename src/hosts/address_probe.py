@@ -29,11 +29,17 @@ from dataclasses import dataclass
 
 from utils.tls_context import client_context
 
-__all__ = ["ALIVE", "DEAD", "UNKNOWN", "Probe", "check_address", "sweep"]
+__all__ = ["ALIVE", "DEAD", "NOT_CONNECTED", "NO_ANSWER", "NO_HELLO", "PORT_CLOSED", "UNKNOWN", "Probe", "check_address", "sweep"]
 
 ALIVE = "alive"
 DEAD = "dead"
 UNKNOWN = "unknown"
+
+# Причины «мёртв», при которых не вышло само соединение: они говорят об адресе, а не об имени сайта.
+PORT_CLOSED = "порт закрыт"
+NO_ANSWER = "не отвечает"
+NOT_CONNECTED = (PORT_CLOSED, NO_ANSWER)
+NO_HELLO = "на приветствие нет ответа"
 
 PORT = 443
 CONNECT_TIMEOUT_S = 2.5
@@ -46,6 +52,8 @@ QUALITY_SAMPLES = 6
 SAMPLE_TIMEOUT_S = 0.8
 # Замеры идут не вплотную: пачку одинаковых запросов подряд сеть может проредить сама.
 SAMPLE_PAUSE_S = 0.05
+QUALITY_KEPT_S = 30.0
+_measured: dict[str, tuple[float, tuple[float, int, int]]] = {}
 # Быстрый обход кандидатов: одно соединение на адрес, ждать недолго — пустых адресов большинство.
 SWEEP_TIMEOUT_S = 0.6
 SWEEP_WORKERS = 48
@@ -168,7 +176,11 @@ def sweep(addresses: list[str]) -> dict[str, float]:
 
 
 def _alive(ip: str, total_ms: float, connect_ms: float) -> Probe:
-    middle, lost, samples = _quality(ip, connect_ms)
+    # Линия до адреса одна для всех его имён: посредник GeoHide за одну проверку мерился 88 раз по шесть соединений.
+    known = _measured.get(ip)
+    if known is None or time.monotonic() - known[0] > QUALITY_KEPT_S:
+        known = _measured[ip] = (time.monotonic(), _quality(ip, connect_ms))
+    middle, lost, samples = known[1]
     return Probe(ALIVE, total_ms, connect_ms=middle, lost=lost, samples=samples)
 
 
@@ -181,7 +193,7 @@ def check_address(ip: str, host: str, *, front: str = "") -> Probe:
         started = time.perf_counter()
         sock, outcome = _connect(ip)
     if sock is None:
-        return Probe(DEAD, reason="порт закрыт" if outcome == "refused" else "не отвечает")
+        return Probe(DEAD, reason=PORT_CLOSED if outcome == "refused" else NO_ANSWER)
     connect_ms = (time.perf_counter() - started) * 1000.0
     hello_name = front or host
     try:
@@ -204,7 +216,7 @@ def check_address(ip: str, host: str, *, front: str = "") -> Probe:
         return Probe(DEAD, reason="чужой сертификат")
     except (socket.timeout, TimeoutError, ssl.SSLError, OSError):
         # Соединение есть, а приветствие не прошло: так выглядит и фильтр по имени, и молчащий посредник.
-        return Probe(UNKNOWN, reason="на приветствие нет ответа")
+        return Probe(UNKNOWN, reason=NO_HELLO)
     finally:
         try:
             sock.close()

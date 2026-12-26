@@ -314,6 +314,7 @@ def _write_selection(manager, target: dict[str, str], before: dict[str, str], sw
         except Exception as exc:
             log(f"Hosts: свежие посредники не получены: {exc}", "WARNING")
         else:
+            manager.forget_relay_answers()
             success = bool(manager.apply_service_dns_selections(target, required=switched_on))
             stranded = [] if success else list(manager.stranded_services)
     message = str(manager.last_status or "")
