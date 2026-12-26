@@ -225,6 +225,27 @@ def test_submit_feature_cleans_and_caps_fields(monkeypatch, tmp_path):
     assert "SECRET" not in fields["reason"] and len(fields["reason"]) <= 80 and set(fields) == {"reason"}
 
 
+def test_the_antivirus_is_told_once_a_run_by_everyone(monkeypatch, tmp_path):
+    # 26.12.2026: 9 of 25 programs held from outside had Kaspersky, and nobody knew how many of all people have it
+    service = _service(tmp_path, FakeSender())
+    monkeypatch.setattr(public, "_service", service)
+    monkeypatch.setattr("log.pause_facts.antivirus_name", lambda: "Kaspersky")
+    monkeypatch.setattr(public, "TICK_S", 0)
+    monkeypatch.setattr(service, "_previous_crash", lambda: None)
+    steps = []
+
+    def step():
+        steps.append(len(service.collector._features))
+        if len(steps) >= 4:
+            service._stop.set()
+
+    monkeypatch.setattr(service, "step", step)
+    service._run()
+    assert steps == [0, 1, 1, 1], "after the first step, not on the way of the start"
+    key = next(iter(service.collector._features))
+    assert key[1:3] == ("startup", "antivirus") and dict(key[4]) == {"antivirus": "Kaspersky"}
+
+
 def test_a_malformed_log_request_is_ignored(tmp_path):
     sender = FakeSender([Answer(202, {"want_log": {"trigger": "error", "sig": "../../etc"}})])
     service = _service(tmp_path, sender, sources=lambda: [])

@@ -38,10 +38,13 @@ def _metric_level(elapsed_ms: int, *, budget_ms: int | None, important: bool) ->
 
 def _report_slow(name: str, stage: str, elapsed_ms: int, budget_ms: int) -> None:
     """Страница открылась дольше нормы: в базу отчётов событием ui/slow со средним временем (zr-report features --area ui)."""
+    from core.runtime.presence import window_shown
     from reports.public import submit_feature
 
     times = elapsed_ms / max(1, budget_ms)
-    submit_feature("ui", "slow", "5x" if times >= 5 else "2x" if times >= 2 else "over", ms=elapsed_ms, page=name, stage=stage)
+    # запасные страницы строятся и при спрятанном окне: такого ожидания человек не видит
+    submit_feature("ui", "slow", "5x" if times >= 5 else "2x" if times >= 2 else "over", ms=elapsed_ms, page=name, stage=stage,
+                   window="shown" if window_shown() else "hidden")
 
 
 def log_ui_timing(

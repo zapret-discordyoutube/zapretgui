@@ -63,10 +63,11 @@ def test_a_slow_page_is_a_number_not_a_warning(monkeypatch):
 
     levels, slow = [], []
     monkeypatch.setattr(metrics, "log", lambda text, level: levels.append(level))
+    monkeypatch.setattr("core.runtime.presence.window_shown", lambda: False)  # a spare page built in the tray: nobody waits
     monkeypatch.setattr("reports.public.submit_feature", lambda *args, **fields: slow.append((args, fields)))
     metrics.log_ui_timing("page", "SERVERS", "constructor", 1223, budget_ms=160)
     metrics.log_ui_timing("page", "SERVERS", "constructor", 100, budget_ms=160)
-    assert "WARNING" not in levels and slow == [(("ui", "slow", "5x"), {"ms": 1223, "page": "SERVERS", "stage": "constructor"})]
+    assert "WARNING" not in levels and slow == [(("ui", "slow", "5x"), {"ms": 1223, "page": "SERVERS", "stage": "constructor", "window": "hidden"})]
 
 
 @pytest.mark.parametrize("code, output, blamed", [

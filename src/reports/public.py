@@ -77,6 +77,7 @@ class Service:
         self._log_requests: list[tuple[str, dict]] = []
         self._lock = threading.Lock()
         self._soon = False
+        self._antivirus_told = False
         self._stepped_at = 0.0
         self._next_send = 0.0
         self._next_hints = 0.0
@@ -138,6 +139,9 @@ class Service:
                 log(f"Автоотчёты: шаг не удался: {e}", "DEBUG")
             self._wake.wait(TICK_S)
             self._wake.clear()
+            if not self._antivirus_told and not self._stop.is_set():
+                self._antivirus_told = True  # после первого шага: запуск программы этим не задерживается
+                _tell_antivirus()
             if self._soon:
                 self._soon = False
                 self._stop.wait(max(SOON_S, SOON_GAP_S - (self.clock() - self._stepped_at)))
@@ -259,6 +263,14 @@ def _app_info() -> dict:
         APP_VERSION, CHANNEL = "", ""
     return {"version": str(APP_VERSION), "channel": str(CHANNEL), "platform": platform.system().lower(),
             "os": platform.release(), "build": platform.version()[:40]}
+
+
+def _tell_antivirus() -> None:
+    """Какой антивирус стоит у всех, а не только у тех, чью программу придержали: 26.12.2026 из 25 таких людей у девяти был
+    Kaspersky, и сказать, много это или мало, было не с чем сравнить."""
+    from log.pause_facts import antivirus_name
+
+    submit_feature("startup", "antivirus", antivirus=antivirus_name())
 
 
 def _session_event() -> dict:
