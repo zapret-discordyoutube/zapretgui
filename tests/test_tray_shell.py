@@ -42,7 +42,7 @@ def make(monkeypatch):
 
     def build(*codes):
         explorer = Explorer(*codes)
-        shell = tray_shell.TrayShell(explorer.add, explorer.change, explorer.remove, lambda: "панель задач зависла")
+        shell = tray_shell.TrayShell(explorer.add, explorer.change, explorer.remove, lambda data: f"панель задач зависла, значок {data}")
         made.append(shell)
         return explorer, shell, lines
 
@@ -89,7 +89,7 @@ def test_a_long_refusal_is_told_once_with_the_reason_and_the_tries_go_on(make):
     shell.add(lambda: "icon")
     _until(lambda: len(explorer.calls) > tray_shell.QUICK_TRIES + 5)
     assert len(lines) == 1 and lines[0][0] == "WARNING"
-    assert "кодом 1460" in lines[0][1] and "панель задач зависла" in lines[0][1]
+    assert "кодом 1460" in lines[0][1] and "панель задач зависла, значок icon" in lines[0][1]
 
 
 def test_nothing_is_added_after_the_icon_was_removed_or_its_window_closed(make):
@@ -118,9 +118,11 @@ def test_only_the_thread_of_the_icon_calls_explorer():
         if isinstance(function, ast.FunctionDef):
             callers |= {function.name for node in ast.walk(function)
                         if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Shell_NotifyIconW"}
-    assert callers == {"_put_icon", "_change_icon", "_remove_icon"}
+    assert callers == {"_put_icon", "_change_icon", "_remove_icon", "_plain_picture_words"}
     users = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Call) and getattr(node.func, "id", "") in callers:
             users.add(node.func.id)
-    assert not users, "эти функции только отдаются в TrayShell"
+    # её зовёт _panel_words, а ту TrayShell спрашивает из потока значка
+    assert users == {"_plain_picture_words"}, "остальные функции только отдаются в TrayShell"
+    assert "_panel_words(" not in path.read_text(encoding="utf-8").replace("def _panel_words(", "")

@@ -89,9 +89,42 @@ def skip_frameless_wmi_version_probe() -> None:
         return
     win32_utils.isWin7 = lambda: False
     _tolerate_a_dead_window_handle(win32_utils)
+    _maximize_through_qt_when_windows_refuses(win32_utils)
     from platforms import current as current_platform
 
     current_platform().desktop.answer_for_taskbar(win32_utils)
+
+
+def _maximize_through_qt_when_windows_refuses(win32_utils) -> None:
+    """Кнопка «развернуть» и двойной щелчок по заголовку работают и тогда, когда Windows не знает окна с этим номером.
+
+    Отчёты 22.0.1.107 и 22.0.1.126: библиотека шлёт команду окну по номеру, Windows отвечает «недопустимый дескриптор окна»
+    (1400) на каждый щелчок, и человек не может развернуть окно. Сам Qt свой настоящий номер знает.
+    """
+    move_resize = getattr(win32_utils, "WindowsMoveResize", None)
+    original = getattr(move_resize, "toggleMaxState", None)
+    if not callable(original):
+        return
+    told = []
+
+    def toggle(window) -> None:
+        maximized = window.isMaximized()
+        try:
+            original(window)
+        except Exception as exc:
+            if not told:
+                from log.log import log
+
+                told.append(True)
+                handle = window.windowHandle()
+                log(f"Windows не приняла команду развернуть окно ({exc}), её выполнил Qt: номер окна у программы "
+                    f"{int(window.winId())}, у Qt {int(handle.winId()) if handle is not None else 'нет'}", "INFO")
+            if maximized:
+                window.showNormal()
+            else:
+                window.showMaximized()
+
+    move_resize.toggleMaxState = staticmethod(toggle)
 
 
 def _tolerate_a_dead_window_handle(win32_utils) -> None:

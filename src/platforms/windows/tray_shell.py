@@ -24,10 +24,12 @@ SLOW_PAUSE_S = 30.0
 
 
 class TrayShell:
-    """put_icon(data) -> code of Windows (0: accepted), change(data), remove(data): the calls of Windows, only from this thread."""
+    """put_icon(data) -> code of Windows (0: accepted), change(data), remove(data): the calls of Windows, only from this thread.
+
+    panel_words(data): what is known about the taskbar and the refused icon, for the journal."""
 
     def __init__(self, put_icon: Callable[[object], int], change: Callable[[object], object], remove: Callable[[object], object],
-                 panel_words: Callable[[], str]) -> None:
+                 panel_words: Callable[[object], str]) -> None:
         self._put_icon, self._change, self._remove, self._panel_words = put_icon, change, remove, panel_words
         self._wishes: deque[tuple[str, object, threading.Event | None]] = deque()
         self._wake = threading.Condition()
@@ -130,7 +132,7 @@ class TrayShell:
             if self._tries > 1 or passed > 1:
                 log(f"Значок в трее появился с попытки {self._tries}, через {passed:.0f} с", "INFO")
         elif self._tries == QUICK_TRIES:
-            log(f"Значок в трее не появился за {passed:.0f} с: Windows отвечает кодом {code}, {self._panel_words()}. "
+            log(f"Значок в трее не появился за {passed:.0f} с: Windows отвечает кодом {code}, {self._panel_words(data)}. "
                 f"Пробуем дальше раз в {SLOW_PAUSE_S:.0f} с", "WARNING")
 
 

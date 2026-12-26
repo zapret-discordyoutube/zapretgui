@@ -363,14 +363,46 @@ def _remove_icon(data) -> None:
     shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(data))
 
 
-def _panel_words() -> str:
-    """Что с панелью задач: 22 человека в отчётах 22.0.1.104-125 остались без значка, и причину журнал не называл."""
+def _panel_words(data) -> str:
+    """Что с панелью задач: 22 человека в отчётах 22.0.1.104-125 остались без значка, и причину журнал не называл.
+
+    У двоих на 22.0.1.126 панель отвечала, а значок не брала (E_FAIL): дальше надо знать, чья это панель, давно ли она
+    работает и дело ли в нашей картинке.
+    """
     find = ctypes.WinDLL("user32").FindWindowW  # своя копия: описания аргументов не попадут к чужим вызовам
     find.argtypes, find.restype = [wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
     panel = find("Shell_TrayWnd", None)
     if not panel:
         return "панели задач нет"
-    return "панель задач зависла" if user32.IsHungAppWindow(wintypes.HWND(panel)) else "панель задач отвечает"
+    if user32.IsHungAppWindow(wintypes.HWND(panel)):
+        return "панель задач зависла"
+    return f"панель задач отвечает, {_panel_owner_words(panel)}, {_plain_picture_words(data)}"
+
+
+def _panel_owner_words(panel) -> str:
+    """Чей проводник держит панель задач и сколько он работает."""
+    import psutil
+
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(wintypes.HWND(panel), ctypes.byref(pid))
+    try:
+        owner = psutil.Process(pid.value)
+        same_user = owner.username().casefold() == psutil.Process().username().casefold()
+        return (f"её держит {owner.name()} уже {max(0.0, time.time() - owner.create_time()):.0f} с, "
+                f"пользователь {'тот же' if same_user else 'другой'}")
+    except Exception as exc:
+        return f"чья она, неизвестно ({type(exc).__name__})"
+
+
+def _plain_picture_words(data) -> str:
+    """Берёт ли панель значок с простой картинкой Windows; пробный значок сразу убирается."""
+    plain = NOTIFYICONDATAW.from_buffer_copy(data)
+    plain.uID = 2
+    plain.hIcon = user32.LoadIconW(None, _make_int_resource(IDI_APPLICATION))
+    if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(plain)):
+        return "простую картинку Windows тоже не берёт"
+    shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(plain))
+    return f"простую картинку Windows берёт, нашу ({data.hIcon or 'пустую'}) нет"
 
 
 class SystemTrayManager:
