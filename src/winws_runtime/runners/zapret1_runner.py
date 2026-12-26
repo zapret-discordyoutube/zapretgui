@@ -17,7 +17,7 @@ from log.log import log
 from settings.mode import ENGINE_WINWS1, EXE_NAME_WINWS1, ZAPRET1_MODE
 
 from .constants import ENGINE_CREATION_FLAGS
-from .engine_spawn import spawn_engine
+from .engine_spawn import run_engine_check, spawn_engine
 from .runner_base import StrategyRunnerBase, _PROCESS_STOP_TIMEOUT_SECONDS
 from .spawn_failure import is_random_crash, is_silent_exit
 from .preset_runner_support import (
@@ -339,7 +339,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
         try:
             dry_run_config_path = self._write_winws1_dry_run_at_config(artifact)
             for attempt in (1, 2):
-                completed = subprocess.run(
+                completed = run_engine_check(
                     [self.winws_exe, f"@{dry_run_config_path}"],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,

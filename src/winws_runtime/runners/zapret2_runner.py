@@ -39,7 +39,7 @@ from .preset_runner_support import (
     remember_cache_entry,
 )
 from .constants import ENGINE_CREATION_FLAGS
-from .engine_spawn import spawn_engine
+from .engine_spawn import run_engine_check, spawn_engine
 from winws_runtime.health.engine_crash import report_check_crash
 from winws_runtime.health.process_health_check import (
     diagnose_startup_error,
@@ -860,7 +860,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         crashed = 0
         for attempt in range(attempts):
             try:
-                result = subprocess.run(
+                result = run_engine_check(
                     cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,

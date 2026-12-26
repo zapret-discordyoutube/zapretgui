@@ -30,15 +30,17 @@ def windows(monkeypatch):
         return SimpleNamespace(pid=7, options=options)
 
     monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(subprocess, "run", popen)
     monkeypatch.setattr(engine_spawn.time, "sleep", seen.pauses.append)
     monkeypatch.setattr(engine_spawn, "log", lambda text, level="INFO": seen.lines.append((level, text)))
     return seen
 
 
+@pytest.mark.parametrize("start", [engine_spawn.spawn_engine, engine_spawn.run_engine_check])
 @pytest.mark.parametrize("code", [5, 32])
-def test_a_short_refusal_is_no_failure(windows, code):
+def test_a_short_refusal_is_no_failure(windows, code, start):
     windows.answers = [code, None]
-    assert engine_spawn.spawn_engine(["C:/Zapret/exe/winws2.exe"], cwd=".").pid == 7
+    assert start(["C:/Zapret/exe/winws2.exe"], cwd=".").pid == 7
     assert windows.pauses == [0.3] and {level for level, _ in windows.lines} == {"INFO"}
     assert f"код {code}" in windows.lines[0][1] and "с попытки 2" in windows.lines[1][1]
 
@@ -85,4 +87,4 @@ def test_every_starter_uses_the_patient_start():
     root = Path(engine_spawn.__file__).resolve().parents[2]
     for name in ("winws_runtime/runners/zapret1_runner.py", "winws_runtime/runners/zapret2_runner.py", "orchestra/orchestra_runner.py"):
         text = (root / name).read_text(encoding="utf-8")
-        assert "spawn_engine(" in text and "subprocess.Popen(" not in text, name
+        assert "spawn_engine(" in text and "subprocess.Popen(" not in text and "subprocess.run(" not in text, name
