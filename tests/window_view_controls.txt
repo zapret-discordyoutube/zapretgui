@@ -7,6 +7,8 @@
 * | button *tabs_pivot «*
 TELEGRAM_PROXY | button pivot «*
 NETWORK | button filter_bar «*
+# which adapters the next choice of a server is for: nothing changes here, the command of that choice takes them (dns ... --adapter)
+NETWORK | button now_panel «Адаптер *
 ZAPRET*_PRESET_SETUP | button profiles_list «*
 ZAPRET*_PRESET_SETUP | button view_menu_btn > *
 ZAPRET*_PROFILE_SETUP | button *strategy_list «*
