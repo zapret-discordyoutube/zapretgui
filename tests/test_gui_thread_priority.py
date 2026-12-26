@@ -1,18 +1,19 @@
-"""Окно получает замок Python у фоновых потоков без ожидания, пока оно на экране.
+"""Окно и замок Python: ждущие потоки спят, а на время сборки страницы окно берёт замок сразу, но недолго.
 
-Замер на win10, сборка страницы в GUI-потоке рядом с одним занятым фоновым
-потоком: интервал переключения 1 мс — 2568 мс, интервал 0,5 мс — 92 мс.
-Windows не ждёт меньше миллисекунды: интервал в 1 мс длится ~2 мс, а интервал
-меньше 1 мс CPython округляет до нуля.
+Замеры win10, 26.12.2026, и причина именно таких чисел — в ui.gui_thread_priority.
 """
 
 from __future__ import annotations
 
 import inspect
 import os
+import re
 import sys
+import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -35,11 +36,19 @@ class GuiGilSwitchIntervalTests(unittest.TestCase):
         self._original_interval = sys.getswitchinterval()
         self.addCleanup(sys.setswitchinterval, self._original_interval)
 
-    def test_gui_interval_is_below_one_millisecond(self) -> None:
-        # Ровно 1 мс и больше возвращают ожидание в ~2 мс на каждое
-        # обращение окна к своему коду.
-        self.assertLess(GUI_GIL_SWITCH_INTERVAL_SEC, 0.001)
-        self.assertGreater(GUI_GIL_SWITCH_INTERVAL_SEC, 0)
+    def test_a_waiting_thread_sleeps_and_does_not_spin(self) -> None:
+        # Windows turns anything below a millisecond into zero: the waiting threads then spin and take the cores from the one that
+        # works. 0.5 ms stood here until 26.12.2026: 22 s stops, a page of 50 ms took 5 s beside one thread that parses JSON.
+        self.assertGreaterEqual(GUI_GIL_SWITCH_INTERVAL_SEC, 0.001)
+        self.assertLess(GUI_GIL_SWITCH_INTERVAL_SEC, BACKGROUND_GIL_SWITCH_INTERVAL_SEC)
+
+    def test_the_precise_clock_lives_only_with_the_window_on_the_screen(self) -> None:
+        asked: list[bool] = []
+        desktop = SimpleNamespace(set_precise_clock=asked.append)
+        with patch("platforms.current", return_value=SimpleNamespace(desktop=desktop)), patch.object(gui_thread_priority, "_precise", False):
+            for shown in (True, True, False, False, True, False):
+                set_gui_gil_priority(shown)
+        self.assertEqual(asked, [True, False, True, False])  # in pairs: Windows counts them
 
     def test_startup_lowers_the_interval(self) -> None:
         from main.qt_runtime import apply_gui_gil_switch_interval
@@ -60,6 +69,65 @@ class GuiGilSwitchIntervalTests(unittest.TestCase):
         self.assertEqual(BACKGROUND_GIL_SWITCH_INTERVAL_SEC, 0.005)
 
 
+class WindowRushTests(unittest.TestCase):
+    """A page is built: the window takes the lock at once, but only for a quarter of a second."""
+
+    def setUp(self) -> None:
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+        self.addCleanup(set_gui_gil_priority, False)
+        set_gui_gil_priority(True)
+
+    def test_it_is_short_and_nested_builds_are_one(self) -> None:
+        rush, usual = gui_thread_priority.RUSH_GIL_SWITCH_INTERVAL_SEC, GUI_GIL_SWITCH_INTERVAL_SEC
+        with gui_thread_priority.window_rush():
+            self.assertAlmostEqual(sys.getswitchinterval(), rush)
+            with gui_thread_priority.window_rush():
+                pass
+            self.assertAlmostEqual(sys.getswitchinterval(), rush)
+        self.assertAlmostEqual(sys.getswitchinterval(), usual)
+        self.assertEqual(gui_thread_priority.rush_number(), 0)
+
+    def test_a_long_build_stops_spinning_and_the_next_one_starts_anew(self) -> None:
+        with gui_thread_priority.window_rush():
+            first = gui_thread_priority.rush_number()
+            gui_thread_priority.end_long_rush(first)
+            self.assertAlmostEqual(sys.getswitchinterval(), GUI_GIL_SWITCH_INTERVAL_SEC)
+        with gui_thread_priority.window_rush():
+            gui_thread_priority.end_long_rush(first)  # the guard was late: this is another page
+            self.assertAlmostEqual(sys.getswitchinterval(), gui_thread_priority.RUSH_GIL_SWITCH_INTERVAL_SEC)
+
+    def test_the_guard_ends_each_of_several_long_builds(self) -> None:
+        from ui import python_lock_crowd
+
+        ended: list[int] = []
+        done = threading.Event()
+
+        def end(number: int) -> None:
+            ended.append(number)
+            gui_thread_priority.end_long_rush(number)
+
+        with patch.object(python_lock_crowd, "RUSH_LIMIT_S", 0.03), patch.object(python_lock_crowd, "end_long_rush", end):
+            threading.Thread(target=python_lock_crowd._limit_rushes, daemon=True).start()
+            for _build in range(3):
+                with gui_thread_priority.window_rush():
+                    number, until = gui_thread_priority.rush_number(), 200
+                    while number not in ended and until:
+                        done.wait(0.01)
+                        until -= 1
+                    self.assertIn(number, ended)
+
+    def test_a_hidden_window_never_spins(self) -> None:
+        set_gui_gil_priority(False)
+        with gui_thread_priority.window_rush():
+            self.assertAlmostEqual(sys.getswitchinterval(), BACKGROUND_GIL_SWITCH_INTERVAL_SEC)
+
+    def test_every_build_of_a_page_goes_through_it(self) -> None:
+        from ui import block_build
+
+        with block_build.gui_build_turn():
+            self.assertAlmostEqual(sys.getswitchinterval(), gui_thread_priority.RUSH_GIL_SWITCH_INTERVAL_SEC)
+
+
 class GilPriorityWiringTests(unittest.TestCase):
     def test_startup_turns_it_on_before_the_window_exists(self) -> None:
         from main import qt_runtime
@@ -74,18 +142,15 @@ class GilPriorityWiringTests(unittest.TestCase):
 
         self.assertIn("install_window_presence(window)", source)
 
-    def test_program_does_not_change_the_system_clock_step(self) -> None:
-        # Точный системный таймер Windows (timeBeginPeriod) был нужен только
-        # при интервале в 1 мс. Анимациям он не нужен: Qt ведёт свои точные
-        # таймеры сам (замер на win10: такт 33 мс — кадры через 33,0 мс и с
-        # ним, и без него), а энергию он расходует.
+    def test_the_clock_of_windows_is_changed_in_one_place(self) -> None:
         source_root = Path(gui_thread_priority.__file__).resolve().parents[1]
-        users = sorted(
-            str(path.relative_to(source_root))
-            for path in source_root.rglob("*.py")
-            if "timeBeginPeriod" in path.read_text(encoding="utf-8").replace("`timeBeginPeriod(1)`", "")
-        )
-        self.assertEqual(users, [])
+        users = sorted(str(path.relative_to(source_root)).replace("\\", "/") for path in source_root.rglob("*.py") if "timeBeginPeriod" in path.read_text(encoding="utf-8"))
+        self.assertEqual(users, ["platforms/windows/desktop.py"])
+
+    def test_nobody_sets_an_interval_that_spins(self) -> None:
+        source_root = Path(gui_thread_priority.__file__).resolve().parents[1]
+        users = sorted(str(path.relative_to(source_root)).replace("\\", "/") for path in source_root.rglob("*.py") if re.search(r"^[^#\n]*sys\.setswitchinterval\(", path.read_text(encoding="utf-8"), re.M))
+        self.assertEqual(users, ["ui/gui_thread_priority.py"])
 
 
 if __name__ == "__main__":

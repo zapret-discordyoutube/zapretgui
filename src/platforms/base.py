@@ -297,6 +297,9 @@ class Desktop(Protocol):
     def apply_window_accent(self, effect, window) -> None:
         """Hands the prepared glass of the window (qfluentwidgets WindowEffect) to the system."""
 
+    def set_precise_clock(self, enabled: bool) -> None:
+        """Short waits end on time (1 ms instead of up to 16) while it is on. Called in pairs; costs a little battery."""
+
     def mouse_buttons_down(self) -> tuple[bool, bool]:
         """(left, right) held right now anywhere on the screen, also over the windows of other programs."""
 

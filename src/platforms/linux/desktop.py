@@ -23,6 +23,9 @@ class LinuxDesktop:
     def apply_window_accent(self, effect, window) -> None:
         return None
 
+    def set_precise_clock(self, enabled: bool) -> None:
+        return None
+
     def mouse_buttons_down(self) -> tuple[bool, bool]:
         return False, False
 

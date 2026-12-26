@@ -70,6 +70,14 @@ class WindowsDesktop:
 
         effect.SetWindowCompositionAttribute(int(window.winId()), pointer(effect.winCompAttrData))
 
+    def set_precise_clock(self, enabled: bool) -> None:
+        import ctypes
+
+        try:
+            (ctypes.windll.winmm.timeBeginPeriod if enabled else ctypes.windll.winmm.timeEndPeriod)(1)
+        except Exception:
+            pass  # the waits only get longer
+
     def mouse_buttons_down(self) -> tuple[bool, bool]:
         import ctypes
 

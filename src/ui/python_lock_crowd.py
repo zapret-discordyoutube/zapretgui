@@ -1,7 +1,8 @@
 """Толпа потоков у общего замка Python: заметить и на время вернуть обычный интервал переключения.
 
-Пока окно на экране, интервал меньше миллисекунды (ui.gui_thread_priority): окно получает замок сразу. Цена — в Windows
-ждущий замка поток не спит, а крутится. Когда потоки просто считают на Python, это выгодно всегда. Но если работа идёт
+С 26.12.2026 короткий интервал (меньше миллисекунды) включён только на время сборки страницы (ui.gui_thread_priority.window_rush),
+и второй поток этого файла обрывает его через четверть секунды. Раньше он был включён всегда, пока окно на экране. Цена
+короткого интервала — в Windows ждущий замка поток не спит, а крутится. Когда потоки просто считают на Python, это выгодно всегда. Но если работа идёт
 внутри библиотек на C, которые замок отдают редко (чтение сертификатов, TLS), десяток крутящихся потоков отбирает все ядра
 у единственного работающего. Замер на win10, 4 ядра, Python 3.14, потоки читают хранилище сертификатов:
 
@@ -26,7 +27,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from ui.gui_thread_priority import set_lock_crowded, window_wants_priority
+from ui.gui_thread_priority import RUSH_LIMIT_S, end_long_rush, rush_number, rush_started, set_lock_crowded, window_wants_priority
 
 TICK_S = 0.5
 WAIT_LIMIT_S = 0.02
@@ -172,6 +173,18 @@ def _loop() -> None:
             time.sleep(60)
 
 
+def _limit_rushes() -> None:
+    """Сборка страницы берёт замок без ожидания (ui.gui_thread_priority.window_rush); дольше четверти секунды это вредно."""
+    while True:
+        rush_started.wait()
+        number = rush_number()
+        time.sleep(RUSH_LIMIT_S)
+        if number and rush_number() == number:
+            end_long_rush(number)
+            while rush_number() == number:
+                time.sleep(0.02)
+
+
 _started = False
 
 
@@ -182,6 +195,7 @@ def start_crowd_guard() -> bool:
         return False
     _started = True
     threading.Thread(target=_loop, name="python-lock-crowd", daemon=True).start()
+    threading.Thread(target=_limit_rushes, name="window-rush-limit", daemon=True).start()
     return True
 
 
