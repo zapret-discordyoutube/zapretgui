@@ -30,6 +30,12 @@ def test_a_foreign_certificate_behind_a_hosts_line_is_named_with_the_line_to_rem
     assert "уберите строку «149.154.167.220 zws1.web.telegram.org»" in line and "Стратегии ни при чём" in line
 
 
+def test_a_refusal_behind_a_filter_is_not_called_a_refusal_without_bypass():
+    assert "отверг ответ сайта и без обхода" in format_event(_event())
+    line = format_event(_event(strategy="multisplit_midsld"))
+    assert "отверг ответ сайта с любой стратегией" in line and "без обхода" not in line
+
+
 def test_the_report_learns_whose_certificate_it_was(monkeypatch):
     from reports import features
 
