@@ -257,8 +257,9 @@ def apply_aero_effect(window, opacity_pct: int) -> None:
         we.accentPolicy.GradientColor = gradient_color
         we.accentPolicy.AnimationId   = 0
 
-        from ctypes import pointer as cptr
-        we.SetWindowCompositionAttribute(int(window.winId()), cptr(we.winCompAttrData))
+        from platforms import current as current_platform
+
+        current_platform().desktop.apply_window_accent(we, window)
 
         if is_win11_plus:
             # State=4: transparent Qt paint lets DWM acrylic show through.

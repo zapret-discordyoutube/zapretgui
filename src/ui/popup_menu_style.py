@@ -10,8 +10,6 @@ _ROUND_MENU_HAIRLINE_END = "/* zapretgui-round-menu-hairline-end */"
 # включён non-client rendering (addMenuShadowEffect в qframelesswindow).
 # Эта рамка компонуется DWM поверх Qt и недосягаема для QSS — убирается
 # только атрибутом DWMWA_BORDER_COLOR со значением COLOR_NONE.
-_DWMWA_BORDER_COLOR = 34
-_DWMWA_COLOR_NONE = 0xFFFFFFFE
 
 
 def _is_windows_11_or_newer() -> bool:
@@ -89,21 +87,9 @@ def _remove_native_menu_border(window) -> None:
     if window is None or not _is_windows_11_or_newer():
         return
 
-    try:
-        import ctypes
+    from platforms import current as current_platform
 
-        hwnd = int(window.winId())
-        if hwnd == 0:
-            return
-        color = ctypes.c_uint(_DWMWA_COLOR_NONE)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            ctypes.c_void_p(hwnd),
-            ctypes.c_uint(_DWMWA_BORDER_COLOR),
-            ctypes.byref(color),
-            ctypes.sizeof(color),
-        )
-    except Exception:
-        pass
+    current_platform().desktop.remove_window_border(window)
 
 
 def _install_native_border_removal(widget) -> None:

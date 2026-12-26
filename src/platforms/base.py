@@ -288,6 +288,18 @@ class Desktop(Protocol):
         Returns whether native file drop is on. Call again when Qt recreates the native window.
         """
 
+    def take_foreground(self, window) -> None:
+        """Makes the window the active one; needed where the system does not do it for a menu of the tray icon."""
+
+    def remove_window_border(self, window) -> None:
+        """Takes away the thin line Windows 11 draws round a popup window; nothing on the other systems."""
+
+    def apply_window_accent(self, effect, window) -> None:
+        """Hands the prepared glass of the window (qfluentwidgets WindowEffect) to the system."""
+
+    def mouse_buttons_down(self) -> tuple[bool, bool]:
+        """(left, right) held right now anywhere on the screen, also over the windows of other programs."""
+
     def dropped_file_paths(self, message) -> list[str] | None:
         """Paths from a native file-drop message; None when the message is not a file drop."""
 

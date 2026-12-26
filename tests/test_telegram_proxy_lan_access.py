@@ -15,9 +15,13 @@ from PyQt6.QtWidgets import QApplication, QWidget
 
 from settings.normalize import normalize_telegram_proxy
 from settings.schema import default_telegram_proxy
+from cli.bus import CommandBus
+from cli.core_port import CliCore
+from cli.dispatcher import Dispatcher
 from telegram_proxy.config import settings as tg_settings
 from telegram_proxy.ui import page_runtime
 from telegram_proxy.ui.page import TelegramProxyPage
+from telegram_proxy.ui.telegram_commands import TelegramProxyCommands
 from telegram_proxy.wss_proxy import TelegramWSProxy, is_local_network_peer
 
 
@@ -181,7 +185,14 @@ def _feature() -> MagicMock:
     manager.host = "0.0.0.0"
     manager.port = 1353
     feature.has_pending_settings_saves.return_value = False
+    feature.proxy_link = lambda **form: _commands(feature).proxy_link(**form)
     return feature
+
+
+def _commands(feature) -> TelegramProxyCommands:
+    """The real way of a button: the adapter of the page, the command, the core."""
+    core = CliCore(presets=None, profile=None, runtime=None, ui_state=None, telegram_proxy=feature)
+    return TelegramProxyCommands(CommandBus(Dispatcher(core)), feature)
 
 
 class PageLanControlsTests(unittest.TestCase):

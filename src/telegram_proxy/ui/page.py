@@ -1540,13 +1540,7 @@ class TelegramProxyPage(BasePage):
 
     def _on_open_in_telegram(self):
         """Open Telegram deep link to auto-configure Telegram."""
-        url = telegram_proxy_settings.build_proxy_url(
-            self._host_edit.text().strip(),
-            self._port_spin.value(),
-            mode=self._local_proxy_mode(),
-            mtproxy_secret=self._ensure_mtproxy_secret_if_needed(),
-            fake_tls_domain=self._local_fake_tls_domain(),
-        )
+        url = self._telegram_proxy.proxy_link(**self._link_form())
         self._start_external_link_worker(
             url,
             success_log=f"Opened deep link: {url}",
@@ -1663,29 +1657,22 @@ class TelegramProxyPage(BasePage):
             error_prefix=str((payload or {}).get("error_prefix") or ""),
         )
 
+    def _link_form(self) -> dict:
+        return {
+            "host": self._host_edit.text().strip(), "port": self._port_spin.value(), "mode": self._local_proxy_mode(),
+            "mtproxy_secret": self._ensure_mtproxy_secret_if_needed(), "fake_tls_domain": self._local_fake_tls_domain(),
+        }
+
     def _on_copy_link(self):
         """Copy proxy deep link to clipboard."""
-        url = telegram_proxy_settings.build_proxy_url(
-            self._host_edit.text().strip(),
-            self._port_spin.value(),
-            mode=self._local_proxy_mode(),
-            mtproxy_secret=self._ensure_mtproxy_secret_if_needed(),
-            fake_tls_domain=self._local_fake_tls_domain(),
-        )
-        self._copy_link_to_clipboard(url)
+        self._copy_link_to_clipboard(self._telegram_proxy.proxy_link(**self._link_form()))
 
     def _on_copy_device_link(self):
         """Скопировать ссылку с адресом компьютера в сети — её открывают на телефоне."""
-        host = self._host_edit.text().strip()
-        url = telegram_proxy_settings.build_device_proxy_url(
-            host,
-            self._port_spin.value(),
-            mode=self._local_proxy_mode(),
-            mtproxy_secret=self._ensure_mtproxy_secret_if_needed(),
-            fake_tls_domain=self._local_fake_tls_domain(),
-        )
+        form = self._link_form()
+        url = self._telegram_proxy.proxy_link(device=True, **form)
         if not url:
-            self._refresh_device_row(telegram_proxy_settings.normalize_host(host))
+            self._refresh_device_row(telegram_proxy_settings.normalize_host(form["host"]))
             self._show_warning_message(
                 TELEGRAM_PROXY_SETTINGS_TEXT.device_title,
                 TELEGRAM_PROXY_SETTINGS_TEXT.device_description_no_network,

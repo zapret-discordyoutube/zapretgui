@@ -72,6 +72,7 @@ class PostStartupUpdateContractTests(unittest.TestCase):
             startup_state=SimpleNamespace(post_init_ready=True, interactive_logged=True),
             is_alive=Mock(return_value=True),
             ensure_page=Mock(),
+            install_update_quietly=Mock(return_value=False),
             show_whats_new=Mock(return_value=True),
         )
         statuses: list[str] = []
@@ -214,6 +215,7 @@ class PostStartupUpdateWindowTests(unittest.TestCase):
             startup_state=SimpleNamespace(post_init_ready=True, interactive_logged=True),
             is_alive=Mock(return_value=True),
             ensure_page=Mock(),
+            install_update_quietly=Mock(return_value=False),
             show_whats_new=Mock(return_value=True),
         )
         if window_shown is not None:
@@ -586,6 +588,7 @@ class BackgroundUpdateCheckTests(unittest.TestCase):
             startup_state=SimpleNamespace(post_init_ready=True, interactive_logged=True),
             is_alive=Mock(return_value=True),
             ensure_page=Mock(),
+            install_update_quietly=Mock(return_value=False),
             show_whats_new=Mock(return_value=True),
         )
         post_startup_update.install_update_check(

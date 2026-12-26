@@ -71,6 +71,20 @@ class PostStartupHost:
             build_first_screen()
         return page
 
+    def install_update_quietly(self, version: str) -> bool:
+        """Обновление ставится само, а человек не в окне программы: команда и маленькая карточка, без страницы «Серверы».
+
+        Раньше ради этого собиралась вся страница: на занятом компьютере окно стояло 5–10 с перед самым обновлением
+        (отчёты 22.0.1.116–118). False — человек в окне или страница уже открыта: установкой занимается она.
+        """
+        from app.page_names import PageName
+        from updater.ui.quiet_install import install_quietly
+
+        window = self._window
+        if window is None or self.get_loaded_page(PageName.SERVERS) is not None:
+            return False
+        return install_quietly(window, version)
+
     def start_onboarding_tour(self) -> bool:
         """Пробует показать обучающий тур. False — окно пока не готово."""
         from ui.onboarding import start_onboarding_tour

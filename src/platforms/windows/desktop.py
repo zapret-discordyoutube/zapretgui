@@ -46,6 +46,39 @@ class WindowsDesktop:
         register_screen_presence_notifications(window)
         return enabled
 
+    def take_foreground(self, window) -> None:
+        import ctypes
+
+        try:
+            ctypes.windll.user32.SetForegroundWindow(int(window.winId()))
+        except Exception:
+            pass  # the menu works without it, it only does not close by a click past it
+
+    def remove_window_border(self, window) -> None:
+        import ctypes
+
+        try:
+            hwnd = int(window.winId())
+            if hwnd:
+                color = ctypes.c_uint(0xFFFFFFFE)  # DWMWA_COLOR_NONE for DWMWA_BORDER_COLOR
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), ctypes.c_uint(34), ctypes.byref(color), ctypes.sizeof(color))
+        except Exception:
+            pass  # Windows before 11 does not know this attribute
+
+    def apply_window_accent(self, effect, window) -> None:
+        from ctypes import pointer
+
+        effect.SetWindowCompositionAttribute(int(window.winId()), pointer(effect.winCompAttrData))
+
+    def mouse_buttons_down(self) -> tuple[bool, bool]:
+        import ctypes
+
+        try:
+            state = ctypes.windll.user32.GetAsyncKeyState
+            return bool(state(0x01) & 0x8000), bool(state(0x02) & 0x8000)
+        except Exception:
+            return False, False
+
     def dropped_file_paths(self, message) -> list[str] | None:
         from platforms.windows.file_drop import windows_dropped_file_paths
 

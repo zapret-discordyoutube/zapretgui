@@ -14,6 +14,18 @@ class LinuxDesktop:
     def bind_window(self, window) -> bool:
         return False
 
+    def take_foreground(self, window) -> None:
+        return None
+
+    def remove_window_border(self, window) -> None:
+        return None
+
+    def apply_window_accent(self, effect, window) -> None:
+        return None
+
+    def mouse_buttons_down(self) -> tuple[bool, bool]:
+        return False, False
+
     def dropped_file_paths(self, message) -> list[str] | None:
         return None
 

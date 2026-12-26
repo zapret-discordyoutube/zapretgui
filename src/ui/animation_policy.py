@@ -92,7 +92,9 @@ def apply_process_animation_fallback(enabled: bool) -> None:
 
         if enabled:
             if hasattr(QPropertyAnimation, "_zapret_original_start"):
-                QPropertyAnimation.start = QPropertyAnimation._zapret_original_start
+                # Свой start убираем, и снова виден унаследованный. Вернуть его присваиванием нельзя: метод PyQt, записанный в
+                # класс, перестаёт получать сам объект, и каждая анимация до перезапуска падала с TypeError.
+                del QPropertyAnimation.start
                 del QPropertyAnimation._zapret_original_start
             return
 

@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import sys
 import time
 from bisect import bisect_right
 
@@ -17,7 +16,7 @@ from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, pyq
 from PyQt6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from ui.popup_menu import VK_LBUTTON, VK_RBUTTON, _global_mouse_button_down
+from platforms import current as current_platform
 from ui.tray_menu import style
 from ui.tray_menu.model import (
     MAIN_PAGE,
@@ -266,14 +265,7 @@ class TrayMenuPopup(QWidget):
     def _take_foreground(self) -> None:
         # Без этого окно другой программы остаётся активным, и меню не узнаёт,
         # что пользователь щёлкнул мимо. Щелчок по значку даёт на это право.
-        if sys.platform != "win32":
-            return
-        try:
-            import ctypes
-
-            ctypes.windll.user32.SetForegroundWindow(int(self.winId()))
-        except Exception:
-            pass
+        current_platform().desktop.take_foreground(self)
 
     # ---- закрытие ------------------------------------------------------------
 
@@ -293,7 +285,7 @@ class TrayMenuPopup(QWidget):
 
     @staticmethod
     def _any_mouse_button_down() -> bool:
-        return _global_mouse_button_down(VK_LBUTTON) or _global_mouse_button_down(VK_RBUTTON)
+        return any(current_platform().desktop.mouse_buttons_down())
 
     def _poll_outside_click(self) -> None:
         """Страховка: щелчок мимо меню закрывает его, даже если окно не стало активным."""

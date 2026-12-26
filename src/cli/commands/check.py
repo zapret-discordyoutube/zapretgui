@@ -276,6 +276,27 @@ def apply(core, call: CommandCall) -> CommandResult:
     return CommandResult("\n".join(item.text for item in written), {"applied": [item.data for item in written]})
 
 
+def verify(core, call: CommandCall) -> CommandResult:
+    """The site through the preset that works now: by the program itself, then by the browser of the person."""
+    from blockcheck.strategy_apply_check import CHECK_OK, apply_check_message
+
+    host = call.text.strip().lower()
+    if not host:
+        raise CommandFailed("Назовите сайт: check verify rutracker.org.", code=EXIT_USAGE)
+    worker = call.attachment
+    if worker is None:
+        if not core.runtime.is_running():
+            raise CommandFailed("Обход не работает: проверять нечего. Включить: start.")
+        worker = core.blockcheck.create_apply_check_worker(host, is_running=core.runtime.is_running, restarting=False)
+    check = worker.run_check()
+    said = apply_check_message(host, check)
+    text = f"{said[1]}. {said[2]}" if said else f"Проверить не вышло: {check.text or 'проверку остановили'}."
+    data = {"host": host, "result": check.code, "addresses": list(check.addresses), "browser": check.browser, "reason": check.text}
+    if check.code != CHECK_OK and not call.from_window:
+        raise CommandFailed(text, data=data)
+    return CommandResult(text, data, payload=check)
+
+
 # ---- both
 
 
@@ -393,6 +414,8 @@ COMMANDS = (
             takes_words=True, flags=("--apply", "--from-start", "--even-if-open"), options=("--protocol", "--mode"), changes=True, long=True),
     Command(("check", "apply"), "записать найденную стратегию в пресет Zapret 2 (без имени: лучшую)", apply, usage="[стратегия]",
             takes_words=True, changes=True, writes=True),
+    Command(("check", "verify"), "открыть сайт через работающий пресет: пробой программы и браузером", verify, usage="<сайт>",
+            takes_words=True, changes=True, long=True),
     Command(("check", "status"), "идёт ли проверка и на каком она шаге", status),
     Command(("check", "stop"), "остановить проверку или подбор", stop, changes=True),
     Command(("check", "engine"), "переключить Zapret для проверки", engine, usage="on|off", takes_words=True, hidden=True, changes=True),

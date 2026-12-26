@@ -38,8 +38,11 @@ class RemoveNativeMenuBorderTests(unittest.TestCase):
         )
         window = SimpleNamespace(winId=lambda: 4242)
 
+        from platforms.windows.desktop import WindowsDesktop
+
         with (
             patch.object(pms, "_is_windows_11_or_newer", return_value=True),
+            patch("platforms.current", return_value=SimpleNamespace(desktop=WindowsDesktop())),
             patch.object(ctypes, "windll", fake_windll, create=True),
         ):
             pms._remove_native_menu_border(window)

@@ -30,6 +30,7 @@ exe\zapret-cli.exe hosts list --json
 exe\zapret-cli.exe check run --json
 exe\zapret-cli.exe check find rutracker.org --json
 exe\zapret-cli.exe check apply --json
+exe\zapret-cli.exe check verify rutracker.org --json
 exe\zapret-cli.exe telegram status --json
 exe\zapret-cli.exe settings list --json
 exe\zapret-cli.exe look list --json
@@ -61,6 +62,7 @@ exe\zapret-cli.exe log 100
 - `check run` (что блокирует провайдер) и `check find <сайт>` (подбор стратегии) идут минутами. Ход виден в `check status`,
   остановить их: `check stop` из другой консоли. На время подбора обход выключается, потом включается снова, если работал.
 - `check find` ничего не записывает. Найденное записывает в пресет `check apply`, или сразу `check find <сайт> --apply`.
+- `check verify <сайт>` открывает сайт через работающий пресет: сначала сама программа, потом браузер. Код 1 значит, что не открылся.
 - `hosts write` заменяет файл hosts целиком, `settings set defender-off on` выключает защиту Windows: только по просьбе человека.
 - `update install` ставит новую версию: программа закроется и откроется снова. `support prepare` откроет папку с архивом и сайт
   поддержки. Обе команды давайте только по просьбе человека.

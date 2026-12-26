@@ -269,3 +269,39 @@ def test_quic_strategy_is_marked_so_that_two_strategies_of_one_site_do_not_look_
     text = check_commands._found_text([_probe("Usual", 800.0), _probe("Fast", 200.0, protocol="udp_quic")], "rutracker.org")
     assert "  Fast (QUIC): ответ за 200 мс" in text
     assert "  Usual: ответ за 800 мс" in text
+
+
+def test_the_check_after_apply_is_a_command_for_the_window_and_for_an_agent(monkeypatch) -> None:
+    """Until 22.0.1.120 the window itself went to the network and started a browser after «Применить», with no line in the journal."""
+    from blockcheck import strategy_apply_check as after
+
+    asked: list[tuple] = []
+
+    def _check(host, **request):
+        asked.append((host, request["restarting"], tuple(request["companions"])))
+        return after.ApplyCheck(after.CHECK_OK if host == "open.example" else after.CHECK_FAILED, "нет ответа", ("192.0.2.1",))
+
+    monkeypatch.setattr(after, "run_apply_check", _check)
+    monkeypatch.setattr("blockcheck.default_browser.default_browser", lambda: None)
+    monkeypatch.setattr("core.background.ui_thread_guard.ensure_background_thread", lambda _what: None)
+    monkeypatch.setattr(BlockcheckFeature, "read_strategy_preset_text", lambda _self: "")
+    feature = BlockcheckFeature(presets_feature=None, profile_feature=None)
+    running = SimpleNamespace(is_running=lambda: True)
+    core = CliCore(presets=None, profile=None, runtime=running, ui_state=None, blockcheck=feature)
+    bus = CommandBus(Dispatcher(core))
+
+    given: list[str] = []
+    real = bus.dispatcher.dispatch
+    with patch.object(Dispatcher, "dispatch", lambda _self, args, **call: given.append(" ".join(args)) or real(args, **call)):
+        worker = BlockcheckCommands(bus, feature).create_apply_check_worker("open.example", is_running=lambda: True, restarting=True, companions=("cdn.example",))
+        seen: list = []
+        worker.completed.connect(lambda host, check: seen.append((host, check.code)))
+        worker.run()
+    assert seen == [("open.example", after.CHECK_OK)] and given == ["check verify -- open.example"] and asked == [("open.example", True, ("cdn.example",))]
+
+    code, text = bus.dispatcher.execute(["check", "verify", "open.example", "--json"])
+    assert code == 0 and json.loads(text)["data"]["result"] == after.CHECK_OK
+    code, text = bus.dispatcher.execute(["check", "verify", "closed.example", "--json"])
+    assert code == 1 and json.loads(text)["data"]["addresses"] == ["192.0.2.1"]
+    running.is_running = lambda: False
+    assert bus.dispatcher.execute(["check", "verify", "open.example"])[0] == 1 and bus.dispatcher.execute(["check", "verify"])[0] == 2

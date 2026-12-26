@@ -181,6 +181,25 @@ def update_install(core, call: CommandCall) -> CommandResult:
     return CommandResult(f"Ставится версия {version}: программа закроется и откроется снова.", {"installing": True, "version": version})
 
 
+def install_quietly(core, call: CommandCall) -> CommandResult:
+    """The version the program installs by itself while nobody is in its window. In words: «update install --tray»."""
+    from updater.runtime_actions import build_update_runtime_actions
+
+    version, card = call.text, call.attachment
+
+    def _start() -> bool:
+        actions = build_update_runtime_actions(core.runtime, request_exit=core.launch_control.exit_for_update)
+        return bool(core.updater.install_service(actions).start(version, splash=card, start_in_tray=True))
+
+    if not core.in_window_thread(_start):
+        raise CommandFailed("Обновление уже ставится.")
+    found = core.updater.current_update_check_snapshot()
+    # an attempt counts: it stops a loop of restarts when the installer fails again and again
+    core.updater.note_auto_install_attempt(version)
+    core.updater.remember_whats_new(version, tuple(getattr(found, "release_history", ()) or ()))
+    return CommandResult(f"Версия {version} ставится сама: программа закроется и откроется в трее.", {"version": version})
+
+
 def update_news(core, call: CommandCall) -> CommandResult:
     """What changed in this version (or in the named one)."""
     from config.build_info import APP_VERSION
@@ -292,6 +311,7 @@ COMMANDS = (
     Command(("update", "sharing"), "раздача обновлений: кто брал их у вас и у кого брали вы", sharing),
     Command(("update", "clear-sharing"), "очистить историю раздачи обновлений", sharing_clear, changes=True),
     Command(("update", "news"), "что изменилось в версии (без номера: в этой)", update_news, usage="[версия]", takes_words=True),
+    Command(("update", "install-quietly"), "версия, которую программа ставит сама", install_quietly, takes_words=True, hidden=True, window_only=True, changes=True),
     Command(("update", "note-attempt"), "попытка автоустановки", note_attempt, takes_words=True, hidden=True, window_only=True, changes=True),
     Command(("update", "remember-news"), "описание для показа после установки", remember_news, takes_words=True, hidden=True, window_only=True, changes=True),
     Command(("update", "package"), "пакет найденного выпуска", update_package, takes_words=True, hidden=True, window_only=True, changes=True),

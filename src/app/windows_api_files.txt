@@ -1,6 +1,7 @@
 # Files that still use Windows-only calls, with the number of such lines.
 # Only shrinks. New code goes to src/platforms/windows/ behind an interface.
 # Regenerate: python -m app.architecture_checks --refresh-windows-api-list
+src/app/window_checks.py 1
 src/blockcheck/browser_switch.py 16
 src/config/window_metrics.py 4
 src/diagnostics/tcp_stats.py 3
@@ -11,10 +12,7 @@ src/presets/native_dir_watcher.py 1
 src/startup/admin_check_debug.py 19
 src/startup/check_start.py 31
 src/support_request_bundle.py 2
-src/ui/popup_menu.py 1
-src/ui/popup_menu_style.py 1
 src/ui/runtime_ui_bridge.py 1
-src/ui/tray_menu/popup.py 1
 src/updater/install/__init__.py 1
 src/updater/install/apply_mode.py 23
 src/updater/install/handoff.py 2

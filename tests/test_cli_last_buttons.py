@@ -43,6 +43,14 @@ def _outside(bus, *words) -> dict:
     return answer
 
 
+def _wait_for(ready, seconds: float = 5.0) -> None:
+    import time
+
+    until = time.monotonic() + seconds
+    while not ready() and time.monotonic() < until:
+        time.sleep(0.01)
+
+
 def _heard(worker, *signals) -> list:
     said: list = []
     for name in signals:
@@ -122,6 +130,32 @@ def test_the_checks_of_the_telegram_pages_are_commands_and_answer_from_outside(p
     assert _outside(bus, "telegram", "check-cloudflare", "moon")["code"] == 2
 
 
+# ---- an animation, off and on again
+
+
+def test_the_animations_work_after_they_were_off() -> None:
+    """Until 26.12.2026 every QPropertyAnimation raised TypeError after the switch «Анимации интерфейса» was turned off and on."""
+    from PyQt6.QtCore import QPropertyAnimation
+
+    from ui.animation_policy import apply_process_animation_fallback
+
+    class Thing(QObject):
+        pass
+
+    thing = Thing()
+    for _round in range(2):
+        apply_process_animation_fallback(False)
+        still = QPropertyAnimation(thing, b"objectName")
+        still.start()
+        assert still.duration() == 0
+        apply_process_animation_fallback(True)
+        moving = QPropertyAnimation(thing, b"objectName")
+        moving.setDuration(500)
+        moving.start()
+        assert moving.duration() == 500
+        moving.stop()
+
+
 # ---- the update
 
 
@@ -174,6 +208,33 @@ def test_an_agent_installs_the_new_version_and_hears_how_it_went() -> None:
     nothing = Installer()
     assert _outside(_update_bus(_updater(nothing, has_update=False)), "update", "install")["data"]["installing"] is False
     assert nothing.started == []
+
+
+def test_the_program_updates_itself_by_a_command_and_no_page_is_built_for_it() -> None:
+    from unittest.mock import Mock
+
+    from main.post_startup_host import PostStartupHost
+    from ui import given_commands
+
+    installer = Installer()
+    updater = _updater(installer)
+    attempts: list[str] = []
+    updater.note_auto_install_attempt = attempts.append
+    updater.current_update_check_snapshot = lambda: SimpleNamespace(release_history=({"version": "22.9.9.9"},))
+    given_commands.use_commands(_update_bus(updater))
+    window = SimpleNamespace(isVisible=lambda: False, isMinimized=lambda: False, isActiveWindow=lambda: False)
+    host = PostStartupHost(window)
+    with (
+        patch("updater.ui.quiet_install._card", lambda _window, version: f"card {version}"), patch.object(PostStartupHost, "get_loaded_page", lambda *_a: None),
+        patch.object(PostStartupHost, "ensure_page", Mock(side_effect=AssertionError("no page"))),
+    ):
+        assert host.install_update_quietly("22.9.9.9") is True
+        _wait_for(lambda: updater.remembered)
+        assert installer.started == [("22.9.9.9", "card 22.9.9.9", True)] and attempts == ["22.9.9.9"] and updater.remembered == [("22.9.9.9", 1)]
+        # a person in the window sees the whole update: the page does it
+        window.isVisible = window.isActiveWindow = lambda: True
+        assert host.install_update_quietly("22.9.9.9") is False
+    assert _outside(_update_bus(updater), "update", "install-quietly", "22.9.9.9")["code"] == 2, "only the window gives it"
 
 
 def test_the_buttons_of_the_update_page_give_the_commands_with_their_own_window() -> None:

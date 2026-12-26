@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ctypes
 import sys
 from typing import Callable
 
@@ -8,21 +7,8 @@ from PyQt6.QtCore import QEvent, QEventLoop, QObject, QPoint, QTimer, Qt
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QApplication, QWidget
 
+from platforms import current as current_platform
 from utils.qt_signal_links import disconnect_link
-
-if sys.platform == "win32":
-    user32 = ctypes.windll.user32
-    VK_LBUTTON = 0x01
-    VK_RBUTTON = 0x02
-    try:
-        user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
-        user32.GetAsyncKeyState.restype = ctypes.c_short
-    except Exception:
-        pass
-else:
-    user32 = None
-    VK_LBUTTON = 0
-    VK_RBUTTON = 0
 
 
 def _widget_contains_global_pos(widget: QWidget | None, global_pos: QPoint | None) -> bool:
@@ -38,16 +24,6 @@ def _widget_contains_global_pos(widget: QWidget | None, global_pos: QPoint | Non
             top_left.x() <= global_pos.x() <= bottom_right.x()
             and top_left.y() <= global_pos.y() <= bottom_right.y()
         )
-    except Exception:
-        return False
-
-
-def _global_mouse_button_down(vk_code: int) -> bool:
-    if sys.platform != "win32" or user32 is None:
-        return False
-
-    try:
-        return bool(user32.GetAsyncKeyState(int(vk_code)) & 0x8000)
     except Exception:
         return False
 
@@ -158,10 +134,9 @@ def exec_popup_menu(
         mouse_watch_timer = QTimer(menu)
         mouse_watch_timer.setInterval(35)
 
-        mouse_state = {
-            "left": _global_mouse_button_down(VK_LBUTTON),
-            "right": _global_mouse_button_down(VK_RBUTTON),
-        }
+        desktop = current_platform().desktop
+        left, right = desktop.mouse_buttons_down()
+        mouse_state = {"left": left, "right": right}
 
         def _poll_global_mouse() -> None:
             if finished["value"] or not menu.isVisible():
@@ -171,8 +146,7 @@ def exec_popup_menu(
             cursor_pos = QCursor.pos()
             inside_menu = _widget_contains_global_pos(menu, cursor_pos)
 
-            left_down = _global_mouse_button_down(VK_LBUTTON)
-            right_down = _global_mouse_button_down(VK_RBUTTON)
+            left_down, right_down = desktop.mouse_buttons_down()
 
             new_left_click = left_down and not mouse_state["left"]
             new_right_click = right_down and not mouse_state["right"]

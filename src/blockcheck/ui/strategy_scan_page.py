@@ -1374,18 +1374,11 @@ class StrategyScanPage(BasePage):
         host = self._apply_check_host
         if not host or self._zapret_is_running is None or self._cleanup_in_progress:
             return
-        from blockcheck.strategy_apply_check import StrategyApplyCheckWorker
-
         previous = self._apply_check_worker
         if previous is not None:
             previous.cancel()
-        worker = StrategyApplyCheckWorker(
-            host,
-            is_running=self._zapret_is_running,
-            restarting=restarting,
-            companions=self._apply_check_companions,
-            read_preset=getattr(self._blockcheck, "read_strategy_preset_text", None),
-            parent=self,
+        worker = self._blockcheck.create_apply_check_worker(
+            host, is_running=self._zapret_is_running, restarting=restarting, companions=self._apply_check_companions, parent=self,
         )
         worker.completed.connect(self._on_apply_check_finished)
         worker.progress.connect(self._on_apply_check_progress)

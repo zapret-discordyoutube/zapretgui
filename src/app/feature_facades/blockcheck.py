@@ -48,6 +48,11 @@ class BlockcheckFeature:
             **kwargs,
         )
 
+    def create_apply_check_worker(self, host: str, **kwargs):
+        from blockcheck.strategy_apply_check import StrategyApplyCheckWorker
+
+        return StrategyApplyCheckWorker(host, read_preset=self.read_strategy_preset_text, **kwargs)
+
     def create_strategy_apply_worker(self, request_id: int, **kwargs):
         from blockcheck.strategy_apply_worker import StrategyApplyWorker
 

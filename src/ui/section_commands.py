@@ -169,6 +169,12 @@ class BlockcheckCommands(CommandAdapter):
     def apply_strategy(self, **row):
         return self._run("check apply", attachment=row)
 
+    def create_apply_check_worker(self, host: str, **request):
+        """After «Применить»: the site through the preset of the person."""
+        return self._core.create_apply_check_worker(
+            host, run_by_command=lambda worker: self._bus.run("check verify", host, attachment=worker), **request,
+        )
+
     def run_user_domain_action(self, action: str, domain: str):
         return self._run("check sites", attachment=(action, domain))
 

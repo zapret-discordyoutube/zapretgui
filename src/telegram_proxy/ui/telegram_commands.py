@@ -27,6 +27,11 @@ class TelegramProxyCommands(CommandAdapter):
 
         return self._core.copy_text(*args, clipboard_writer=_write, **kwargs)
 
+    def proxy_link(self, *, device: bool = False, **form) -> str:
+        """The link with what stands in the fields now; empty: this computer has no address for another device."""
+        words = ["telegram", "link", *(("--device",) if device else ())]
+        return str(self._bus.dispatcher.dispatch(words, from_window=True, attachment=form).data.get("link") or "")
+
     def open_log_file(self, *args, **kwargs):
         return self._run("telegram open-log", attachment=(args, kwargs))
 

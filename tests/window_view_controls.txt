@@ -1,0 +1,114 @@
+# Controls of the window that give no command when they are pressed, and why that is right.
+# Owner 2026-12-25/26: every button is a command. Only what changes the look of the window itself may be here.
+# A control that opens a page, a menu or a dialog, or closes one, needs no line: the test sees it.
+# «page | control», * stands for anything. A new line is a decision: first ask whether the button should have a command.
+
+# tabs, filters and searches of a page: what is shown, not what is done
+* | button *tabs_pivot «*
+TELEGRAM_PROXY | button pivot «*
+NETWORK | button filter_bar «*
+ZAPRET*_PRESET_SETUP | button profiles_list «*
+ZAPRET*_PRESET_SETUP | button view_menu_btn > *
+ZAPRET*_PROFILE_SETUP | button *strategy_list «*
+FAKES | field «Поиск фейков»
+WINWS_LOG_ANALYZER | field *«Фильтр соединений»
+WINWS_LOG_ANALYZER | button *«Только *
+WINWS_LOG_ANALYZER | button *«Debug-логи *
+LOGS | *clear_errors_btn
+LOGS | *clear_btn
+LOGS | *refresh_btn
+TELEGRAM_PROXY | *btn_clear_logs
+APPEARANCE | button bg_radio_standard*
+
+# a part of the page is unfolded or folded, a picture answers the mouse, the path above the page
+* | card *breadcrumb «*
+FAKES | card «Фейки»
+ABOUT | button kvn_btn
+ABOUT | card about_tab «*
+ABOUT | button about_tab «Открыть вкладку *
+BLOCKCHECK | button custom_domain_btn
+ZAPRET*_PRESET_RAW_EDITOR | button findButton*
+ZAPRET*_PRESET_RAW_EDITOR | button runtimeToggleButton
+ZAPRET*_PROFILE_SETUP | button conditions_button
+ZAPRET*_PROFILE_SETUP | button editor_section_button
+ZAPRET*_PROFILE_SETUP | button raw_section_button
+ZAPRET*_MODE_CONTROL | card onboarding_tour_card
+* | button *InfoBar.closeButton
+* | *> button InfoBar.closeButton
+
+# a card round a button: the button inside it gives the command
+SERVERS | card activity_card
+SERVERS | card tg_card
+SUPPORT | card support_card
+SUPPORT | card tg_card
+SUPPORT | card dc_card
+ZAPRET*_MODE_CONTROL | card fakes_card
+ABOUT | *> card help_tab «*
+ABOUT | *> card kvn_tab «*
+
+# a row of a list: the first press only marks it, the double press and the menu do the rest
+* | list *
+* | list menu *
+* | *> list *
+* | *> list menu *
+
+# the clipboard
+FAKES | field «Строка --blob= *
+LOGS | *copy_btn
+LOGS | *«Скопировать код»
+TELEGRAM_PROXY* | *btn_copy_*
+TELEGRAM_PROXY_ADVANCED | button cloudflare_dns_btn
+TELEGRAM_PROXY_ADVANCED | button cloudflare_worker_code_btn
+
+# a field or a choice of a form: its button gives the command with everything that stands in the form
+* | *> field *
+APPEARANCE | *> slider brightSlider
+NETWORK_CUSTOM_DNS | field *
+PREMIUM | field key_input
+BLOCKCHECK | button scope_combo > menu item another value
+BLOCKCHECK | button outside_box
+BLOCKCHECK | *> button *strategy_tab_page «*
+BLOCKCHECK | *> card *strategy_tab_page «*
+BLOCKCHECK | *> button domain_lookup_tab_page «Искать соседей *
+ZAPRET*_PRESET_PROGRAMS | button mode_box «*
+ZAPRET*_PRESET_SETUP | button add_profile_btn > button protocolCombo > menu item another value
+ZAPRET*_USER_PRESETS | button create_btn > button source_seg «*
+ZAPRET*_USER_PRESETS | list menu presets_list > menu item «Рейтинг»
+
+# the press is refused by the page: the form of the test is not filled in properly, or there is nothing to do yet
+NETWORK_CUSTOM_DNS | button save_button
+ZAPRET*_PRESET_PROGRAMS | button save_button
+ZAPRET*_USER_PRESETS | button import_btn > button yesButton
+ZAPRET*_USER_PRESETS | button import_btn > button autoUpdateCheck
+TELEGRAM_PROXY_ADVANCED | button cloudflare_worker_test_btn
+HOSTS | button all_off_button
+HOSTS | button dns_all_button > menu item «Выкл.»
+DPI_SETTINGS | *
+
+# grey here: they need Premium, a finished check, a chosen row or a change (their commands: look set, open, dns check-save,
+# fakes delete, hosts save)
+APPEARANCE | *bg_radio_amoled
+APPEARANCE | *bg_radio_rkn_chan
+APPEARANCE | *garland_checkbox
+APPEARANCE | *snowflakes_checkbox
+APPEARANCE | *rkn_background_combo
+APPEARANCE | *editor_smooth_scroll_switch*
+BLOCKCHECK | *report_btn
+BLOCKCHECK | *> button dns_spoofing_tab_page «Открыть *
+BLOCKCHECK | *> button dns_spoofing_tab_page «Сохранить *
+BLOCKCHECK | *> button dns_servers_tab_page «Открыть *
+BLOCKCHECK | *> button domain_lookup_tab_page «Открыть *
+FAKES | button «Скопировать строку *
+FAKES | button «Удалить свой фейк»
+HOSTS_FILE | button revert_button
+HOSTS_FILE | button save_button
+
+# hidden by a choice made a moment before in the same walk (the mode of the proxy, another profile); pressed by their own tests
+TELEGRAM_PROXY | *fake_tls_*
+TELEGRAM_PROXY | *mtproxy_*
+TELEGRAM_PROXY | switch proxy_protocol_toggle*
+TELEGRAM_PROXY_ADVANCED | switch upstream_*
+ZAPRET*_PROFILE_SETUP | button TryNextPanel.*
+ZAPRET*_PROFILE_SETUP | button conditions_button > *
+ZAPRET*_PROFILE_SETUP | button editor_section_button > *
+ZAPRET*_PROFILE_SETUP | button raw_section_button > *

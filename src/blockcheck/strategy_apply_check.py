@@ -358,8 +358,12 @@ class StrategyApplyCheckWorker(QThread):
     # Строка хода проверки — в журнал подбора, пока она идёт.
     progress = pyqtSignal(str)
 
-    def __init__(self, host: str, *, is_running, restarting: bool, companions=(), read_preset=None, parent=None) -> None:
+    def __init__(
+        self, host: str, *, is_running, restarting: bool, companions=(), read_preset=None, run_by_command: Callable | None = None, parent=None,
+    ) -> None:
+        """``run_by_command`` — проверку даёт команда «check verify»: окно само по сети не ходит и браузер не запускает."""
         super().__init__(parent)
+        self._run_by_command = run_by_command
         self._read_preset = read_preset
         from utils.socket_cancel import SocketCancel
 
@@ -372,7 +376,17 @@ class StrategyApplyCheckWorker(QThread):
     def cancel(self) -> None:
         self._cancel.cancel()
 
+    @property
+    def cancelled(self) -> bool:
+        return bool(self._cancel.cancelled)
+
     def run(self) -> None:
+        if self._run_by_command is not None:
+            self._run_by_command(self)
+        else:
+            self.run_check()
+
+    def run_check(self) -> ApplyCheck:
         from blockcheck.default_browser import default_browser
 
         try:
@@ -389,6 +403,7 @@ class StrategyApplyCheckWorker(QThread):
         except Exception as error:  # проверка — подсказка, её сбой не должен ронять окно
             check = ApplyCheck(CHECK_SKIPPED, str(error))
         self.completed.emit(self._host, check)
+        return check
 
 
 # Что сделать человеку, когда причина в браузере доказана (``browser_diagnosis.FIX_*``).

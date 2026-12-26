@@ -122,9 +122,11 @@ def install_update_check(
                         dedupe_key=f"update.auto_install:{version}",
                     )
                 )
+                if startup_host.install_update_quietly(version):
+                    return
             from app.page_names import PageName as StartupPageName
 
-            # Установкой владеет страница «Серверы»: по общему итогу проверки
+            # Человек в окне: установкой владеет страница «Серверы»: по общему итогу проверки
             # она сама ставит находку либо открывает окно обновления — один
             # путь на любой случай. Здесь страницу только создаём, не переходя
             # на неё. Сборка страницы занимает GUI-поток (~100 мс на быстром

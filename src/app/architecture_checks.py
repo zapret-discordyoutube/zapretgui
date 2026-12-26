@@ -1955,15 +1955,19 @@ def _core_names_of(path: Path, packages: frozenset[str]) -> list[tuple[int, str,
     """(line, module, name) for everything a file of the window imports from the core; "*" is the module itself."""
     rel_package = path.relative_to(SRC_ROOT).parent.parts if path.is_relative_to(SRC_ROOT) else ()
     found = []
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+    for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             base = rel_package[: len(rel_package) - node.level + 1] if node.level else ()
             module = ".".join((*base, *((node.module or "").split(".") if node.module else ())))
             found += [(node.lineno, module, item.name) for item in node.names]
         elif isinstance(node, ast.Import):
             found += [(node.lineno, item.name, "*") for item in node.names]
+    from app.window_checks import module_names
+
+    # a whole module («from settings import store») is an open door: what is taken from it is named as well
     return [
-        (line, module, name) for line, module, name in found
+        (line, module, name) for line, module, name in module_names(tree, found)
         if module.split(".")[0] in packages - {"cli", "main"} and "ui" not in module.split(".")
     ]
 
@@ -2078,8 +2082,14 @@ def check_no_undefined_names(files: list[Path]) -> list[Problem]:
 
 
 def run_checks() -> list[Problem]:
+    from app import window_checks
+
     files = _python_files()
     problems: list[Problem] = []
+    problems.extend(window_checks.check_window_has_no_hands(files))
+    problems.extend(window_checks.check_window_never_waits(files))
+    problems.extend(window_checks.check_workers_do_what_they_are_given())
+    problems.extend(window_checks.check_http_clients_share_certificates(files))
     problems.extend(check_no_undefined_names(files))
     problems.extend(check_layers(files))
     problems.extend(check_window_gives_commands(files))
