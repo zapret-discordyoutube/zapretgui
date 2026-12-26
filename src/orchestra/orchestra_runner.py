@@ -1308,6 +1308,15 @@ class OrchestraRunner:
             self._emit("[WARNING] Движок обхода закрыла система или другая программа — запускаю его снова")
             self._schedule_revive(process)
             return
+        from winws_runtime.engine.process_control import ENGINE_KILL_EXIT_CODE
+
+        if code == ENGINE_KILL_EXIT_CODE:
+            # этим кодом движок закрывает только сам Zapret, а мы его не закрывали (автоотчёт ZAP-07CE, 26.12.2026)
+            text = f"Движок обхода закрыла другая копия Zapret, она открыта одновременно с этой (код {code}): оставьте одну. Запускаю его снова"
+            log(text, "WARNING")
+            self._emit(f"[WARNING] {text}")
+            self._schedule_revive(process)
+            return
         text = f"Движок обхода закрылся сам (код {code}) — обход не работал, запускаю его снова"
         _send_engine_report(code, {"exit_code": code})
         log(text, "WARNING")
@@ -1582,7 +1591,7 @@ class OrchestraRunner:
             action = "redirect" if event.get("redirect") else "hosts" if event.get("ip") else "noname" if event.get("noname") else "probe"
             submit_address(str(event.get("host") or ""), str(event.get("bad_ip") or ""),
                            str(event.get("probe") or event.get("probe_was") or ""), action)
-        if kind in ("line_up", "relock", "dpi_changed", "part", "hung", "resumed", "chat_end", "unjudged", "rest"):
+        if kind in ("line_up", "relock", "dpi_changed", "part", "hung", "resumed", "chat_end", "unjudged", "rest", "rest_over"):
             # как часто неудачи были не о стратегиях: по этим счётчикам видно, не ошибается ли сам признак
             from reports.public import submit_feature
 

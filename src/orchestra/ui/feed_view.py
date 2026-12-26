@@ -47,6 +47,7 @@ _KIND_ICON = {
     "line_down": FluentIcon.WIFI,
     "line_up": FluentIcon.WIFI,
     "rest": FluentIcon.MUTE,
+    "rest_over": FluentIcon.WIFI,
     "portal": FluentIcon.SHOPPING_CART,
     "portal_over": FluentIcon.SHOPPING_CART,
     "tunnel": FluentIcon.VPN,

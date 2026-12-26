@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orchestra.control import POOL_TITLES
-from orchestra.native_events import V6_TAG, block_kind, ping_text, site_name, speed_text, choose_reason, details_text, direct_text, faster_text, hang_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, srv_refuses_text, browser_refuses_text, unlock_reason, server_text, storm_text, peers_text, torrent_text, unlock_facts, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text, line_text, portal_text, rest_text, tunnel_text, part_text, relock_text
+from orchestra.native_events import V6_TAG, block_kind, ping_text, site_name, speed_text, choose_reason, details_text, direct_text, faster_text, hang_text, late_text, short_reason, OWN_SERVER_NOTE, refused_text, site_label, srv_refuses_text, browser_refuses_text, unlock_reason, server_text, storm_text, peers_text, torrent_text, unlock_facts, unreach_text, dns_forged_text, addr_blocked_text, addr_fallback_text, why_text, line_text, portal_text, rest_over_text, rest_text, tunnel_text, part_text, relock_text
 
 # вид события: значок, слово, ключ цвета
 _KINDS = {
@@ -37,6 +37,7 @@ _KINDS = {
     "line_down": ("📶", "линия стоит", "warn"),
     "line_up": ("📶", "линия отвечает", "good"),
     "rest": ("📴", "адрес молчит, перебор остановлен", "muted"),
+    "rest_over": ("📳", "адрес ответил без обхода", "good"),
     "portal": ("💳", "провайдер показывает свою страницу", "warn"),
     "portal_over": ("💳", "сайты снова открываются", "good"),
     "tunnel": ("🔐", "идёт через VPN, без обхода", "warn"),
@@ -51,7 +52,7 @@ _KINDS = {
 
 # что показывать в ленте: выбор стратегии для каждого соединения слишком частый
 # (syn_broken остаётся в журнале: в ленте та же неудача уже стоит строкой «не сработала», а две строки об одном мешали)
-FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late", "storm", "torrent", "direct", "peers", "rest", "server", "refused", "srv_refuses", "browser_refuses", "line_down", "line_up", "portal", "portal_over", "tunnel", "tunnel_over", "relock", "part", "hung", "resumed"})
+FEED_KINDS = frozenset({"lock", "success", "fail", "unlock", "dpi_changed", "reset", "unreach", "dns_forged", "addr_blocked", "addr_fallback", "faster", "late", "storm", "torrent", "direct", "peers", "rest", "rest_over", "server", "refused", "srv_refuses", "browser_refuses", "line_down", "line_up", "portal", "portal_over", "tunnel", "tunnel_over", "relock", "part", "hung", "resumed"})
 IMPORTANT_KINDS = frozenset({"lock", "unlock", "dpi_changed", "fail", "unreach", "storm", "server", "refused", "srv_refuses", "browser_refuses", "line_down", "line_up", "portal", "portal_over", "tunnel", "tunnel_over", "relock", "part", "hung", "resumed"})
 
 
@@ -60,7 +61,7 @@ _KIND_SHORT = {
     "lock": "закреплена", "reset": "сайт забыт", "dpi_changed": "сменил блокировку", "unreach": "не принимает",
     "dns_forged": "подмена DNS", "addr_blocked": "адрес молчит", "addr_fallback": "другой адрес", "faster": "быстрее",
     "late": "всё же ответил", "storm": "поток без ответа", "torrent": "без обхода", "direct": "мимо движка", "peers": "не сайты", "server": "свой подбор",
-    "refused": "взят запасной", "srv_refuses": "сервер отказал", "browser_refuses": "сертификат", "line_down": "линия стоит", "line_up": "линия ожила", "rest": "молчит", "portal": "оплата или вход", "portal_over": "интернет вернулся", "tunnel": "через VPN", "tunnel_over": "VPN отключился",
+    "refused": "взят запасной", "srv_refuses": "сервер отказал", "browser_refuses": "сертификат", "line_down": "линия стоит", "line_up": "линия ожила", "rest": "молчит", "rest_over": "ответил сам", "portal": "оплата или вход", "portal_over": "интернет вернулся", "tunnel": "через VPN", "tunnel_over": "VPN отключился",
     "relock": "вернулась", "part": "свой подбор", "hung": "замер, закрыт", "resumed": "продолжился",
     "chat_end": "закрыт рано", "unjudged": "без оценки",
 }
@@ -181,8 +182,8 @@ def feed_line(event: dict, colors: dict[str, str], kinds=FEED_KINDS) -> FeedLine
         reason = str(event.get("reason") or "") or late_text(event)
     elif kind in ("line_down", "line_up"):
         reason = line_text(event)
-    elif kind == "rest":
-        reason = rest_text(event)
+    elif kind in ("rest", "rest_over"):
+        reason = rest_text(event) if kind == "rest" else rest_over_text(event)
         details = str(event.get("details") or "") or details_text({"ip": event.get("ip"), "port": event.get("port")})
     elif kind in ("portal", "portal_over"):
         reason = portal_text(event)

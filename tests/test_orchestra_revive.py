@@ -48,6 +48,24 @@ def test_an_engine_that_closed_by_itself_is_started_again(monkeypatch):
     assert any("закрылся сам" in line for line in runner.emitted)
 
 
+def test_another_copy_of_the_program_is_named(monkeypatch):
+    # ZAP-07CE 2026-12-26: "closed by itself (23120)" three times, and it was the second copy of Zapret that closed it
+    import orchestra.orchestra_runner as module
+    from log.problem_types import classify
+    from winws_runtime.engine.process_control import ENGINE_KILL_EXIT_CODE
+
+    reports = []
+    monkeypatch.setattr(module, "_send_engine_report", lambda *args: reports.append(args))
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    runner = _runner()
+    process = _Proc(ENGINE_KILL_EXIT_CODE)
+    runner.running_process = process
+    runner._engine_died(process)
+    assert runner.started.wait(2) and not reports
+    line = next(line for line in runner.emitted if "другая копия Zapret" in line)
+    assert classify("warning", line).type == "core.exit"
+
+
 def test_a_stop_by_the_user_is_not_a_death(monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda s: None)
     runner = _runner()

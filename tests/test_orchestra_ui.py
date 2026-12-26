@@ -1034,6 +1034,9 @@ def test_a_silent_server_is_said_once_and_left_alone():
     assert "📴 SILENT: 103.195.103.0/24" in text and "ни с одной из 16 стратегий" in text and "103.195.103.66:9993" in text
     line = feed_line(event, COLORS, FEED_KINDS)
     assert line.short == "молчит" and "zerotier-one_x64.exe" in line.reason
+    over = dict(event, ev="rest_over", n=0)
+    assert "📳 ANSWERS: 103.195.103.0/24" in format_event(over) and "без обхода" in format_event(over)
+    assert feed_line(over, COLORS, FEED_KINDS).short == "ответил сам"
 
 
 def test_the_page_of_the_provider_is_no_block():

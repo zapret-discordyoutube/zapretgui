@@ -19,39 +19,58 @@ from platforms.windows.single_instance import WindowsSingleInstance
 
 
 class MutexTests(unittest.TestCase):
-    def test_second_copy_sees_already_exists(self) -> None:
+    def _acquire(self, *answers, session=1):
+        """answers: (handle, error) of the name for the whole computer and of the old name for one session."""
         kernel32 = Mock()
-        kernel32.CreateMutexW.return_value = 7
-        kernel32.GetLastError.return_value = win_single.ERROR_ALREADY_EXISTS
+        errors = []
 
-        with patch.object(win_single, "_kernel32", return_value=kernel32):
+        def create(_attributes, _owner, _name):
+            handle, error = answers[len(errors)]
+            errors.append(error)
+            return handle
+
+        kernel32.CreateMutexW.side_effect = create
+        with patch.object(win_single, "_kernel32", return_value=kernel32), patch.object(
+            win_single, "_last_error", lambda: errors[-1]
+        ), patch.object(win_single, "_session_id", return_value=session):
             lock = WindowsSingleInstance().acquire("Name")
+        return lock, kernel32
 
-        self.assertTrue(lock.already_running)
-        kernel32.CreateMutexW.assert_called_once_with(None, False, "Name")
-
-    def test_first_copy_is_not_reported_as_running_and_release_closes_the_handle(self) -> None:
-        kernel32 = Mock()
-        kernel32.CreateMutexW.return_value = 7
-        kernel32.GetLastError.return_value = 0
-
-        with patch.object(win_single, "_kernel32", return_value=kernel32):
-            lock = WindowsSingleInstance().acquire("Name")
-            lock.release()
-
+    def test_the_lock_is_one_for_the_whole_computer(self) -> None:
+        lock, kernel32 = self._acquire((7, 0), (8, 0))
         self.assertFalse(lock.already_running)
-        kernel32.ReleaseMutex.assert_called_once_with(7)
-        kernel32.CloseHandle.assert_called_once_with(7)
+        self.assertEqual([call.args[2] for call in kernel32.CreateMutexW.call_args_list], ["Global\\Name", "Name"])
 
-    def test_refused_mutex_means_not_running(self) -> None:
-        kernel32 = Mock()
-        kernel32.CreateMutexW.return_value = 0
-        kernel32.GetLastError.return_value = win_single.ERROR_ALREADY_EXISTS
+    def test_a_copy_in_another_windows_session_is_seen(self) -> None:
+        # ZAP-07CE 2026-12-26: two copies ran and closed each other's engine three times in ten minutes
+        lock, _ = self._acquire((7, win_single.ERROR_ALREADY_EXISTS), (8, 0))
+        self.assertTrue(lock.already_running)
 
-        with patch.object(win_single, "_kernel32", return_value=kernel32):
-            lock = WindowsSingleInstance().acquire("Name")
-            lock.release()  # nothing to release, must not raise
+    def test_a_copy_of_another_user_refuses_the_mutex_and_is_seen(self) -> None:
+        lock, _ = self._acquire((0, win_single.ERROR_ACCESS_DENIED), (8, 0))
+        self.assertTrue(lock.already_running)
 
+    def test_an_older_version_knows_only_the_name_of_its_session(self) -> None:
+        lock, _ = self._acquire((7, 0), (8, win_single.ERROR_ALREADY_EXISTS))
+        self.assertTrue(lock.already_running)
+
+    def test_in_the_session_of_services_both_names_are_one_object(self) -> None:
+        # win10 2026-12-26: the second name found our own mutex, the program would never open there
+        lock, kernel32 = self._acquire((7, 0), (8, win_single.ERROR_ALREADY_EXISTS), session=0)
+        self.assertFalse(lock.already_running)
+        self.assertEqual(kernel32.CreateMutexW.call_count, 1)
+
+    def test_release_closes_both_handles_once(self) -> None:
+        lock, kernel32 = self._acquire((7, 0), (8, 0))
+        lock.release()
+        lock.release()
+        self.assertEqual(sorted(call.args[0] for call in kernel32.CloseHandle.call_args_list), [7, 8])
+        self.assertEqual(kernel32.ReleaseMutex.call_count, 2)
+
+    def test_a_mutex_windows_could_not_make_means_not_running(self) -> None:
+        out_of_memory = 8
+        lock, kernel32 = self._acquire((0, out_of_memory), (0, out_of_memory))
+        lock.release()  # nothing to release, must not raise
         self.assertFalse(lock.already_running)
         kernel32.ReleaseMutex.assert_not_called()
 

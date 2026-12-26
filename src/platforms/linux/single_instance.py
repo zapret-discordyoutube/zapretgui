@@ -8,6 +8,7 @@ the first copy is still loading is delivered once the watcher starts.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 import tempfile
@@ -73,7 +74,9 @@ class LinuxSingleInstance:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                 client.settimeout(2)
                 client.connect(str(runtime_dir() / SHOW_SOCKET_NAME))
-                client.sendall(b"show")
+                # the connection itself is the signal: the running copy may take it and hang up before the word is sent
+                with contextlib.suppress(OSError):
+                    client.sendall(b"show")
             return True
         except OSError:
             return False

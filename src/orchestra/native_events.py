@@ -334,7 +334,13 @@ def rest_text(event: dict) -> str:
     app = str(event.get("app") or "").strip()
     who = f" программе {app}" if app else ""
     return (f"адрес не ответил{who} ни с одной из {_count(event.get('n'))} стратегий: собеседник выключен или адрес закрыт. Перебор "
-            "остановлен, адрес проверяется изредка; как только ответит, обход для него подберётся снова")
+            "остановлен, программа идёт туда без обхода, а стратегии проверяются изредка")
+
+
+def rest_over_text(event: dict) -> str:
+    """Адрес, на котором перебор остановлен, ответил сам (движок: orch_rest_answered): обход ему не нужен."""
+    app = str(event.get("app") or "").strip()
+    return f"адрес ответил{f' программе {app}' if app else ''} без обхода: он был выключен, а не закрыт. Обход для него не подбирается"
 
 
 def portal_text(event: dict) -> str:
@@ -944,6 +950,9 @@ def format_event(event: dict) -> str | None:
     if kind == "rest":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 📴 SILENT: {host} [{pool}] — {rest_text(event)}" + (f" | {where}" if where else "")
+    if kind == "rest_over":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 📳 ANSWERS: {host} [{pool}] — {rest_over_text(event)}" + (f" | {where}" if where else "")
     if kind in ("portal", "portal_over"):
         return f"[{stamp}] 💳 PROVIDER PAGE: {portal_text(event)}"
     if kind in ("tunnel", "tunnel_over"):

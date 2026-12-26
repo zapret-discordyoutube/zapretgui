@@ -79,7 +79,7 @@ _RULES = (
     _rule("core.config", r"движка? не принял|нет такого параметра|unknown option|проверк[аи] пресета|ссылки на отсутствующие файлы|winws2? завершился сразу"),
     _rule("disk", r"No space left|Errno 28|disk I/O|нет места|диск (переполнен|заполнен)"),
     _rule("rights", r"Permission denied|Отказано в доступе|WinError 5\b|Нет (прав|доступа)|защищён от записи|недоступен для изменения"),
-    _rule("core.exit", r"неожиданно завершился|exited unexpectedly|закрылся сам|закрыла система|process exited|не закрыла его"),
+    _rule("core.exit", r"неожиданно завершился|exited unexpectedly|закрылся сам|закрыла (система|другая копия Zapret)|process exited|не закрыла его"),
     _rule("core.start", r"не запустился|не удалось запустить (пресет|оркестратор|DPI)|не сообщил о готовности|асинхронного запуска DPI|не подтвердил"),
     _rule("update", place="updater."),
     _rule("update", place="zapret_update."),
