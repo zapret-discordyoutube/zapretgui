@@ -25,9 +25,8 @@ from __future__ import annotations
 import threading
 import webbrowser
 
-import requests
-
 from log.log import log
+from utils.http_session import new_session
 from utils.https_dns_fallback import request_with_dns_fallback
 from zapret_update import mirrors
 
@@ -40,7 +39,7 @@ _guard = threading.Lock()
 
 def _fetch(url: str) -> bytes | None:
     """Короткий запрос списка имён: одна попытка, мимо системного прокси."""
-    session = requests.Session()
+    session = new_session()
     session.trust_env = False
     session.proxies = {"http": None, "https": None}
     session.headers.update({"User-Agent": _USER_AGENT})

@@ -17,6 +17,8 @@ from typing import Generic, TypeVar
 
 import requests
 
+from utils import http_session
+
 
 USER_AGENT = "Zapret-Updater/5.0"
 FORGEJO_TIMEOUT = (5, 10)
@@ -27,7 +29,7 @@ T = TypeVar("T")
 
 def new_session() -> requests.Session:
     """Соединение без системного прокси. Одно на источник, не на поток."""
-    session = requests.Session()
+    session = http_session.new_session()
     session.trust_env = False
     session.proxies = {"http": None, "https": None}
     session.headers.update({"User-Agent": USER_AGENT})

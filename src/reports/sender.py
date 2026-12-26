@@ -87,9 +87,9 @@ class Sender:
 
 
 def _session():
-    import requests
+    from utils.http_session import new_session
 
-    session = requests.Session()
+    session = new_session()
     session.trust_env = False
     session.proxies = {"http": None, "https": None}
     # без «Connection: close»: через Cloudflare он рвал примерно треть запросов (проверка 2026-12-21, 3 из 8);

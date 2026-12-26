@@ -78,7 +78,7 @@ class RequestsDependencyBoundaryTests(unittest.TestCase):
         host = b"https://rr7---sn-user.googlevideo.com/videoplayback"
         session = _Session(_Response(chunks=(b"prefix", host, b"unused")))
 
-        with patch("requests.Session", return_value=session):
+        with patch("utils.http_session.new_session", return_value=session):
             page = _fetch_watch_page("https://youtube.example/watch", 4, lambda: False)
 
         self.assertIn("rr7---sn-user.googlevideo.com", page)

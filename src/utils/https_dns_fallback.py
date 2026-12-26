@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 import requests
 from requests.adapters import HTTPAdapter
 
+from utils.http_session import SharedTlsAdapter, new_session
+
 
 _DOH_ENDPOINTS = (
     "https://1.1.1.1/dns-query",
@@ -106,7 +108,7 @@ def resolve_hostname_via_doh(
 
     query_timeout = max(0.5, min(float(timeout), 8.0))
     for endpoint in _DOH_ENDPOINTS:
-        session = requests.Session()
+        session = new_session()
         session.trust_env = False
         try:
             response = session.get(
@@ -152,7 +154,7 @@ def resolve_hostname_via_doh(
     return ()
 
 
-class ResolvedHttpsAdapter(HTTPAdapter):
+class ResolvedHttpsAdapter(SharedTlsAdapter):
     """Соединяет requests с IP, сохраняя доменную TLS-идентичность."""
 
     def __init__(self, *, hostname: str, resolved_ip: str, port: int = 443) -> None:
@@ -174,8 +176,9 @@ class ResolvedHttpsAdapter(HTTPAdapter):
             cert,
         )
         pool_kwargs = dict(pool_kwargs)
+        # Имя сверяет сам TLS: server_hostname — это и SNI, и имя для сертификата. assert_hostname здесь нельзя: ради него urllib3
+        # выключает проверку имени в контексте, а контекст один на всю программу.
         pool_kwargs["server_hostname"] = self.hostname
-        pool_kwargs["assert_hostname"] = self.hostname
         return self.poolmanager.connection_from_host(
             host=self.resolved_ip,
             port=int(host_params.get("port") or self.resolved_port),

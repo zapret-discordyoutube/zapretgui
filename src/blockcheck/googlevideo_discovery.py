@@ -75,9 +75,9 @@ def parse_report_mapping(text: str) -> str:
 
 
 def _fetch_report_mapping(url: str, timeout: float) -> str:
-    import requests
+    from utils.http_session import get as http_get
 
-    with requests.get(url, timeout=timeout, allow_redirects=False, stream=True) as response:
+    with http_get(url, timeout=timeout, allow_redirects=False, stream=True) as response:
         if response.status_code != 200:
             return ""
         return response.raw.read(2048, decode_content=True).decode("utf-8", errors="ignore")
@@ -191,7 +191,7 @@ def _fetch_watch_page(
     cancelled: Callable[[], bool],
 ) -> str:
     """Загружает не больше 2 МБ страницы и останавливается после stream URL."""
-    import requests
+    from utils.http_session import new_session
 
     headers = {
         "User-Agent": (
@@ -203,7 +203,7 @@ def _fetch_watch_page(
         "Accept-Language": "en-US,en;q=0.8",
     }
     payload = bytearray()
-    with requests.Session() as client:
+    with new_session() as client:
         client.max_redirects = 5
         with client.get(
             url,

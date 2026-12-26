@@ -688,11 +688,10 @@ def _is_placeholder_name(name: str) -> bool:
 
 def _http(method: str, url: str, **kwargs):
     """Запрос к внешнему сервису напрямую, мимо системного прокси (его может выставить winws)."""
-    import requests
-
+    from utils.http_session import new_session
     from utils.https_dns_fallback import request_with_dns_fallback
 
-    session = requests.Session()
+    session = new_session()
     session.trust_env = False
     session.proxies = {"http": None, "https": None}
     headers = {"User-Agent": _USER_AGENT, **kwargs.pop("headers", {})}

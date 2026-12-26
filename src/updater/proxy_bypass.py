@@ -17,6 +17,7 @@ from __future__ import annotations
 import requests
 from typing import Optional, Dict, Any
 from log.log import log
+from utils.http_session import new_session
 from utils.https_dns_fallback import request_with_dns_fallback
 
 
@@ -26,7 +27,7 @@ def session_bypass_proxy() -> requests.Session:
     Создаёт Session, которая игнорирует системные прокси.
     Аналог того, что делает donater/api.py.
     """
-    s = requests.Session()
+    s = new_session()
     s.trust_env = False
     s.proxies = {"http": None, "https": None}
     return s
@@ -43,7 +44,7 @@ def request_get_bypass_proxy(
     """
     Делает GET-запрос, полностью минуя системный прокси.
 
-    Параметры совпадают с requests.get(), но proxies принудительно пуст.
+    Параметры как у обычного GET requests, но proxies принудительно пуст.
     """
     session = session_bypass_proxy()
     try:

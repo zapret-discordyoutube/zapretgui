@@ -128,7 +128,8 @@ class HttpsDnsFallbackTests(unittest.TestCase):
 
         self.assertEqual(kwargs["host"], "8.8.8.8")
         self.assertEqual(kwargs["pool_kwargs"]["server_hostname"], "service.example")
-        self.assertEqual(kwargs["pool_kwargs"]["assert_hostname"], "service.example")
+        # assert_hostname would switch the check of the name off in the context, and the context is one for the whole program
+        self.assertNotIn("assert_hostname", kwargs["pool_kwargs"])
         adapter.add_headers(request)
         self.assertEqual(request.headers["Host"], "service.example")
 

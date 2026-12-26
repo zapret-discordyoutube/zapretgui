@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import requests
 
+from utils.http_session import new_session
 from utils.https_dns_fallback import (
     is_name_resolution_error,
     request_with_dns_fallback,
@@ -37,7 +38,7 @@ class PremiumApiClient:
         self.base_url = (base_url or "").rstrip("/")
         self.timeout = max(0.1, float(timeout))
         self.health_timeout = max(0.1, min(float(health_timeout), self.timeout))
-        self._session = requests.Session()
+        self._session = new_session()
         self._session.trust_env = False
         self._direct_only_until = 0.0
         self._direct_useless_until = 0.0
