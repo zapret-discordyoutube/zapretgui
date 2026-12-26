@@ -238,6 +238,9 @@ def ensure_qt_runtime() -> QApplication:
 
     t_qapp = _time.perf_counter()
     app = QApplication.instance() or QApplication(sys.argv)
+    from main.gui_garbage import install_gui_garbage_collector
+
+    install_gui_garbage_collector(app)
     apply_text_antialiasing(app)
     emit_startup_metric(
         "StartupQtRuntimeQApplication",
