@@ -89,6 +89,9 @@ def skip_frameless_wmi_version_probe() -> None:
         return
     win32_utils.isWin7 = lambda: False
     _tolerate_a_dead_window_handle(win32_utils)
+    from platforms import current as current_platform
+
+    current_platform().desktop.answer_for_taskbar(win32_utils)
 
 
 def _tolerate_a_dead_window_handle(win32_utils) -> None:

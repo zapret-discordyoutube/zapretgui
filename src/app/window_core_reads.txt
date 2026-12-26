@@ -90,6 +90,7 @@ platforms.windows.native_commands: WM_SYSCOMMAND handle_native_minimize_command 
 platforms.windows.qt_gpu_probe: skip_qt_gpu_probe
 platforms.windows.screen_presence: SCREEN_PRESENCE_MESSAGES handle_native_screen_presence native_message_id register_screen_presence_notifications
 platforms.windows.sleep_time: slept_seconds
+platforms.windows.taskbar_answers: answer_for_taskbar
 platforms.windows.tray_shell: TrayShell
 platforms.windows.system_theme: install_windows_system_theme_watcher
 presets.display_state_refresh: PresetProfileStrategySummaryRefreshRuntime

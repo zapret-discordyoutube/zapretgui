@@ -49,10 +49,19 @@ class WindowsDesktop:
         log(f"Qt спросит видеокарту при создании окна: {refused}" if refused else
             "Qt не спрашивает видеокарту при создании окна", "INFO")
 
+    _taskbar_answers = None
+
+    def answer_for_taskbar(self, win32_utils) -> None:
+        from platforms.windows.taskbar_answers import answer_for_taskbar
+
+        self._taskbar_answers = answer_for_taskbar(win32_utils)
+
     def bind_window(self, window) -> bool:
         from platforms.windows.file_drop import enable_windows_file_drop
         from platforms.windows.screen_presence import register_screen_presence_notifications
 
+        if self._taskbar_answers is not None:
+            self._taskbar_answers.note_window(window.winId())
         enabled = enable_windows_file_drop(window)
         # The same handle receives "session locked" and "display off": animations stop drawing into the void.
         register_screen_presence_notifications(window)

@@ -143,6 +143,9 @@ class _NoDesktop:
     def prepare_first_window(self) -> None:
         return None
 
+    def answer_for_taskbar(self, win32_utils) -> None:
+        return None
+
     def bind_window(self, window) -> bool:
         return False
 
