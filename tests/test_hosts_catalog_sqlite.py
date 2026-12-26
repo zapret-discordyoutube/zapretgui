@@ -22,6 +22,13 @@ from config import zapret_dns  # noqa: E402
 RELAY = "5.6.7.8"
 
 
+def _relays(connection, profile_id: str) -> tuple[str, ...]:
+    """Посредники профиля: через один адрес идёт много сервисов (hosts.proxy_domains.RELAY_MIN_SERVICES)."""
+    return tuple(ip for ip, _services in connection.execute(
+        "SELECT a.ip_address, COUNT(DISTINCT d.service_id) n FROM dns_answers a JOIN domains d USING(domain_id)"
+        " WHERE a.profile_id = ? GROUP BY 1 HAVING n >= 5", (profile_id,)))
+
+
 class HostsCatalogSqliteTests(unittest.TestCase):
     def setUp(self) -> None:
         from dns import zapret_dns_server
@@ -143,7 +150,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
             self.assertEqual(connection.execute("PRAGMA application_id").fetchone()[0], CATALOG_APPLICATION_ID)
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], CATALOG_SCHEMA_VERSION)
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM domains").fetchone()[0], 954)
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM dns_answers WHERE profile_id != 'xbox_dns'").fetchone()[0], 5408)  # XBOX DNS обновляется сам перед выпуском; Comss DNS (1367 строк) выключен 2026-12-24
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM dns_answers WHERE profile_id NOT IN ('xbox_dns', 'geohide')").fetchone()[0], 2203)  # XBOX DNS и GeoHide обновляются сами перед выпуском; Comss DNS (1367 строк) выключен 2026-12-24
             self.assertIsNone(
                 connection.execute(
                     "SELECT 1 FROM dns_profiles WHERE profile_id = 'fin_dns'"
@@ -203,11 +210,9 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         домашних сетей России 2026-10-08): эти профили убраны. Сервисы, у которых
         после этого не осталось рабочего профиля, выключены, а не удалены.
         """
-        relays = {
-            "geohide": ("159.194.200.33", "193.233.112.67", "193.233.112.68", "193.233.112.88"),
-            "astracat": ("217.60.179.6",),
-        }
         connection = sqlite3.connect(PRIVATE_DATABASE)
+        relays = {profile: _relays(connection, profile) for profile in ("geohide", "astracat")}
+        self.assertTrue(all(relays.values()))
         try:
             for profile_id in ("geohide", "astracat"):
                 marks = ",".join("?" * len(relays[profile_id]))
@@ -274,14 +279,16 @@ class HostsCatalogSqliteTests(unittest.TestCase):
             self.assertEqual(first[hostname], marker, hostname)
         # Имена, которые сервер ведёт сам, не должны уходить на чужие посредники: адреса Comss,
         # AstraCat и GeoHide из России закрыты, и из-за них профиль не записывался (21.1.7.117).
-        foreign = {"103.137.248.145", "89.150.59.128", "217.60.179.6", "35.228.34.253", "159.194.200.33"}
+        foreign = {"103.137.248.145", "89.150.59.128", "217.60.179.6", "35.228.34.253", "45.131.64.204", "37.221.93.128"}
         self.assertEqual({host for host, ip in first.items() if ip in foreign}, set())
         # Comss DNS сменил посредников (сверено с его сервером 2026-10-09): старых адресов в каталоге нет.
         # 103.137.248.145 вернулся в его выдачу 2026-10-21 и снова открывает сайты, поэтому его здесь нет.
         connection = sqlite3.connect(PRIVATE_DATABASE)
         try:
             stale = connection.execute(
-                "SELECT COUNT(*) FROM dns_answers WHERE ip_address IN ('89.150.59.128')"
+                # прежние посредники GeoHide и DNS-AI: 26.12.2026 не ответили ни из одной из 8 российских сетей
+                "SELECT COUNT(*) FROM dns_answers WHERE ip_address IN ('89.150.59.128', '159.194.200.33',"
+                " '193.233.112.67', '193.233.112.68', '193.233.112.88', '62.60.230.61')"
             ).fetchone()[0]
         finally:
             connection.close()
@@ -340,8 +347,8 @@ class HostsCatalogSqliteTests(unittest.TestCase):
 
     def test_geohide_opens_spotify_through_its_relays(self) -> None:
         """Имена Spotify с гео-ограничением идут через посредников GeoHide, раздача — напрямую."""
-        relays = {"159.194.200.33", "193.233.112.67", "193.233.112.68", "193.233.112.88"}
         connection = sqlite3.connect(PRIVATE_DATABASE)
+        relays = set(_relays(connection, "geohide"))
         try:
             first = dict(
                 connection.execute(
@@ -369,7 +376,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         """
         connection = sqlite3.connect(PRIVATE_DATABASE)
         try:
-            for profile_id, proxy_ip, minimum in (("astracat", "217.60.179.6", 20), ("geohide", "159.194.200.33", 40)):
+            for profile_id, minimum in (("astracat", 20), ("geohide", 40)):
                 services = [
                     row[0]
                     for row in connection.execute(
@@ -391,7 +398,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                 self.assertEqual(uncovered, 0, profile_id)
                 # У каждого сервиса профиля хотя бы одно имя идёт через посредника:
                 # профиль из одних настоящих адресов ничего бы не открывал.
-                relays = ("217.60.179.6", "159.194.200.33", "193.233.112.67", "193.233.112.68", "193.233.112.88")
+                relays = _relays(connection, profile_id)
                 without_relay = connection.execute(
                     "SELECT d.service_id FROM dns_answers a JOIN domains d USING(domain_id)"
                     " WHERE a.profile_id = ? GROUP BY d.service_id"
@@ -406,7 +413,7 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                     (profile_id,),
                 ).fetchall()
                 # В hosts работает первая строка имени; у GeoHide за ней идут запасные узлы.
-                self.assertEqual(chatgpt_ip[0], (proxy_ip,), profile_id)
+                self.assertIn(chatgpt_ip[0][0], relays, profile_id)
             # Имена, которые в России режутся по имени сайта: посредник их не открывает
             # (проверено из сетей Ростелекома и МТС 2026-10-08), профилей у них нет.
             for service_id in ("dns.patreon", "dns.twitch", "dns.canva", "dns.dell"):
@@ -500,9 +507,9 @@ class HostsCatalogSqliteTests(unittest.TestCase):
                 )
             )
             for host in ("chatgpt.com", "api.openai.com", "claude.ai", "grok.com", "copilot.microsoft.com", "manus.im"):
-                self.assertEqual(first[host], "62.60.230.61", host)
+                self.assertEqual(first[host], "152.228.98.30", host)
             # Имя, которое DNS-AI через узел не ведёт, держит настоящий адрес сайта.
-            self.assertNotEqual(first["console.anthropic.com"], "62.60.230.61")
+            self.assertNotEqual(first["console.anthropic.com"], "152.228.98.30")
             self.assertEqual(
                 connection.execute(
                     "SELECT COUNT(*) FROM dns_answers WHERE ip_address = '191.44.41.215'"
@@ -731,10 +738,9 @@ class HostsCatalogSqliteTests(unittest.TestCase):
         )
 
     def test_runtime_reads_dns_and_direct_rows_from_sqlite(self) -> None:
-        self.assertEqual(
-            len(self.proxy_domains.get_service_domain_ip_rows("ChatGPT & Sora (OpenAI)", "geohide")),
-            165,
-        )
+        # 52 имени ChatGPT, у каждого хотя бы один адрес; сколько посредников у GeoHide, решает сборка
+        rows = self.proxy_domains.get_service_domain_ip_rows("ChatGPT & Sora (OpenAI)", "geohide")
+        self.assertGreaterEqual(len({host for host, _ip in rows}), 52)
         self.assertEqual(
             self.proxy_domains.get_service_domain_ip_rows("Discord", "hosts")[:2],
             [
