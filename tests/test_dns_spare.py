@@ -163,6 +163,46 @@ def test_it_comes_back_after_two_calm_minutes_also_after_a_restart(world) -> Non
     assert world.events[-1].kind == "back" and world.events[-1].seconds == pytest.approx(4000 + spare.CALM_S)
 
 
+def test_an_adapter_that_is_not_there_yet_still_gets_zapret_dns_back(world) -> None:
+    """Отчёты 26.12.2026: компьютер включили вечером, сеть поднялась позже программы, и Quad9 остался навсегда."""
+    world.watch.step()
+    world.zapret_alive = True
+    full, asked = world.state, world.asked
+    watch = world.new_watch()
+    for adapters in ((full.adapters[1],),  # адаптера ещё нет
+                     (replace(full.adapters[0], static_ipv4=()), full.adapters[1]),  # есть, но без сети и без DNS
+                     (replace(full.adapters[0], static_ipv4=(), auto_ipv4=_addresses("Quad9")), full.adapters[1])):  # настройка не прочиталась
+        world.state = replace(full, adapters=adapters)
+        assert watch.step() == spare.IDLE_S and world.stored["adapters"] == [ETH] and world.asked == asked
+    world.state = full
+    assert watch.step() == spare.CONFIRM_S
+    world.now += spare.CALM_S
+    assert watch.step() == spare.WATCH_S and world.on() == zapret_dns.IPV4 and world.stored["adapters"] == []
+
+
+def test_an_adapter_that_is_gone_does_not_stop_the_watch_over_the_others(world) -> None:
+    world.watch.step()
+    world.state = replace(world.state, adapters=(world.state.adapters[1],))
+    world.put(WIFI, zapret_dns.IPV4)
+    assert world.watch.step() == spare.DOWN_S and world.on(WIFI) == _addresses("Quad9")
+    assert set(world.stored["adapters"]) == {ETH, WIFI}
+    world.now += spare.GONE_S + 1
+    world.stored["since"] = world.now - spare.GONE_S - 1
+    world.watch.step()
+    assert world.stored["adapters"] == [WIFI]
+
+
+def test_one_lost_answer_does_not_start_the_calm_minutes_again(world, monkeypatch) -> None:
+    world.watch.step()
+    world.zapret_alive = True
+    watch = world.new_watch()
+    assert watch.step() == spare.CONFIRM_S
+    answers = iter([False, True])
+    watch._answers = lambda: next(answers)
+    world.now += spare.CALM_S
+    assert watch.step() == spare.WATCH_S and world.on() == zapret_dns.IPV4
+
+
 def test_a_server_that_falls_again_is_brought_back_only_after_half_an_hour(world) -> None:
     world.stored["returned_at"] = world.now - 600
     world.watch.step()

@@ -16,7 +16,9 @@
    поднимается, возвращается не раньше чем через полчаса спокойной работы.
 
 Выбор человека главнее: поставил на адаптер другой сервер сам — адаптер из записи уходит, и программа его не трогает
-(``forget`` и сверка перед каждым возвратом). Работает только запущенная программа: закрытая DNS не меняет.
+(``forget`` и сверка перед каждым возвратом). Адаптер, которого сейчас не видно (сеть при включении компьютера ещё не
+поднялась, Wi-Fi вынут), выбором не считается: запись о нём остаётся GONE_S. Работает только запущенная программа:
+закрытая DNS не меняет.
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ SILENT_PAUSE_S = 5.0
 CALM_S = 120.0
 CALM_AFTER_RELAPSE_S = 1800.0
 RELAPSE_S = 6 * 3600.0
+GONE_S = 7 * 24 * 3600.0  # столько помнится адаптер, которого не видно
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +154,21 @@ def _still_on(state, server: str, guids) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _changed_by_person(state, server: str, guids) -> tuple[str, ...]:
+    """Те из адаптеров, на которых точно стоит уже другой DNS.
+
+    Не виден или не прочитан — не ответ. До 22.0.1.123 такой адаптер считался сменённым, и Zapret DNS на него не
+    возвращался (отчёты 26.12.2026: компьютер включили вечером, сервер отвечает, а на адаптере так и стоит Quad9)."""
+    providers, mine, found = _providers(state), set(_still_on(state, server, guids)), []
+    spare_addresses = {str(item) for group in providers.values() for name, data in group.items() if name == server for item in data.get("ipv4") or ()}
+    for adapter in state.adapters:
+        if adapter.guid not in guids or adapter.guid in mine:
+            continue
+        if not adapter.is_automatic or (adapter.auto_ipv4 and not spare_addresses & set(adapter.auto_ipv4)):
+            found.append(adapter.guid)
+    return tuple(found)
+
+
 def zapret_answers() -> bool:
     """Отвечает ли сервер на настоящий запрос DoH (имя знает только он сам, чужой ответ не засчитается)."""
     from dns.zapret_dns_server import active_ipv4, learn_relay
@@ -231,11 +249,14 @@ class SpareWatch:
         self._permit, self._clock, self._sleep = permit, clock, sleep
         self._alive_since: float | None = None
         self._told_resolves = False
+        self._told_gone = False
 
     def step(self) -> float:
         spare = current()
         if spare.active:
-            return self._while_spare(spare)
+            delay = self._while_spare(spare)
+            if delay is not None:
+                return delay
         if not is_enabled() or not adapters_on_zapret(self._load_state()):
             return IDLE_S
         permit = self._permit()
@@ -269,19 +290,35 @@ class SpareWatch:
 
     # ---- запасной уже стоит
 
-    def _while_spare(self, spare: SpareState) -> float:
-        mine = _still_on(self._load_state(), spare.server, spare.adapters)
+    def _while_spare(self, spare: SpareState) -> float | None:
+        """None — запасного сейчас нет ни на одном видимом адаптере: дальше обычное наблюдение."""
+        state = self._load_state()
+        mine = _still_on(state, spare.server, spare.adapters)
         if len(mine) < len(spare.adapters):
-            forget(set(spare.adapters) - set(mine))
-            if not mine:
+            gone = set(spare.adapters) - set(mine)
+            changed = set(_changed_by_person(state, spare.server, spare.adapters))
+            if self._clock() - spare.since > GONE_S:
+                changed = gone
+            forget(changed)
+            if not mine and changed == gone:
                 log("Запасной DNS больше не нужен: на адаптерах уже другой сервер", "INFO")
+                from reports import features
+
+                features.dns_spare("forgotten", spare.server)
                 return IDLE_S
+            if not mine:
+                if not self._told_gone:
+                    self._told_gone = True
+                    log(f"Запасной DNS {spare.server}: адаптер, на котором он стоит, сейчас не виден — Zapret DNS вернётся, когда он появится", "INFO")
+                return None
+        self._told_gone = False
         permit = self._permit()
         if permit is None:
             return BUSY_S
         with permit:
             now = self._clock()
-            if self._answers():
+            # ответ уже был: один потерянный вопрос не начинает двухминутное ожидание сначала
+            if self._answers() or (self._alive_since is not None and not self._silent(self._answers)):
                 if self._alive_since is None:
                     self._alive_since = now
                 relapse = 0 < now - spare.returned_at < RELAPSE_S
@@ -347,7 +384,7 @@ class SpareWatch:
                 if not adapters:
                     return IDLE_S
                 # запись раньше смены: оборванная на середине программа иначе не вспомнила бы, что вернуть
-                _save(SpareState(name, tuple(adapters), since, returned_at))
+                _save(SpareState(name, tuple(dict.fromkeys((*adapters, *self._unseen(name)))), since, returned_at))
                 if not self._put(state, name, tuple(adapters)):
                     forget(adapters)
                     continue
@@ -359,6 +396,12 @@ class SpareWatch:
         log("Запасной DNS не поставлен: ни один сервер не встал", "WARNING")
         features.dns_spare("failed", "")
         return DOWN_S
+
+    def _unseen(self, server: str) -> tuple[str, ...]:
+        """Адаптеры прежней записи, которых не видно: запись о них живёт дальше, если сервер тот же."""
+        old = current()
+        seen = {item.guid for item in self._load_state().adapters}
+        return tuple(item for item in old.adapters if item not in seen) if old.server == server else ()
 
     def _bring_back(self, spare: SpareState) -> float:
         from dns.dns_providers import ZAPRET_DNS_PROVIDER_NAME
@@ -372,7 +415,7 @@ class SpareWatch:
                 log("Zapret DNS отвечает, но вернуть его на адаптеры не вышло: пока остаётся запасной", "INFO")
                 return DOWN_S
             now = self._clock()
-            forget(spare.adapters, returned_at=now)
+            forget(adapters, returned_at=now)
         self._alive_since = None
         if adapters:
             seconds = max(0.0, now - spare.since)
