@@ -72,28 +72,3 @@ def test_the_start_does_not_wait_for_a_slow_netsh(monkeypatch):
         if thread.name == "tcp-timestamps":
             thread.join(2)
     assert ts._done is True
-
-
-@pytest.mark.skipif(os.name == "nt", reason="подставные вызовы Windows")
-@pytest.mark.parametrize("answers, visible, warned", [([0, 0, 0, 0, 1], True, False), ([0] * 200, False, True), ([0, 1], True, False)])
-def test_the_tray_icon_waits_for_explorer(monkeypatch, answers, visible, warned):
-    from types import SimpleNamespace
-
-    from platforms.windows import tray as module
-
-    cls = next(value for value in vars(module).values() if isinstance(value, type) and hasattr(value, "_retry_add_icon"))
-    icon, said, left = cls.__new__(cls), [], list(answers)
-    icon._icon_visible, icon._message_window = False, SimpleNamespace(hwnd=1)
-    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="win32"))
-    monkeypatch.setattr(module, "shell32", SimpleNamespace(Shell_NotifyIconW=lambda *_a: left.pop(0) if left else 1), raising=False)
-    monkeypatch.setattr(module, "ctypes", SimpleNamespace(byref=lambda value: value), raising=False)
-    for name in ("NIM_ADD", "NIM_MODIFY", "NIM_SETVERSION", "NIF_MESSAGE", "NIF_ICON", "NIF_TIP", "NIF_SHOWTIP", "NOTIFYICON_VERSION_4"):
-        monkeypatch.setattr(module, name, 0, raising=False)
-    monkeypatch.setattr(cls, "_build_notify_icon_data", lambda self, flags: SimpleNamespace(uVersion=0))
-    monkeypatch.setattr(module, "log", lambda text, level="INFO": said.append(level))
-    pending = []
-    monkeypatch.setattr(module, "QTimer", SimpleNamespace(singleShot=lambda _ms, call: pending.append(call)))
-    icon._add_icon()
-    while pending:
-        pending.pop(0)()
-    assert icon._icon_visible is visible and ("WARNING" in said) is warned

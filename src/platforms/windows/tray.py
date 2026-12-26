@@ -12,6 +12,7 @@ from PyQt6.QtCore import QPointF, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter
 from PyQt6.QtWidgets import QMessageBox
 
+from platforms.windows.tray_shell import TrayShell
 from winws_runtime.launch_control import mode_label_for_launch_method, normalize_launch_phase
 from ui.message_box_accessibility import set_message_box_button_accessibility
 from ui.tray_menu.model import TrayMenuState, build_tray_menu, tray_status_text
@@ -36,13 +37,12 @@ except Exception:
     def tr_catalog(_key, *, language=None, default=""):  # type: ignore[no-redef]
         return default
 
-# столько раз с такой паузой значок предлагается проводнику Windows: минута — дольше он не просыпается и на медленном диске
-_TRAY_TRIES = 30
-_TRAY_RETRY_MS = 2000
+# при выходе значок должен исчезнуть раньше программы, но зависший проводник Windows её не держит
+_ICON_GOES_WITHIN_S = 1.0
 
 if sys.platform == "win32":
     user32 = ctypes.windll.user32
-    shell32 = ctypes.windll.shell32
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)  # код отказа нужен журналу
     kernel32 = ctypes.windll.kernel32
     gdi32 = ctypes.windll.gdi32
     _PTR_IS_64 = ctypes.sizeof(ctypes.c_void_p) == 8
@@ -341,6 +341,38 @@ def _hicon_from_image(image: QImage):
 
 
 
+# Вызовы Windows для TrayShell: проводник отвечает на них не сразу, поэтому только из потока значка.
+
+def _put_icon(data) -> int:
+    """0 — проводник принял значок, иначе код Windows."""
+    if shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(data)):
+        data.uVersion = NOTIFYICON_VERSION_4
+        shell32.Shell_NotifyIconW(NIM_SETVERSION, ctypes.byref(data))
+        return 0
+    code = ctypes.get_last_error()
+    if shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data)):
+        return 0  # принял ещё в прошлый раз, но ответил поздно
+    return code or -1
+
+
+def _change_icon(data) -> None:
+    shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data))
+
+
+def _remove_icon(data) -> None:
+    shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(data))
+
+
+def _panel_words() -> str:
+    """Что с панелью задач: 22 человека в отчётах 22.0.1.104-125 остались без значка, и причину журнал не называл."""
+    find = ctypes.WinDLL("user32").FindWindowW  # своя копия: описания аргументов не попадут к чужим вызовам
+    find.argtypes, find.restype = [wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
+    panel = find("Shell_TrayWnd", None)
+    if not panel:
+        return "панели задач нет"
+    return "панель задач зависла" if user32.IsHungAppWindow(wintypes.HWND(panel)) else "панель задач отвечает"
+
+
 class SystemTrayManager:
     """Windows-first менеджер системного трея.
 
@@ -360,7 +392,8 @@ class SystemTrayManager:
         self._tray_feature = tray_feature
         self.icon_path = os.path.abspath(icon_path)
         self.app_version = str(app_version or "").strip()
-        self._icon_visible = False
+        self._icon_visible = False  # значок заказан; принял ли его проводник, знает поток значка
+        self._shell = TrayShell(_put_icon, _change_icon, _remove_icon, _panel_words)
         self._tray_hint_shown_this_session = False
         self._popup = None
         self._toggle_request_pending = False
@@ -443,48 +476,33 @@ class SystemTrayManager:
         if sys.platform != "win32" or not self._hwnd:
             return
 
-        data = self._build_notify_icon_data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP)
-        if bool(shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(data))):
-            data.uVersion = NOTIFYICON_VERSION_4
-            shell32.Shell_NotifyIconW(NIM_SETVERSION, ctypes.byref(data))
-            self._icon_visible = True
-            self._add_tries = 0
-            log("Native tray icon added", "DEBUG")
-        elif shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data)):
-            self._icon_visible = True  # проводник принял значок, но ответил поздно
-        else:
-            self._retry_add_icon()
+        self._icon_visible = True
+        self._shell.add(self._new_icon_data)
 
-    def _retry_add_icon(self) -> None:
-        """Проводник ещё не готов (вход в Windows, занятый диск): раньше значка не было до его перезапуска, и свёрнутую
-        программу было не открыть (автоотчёты 2026-12-25)."""
-        self._add_tries = getattr(self, "_add_tries", 0) + 1
-        if self._add_tries > _TRAY_TRIES:
-            log(f"Значок в трее не появился: проводник Windows не принял его {_TRAY_TRIES} раз подряд", "WARNING")
-            return
-        QTimer.singleShot(_TRAY_RETRY_MS, lambda: None if self._icon_visible else self._add_icon())
+    def _new_icon_data(self):
+        """Из потока значка, перед каждой попыткой: картинка и подпись самые свежие. None — окна значка уже нет."""
+        return self._build_notify_icon_data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP) if self._hwnd else None
 
     def _modify_icon(self) -> None:
         if sys.platform != "win32" or not self._hwnd or not self._icon_visible:
             return
-        data = self._build_notify_icon_data(NIF_ICON | NIF_TIP | NIF_SHOWTIP)
-        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data))
+        self._shell.change(self._build_notify_icon_data(NIF_ICON | NIF_TIP | NIF_SHOWTIP))
 
     def recreate_icon(self) -> None:
-        self.hide_icon()
+        self.hide_icon(wait_s=0.0)
         self._add_icon()
 
-    def hide_icon(self) -> None:
+    def hide_icon(self, wait_s: float = _ICON_GOES_WITHIN_S) -> None:
         if sys.platform != "win32" or not self._hwnd or not self._icon_visible:
             return
 
-        data = self._build_notify_icon_data(0)
-        shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(data))
         self._icon_visible = False
+        self._shell.remove(self._build_notify_icon_data(0), wait_s)
 
     def cleanup(self) -> None:
         self._cancel_stopped_notification()
         self.hide_icon()
+        self._shell.stop()
         popup, self._popup = self._popup, None
         if popup is not None:
             popup.hide()
@@ -782,7 +800,7 @@ class SystemTrayManager:
         data.szInfo = _truncate_text(str(message or ""), 256)
         data.dwInfoFlags = NIIF_INFO if str(title or "").strip() else NIIF_NONE
         data.uTimeout = int(max(1000, msec))
-        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data))
+        self._shell.balloon(data)
 
     def _connect_proxy_status_signal(self) -> None:
         self._tray_feature.connect_telegram_proxy_status_changed(self._on_tg_proxy_status_changed)
