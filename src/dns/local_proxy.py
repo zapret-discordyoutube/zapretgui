@@ -26,6 +26,7 @@ user\\dnscrypt. Обновление программы заменяет фай�
 
 from __future__ import annotations
 
+import re
 import time
 import hashlib
 import shutil
@@ -58,6 +59,8 @@ class LocalProxyResult:
     message: str = ""
     # Слушает ли движок ещё и ::1 — тогда его можно прописать адаптеру как IPv6 DNS.
     listen_ipv6: bool = False
+    # Движок работает, но ни один сервер режима ему не ответил: дело в сервере или в линии, а не в программе.
+    no_server: bool = False
 
 
 def available(system=None) -> bool:
@@ -104,9 +107,33 @@ def _command(exe: Path, config: Path) -> str:
     return f'"{exe}" -config "{config}"'
 
 
-def _log_tail(system, lines: int = 3) -> str:
-    text = _read(system.work_dir() / LOG_NAME).strip().splitlines()
-    return " | ".join(text[-lines:])
+# Что движок пишет о сервере, который не взял → слова для человека. Полный текст ошибки остаётся в его журнале.
+_REASONS = (
+    ("lying resolver", "сервер отвечает не так, как ждёт шифрованный DNS"),
+    ("certificate", "сервер показал чужой сертификат"),
+    ("timeout", "сервер молчит"),
+    ("deadline exceeded", "сервер молчит"),
+    ("forcibly closed", "соединение с сервером обрывают"),
+    ("reset by peer", "соединение с сервером обрывают"),
+    ("EOF", "соединение с сервером обрывают"),
+    ("actively refused", "сервер не принимает соединение"),
+    ("unreachable", "до сервера нет дороги"),
+    ("522", "сервер выключен или до него не дойти"),
+)
+
+
+def _no_server_reason(system, log_from: int) -> str:
+    """Почему серверы не подошли, одной фразой. Раньше человек видел три сырые строки журнала движка: длинный адрес запроса
+    занимал всё место, и сама причина обрезалась (автоотчёты 26.12.2026, 23 человека)."""
+    text = _read(system.work_dir() / LOG_NAME)
+    lines = text[log_from if len(text) >= log_from else 0:].splitlines()
+    found = [line for line in lines if "[ERROR]" in line or "[CRITICAL]" in line or "[WARNING]" in line or "lying resolver" in line]
+    for line in found:
+        for mark, words in _REASONS:
+            if mark.casefold() in line.casefold():
+                return words
+    # незнакомая ошибка: без времени и без вопроса в адресе («?dns=…»), начало которого у всех одно
+    return re.sub(r"^\[[^\]]*\]\s*", "", re.sub(r"\?dns=\S*", "", found[-1])).strip()[:160] if found else ""
 
 
 def active_mode(system=None) -> str:
@@ -295,12 +322,13 @@ def start(
     with timed_step("шифрованный DNS: ожидание первого ответа"):
         answered = _wait_answer(system, log_from)
     if not answered:
-        tail = _log_tail(system)
+        why = _no_server_reason(system, log_from)
         _roll_back(system, exe, config, previous_config)
         return LocalProxyResult(
             False,
-            "Шифрованный DNS не ответил: серверы этого режима недоступны на вашей линии. "
-            "DNS на адаптерах не менялся." + (f" Последние строки журнала: {tail}" if tail else ""),
+            "Шифрованный DNS не ответил" + (f" ({why})" if why else "") + ": серверы этого режима недоступны на вашей линии. "
+            "DNS на адаптерах не менялся.",
+            no_server=True,
         )
     log(f"DNS: шифрованный DNS запущен, режим {mode}", "INFO")
     return LocalProxyResult(True, listen_ipv6=listen_ipv6)

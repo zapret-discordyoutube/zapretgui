@@ -218,8 +218,13 @@ def start_local_proxy(mode: str, *, upstreams=(), server_name: str = "") -> DnsC
     from dns import local_proxy
 
     result = local_proxy.start(mode, upstreams=tuple(upstreams), server_name=server_name)
+    from reports.features import encrypted_dns
+
+    encrypted_dns(mode, server_name, success=result.success, no_server=result.no_server, message=result.message)
     if not result.success:
-        log(f"DNS: шифрованный DNS ({mode}) не запущен: {result.message}", "WARNING")
+        # молчащий сервер — не поломка программы: прежний DNS цел, причину видит человек, счёт ведёт отчёт
+        log(f"DNS: шифрованный DNS ({mode}{f', {server_name}' if server_name else ''}) не запущен: {result.message}",
+            "INFO" if result.no_server else "WARNING")
     return DnsCommandResult(success=result.success, message=result.message, listen_ipv6=result.listen_ipv6)
 
 

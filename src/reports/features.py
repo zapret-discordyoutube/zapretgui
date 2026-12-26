@@ -97,6 +97,22 @@ def zapret_dns(detail: str, *, changed: bool = False, relay_changed: bool = Fals
     _submit("dns", "zapret_dns", "fail", reason=reason_of(reason) or "unknown")
 
 
+def encrypted_dns(mode: str, server: str, *, success: bool, no_server: bool = False, message: str = "") -> None:
+    """Встроенный шифрованный DNS: какой режим и чей сервер ответил, а какой нет и почему."""
+    why = re.search(r"не ответил \(([^)]*)\)", str(message or ""))
+    reason = "" if success else (why.group(1) if why else "") if no_server else str(message or "")
+    _submit("dns", "encrypted", "ok" if success else "silent" if no_server else "fail",
+            mode=str(mode)[:20], server=_known_server(server), reason=reason_of(reason))
+
+
+def _known_server(name: str) -> str:
+    """Имя плитки из каталога; свой сервер человек называет как угодно — наружу уходит «custom»."""
+    from dns.dns_providers import DNS_PROVIDERS
+
+    text = str(name or "")
+    return text[:40] if not text or any(text in group for group in DNS_PROVIDERS.values()) else "custom"
+
+
 def provider_dns(changes) -> None:
     """Чужие DNS-серверы: чьи адреса по имени сменились (у этого провайдера их видно иначе, чем в каталоге)."""
     for item in changes or ():

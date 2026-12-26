@@ -266,9 +266,42 @@ class LocalProxyTests(unittest.TestCase):
 
         self.assertFalse(result.success)
         self.assertLess(self.system.slept, 1.0)
-        # Строки журнала движка попадают в сообщение: по ним видно, почему.
-        self.assertIn("lying resolver", result.message)
+        # Причина словами, а не строки журнала движка.
+        self.assertIn("(сервер отвечает не так, как ждёт шифрованный DNS)", result.message)
+        self.assertNotIn("[ERROR]", result.message)
+        self.assertTrue(result.no_server)
         self.assertEqual(self.system.state, "")
+
+    def test_the_reason_is_not_hidden_by_the_long_question(self) -> None:
+        # auto reports 2026-12-26: 23 people, and every message ended inside "dns-query?dns=yv4BAA…"
+        waiting = "[2026-12-26 06:39:51] [NOTICE] dnscrypt-proxy is waiting for at least one server to be reachable\n"
+        question = '[2026-12-26 06:39:49] [ERROR] Get "https://dns.zapret.moe/dns-query?dns=' + "yv4BAA" * 60 + '": '
+        for error, words in (("context deadline exceeded (Client.Timeout exceeded)", "(сервер молчит)"), ("EOF", "обрывают"),
+                             ("something new", "something new")):
+            with self.subTest(error):
+                self.system.answers_after_start = [False]
+                self.system.log_on_start = "[2026-12-26 06:39:39] [NOTICE] Hot reload is disabled\n" + question + error + "\n" + waiting
+                result = local_proxy.start("anonymized", system=self.system)
+                self.assertIn(words, result.message)
+                self.assertNotIn("yv4BAA", result.message)
+
+    def test_a_silent_server_is_counted_and_is_no_warning(self) -> None:
+        from dns import runtime
+        from reports import features
+
+        sent, lines = [], []
+        silent = local_proxy.LocalProxyResult(False, "Шифрованный DNS не ответил (сервер молчит): серверы недоступны.", no_server=True)
+        broken = local_proxy.LocalProxyResult(False, "Не удалось создать службу Windows")
+        with patch.object(features, "_submit", lambda *args, **fields: sent.append((args, fields))), patch.object(
+            runtime, "log", lambda text, level="INFO": lines.append(level)
+        ):
+            for result, name in ((silent, "Quad9"), (silent, "Мой домашний"), (broken, "Quad9")):
+                with patch.object(local_proxy, "start", return_value=result):
+                    runtime.start_local_proxy("doh", server_name=name)
+        self.assertEqual(lines, ["INFO", "INFO", "WARNING"])
+        self.assertEqual([args[2] for args, _ in sent], ["silent", "silent", "fail"])
+        self.assertEqual([fields["server"] for _, fields in sent], ["Quad9", "custom", "Quad9"])
+        self.assertEqual(sent[0][1]["reason"], "сервер молчит")
 
     def test_old_no_server_lines_of_a_previous_run_do_not_stop_a_good_start(self) -> None:
         log_path = self.system.work_dir() / local_proxy.LOG_NAME
