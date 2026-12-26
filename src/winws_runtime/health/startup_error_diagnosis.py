@@ -136,6 +136,29 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
         diagnostics.append("   2. Перезагрузите компьютер")
         return "\n".join(diagnostics)
 
+    # ========== WinError 32: файл держит другая программа. Права тут ни при чём ==========
+    if error_code == 32 or "WinError 32" in error_str:
+        diagnostics.append("🔒 ФАЙЛ ЗАНЯТ ДРУГОЙ ПРОГРАММОЙ")
+        diagnostics.append(f"Ответ Windows: {error_str}")
+        name = _exe_name(exe_path)
+        holders = _file_holders(exe_path)
+        if holders:
+            diagnostics.append(f"❌ Причина: {name} держит открытым {', '.join(holders)}")
+            diagnostics.append("   Решение: Закройте эту программу и повторите")
+        else:
+            diagnostics.append(f"❌ Причина: {name} кто-то держит открытым, чаще всего его проверяет антивирус")
+            diagnostics.append("   Решение: Повторите через минуту. Если не поможет, добавьте папку программы в исключения антивируса")
+        return "\n".join(diagnostics)
+
+    # ========== WinError 225 и 226: антивирус принял файл за вирус ==========
+    if error_code in (225, 226) or "WinError 225" in error_str or "WinError 226" in error_str:
+        antivirus = _antivirus_name()
+        diagnostics.append("🛡 АНТИВИРУС НЕ ДАЛ ЗАПУСТИТЬ ФАЙЛ")
+        diagnostics.append(f"Ответ Windows: {error_str}")
+        diagnostics.append(f"❌ Причина: {antivirus or 'Антивирус'} принимает {_exe_name(exe_path)} за вирус")
+        diagnostics.append("   Решение: Добавьте папку программы в исключения антивируса и запустите обход снова")
+        return "\n".join(diagnostics)
+
     # ========== WinError 2: Файл не найден ==========
     if error_code == 2 or "WinError 2" in error_str or "не удается найти" in error_str.lower() or "cannot find" in error_str.lower():
         diagnostics.append("📁 ФАЙЛ НЕ НАЙДЕН")
@@ -218,10 +241,38 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
     return "\n".join(diagnostics)
 
 
+def _exe_name(exe_path: str = None) -> str:
+    return re.split(r"[\\/]", str(exe_path or ""))[-1] or f"{EXE_NAME_WINWS2} или {EXE_NAME_WINWS1}"
+
+
+def _antivirus_name() -> str:
+    try:
+        return str(_detect_active_antivirus() or "")
+    except Exception:
+        return ""
+
+
+def _file_holders(exe_path: str = None) -> list[str]:
+    """Названия программ, которые держат файл (их знает Windows). Путь не пишем: в нём бывает имя пользователя.
+
+    Сам движок не в счёт: запущенный exe тоже «открыт», но запустить его второй раз это не мешает."""
+    if not exe_path:
+        return []
+    try:
+        from zapret_update.processes import lock_holders
+
+        engines = (EXE_NAME_WINWS1.lower(), EXE_NAME_WINWS2.lower())
+        found = [text for text in lock_holders(exe_path) if not any(name in text.lower() for name in engines)]
+        names = [re.sub(r" \([A-Za-z]:\\.*\)$", "", text).strip() for text in found]
+        return [f"«{name}»" for name in dict.fromkeys(names) if name][:3]
+    except Exception:
+        return []
+
+
 def _check_antivirus_blocking(exe_path: str = None) -> Optional[str]:
     """Проверяет, не блокирует ли антивирус файл"""
     try:
-        exe_name = re.split(r"[\\/]", str(exe_path or ""))[-1] or f"{EXE_NAME_WINWS2} или {EXE_NAME_WINWS1}"
+        exe_name = _exe_name(exe_path)
         antivirus_name = _detect_active_antivirus()
         if antivirus_name:
             normalized = str(antivirus_name or "").casefold()

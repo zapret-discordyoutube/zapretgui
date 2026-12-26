@@ -81,6 +81,34 @@ def test_a_file_held_by_another_program_is_still_named(monkeypatch, plain_window
     assert "неизвестный процесс" in diagnosis.diagnose_startup_error(_refusal(5), __file__)
 
 
+@pytest.mark.parametrize("holders, words", [
+    (["Windows PowerShell (C:\\Windows\\System32\\powershell.exe)", "winws2.exe (C:\\Zapret\\exe\\winws2.exe)"],
+     "winws2.exe держит открытым «Windows PowerShell». Закройте эту программу и повторите"),
+    (["winws2.exe (C:\\Zapret\\exe\\winws2.exe)"], "чаще всего его проверяет антивирус. Повторите через минуту"),
+    ([], "чаще всего его проверяет антивирус. Повторите через минуту"),
+])
+def test_a_busy_file_is_no_question_of_rights(monkeypatch, plain_windows, holders, words):
+    """win10, 22.0.1.125: файл движка держала другая программа, а человеку говорили «нет прав, запустите от администратора»."""
+    monkeypatch.setattr("zapret_update.processes.lock_holders", lambda path: holders)
+    error = PermissionError(13, "Процесс не может получить доступ к файлу")
+    error.winerror = 32
+    said = diagnosis.diagnosis_sentence(diagnosis.diagnose_startup_error(error, "C:\\Zapret\\exe\\winws2.exe", only_checking=True))
+    assert said.startswith("Файл занят другой программой: ") and words in said
+    assert "администратор" not in said and "System32" not in said
+
+
+def test_the_orchestrator_names_the_antivirus(monkeypatch, plain_windows):
+    from orchestra import orchestra_runner
+
+    monkeypatch.setattr(diagnosis, "_detect_active_antivirus", lambda: "Windows Defender")
+    runner = object.__new__(orchestra_runner.OrchestraRunner)
+    runner.winws_exe = "C:\\Zapret\\exe\\winws2.exe"
+    assert runner._start_exception_text(_refusal(225)) == (
+        "winws2.exe не запустился. Антивирус не дал запустить файл: Windows Defender принимает winws2.exe за вирус. "
+        "Добавьте папку программы в исключения антивируса и запустите обход снова")
+    assert runner._start_exception_text(ValueError("x")) == "Ошибка запуска оркестратора: x"
+
+
 def test_every_starter_uses_the_patient_start():
     from pathlib import Path
 

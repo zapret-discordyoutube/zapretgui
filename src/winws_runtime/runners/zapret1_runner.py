@@ -361,9 +361,9 @@ class Winws1StrategyRunner(StrategyRunnerBase):
             message = f"Не удалось проверить preset перед запуском: {e}"
             self._last_spawn_exit_code = -1
             self._last_spawn_stderr = message
-            log(message, "WARNING")
+            log(message, "INFO")
             diagnosis = diagnose_startup_error(e, self.winws_exe, only_checking=True)
-            log(diagnosis, "WARNING")
+            log(diagnosis, "INFO")  # ошибку с этой же причиной говорит конец всей операции
             self._set_last_error(f"{EXE_NAME_WINWS1} не запустился. {diagnosis_sentence(diagnosis)}", notify=False)
             return False
 

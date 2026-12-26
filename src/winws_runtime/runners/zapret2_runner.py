@@ -878,9 +878,9 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 message = f"Preset dry-run failed: {exc}"
                 self._last_spawn_exit_code = None
                 self._last_spawn_stderr = message
-                log(message, "WARNING")
+                log(message, "INFO")
                 diagnosis = diagnose_startup_error(exc, self.winws_exe, only_checking=True)
-                log(diagnosis, "WARNING")
+                log(diagnosis, "INFO")  # ошибку с этой же причиной говорит конец всей операции
                 self._set_last_error(f"{EXE_NAME_WINWS2} не запустился. {diagnosis_sentence(diagnosis)}", notify=False)
                 return False
 

@@ -1223,9 +1223,20 @@ class OrchestraRunner:
             return True
 
         except Exception as e:
-            self.last_start_error = f"Ошибка запуска оркестратора: {e}"
+            self.last_start_error = self._start_exception_text(e)
             log(self.last_start_error, "ERROR")
             return False
+
+    def _start_exception_text(self, error: Exception) -> str:
+        """Отказ Windows словами и с советом. Раньше человек видел «[WinError 225] Операция не была успешно завершена…»
+        и не знал, что движок не пустил его антивирус (отчёт 22.0.1.123)."""
+        if not isinstance(error, OSError):
+            return f"Ошибка запуска оркестратора: {error}"
+        from winws_runtime.health.startup_error_diagnosis import diagnose_startup_error, diagnosis_sentence
+
+        diagnosis = diagnose_startup_error(error, self.winws_exe)
+        log(diagnosis, "INFO")
+        return f"{EXE_NAME_WINWS2} не запустился. {diagnosis_sentence(diagnosis)}"
 
     def _session_facts(self) -> str:
         """Первая строка запуска: чем и с чем он работает. Раньше версию программы и число закрытых адресов в чужом
