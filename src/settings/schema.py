@@ -242,6 +242,8 @@ def default_orchestra_settings() -> dict[str, Any]:
         # which programs the orchestrator handles: off (all) / only (these) / skip (all but these)
         "programs_mode": "off",
         "programs": [],
+        # a heavy transfer to a server that needs no bypass goes past the engine (WN_DIRECT, owner 2026-12-25)
+        "heavy_direct": True,
     }
 
 

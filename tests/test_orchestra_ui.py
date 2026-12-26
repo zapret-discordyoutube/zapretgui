@@ -1231,3 +1231,55 @@ def test_the_engine_under_load_tells_speed_delay_and_threads():
     assert "НЕ ОТПРАВЛЕНО пачек: 7 (код 1232)" in format_event({**event, "errors": 7, "code": 1232})
     # a line of the journal, not of the feed: it is about no site
     assert parse_log_line(text) is None and feed_line(event, COLORS) is None
+def test_a_heavy_transfer_past_the_engine_is_said_in_words():
+    from orchestra.event_view import FEED_KINDS, IMPORTANT_KINDS, feed_line, parse_log_line
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "direct", "pool": "tls", "host": "uploader.disk.yandex.net", "strategy": "", "ok": 0, "fail": 0, "n": 8300,
+             "ip": "87.250.250.1", "port": 443, "app": "chrome.exe"}
+    text = format_event(event)
+    assert "🚀 DIRECT: uploader.disk.yandex.net [TLS] ‹chrome.exe›" in text and "8300 пакетов в секунду" in text
+    parsed = parse_log_line(text)
+    assert parsed["ev"] == "direct" and parsed["app"] == "chrome.exe" and "мимо движка" in parsed["reason"]
+    assert "direct" in FEED_KINDS and "direct" not in IMPORTANT_KINDS
+    line = feed_line(event, COLORS, FEED_KINDS)
+    assert line.short == "мимо движка" and "87.250.250.1" in line.details
+
+    off = format_event({"t": 0, "ev": "direct_off", "pool": "", "host": "", "strategy": "", "n": 0, "code": "0x0"})
+    assert "DIRECT OFF" in off and "ещё одной программой" in off
+    assert "0x80320009" in format_event({"t": 0, "ev": "direct_off", "code": "0x80320009"})
+
+    back = format_event({"t": 0, "ev": "direct_over", "ip": "87.250.250.1", "sec": 42, "why": "connect", "n": 3})
+    assert "DIRECT OVER: адрес 87.250.250.1" in back and "новое соединение" in back and "42 с" in back and "с прошлой такой строки: 3" in back
+
+
+def test_a_slow_rule_of_windows_is_said_in_words():
+    from orchestra.native_events import format_event
+
+    text = format_event({"t": 0, "ev": "direct_slow", "ip": "87.250.250.1", "ms": 7600})
+    assert "DIRECT SLOW" in text and "87.250.250.1" in text and "7,6 с" in text
+
+
+def test_a_late_copy_of_a_download_is_not_called_a_stop_of_the_internet():
+    from orchestra.native_events import format_event
+
+    event = {"t": 0, "ev": "lag", "n": 1, "ms": 10001, "busy": 0, "orch": 0, "packets": 14, "fresh": 0, "own": 0, "cpu": 6, "copy": 1}
+    text = format_event(event)
+    assert "ENGINE LATE: копии скачивания" in text and "10001 мс" in text and "стояли" not in text
+    assert "стояли" in format_event({**event, "copy": 0})
+
+
+def test_heavy_transfers_past_the_engine_can_be_turned_off(monkeypatch):
+    from orchestra import orchestra_runner
+    from settings.normalize import normalize_orchestra_settings
+
+    assert normalize_orchestra_settings({})["heavy_direct"] is True  # on unless the person turned it off
+    assert normalize_orchestra_settings({"heavy_direct": False})["heavy_direct"] is False
+    runner = orchestra_runner.OrchestraRunner.__new__(orchestra_runner.OrchestraRunner)
+    runner._redirects_refused = True
+    monkeypatch.setattr(runner, "_redirects_path", lambda: "", raising=False)
+    monkeypatch.setenv("WN_DIRECT", "0")
+    monkeypatch.setattr(orchestra_runner, "get_orchestra_heavy_direct", lambda: True)
+    assert "WN_DIRECT" not in runner._engine_env()
+    monkeypatch.setattr(orchestra_runner, "get_orchestra_heavy_direct", lambda: False)
+    assert runner._engine_env()["WN_DIRECT"] == "0"

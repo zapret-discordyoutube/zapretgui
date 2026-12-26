@@ -670,6 +670,7 @@ def normalize_orchestra_settings(data: object) -> dict[str, Any]:
         "native_migrated": as_bool(raw.get("native_migrated"), defaults["native_migrated"]),
         "programs_mode": str(raw.get("programs_mode")) if raw.get("programs_mode") in ("off", "only", "skip") else defaults["programs_mode"],
         "programs": unique_str_list(raw.get("programs")),
+        "heavy_direct": as_bool(raw.get("heavy_direct"), defaults["heavy_direct"]),
     }
 
 

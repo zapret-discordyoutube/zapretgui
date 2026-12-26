@@ -78,6 +78,7 @@ class Settings:
     whitelist_system: list[str] = field(default_factory=list)
     programs_mode: str = "off"
     programs: list[str] = field(default_factory=list)
+    heavy_direct: bool = True
 
 
 _ACTIONS = {
@@ -154,6 +155,7 @@ class OrchestraService:
     def settings(self) -> Settings:
         from orchestra.orchestra_runner import DEFAULT_WHITELIST_DOMAINS
         from settings.store import (
+            get_orchestra_heavy_direct,
             get_orchestra_keep_debug_file,
             get_orchestra_lock_successes,
             get_orchestra_settings,
@@ -171,6 +173,7 @@ class OrchestraService:
             whitelist_system=sorted(DEFAULT_WHITELIST_DOMAINS),
             programs_mode=str(values.get("programs_mode") or "off"),
             programs=list(values.get("programs") or []),
+            heavy_direct=bool(get_orchestra_heavy_direct()),
         )
 
     # ---- сети российских сервисов (страница «Белый список») -----------------------------------
@@ -284,6 +287,17 @@ class OrchestraService:
 
         set_orchestra_keep_debug_file(bool(enabled))
         self.runner.set_keep_debug_file(bool(enabled))
+
+    def set_heavy_direct(self, enabled) -> bool:
+        """Тяжёлые передачи к серверам, которым обход не нужен, идут мимо движка. Движок читает это при запуске."""
+        from settings.store import set_orchestra_heavy_direct
+
+        if isinstance(enabled, str):
+            if enabled.strip().casefold() not in ("on", "off"):
+                raise ValueError("нужно on или off")
+            enabled = enabled.strip().casefold() == "on"
+        set_orchestra_heavy_direct(bool(enabled))
+        return bool(self.runner.is_running() and self.runner.restart_soon())
 
     def whitelist_add(self, domain: str) -> bool:
         return bool(self.runner.add_to_whitelist(domain))

@@ -735,6 +735,11 @@ def lag_text(event: dict) -> str:
     пакеты движок принимал за молчание сайтов: 30 ложных неудач в одну секунду (журнал пользователя)."""
     ms, busy, orch = _count(event.get("ms")), _count(event.get("busy")), _count(event.get("orch"))
     n = _count(event.get("n"))
+    if event.get("copy"):
+        # с 22.0.1.111: опоздала копия скачивания (движок получает их для анализа), сами пакеты Windows отдала программе сразу. До
+        # этого такая строка выглядела так, будто интернет стоял 8-10 с (стенд 2026-12-26, скачивание 900 Мбит/с)
+        return (f"копии скачивания дошли до движка с опозданием {ms} мс. Само скачивание и сайты их не ждали: так бывает, когда "
+                f"процессор, который обслуживает сетевую карту, занят целиком" + (f" | таких опозданий с прошлой строки: {n}" if n > 1 else ""))
     own, cpu = event.get("own"), event.get("cpu")  # с 22.0.1.83: время процессора у движка и загрузка компьютера
     if busy * 2 < ms and isinstance(own, int) and own * 2 >= ms:
         # busy — только последняя пачка; пакет ждал и предыдущие (стенд 2026-12-25: busy 8, own 328 — винили Windows зря)
@@ -762,6 +767,38 @@ def lag_text(event: dict) -> str:
     load += f"диск отвечал на проверку файла {disk} мс, движок его не ждал · " if disk >= 200 else ""
     return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | {load}пакетов {_count(event.get('packets'))} · "
             f"новых соединений {_count(event.get('fresh'))}{more}")
+
+
+def direct_text(event: dict) -> str:
+    """Тяжёлая передача без обхода идёт мимо движка (движок, orch_direct): один пакет через WinDivert стоит ~24 мкс, отдача
+    упиралась в 58 МБ/с, и вместе с ней ждали все остальные сайты и игры (замер 2026-12-25). Скачивание на гигабите занимало
+    процессор сетевой карты на 98 %, пинг остальных программ рос до 20 мс; мимо движка — 18 % и меньше 1 мс (2026-12-26)."""
+    return (f"сайт работает без обхода, а передача тяжёлая ({_count(event.get('n'))} пакетов в секунду): пока она идёт, пакеты этого "
+            "адреса идут мимо движка, на полной скорости. Любое новое соединение к адресу движок снова проверит")
+
+
+def direct_over_text(event: dict) -> str:
+    """Адрес вернулся в движок: по этой строке видно, сколько он был снаружи и не возвращается ли слишком часто."""
+    why = {"connect": "к нему открылось новое соединение", "time": "прошло две минуты, движок проверяет его снова",
+           "others": "WinDivert занял ещё одну программу"}.get(str(event.get("why") or ""), "передача закончилась")
+    n = _count(event.get("n"))
+    more = f", всего возвращений с прошлой такой строки: {n}" if n > 1 else ""
+    return f"адрес {event.get('ip') or '?'} снова идёт через движок: {why}. Мимо движка он шёл {_count(event.get('sec'))} с{more}"
+
+
+def direct_slow_text(event: dict) -> str:
+    """Windows меняет свои правила, только когда процессор сетевой карты хоть на миг свободен (стенд 2026-12-26)."""
+    seconds = f"{_count(event.get('ms')) / 1000:.1f}".replace(".", ",")
+    return (f"правило для адреса {event.get('ip') or '?'} Windows приняла только через {seconds} с: процессор, который обслуживает сетевую "
+            "карту, был занят целиком. Всё это время передача шла через движок, как раньше")
+
+
+def direct_off_text(event: dict) -> str:
+    code = str(event.get("code") or "")
+    if code in ("", "0x0", "0"):
+        return ("тяжёлые передачи без обхода остаются в движке: WinDivert занят ещё одной программой, и адрес пропал бы и у неё. "
+                "На обход это не влияет")
+    return f"тяжёлые передачи без обхода остаются в движке: Windows не приняла правило (код {code}). На обход это не влияет"
 
 
 def load_text(event: dict) -> str:
@@ -926,6 +963,15 @@ def format_event(event: dict) -> str | None:
     if kind == "unjudged":
         where = details_text({key: event.get(key) for key in ("sni", "in", "out", "dur", "ip", "port")})
         return f"[{stamp}] ❔ NO VERDICT: {host} [{pool}]{app_tag(event)} strategy={strategy} — {unjudged_text(event)}" + (f" | {where}" if where else "")
+    if kind == "direct":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 🚀 DIRECT: {host} [{pool}]{app_tag(event)} — {direct_text(event)}" + (f" | {where}" if where else "")
+    if kind == "direct_over":
+        return f"[{stamp}] 🚀 DIRECT OVER: {direct_over_text(event)}"
+    if kind == "direct_slow":
+        return f"[{stamp}] 🚀 DIRECT SLOW: {direct_slow_text(event)}"
+    if kind == "direct_off":
+        return f"[{stamp}] 🚀 DIRECT OFF: {direct_off_text(event)}"
     if kind == "load":
         return f"[{stamp}] ⚙ ENGINE LOAD: {load_text(event)}"
     if kind == "lag":

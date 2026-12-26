@@ -38,6 +38,7 @@ _KIND_ICON = {
     "late": FluentIcon.RETURN,
     "storm": FluentIcon.MEGAPHONE,
     "torrent": FluentIcon.SHARE,
+    "direct": FluentIcon.SEND,
     "peers": FluentIcon.PEOPLE,
     "server": FluentIcon.SEARCH,
     "refused": FluentIcon.SKIP_FORWARD,

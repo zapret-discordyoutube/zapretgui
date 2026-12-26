@@ -119,6 +119,17 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         set_control_accessibility(self.programs_edit, name="Программы для правила оркестратора", description="Имена файлов программ через запятую или с новой строки")
         self.layout.addWidget(card)
 
+        card, box = _card(self, self._t("page.orchestra_settings.section.speed", "Скорость больших передач"), "Если сервер открывается без обхода, большая загрузка или отдача идёт к нему мимо движка: быстрее и почти без нагрузки на процессор. Адрес выбирается сам: три соединения с ним подряд прошли без обхода, и обход там не понадобился ни разу. Новое соединение движок снова проверяет.", icon=FluentIcon.SPEED_HIGH)
+        row = QHBoxLayout()
+        row.addWidget(BodyLabel("Пускать большие передачи мимо движка", card))
+        row.addStretch(1)
+        self.direct_switch = AlignedSwitchButton(card)
+        self.direct_switch.checkedChanged.connect(self._save_direct)
+        row.addWidget(self.direct_switch)
+        box.addLayout(row)
+        set_control_accessibility(self.direct_switch, name="Большие передачи без обхода идут мимо движка оркестратора")
+        self.layout.addWidget(card)
+
         card, box = _card(self, self._t("page.orchestra_settings.section.debug", "Подробный лог движка"), "Для техподдержки: winws2 пишет подробный журнал в папку logs. Включается со следующего запуска; журнал большой, держите выключенным.", icon=FluentIcon.DEVELOPER_TOOLS)
         row = QHBoxLayout()
         row.addWidget(BodyLabel("Писать подробный лог", card))
@@ -332,6 +343,7 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
             self.lock_successes.setValue(settings.lock_successes)
             self.unlock_fails.setValue(settings.unlock_fails)
             self.debug_switch.setChecked(settings.debug_log)
+            self.direct_switch.setChecked(settings.heavy_direct)
             self._program_modes.get(settings.programs_mode, self._program_modes["off"]).setChecked(True)
             self.programs_edit.setPlainText("\n".join(settings.programs))
         finally:
@@ -367,6 +379,12 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
             return
         service = self._service()
         self._action_bg.run(lambda: service.set_debug_log(bool(checked)), self._done("Подробный лог " + ("включится со следующего запуска" if checked else "выключен")), self._failed)
+
+    def _save_direct(self, checked: bool) -> None:
+        if self._loading:
+            return
+        service = self._service()
+        self._action_bg.run(lambda: service.set_heavy_direct(bool(checked)), self._done("Большие передачи " + ("идут мимо движка" if checked else "идут через движок")), self._failed)
 
     # ------------------------------------------------- передача знаний
     def _transfer_busy(self, busy: bool) -> None:

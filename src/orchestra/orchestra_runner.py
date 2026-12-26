@@ -32,6 +32,7 @@ from settings.mode import ENGINE_WINWS2, EXE_NAME_WINWS2
 from winws_runtime.health.winws_output import relevant_error_line
 
 from settings.store import (
+    get_orchestra_heavy_direct,
     get_orchestra_keep_debug_file,
     get_orchestra_lock_successes,
     get_orchestra_unlock_fails,
@@ -1459,6 +1460,10 @@ class OrchestraRunner:
             env["WN_REDIRECT"] = env_value(pairs)
         else:
             env.pop("WN_REDIRECT", None)
+        # тяжёлая передача к серверу, которому обход не нужен, идёт мимо движка; 0 — выключено в настройках
+        env.pop("WN_DIRECT", None)
+        if not get_orchestra_heavy_direct():
+            env["WN_DIRECT"] = "0"
         return env
 
     def _refuse_redirects_if_filter_refused(self) -> None:
@@ -1587,6 +1592,10 @@ class OrchestraRunner:
 
             submit_feature("orchestra", kind, str(event.get("loc") or ""), ms=float(event.get("sec") or 0) * 1000)
             self.provider_page = (str(event.get("loc") or "") or "страница провайдера") if kind == "portal" else ""
+        if kind in ("direct", "direct_over", "direct_slow", "direct_off"):
+            from reports.public import submit_feature
+
+            submit_feature("orchestra", kind, str(event.get("code") or event.get("why") or event.get("pool") or ""))
         if kind in ("tunnel", "tunnel_over"):
             from reports.public import submit_feature
 

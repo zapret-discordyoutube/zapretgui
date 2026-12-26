@@ -155,7 +155,7 @@ BY_METHOD = {
     "pin": "orchestra pin", "unpin": "orchestra unpin", "ban": "orchestra ban", "unban": "orchestra unban", "forget": "orchestra forget",
     "clear_learned": "orchestra clear-learned", "clear_bans": "orchestra clear-bans", "whitelist_add": "orchestra skip add",
     "whitelist_remove": "orchestra skip remove", "set_rules": "orchestra rules", "set_programs": "orchestra programs",
-    "set_debug_log": "orchestra debug", "send_knowledge": "orchestra send-knowledge", "receive_knowledge": "orchestra receive-knowledge",
+    "set_debug_log": "orchestra debug", "set_heavy_direct": "orchestra heavy-direct", "send_knowledge": "orchestra send-knowledge", "receive_knowledge": "orchestra receive-knowledge",
     "delete_log": "orchestra delete-log", "clear_logs": "orchestra clear-logs",
     "open_logs_folder": "orchestra open-logs",
 }
@@ -219,6 +219,7 @@ COMMANDS = (
     _command("rules", "когда закреплять стратегию и когда снимать", _act("set_rules", f"orchestra rules {_RULES}", 2, "Правила записаны.", read=_two_numbers), usage=_RULES, changes=True),
     _command("programs", "для каких программ работает оркестратор", _set_programs, usage=_PROGRAMS, changes=True),
     _command("debug", "подробный журнал движка", _act("set_debug_log", "orchestra debug on|off", 1, "Записано.", read=_on_off), usage="on|off", changes=True),
+    _command("heavy-direct", "большие передачи без обхода — мимо движка", _act("set_heavy_direct", "orchestra heavy-direct on|off", 1, "Записано.", read=_on_off), usage="on|off", changes=True),
     _command("stats", "какие стратегии пробовали для сайта: удачи и неудачи", _stats, usage="<сайт> <пул>"),
     _command("home", "сеть ли это российского сервиса: такие идут без обхода", _home, usage="<сайт или адрес>"),
     _command("logs", "журналы оркестратора", _read("logs", "logs", lambda row: f"{'*' if row.get('is_current') else ' '} {row['id']}  {row['size_str']}")),

@@ -1867,6 +1867,14 @@ def set_orchestra_keep_debug_file(value: bool) -> bool:
     return _set_bool(("orchestra", "settings", "keep_debug_file"), value)
 
 
+def get_orchestra_heavy_direct() -> bool:
+    return _get_bool(("orchestra", "settings", "heavy_direct"), True)
+
+
+def set_orchestra_heavy_direct(value: bool) -> bool:
+    return _set_bool(("orchestra", "settings", "heavy_direct"), value)
+
+
 def get_orchestra_auto_restart_on_discord_fail() -> bool:
     return _get_bool(("orchestra", "settings", "auto_restart_on_discord_fail"), True)
 
@@ -2169,6 +2177,7 @@ __all__ = [
     "get_max_blocked",
     "get_orchestra_auto_restart_on_discord_fail",
     "get_orchestra_discord_fails_for_restart",
+    "get_orchestra_heavy_direct",
     "get_orchestra_history",
     "get_orchestra_history_for_target",
     "get_orchestra_keep_debug_file",
@@ -2272,6 +2281,7 @@ __all__ = [
     "set_max_blocked",
     "set_orchestra_auto_restart_on_discord_fail",
     "set_orchestra_discord_fails_for_restart",
+    "set_orchestra_heavy_direct",
     "set_orchestra_history",
     "set_orchestra_history_for_targets",
     "set_orchestra_keep_debug_file",
