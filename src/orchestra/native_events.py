@@ -638,6 +638,15 @@ def addr_fallback_text(event: dict) -> str:
     return f"другого рабочего адреса вместо {bad} не нашлось{search or f' (проверено {tried})'}"
 
 
+def dns_stub_text(event: dict) -> str:
+    """DNS провайдера ведёт сайт на заглушку (orchestra.dns_stub)."""
+    bad, ip = str(event.get("bad_ip") or ""), str(event.get("ip") or "")
+    done = (f"в hosts записан настоящий адрес {ip} (блок «Запасные адреса»), кэш DNS очищен" if ip
+            else "настоящий адрес записать не вышло")
+    return (f"DNS провайдера ведёт сайт на {bad}: там не сайт, а заглушка с чужим сертификатом, стратегии ни при чём; {done}. "
+            "Чтобы провайдер не подменял адреса и других сайтов, выберите шифрованный сервер на странице «Настройка DNS»")
+
+
 # у серверов видео YouTube чужой адрес фильм не отдаёт, зато плеер сам знает запасной сервер
 _SPARE_TEXT = ("это один из серверов видео, заменить его нечем, но у плеера есть запасной: движок будет сразу отказывать, "
                "и плеер перейдёт на него без ожидания; раз в 2 минуты программа проверяет, не ответит ли этот снова")
@@ -927,6 +936,8 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⛔ ADDRESS SILENT: {host} [{pool}]{app_tag(event)} — {addr_blocked_text(event)}"
     if kind == "addr_fallback":
         return f"[{stamp}] 🔀 ADDRESS: {host} [{pool}] — {addr_fallback_text(event)}"
+    if kind == "dns_stub":
+        return f"[{stamp}] 🪧 PROVIDER STUB: {host} — {dns_stub_text(event)}"
     if kind == "dns_forged":
         server = str(event.get("ip") or "")
         return f"[{stamp}] 🛡 DNS FORGED: {host} [DNS] — {dns_forged_text(server)}"

@@ -95,9 +95,11 @@ class WatchReport:
 
 
 def decide(name: str, fallback: str, *, resolve, probe, is_home=None, redirected=frozenset(), limit: int = 6,
-           known: list[str] | None = None) -> tuple[str, list[str]]:
-    """Нужна ли строка: CLOSED — хоть один родной адрес закрыт (браузер может попасть на него: у 7tv.io закрыт один
+           known: list[str] | None = None, stubs=frozenset()) -> tuple[str, list[str]]:
+    """``stubs`` — заглушки провайдера (orchestra.dns_stub): они отвечают, но сайта там нет. Нужна ли строка: CLOSED — хоть один родной адрес закрыт (браузер может попасть на него: у 7tv.io закрыт один
     адрес из пяти, 2026-12-20); DROP — все родные адреса открыты; UNKNOWN — не узнать; OFFLINE — нет сети."""
+    if stubbed := [ip for ip in known or () if ip in stubs]:
+        return CLOSED, stubbed  # DNS провайдера ведёт имя на заглушку: без строки браузер попал бы туда
     v4 = ":" not in str(fallback)
     originals = list(dict.fromkeys(ip for ip in [*resolve(name), *(known or [])] if ip != fallback and (":" not in ip) == v4))[:limit]
     if not originals:
@@ -128,6 +130,7 @@ def check(
     redirected=frozenset(),
     apply: Callable[..., bool] | None = None,
     originals: dict[str, list[str]] | None = None,
+    stubs=frozenset(),
 ) -> WatchReport:
     from hosts.address_fallback_block import entries
 
@@ -162,7 +165,7 @@ def check(
     for name, (fallback, until) in sorted(rows.items()):
         report.checked += 1
         state, closed = decide(name, fallback, resolve=resolve, probe=probe, is_home=is_home, redirected=redirected,
-                               known=originals.get(name))
+                               known=originals.get(name), stubs=stubs)
         if state == OFFLINE:
             report.offline = True
             break  # нет сети: ничего не решается, ни для этой строки, ни для следующих
@@ -222,7 +225,9 @@ def run(reason: str = "") -> WatchReport | None:
 
         if user_run_active():
             return None
-        report = check(is_home=_home_test(), redirected=_redirected_now())
+        from orchestra.dns_stub import known_stubs
+
+        report = check(is_home=_home_test(), redirected=_redirected_now(), stubs=known_stubs())
     except Exception as e:
         log(f"Запасные адреса hosts: проверка не удалась: {e}", "DEBUG")
         return None

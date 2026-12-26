@@ -1686,6 +1686,8 @@ class OrchestraRunner:
                 self._find_fallback(event)
         if event.get("ev") == "addr_blocked":
             self._find_fallback(event)
+        if event.get("ev") == "fail" and str(event.get("pool") or "") in ("tls", "quic"):
+            self._stub_watch().suspect(event)
         if event.get("ev") == "browser_refuses" and self._check_certificate(event):
             return  # строка появится, когда программа посмотрит сертификат сама
         self._remember_event(event)
@@ -1735,6 +1737,24 @@ class OrchestraRunner:
         # list(): another thread may be reading events too (22.0.1.90: «dictionary changed size during iteration»)
         for key in [k for k in list(seen) if k[0] == pool and k[1] == host]:
             seen.pop(key, None)
+
+    def _stub_watch(self):
+        """Заглушки провайдера вместо сайтов (orchestra.dns_stub)."""
+        watch = self.__dict__.get("_stubs")
+        if watch is None:
+            from orchestra.dns_stub import StubWatch
+
+            watch = self.__dict__["_stubs"] = StubWatch(tell=self._note_stub)
+        return watch
+
+    def _note_stub(self, stub) -> None:
+        from reports import features
+
+        features.dns_stub(stub.name, stub.bad_ip, fixed=bool(stub.ip))
+        event = {"t": time.time(), "ev": "dns_stub", "pool": "tls", "host": stub.name, "strategy": "", "ok": 0, "fail": 0,
+                 "n": 0, "ip": stub.ip, "bad_ip": stub.bad_ip}
+        self._remember_event(event)
+        self._emit(format_event(event))
 
     def _find_fallback(self, event: dict) -> None:
         """Адрес сайта закрыт провайдером: в фоне ищется другой адрес того же имени (orchestra.address_fallback),

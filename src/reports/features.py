@@ -174,10 +174,15 @@ def hosts_stale_row(*, removed: bool, reason: str = "") -> None:
     _submit("hosts", "stale_row", "removed" if removed else "kept", reason=reason_of(reason))
 
 
+def dns_stub(name: str, ip: str, *, fixed: bool) -> None:
+    """DNS провайдера ведёт сайт на свою заглушку (orchestra.dns_stub): записан ли вместо неё настоящий адрес."""
+    _submit("dns", "stub", "fixed" if fixed else "seen", host=str(name)[:80], ip=str(ip))
+
+
 def dead_hosts_address(names, ip: str) -> None:
     """Адрес, на который ведёт hosts, не отвечает на соединение (оркестратор, orchestra.address_guard)."""
     names = [str(n) for n in (names or ()) if str(n)]
     _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
 
 
-__all__ = ["dead_hosts_address", "dns_in_use", "dns_spare", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
+__all__ = ["dead_hosts_address", "dns_in_use", "dns_stub", "dns_spare", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
