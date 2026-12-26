@@ -60,4 +60,7 @@ def look(ip: str, name: str, *, port: int = 443, timeout: float = 5.0,
         found["cert_by"] = str(issuer.get("commonName") or issuer.get("organizationName") or "")
     if hosts_line_ip(name, hosts_text).strip("[]").casefold() == ip.strip("[]").casefold():
         found["hosts_line"] = True
+    from reports import features
+
+    features.refused_certificate(name, ip, found["cert"], cert_for=found.get("cert_for", ""), by_hosts=bool(found.get("hosts_line")))
     return found

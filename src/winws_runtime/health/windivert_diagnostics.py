@@ -42,9 +42,13 @@ _ERROR_SERVICE_DOES_NOT_EXIST = 1060
 _ERROR_PROCESS_ABORTED = 1067
 _ERROR_SERVICE_DEPENDENCY_FAIL = 1068
 _ERROR_SERVICE_MARKED_FOR_DELETE = 1072
+_ERROR_NOT_SAFEBOOT_SERVICE = 1084
 _ERROR_DRIVER_BLOCKED = 1275
 # EPT_S_NOT_REGISTERED: плавающая гонка SCM сразу после stop/cleanup.
 _ERROR_EPT_S_NOT_REGISTERED = 1753
+# RPC_X_BAD_STUB_DATA: просьба создать службу драйвера дошла до Windows испорченной. Отчёты 26.12.2026: у обоих людей
+# стоит 360 Total Security, службы драйвера в системе так и не появилось.
+_ERROR_BAD_STUB_DATA = 1783
 # Коды платформы фильтрации Windows (WFP), значения — из winerror.h.
 # Каждый winws открывает в WFP свой сеанс и ставит в нём фильтры; Windows может
 # отказать. Ожидание не лечит: по отчётам 2026-12-22 отказ 0x8032000A остаётся
@@ -172,6 +176,19 @@ WINDIVERT_ERROR_TABLE: dict[int, WinDivertErrorRecord] = {
             code=_ERROR_SERVICE_MARKED_FOR_DELETE,
             cause="Служба WinDivert помечена на удаление",
             solution="Подождите несколько секунд и повторите запуск, либо перезагрузите компьютер",
+        ),
+        WinDivertErrorRecord(
+            code=_ERROR_NOT_SAFEBOOT_SERVICE,
+            cause="Windows запущена в безопасном режиме, драйвер обхода в нём не работает",
+            solution="Перезагрузите компьютер в обычном режиме",
+        ),
+        WinDivertErrorRecord(
+            code=_ERROR_BAD_STUB_DATA,
+            cause="Windows не смогла создать службу драйвера обхода: в запрос вмешалась другая программа",
+            solution=(
+                "Чаще всего это антивирус, например 360 Total Security: добавьте папку Zapret в его доверенные файлы, "
+                "перезагрузите компьютер и запустите обход снова"
+            ),
         ),
         WinDivertErrorRecord(
             code=_ERROR_DRIVER_BLOCKED,

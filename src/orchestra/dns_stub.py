@@ -107,7 +107,7 @@ class StubWatch:
 
     def suspect(self, event: dict) -> bool:
         """Неудача соединения: True — это похоже на заглушку, и адрес проверяется в фоне."""
-        name = str(event.get("sni") or event.get("host") or "").strip().casefold().removesuffix("#6").rstrip(".")
+        name = str(event.get("sni") or event.get("host") or "").strip().casefold().removesuffix("#6").strip(".")
         ip = str(event.get("ip") or "").strip("[] ")
         if not name or not ip or "/" in name or "." not in name or name.replace(".", "").isdigit():
             return False

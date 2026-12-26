@@ -28,6 +28,8 @@ from winws_runtime.runners.spawn_failure import (
 
 _STATUS_ACCESS_VIOLATION = 0xC0000005
 _STATUS_STACK_BUFFER_OVERRUN = 0xC0000409
+_STATUS_STACK_OVERFLOW = 0xC00000FD
+_CRASH_CODES = (_STATUS_ACCESS_VIOLATION, _STATUS_STACK_BUFFER_OVERRUN, _STATUS_STACK_OVERFLOW)
 # с этим кодом Windows закрывает программы при выходе из системы и выключении компьютера
 _DBG_TERMINATE_PROCESS = 0x40010004
 # с такими кодами процесс закрывают снаружи: диспетчер задач и команды Windows — 1, программы на .NET — -1
@@ -79,14 +81,16 @@ def _closed_from_outside(code: int, output: str, prefix: str) -> PostMortemDiagn
     value = code & 0xFFFFFFFF
     if value != _DBG_TERMINATE_PROCESS and value not in _CLOSED_FROM_OUTSIDE_CODES:
         return None
-    if not has_diagnostic_output(output) or relevant_error_line(output, fallback="none"):
-        return None  # вывода, кроме версии, нет — причину ищут пробы молчаливого отказа; есть ошибка — говорит она
     code_text = _format_exit_code(value)
     if value == _DBG_TERMINATE_PROCESS:
+        # этот код ставит только Windows, что бы движок ни писал раньше: выключение компьютера считалось сбоем движка из-за
+        # строк «(nonfatal) cannot apply dupsid…» и «load: …» (отчёты 26.12.2026: пять человек)
         return PostMortemDiagnosis(
             message=f"{prefix}: Windows закрыла его вместе с сеансом — выход из системы или выключение компьютера (код {code_text})",
             kind=KIND_SESSION_END,
         )
+    if not has_diagnostic_output(output) or relevant_error_line(output, fallback="none"):
+        return None  # вывода, кроме версии, нет — причину ищут пробы молчаливого отказа; есть ошибка — говорит она
     return PostMortemDiagnosis(
         message=(
             f"{prefix}: похоже, его закрыла другая программа или диспетчер задач (код {code_text}), сам он об ошибке не "
@@ -165,7 +169,7 @@ def diagnose_unexpected_winws_exit(
     for line in output_text.splitlines():
         if line.startswith("CRASH "):
             log(f"{exe}: {line.strip()}", "WARNING")
-    if code & 0xFFFFFFFF in (_STATUS_ACCESS_VIOLATION, _STATUS_STACK_BUFFER_OVERRUN) and "CRASH " not in output_text:
+    if code & 0xFFFFFFFF in _CRASH_CODES and "CRASH " not in output_text:
         last = next((x.strip() for x in reversed(output_text.splitlines()) if x.strip()), "")
         log(f"{exe}: записи о падении движок не оставил (его вывод: {len(output_text)} символов, последняя строка: {last[:200]})", "WARNING")
 
@@ -201,7 +205,7 @@ def diagnose_unexpected_winws_exit(
             message=f"{prefix}. {detail}",
             kind=SpawnFailureKind.SILENT_EXIT.value,
         )
-    if code in (_STATUS_ACCESS_VIOLATION, _STATUS_STACK_BUFFER_OVERRUN):
+    if code & 0xFFFFFFFF in _CRASH_CODES:
         return PostMortemDiagnosis(
             message=(
                 f"{prefix}: аварийное завершение (код {_format_exit_code(code)}). "

@@ -46,6 +46,12 @@ def test_the_real_address_is_written_when_the_browser_refused_a_foreign_certific
     assert not world.fail("yt3.ggpht.com") and len(world.told) == 1  # не чаще раза в полчаса
 
 
+def test_a_name_with_a_dot_in_front_is_the_same_site(world) -> None:
+    """«.www.google.com» в отчёте 22.0.1.122: проверка падала на пустой части имени."""
+    assert world.watch.suspect({"ev": "fail", "host": "ggpht.com", "sni": ".yt3.ggpht.com", "ip": STUB, "why": "client_alert"})
+    assert world.written == [("yt3.ggpht.com", STUB, REAL)]
+
+
 def test_an_ordinary_failure_is_not_looked_at(world) -> None:
     assert not world.fail("yt3.ggpht.com", why="rst")
     assert not world.fail("78.29.1.0/24") and world.looked == 0

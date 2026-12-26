@@ -71,7 +71,7 @@ def _system_state(*, adapters=True, antivirus="", conflict=None, probe=None):
 
 # Коды из AC2 плюс дополнительные коды диагностики exit-кодов.
 _REQUIRED_TABLE_CODES = (
-    5, 225, 226, 433, 577, 654, 1058, 1060, 1068, 1072, 1275, 8, 31, 87, 161, 1067, 0x80320009, 0x8032000A,
+    5, 225, 226, 433, 577, 654, 1058, 1060, 1068, 1072, 1275, 8, 31, 87, 161, 1067, 1084, 1783, 0x80320009, 0x8032000A,
 )
 
 # Коды, для которых пользовательский текст обязан называть причину и решение (AC8).
@@ -129,6 +129,22 @@ class DescribeWindivertErrorTests(unittest.TestCase):
         diagnosis = diagnose_winws_exit(1, said)
         self.assertIn("Антивирус", diagnosis.cause)
         self.assertIn("исключения", diagnosis.solution)
+
+
+class SafeModeAndSpoiltRequestTests(unittest.TestCase):
+    """Отчёты 22.0.1.122: человек видел «Что сделать: windivert: error opening filter: The stub received bad data»."""
+
+    def test_the_person_reads_what_to_do(self):
+        from winws_runtime.health.winws_exit_diagnosis import diagnose_winws_exit
+
+        for code, said, cause, step in (
+            (1084, "This service cannot be started in Safe Mode", "безопасном режиме", "в обычном режиме"),
+            (1783, "The stub received bad data", "создать службу драйвера", "360 Total Security"),
+        ):
+            diagnosis = diagnose_winws_exit(code, f"{_BANNER}\nwindivert: error opening filter: {said}.")
+            self.assertIn(cause, diagnosis.cause)
+            self.assertIn(step, diagnosis.solution)
+            self.assertNotIn("windivert:", diagnosis.solution)
 
 
 class DriverServiceCheckBeforeSpawnTests(unittest.TestCase):

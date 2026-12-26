@@ -179,10 +179,15 @@ def dns_stub(name: str, ip: str, *, fixed: bool) -> None:
     _submit("dns", "stub", "fixed" if fixed else "seen", host=str(name)[:80], ip=str(ip))
 
 
+def refused_certificate(name: str, ip: str, cert: str, *, cert_for: str = "", by_hosts: bool = False) -> None:
+    """Браузер отверг сертификат сайта, стратегии ни при чём (orchestra.certificate_check): чей он и не строка ли hosts виновата."""
+    _submit("site", "certificate", cert or "unknown", host=str(name)[:80], ip=str(ip), cert_for=str(cert_for)[:80], by_hosts=int(by_hosts))
+
+
 def dead_hosts_address(names, ip: str) -> None:
     """Адрес, на который ведёт hosts, не отвечает на соединение (оркестратор, orchestra.address_guard)."""
     names = [str(n) for n in (names or ()) if str(n)]
     _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
 
 
-__all__ = ["dead_hosts_address", "dns_in_use", "dns_stub", "dns_spare", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
+__all__ = ["dead_hosts_address", "dns_in_use", "dns_stub", "dns_spare", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "refused_certificate", "zapret_dns"]

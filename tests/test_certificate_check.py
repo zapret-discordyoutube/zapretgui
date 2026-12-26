@@ -30,6 +30,16 @@ def test_a_foreign_certificate_behind_a_hosts_line_is_named_with_the_line_to_rem
     assert "уберите строку «149.154.167.220 zws1.web.telegram.org»" in line and "Стратегии ни при чём" in line
 
 
+def test_the_report_learns_whose_certificate_it_was(monkeypatch):
+    from reports import features
+
+    sent = []
+    monkeypatch.setattr(features, "_submit", lambda *args, **fields: sent.append((args, fields)))
+    certificate_check.look("149.154.167.220", "zws1.web.telegram.org", verify=lambda *a: 62, info=lambda *a, **k: FIELDS, hosts_text=HOSTS)
+    assert sent == [(("site", "certificate", "foreign"), {"host": "zws1.web.telegram.org", "ip": "149.154.167.220",
+                                                         "cert_for": "*.telegram.org, telegram.org", "by_hosts": 1})]
+
+
 def test_the_other_verdicts():
     def text(code, fields=FIELDS):
         return format_event(_event(**certificate_check.look("5.5.5.5", "as.tbank.ru", verify=lambda *a: code, info=lambda *a, **k: fields, hosts_text="")))

@@ -150,6 +150,17 @@ class DiagnoseUnexpectedExitTests(unittest.TestCase):
         result = diagnose_unexpected_winws_exit(0x40010004, self._NORMAL_START, exe_name="winws2.exe")
         self.assertEqual(result.kind, "session_end")
         self.assertIn("выключение компьютера", result.message)
+        # отчёты 26.12.2026: обычные строки движка превращали выключение компьютера в сбой
+        for line in ("(nonfatal) cannot apply dupsid tls mod. payload is not valid tls.\n", "load: 14 s, 4 Mbit/s, send errors 0\n"):
+            result = diagnose_unexpected_winws_exit(0x40010004, self._NORMAL_START + line, exe_name="winws2.exe")
+            self.assertEqual(result.kind, "session_end", line)
+
+    def test_a_stack_overflow_of_the_engine_is_a_crash(self) -> None:
+        from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
+
+        result = diagnose_unexpected_winws_exit(0xC00000FD, self._NORMAL_START + "stop asked by a program: command term\n", exe_name="winws2.exe")
+        self.assertEqual(result.kind, "crash")
+        self.assertIn("0xC00000FD", result.message)
 
     def test_real_windivert_error_with_code_one_keeps_its_reason(self) -> None:
         from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
