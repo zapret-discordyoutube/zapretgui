@@ -1270,6 +1270,9 @@ def test_a_heavy_transfer_past_the_engine_is_said_in_words():
     # только входящая половина адреса (движок .125): обход на месте, это не «сайт работает без обхода»
     half = format_event({**event, "half": 1})
     assert "🚀 DIRECT" in half and "обход работает" in half and "без обхода" not in half and parse_log_line(half)["ev"] == "direct"
+    # через сколько отпустили (движок .126); старый движок этого не говорит
+    assert "отпустил её через 0,3 с." in format_event({**event, "after": 312}) and "отпустил" not in text
+    assert "отпустил её через 1,2 с." in format_event({**event, "half": 1, "after": 1204})
 
     off = format_event({"t": 0, "ev": "direct_off", "pool": "", "host": "", "strategy": "", "n": 0, "code": "0x0"})
     assert "DIRECT OFF" in off and "ещё одной программой" in off
@@ -1286,6 +1289,8 @@ def test_the_journal_tells_what_held_the_processor():
     late = format_event({"t": 0, "ev": "lag", "n": 5, "ms": 869, "busy": 2, "orch": 0, "packets": 24, "cpu": 100, **seen})
     assert "ядро 0 занято на 100 %, из них драйверы 97 %" in late and "qbittorrent.exe 31" in late
     load = format_event({"t": 0, "ev": "load", "sec": 7, "mbit": 26, "packets": 2361, "ms": 4, "engine": 10, "all": 12, "lost": 3, "errors": 2, "code": 1232, **seen})
+    assert "драйверы 97 % в худшую секунду, в среднем 41 %" in format_event({"t": 0, "ev": "load", "sec": 7, **seen, "drv_mean": 41})
+    assert "в среднем" not in load
     assert "принимал 41000 и отправлял 9000 пакетов" in load and "повторно отправлено 3,2 %" in load
     assert "не успел посмотреть: 3" in load and "НЕ ОТПРАВЛЕНО: 2 (код 1232)" in load
     # старый движок этих чисел не знает, спокойный компьютер ни в чём не виноват
