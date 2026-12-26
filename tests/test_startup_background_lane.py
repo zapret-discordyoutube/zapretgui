@@ -199,5 +199,25 @@ class StartupBackgroundLaneTests(unittest.TestCase):
         self.assertEqual(users, ["main/post_startup_dns_spare.py", "main/startup_coordinator.py"])
 
 
+
+def test_the_window_does_not_wait_for_a_thread_that_windows_holds_back(monkeypatch) -> None:
+    import threading
+    import time
+
+    from main import post_startup_threading as lane
+
+    ran, real = threading.Event(), threading.Thread.start
+
+    def held(self) -> None:
+        time.sleep(0.5)  # an antivirus looks at the new thread
+        real(self)
+
+    monkeypatch.setattr(threading.Thread, "start", held)
+    began = time.monotonic()
+    lane.start_daemon_thread("held", ran.set)
+    assert time.monotonic() - began < 0.3
+    assert ran.wait(5)
+
+
 if __name__ == "__main__":
     unittest.main()

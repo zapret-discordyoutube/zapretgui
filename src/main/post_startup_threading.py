@@ -28,6 +28,7 @@ GUI-поток участвует в той же очерёдности. Пок�
 
 from __future__ import annotations
 
+import _thread
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator
@@ -206,7 +207,9 @@ def start_daemon_thread(name: str, target: Callable[[], None]) -> threading.Thre
         daemon=True,
         name=thread_name,
     )
-    thread.start()
+    # Thread.start() ждёт, пока новый поток скажет «я начал», а Windows (антивирус) может держать его секундами: окно стояло
+    # 8,2 с (отчёт 22.0.1.122). Ждёт вспомогательный поток, окно — нет.
+    _thread.start_new_thread(thread.start, ())
     return thread
 
 
