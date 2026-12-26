@@ -5,28 +5,19 @@ from __future__ import annotations
 import collections
 import threading
 import time
-import types
 
 from log.gui_cpu_sampler import _key, main_thread_cpu, report_text, sample_main_thread
 
 
-def _frame(name, file="page.py", line=10, back=None):
-    code = types.SimpleNamespace(co_filename=f"/x/{file}", co_name=name)
-    return types.SimpleNamespace(f_code=code, f_lineno=line, f_back=back)
-
-
 def test_key_names_the_innermost_program_frames_and_idle_is_empty():
-    outer = _frame("_poll_events", "page.py", 290)
-    inner = _frame("feed_line", "event_view.py", 77, back=outer)
-    assert _key(inner) == "event_view.py:feed_line:77 ← page.py:_poll_events:290"
-    assert _key(_frame("exec", "main.py", 5)) == ""
+    assert _key([("/x/event_view.py", 77, "feed_line"), ("/x/page.py", 290, "_poll_events")]) == "event_view.py:feed_line:77 ← page.py:_poll_events:290"
+    assert _key([("/x/main.py", 5, "exec")]) == "" and _key([]) == ""
 
 
 def test_sampling_counts_main_thread_frames_and_the_report_reads_well():
-    main = threading.main_thread().ident
-    busy = _frame("paint", "feed_view.py", 160)
-    seq = iter([{main: busy}, {main: busy}, {main: _frame("exec")}, {}] * 50)
-    total, counts = sample_main_thread(0.05, 1000, frames=lambda: next(seq))
+    busy = [("/x/feed_view.py", 160, "paint")]
+    seq = iter([busy, busy, [("/x/main.py", 5, "exec")], []] * 50)
+    total, counts = sample_main_thread(0.05, 1000, places=lambda ident, depth: next(seq))
     assert total > 0 and counts["feed_view.py:paint:160"] > 0
     text = report_text(0.27, "на экране", 100, collections.Counter({"feed_view.py:paint:160": 60, "": 40}))
     assert text.startswith("[GUI CPU] главный поток занял 27% ядра")

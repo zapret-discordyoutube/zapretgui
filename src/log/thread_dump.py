@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-from log.live_stack import format_places, places_from
+from log.live_stack import all_thread_places, format_places, places_from
 
 DISABLE_ENV_VAR = "ZAPRET_DISABLE_HANG_DUMPS"
 FAULTHANDLER_DUMP_NAME = "hangs_faulthandler.log"
@@ -50,7 +50,7 @@ def format_thread_dump(
 ) -> str:
     """Читаемый отчёт: имена потоков + Python-стеки на момент вызова."""
     timestamp = now_text or datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-    current_frames = sys._current_frames() if frames is None else frames
+    stacks = all_thread_places() if frames is None else {ident: places_from(frame) for ident, frame in frames.items()}
     thread_list = list(threading.enumerate()) if threads is None else list(threads)
     names = {int(thread.ident): thread for thread in thread_list if thread.ident is not None}
 
@@ -65,7 +65,7 @@ def format_thread_dump(
         "",
     ]
 
-    for ident, frame in sorted(current_frames.items(), key=lambda item: item[0]):
+    for ident, places in sorted(stacks.items(), key=lambda item: item[0]):
         thread = names.get(int(ident))
         name = thread.name if thread is not None else "<unknown>"
         marks = []
@@ -77,10 +77,7 @@ def format_thread_dump(
         lines.append("─" * 40)
         lines.append(f"Thread {ident}: {name}{suffix}")
         lines.append("─" * 40)
-        try:
-            lines.extend(line.rstrip() for line in format_places(places_from(frame)))
-        except Exception as exc:  # pragma: no cover - защита от гонки со снятием потока
-            lines.append(f"<не удалось получить стек: {exc}>")
+        lines.extend(line.rstrip() for line in format_places(places))
         lines.append("")
 
     lines.append("=" * 80)

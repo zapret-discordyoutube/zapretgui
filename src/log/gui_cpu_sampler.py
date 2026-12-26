@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 
-from log.live_stack import places_from
+from log.live_stack import thread_places
 
 LIMIT = 0.15          # доля одного ядра за минуту
 CHECK_S = 60.0
@@ -45,9 +45,8 @@ def _site(place) -> str:
     return f"{os.path.basename(file_name)}:{function}:{line}"
 
 
-def _key(frame) -> str:
+def _key(chain) -> str:
     """Самая глубокая функция программы и две выше неё; пусто — главный поток в цикле событий Qt."""
-    chain = places_from(frame, 3)
     if not chain:
         return ""
     if chain[0][2] in _IDLE_FUNCS:
@@ -55,16 +54,15 @@ def _key(frame) -> str:
     return " ← ".join(_site(f) for f in chain)
 
 
-def sample_main_thread(seconds: float = MEASURE_S, hz: int = SAMPLE_HZ, *, frames=sys._current_frames) -> tuple[int, collections.Counter]:
+def sample_main_thread(seconds: float = MEASURE_S, hz: int = SAMPLE_HZ, *, places=thread_places) -> tuple[int, collections.Counter]:
     main_ident = threading.main_thread().ident
     counts: collections.Counter = collections.Counter()
     total = 0
     step = 1.0 / max(1, hz)
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        frame = frames().get(main_ident)
         total += 1
-        counts[_key(frame) if frame is not None else ""] += 1
+        counts[_key(places(main_ident, 3))] += 1
         time.sleep(step)
     return total, counts
 
