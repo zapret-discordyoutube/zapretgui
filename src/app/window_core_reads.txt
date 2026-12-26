@@ -73,7 +73,7 @@ log.live_stack: all_thread_places format_places thread_places
 log.log: global_logger log
 log.log_kinds: ORCHESTRA_LOG_PATTERNS WINWS_DEBUG_LOG_PATTERNS
 log.log_limits: BLOCKCHECK_LOG_VIEW_MAX_LINES ERROR_LOG_VIEW_MAX_LINES MAIN_LOG_VIEW_MAX_LINES TELEGRAM_PROXY_DIAG_VIEW_MAX_LINES TELEGRAM_PROXY_LOG_VIEW_MAX_LINES apply_text_line_limit
-log.pause_facts: HELD_FROM_OUTSIDE OUTSIDE_CAUSES WAITING_FUNCTIONS antivirus_name busiest_programs disk_waits load_text note_event outside_cause program_table read tell_held thread_lines verdict
+log.pause_facts: HELD_FROM_OUTSIDE OUTSIDE_CAUSES WAITING_FUNCTIONS antivirus_name busiest_programs disk_waits load_text note_event outside_cause program_table read start_words tell_held thread_lines verdict
 log.thread_dump: FAULTHANDLER_DUMP_NAME FaulthandlerHangTimer dump_reports_dir format_thread_dump is_thread_dump_disabled save_thread_dump
 orchestra.control: BanRow POOL_TITLES SiteRow
 orchestra.event_view: FeedLine feed_line log_lines matches
