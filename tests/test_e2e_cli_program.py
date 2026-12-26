@@ -146,6 +146,9 @@ def test_dns_and_hosts_are_read_and_own_servers_are_kept(program) -> None:
     for word, value in (("off", False), ("on", True)):
         assert program.call("dns", "doh", word)["ok"]
         assert program.call("dns", "status")["data"]["doh_enabled"] is value
+    for word, value in (("off", False), ("on", True)):
+        assert program.call("dns", "spare", word)["data"]["enabled"] is value
+        assert program.call("dns", "status")["data"]["spare"] == {"enabled": value, "server": "", "since": 0.0}
 
 
 def test_the_settings_of_the_program_are_changed_and_remembered(program) -> None:
