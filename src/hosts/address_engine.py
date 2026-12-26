@@ -225,6 +225,7 @@ def check_selection(
     why: Why,
     relays: Collection[str] = (),
     recheck: Collection[str] | None = None,
+    accused: Collection[str] = (),
     sweep: Callable[[list[str]], dict[str, float]] | None = None,
     profile_resolve: Callable[[str, str, bool], list[str] | None] | None = None,
     now: Callable[[], datetime] = datetime.now,
@@ -243,7 +244,9 @@ def check_selection(
     ``recheck`` — названия сервисов,
     которые проверить сейчас (None — все): человек переключил один сервис и не
     должен ждать, пока перепроверятся остальные двадцать; у остальных остаются
-    адреса прошлой проверки. None вместо набора — менять нечего (нет связи или
+    адреса прошлой проверки. ``accused`` — адреса, до которых программа человека только что не
+    смогла соединиться: такой проверяется, даже если он не посредник, и, если молчит и пробе,
+    уходит из hosts — имя идёт обычным DNS и обходом. None вместо набора — менять нечего (нет связи или
     нечего проверять).
     """
     before = clean_overlay(previous)
@@ -268,12 +271,19 @@ def check_selection(
     if not selected:
         return None, EngineReport()
     strict = why == Why.USER
+    suspects_before = set(before["suspects"]) if same_catalog else set()
+    # Обычные адреса сайтов в профиле и единственный адрес сервиса без паспорта сами не проверяются. Исключение — те, на
+    # которых соединение уже не вышло: 52.178.17.2 у mobile.events.data.microsoft.com (профиль Zapret DNS) молчал у 376
+    # человек по 10 часов, и каждые полчаса из-за него зря перепроверялся весь ChatGPT (отчёты 24–26.12.2026).
+    watched = suspects_before | {str(address).strip().lower() for address in accused}
     fresh_relays, released = _ask_profile_servers(plans, profile_resolve, relay_set, ipv6)
 
     def _checked(plan: _Plan, addresses: list[str], address: str) -> bool:
         """Проверять ли адрес. Без паспорта — только там, где есть из чего выбирать первого."""
         if _is_v6(address) and not ipv6:
             return False
+        if plan.passport is None and address in watched:
+            return True
         if plan.passport is None:
             if plan.profile_id != HOSTS_PROFILE_ID:
                 # Профиль DNS: посредник проверяется всегда, и у имени с одним посредником тоже — мёртвый
@@ -427,9 +437,8 @@ def check_selection(
         for service_id, profiles in before["services"].items()
         for profile_id, rows in profiles.items()
     } if same_catalog else {}
-    suspects_before = set(before["suspects"]) if same_catalog else set()
     # Подозрение с адресов, которые сейчас не проверялись, не снимается.
-    suspects_after: set[str] = {address for rows in carried.values() for _host, address in rows if address in suspects_before}
+    suspects_after: set[str] = suspects_before - {key[3] for key in verdicts}
     services: dict[str, dict[str, list[list[str]]]] = {}
     for (service_id, profile_id), rows in carried.items():
         services.setdefault(service_id, {})[profile_id] = rows
@@ -495,7 +504,7 @@ def check_selection(
                 doomed.extend(
                     address
                     for address in addresses
-                    if address in relay_set
+                    if (address in relay_set or address in watched)
                     and address not in doomed
                     and (probed := verdicts.get(plan.key(host, address))) is not None
                     and probed.verdict == DEAD
@@ -506,7 +515,9 @@ def check_selection(
                 # «неизвестно» оставляло его в hosts навсегда, Tailscale висел на «Starting…»)
                 for address in addresses:
                     probed = verdicts.get(plan.key(host, address))
-                    if address in relay_set and address not in doomed and probed is not None and probed.verdict == UNKNOWN:
+                    # адрес сайта в профиле DNS — так же, если на него уже не вышло соединение
+                    judged = address in relay_set or (address in watched and plan.profile_id != HOSTS_PROFILE_ID)
+                    if judged and address not in doomed and probed is not None and probed.verdict == UNKNOWN:
                         if address in suspects_before:
                             doomed.append(address)
                         else:
@@ -536,6 +547,12 @@ def check_selection(
             usable = [address for address, _rank in ranked if address not in doomed and (ipv6 or not _is_v6(address))]
             if not usable and full:
                 doomed = []
+            # Убранный остаётся под подозрением, пока не ответит. Без этого следующая проверка считала его неудачу первой и
+            # возвращала адрес: ChatGPT через молчащий посредник то уходил из hosts, то возвращался каждые полчаса.
+            suspects_after.update(
+                address for address in doomed
+                if (probed := verdicts.get(plan.key(host, address))) is not None and probed.verdict != ALIVE
+            )
             ranked = [(address, rank) for address, rank in ranked if address not in unwritten]
             before_rows = [address for row_host, address in remembered.get((plan.service_id, plan.profile_id), ()) if row_host == host]
             ordered = _order(
@@ -545,8 +562,10 @@ def check_selection(
                 keep=KEEP_PER_FAMILY if full else 0,
                 score=score if full else None,
             )
-            if doomed:
-                dropped.setdefault(plan.service_name, set()).update(doomed)
+            # В фоновой проверке «убран» — только то, что до неё в hosts стояло: иначе одно и то же повторялось бы каждый раз.
+            gone = doomed if strict or full or not before_rows else [address for address in doomed if address in before_rows]
+            if gone:
+                dropped.setdefault(plan.service_name, set()).update(gone)
             newly = [address for address in ordered if address not in addresses and address not in before_rows]
             if newly:
                 added.setdefault(plan.service_name, set()).update(newly)

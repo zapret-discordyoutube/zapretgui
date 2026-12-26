@@ -71,7 +71,7 @@ YOUTUBE_EVEN = _catalog(
 )
 
 
-def _check(catalog, selection, verdicts, *, fresh=None, previous=None, ipv6=True, strict=True, network=True, recheck=None, relays=(), sweep=None, why=None, profile_answers=None):
+def _check(catalog, selection, verdicts, *, fresh=None, previous=None, ipv6=True, strict=True, network=True, recheck=None, accused=(), relays=(), sweep=None, why=None, profile_answers=None):
     asked: list[tuple[str, str, str]] = []
     profile_asked: list[tuple[str, str]] = []
 
@@ -95,6 +95,7 @@ def _check(catalog, selection, verdicts, *, fresh=None, previous=None, ipv6=True
         ipv6=ipv6,
         why=why if why is not None else (Why.USER if strict else Why.SIGNAL),
         recheck=recheck,
+        accused=accused,
         relays=relays,
         sweep=sweep,
         profile_resolve=profile_resolve if profile_answers is not None else None,
@@ -379,6 +380,60 @@ class EngineTests(unittest.TestCase):
         self.assertNotIn("Tailscale", report.dropped)
         second, report, _asked = _check(catalog, {"Tailscale": "relay"}, silent, relays=relays, strict=False, previous=first)
         self.assertEqual(_rows(second, "dns.ts", "relay"), [("controlplane.tailscale.com", LEFT_OUT)])
+
+    def test_a_silent_relay_stays_out_until_it_answers(self) -> None:
+        """26.12.2026: ChatGPT through a silent relay left hosts and came back every half an hour, for hours."""
+        catalog = _catalog(dns_ts=("ChatGPT", "relay", [("chatgpt.com", "5.5.5.1")]))
+        state, reports = None, []
+        for _ in range(5):
+            state, report, _asked = _check(catalog, {"ChatGPT": "relay"}, {"5.5.5.1": Probe(UNKNOWN)}, relays={"5.5.5.1"}, strict=False, previous=state)
+            reports.append((report.changed, bool(report.dropped)))
+        self.assertEqual(reports, [(False, False), (True, True), (False, False), (False, False), (False, False)])
+        self.assertEqual(_rows(state, "dns.ts", "relay"), [("chatgpt.com", LEFT_OUT)])
+        back, report, _asked = _check(catalog, {"ChatGPT": "relay"}, {"5.5.5.1": Probe(ALIVE, 20.0)}, relays={"5.5.5.1"}, why=Why.SCHEDULE, previous=state)
+        self.assertEqual((back["services"], back["suspects"], report.changed), ({}, [], True))
+
+    def test_a_site_address_that_the_browser_could_not_reach_leaves_hosts(self) -> None:
+        """52.178.17.2 of mobile.events.data.microsoft.com in the Zapret DNS profile was dead for 376 people, and every
+        half an hour the whole ChatGPT service was checked because of it, in vain."""
+        catalog = _catalog(
+            dns_chat=("ChatGPT", "relay", [("chatgpt.com", "5.5.5.1"), ("mobile.events.example", "8.8.1.1"), ("gym.example", "8.8.1.2")]),
+            dns_other=("Other", "relay", [("other.example", "5.5.5.1")]),
+        )
+        verdicts = {"5.5.5.1": Probe(ALIVE, 20.0), "8.8.1.1": Probe(DEAD), "8.8.1.2": Probe(DEAD)}
+        both = {"ChatGPT": "relay", "Other": "relay"}
+
+        state, report, asked = _check(catalog, both, verdicts, relays={"5.5.5.1"}, strict=False, recheck={"ChatGPT"}, accused={"8.8.1.1"})
+        wanted = [("chatgpt.com", "5.5.5.1"), ("mobile.events.example", LEFT_OUT), ("gym.example", "8.8.1.2")]
+        self.assertEqual(_rows(state, "dns.chat", "relay"), wanted)
+        self.assertEqual(report.dropped, {"ChatGPT": ("8.8.1.1",)})
+        self.assertNotIn("8.8.1.2", [address for address, _host, _front in asked])  # its turn comes when somebody goes there
+
+        # neither a check of another service nor a later check of this one brings it back while it is dead
+        state, _report, _asked = _check(catalog, both, verdicts, relays={"5.5.5.1"}, strict=False, recheck={"Other"}, previous=state)
+        state, report, _asked = _check(catalog, both, verdicts, relays={"5.5.5.1"}, strict=False, recheck={"ChatGPT"}, previous=state)
+        self.assertEqual(_rows(state, "dns.chat", "relay"), wanted)
+        self.assertEqual((report.changed, report.dropped), (False, {}))
+        alive = {**verdicts, "8.8.1.1": Probe(ALIVE, 9.0)}
+        state, _report, _asked = _check(catalog, both, alive, relays={"5.5.5.1"}, why=Why.SCHEDULE, previous=state)
+        self.assertEqual(state["services"], {})
+
+    def test_a_site_address_that_connects_and_stays_silent_leaves_after_the_second_time(self) -> None:
+        catalog = _catalog(dns_chat=("ChatGPT", "relay", [("chatgpt.com", "5.5.5.1"), ("mobile.events.example", "8.8.1.1")]))
+        verdicts = {"5.5.5.1": Probe(ALIVE, 20.0), "8.8.1.1": Probe(UNKNOWN)}
+        state, rows = None, []
+        for _ in range(3):
+            state, _report, _asked = _check(catalog, {"ChatGPT": "relay"}, verdicts, relays={"5.5.5.1"}, strict=False, accused={"8.8.1.1"}, previous=state)
+            rows.append(("mobile.events.example", LEFT_OUT) in (_rows(state, "dns.chat", "relay") if state["services"] else []))
+        self.assertEqual(rows, [False, True, True])
+
+    def test_the_only_address_of_a_service_leaves_hosts_when_nobody_reaches_it(self) -> None:
+        """Discord: every name on 23.227.38.74; closed at some providers, and nothing ever checked it."""
+        catalog = _catalog(hosts_discord=("Discord", HOSTS_PROFILE_ID, [("discord.com", "3.3.3.9"), ("gateway.discord.gg", "3.3.3.9")]))
+        state, _report, _asked = _check(catalog, {"Discord": HOSTS_PROFILE_ID}, {"3.3.3.9": Probe(DEAD)}, strict=False, accused={"3.3.3.9"})
+        self.assertEqual(_rows(state, "hosts.discord"), [("discord.com", LEFT_OUT), ("gateway.discord.gg", LEFT_OUT)])
+        kept, _report, _asked = _check(catalog, {"Discord": HOSTS_PROFILE_ID}, {"3.3.3.9": Probe(ALIVE, 9.0)}, strict=False, accused={"3.3.3.9"})
+        self.assertEqual(kept["services"], {})
 
     def test_dns_profile_rows_that_are_not_relays_are_left_alone(self) -> None:
         """В профиле DNS рядом с посредником лежат обычные адреса сайтов (почта, внутренние серверы):
@@ -897,9 +952,11 @@ class UnreachableSignalTests(unittest.TestCase):
              patch.object(commands, "refresh_applied_selection") as refresh, \
              patch("utils.probe_gate.user_run_active", return_value=False):
             self.assertTrue(commands.recheck_after_unreachable("103.137.248.145"))
-            self.assertEqual(calls, [{"why": Why.SIGNAL, "recheck": {"Twitch"}}])
+            self.assertEqual(calls, [{"why": Why.SIGNAL, "recheck": {"Twitch"}, "accused": {"103.137.248.145"}}])
             refresh.assert_called_once()
             self.assertFalse(commands.recheck_after_unreachable("9.9.9.9"))
+            # the address stands in the file though the choice does not write it any more: the block is put in order
+            self.assertEqual((len(calls), refresh.call_count), (1, 2))
 
 
 class CommandTests(unittest.TestCase):

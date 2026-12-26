@@ -71,21 +71,22 @@ def _fresh_addresses(host: str, want_ipv6: bool) -> list[str]:
     return found
 
 
-def check_addresses(selection: dict[str, str] | None = None, *, why, recheck=None):
+def check_addresses(selection: dict[str, str] | None = None, *, why, recheck=None, accused=()):
     """Умный движок: проверяет адреса включённых сервисов и запоминает рабочие (hosts.address_engine).
 
     ``selection`` — выбор «сервис → профиль»; None — сохранённый выбор. ``why`` — повод
     (``utils.probe_gate.Why``): ``USER`` — человек только что переключил сервис, мёртвый адрес
     убирается сразу; ``SCHEDULE`` — плановая проверка, только первые адреса, поиск лишь при беде.
-    ``recheck`` — названия сервисов, которые проверить сейчас (None — все включённые).
+    ``recheck`` — названия сервисов, которые проверить сейчас (None — все включённые); ``accused`` — адреса,
+    до которых программа человека только что не смогла соединиться.
     Сам файл hosts здесь не меняется: его переписывает refresh_applied_selection, если
     проверенные адреса отличаются от записанных.
     """
     with _CHECK_LOCK:
-        return _check_addresses(selection, why=why, recheck=recheck)
+        return _check_addresses(selection, why=why, recheck=recheck, accused=accused)
 
 
-def _check_addresses(selection: dict[str, str] | None, *, why, recheck):
+def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused):
     global _OVERLAY_BEFORE_REFRESH
     import time
 
@@ -130,6 +131,7 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck):
         ipv6=bool(is_ipv6_available()),
         why=why,
         recheck=recheck,
+        accused=accused,
         sweep=sweep,
     )
     if overlay is not None:
@@ -450,6 +452,8 @@ def recheck_after_unreachable(address: str) -> bool:
     Why.SIGNAL) для сервисов, чьи строки ведут на него. Их адреса проверяются сразу, не дожидаясь плановой
     проверки раз в шесть часов, и блок hosts переписывается. True — проверка прошла."""
     from hosts.hosts import _build_service_selection_rows
+    from log.log import log
+    from reports import features
     from utils.probe_gate import Why, user_run_active
 
     if user_run_active():
@@ -463,8 +467,12 @@ def recheck_after_unreachable(address: str) -> bool:
         if any(str(ip).strip().casefold() == key for _domain, ip in _build_service_selection_rows({name: profile})[0])
     ]
     if not services:
+        # в файле адрес есть, а по нынешнему выбору его быть не должно: строка осталась от прежнего выбора или адреса
+        result = refresh_applied_selection()
+        log(f"Hosts: адрес {key} остался в файле от прежнего выбора: {'убран' if result.changed else 'не убран'} ({result.message})", "INFO")
+        features.hosts_stale_row(removed=bool(result.changed), reason=str(result.message or ""))
         return False
-    check_addresses(why=Why.SIGNAL, recheck=set(services))
+    check_addresses(why=Why.SIGNAL, recheck=set(services), accused={key})
     refresh_applied_selection()
     return True
 

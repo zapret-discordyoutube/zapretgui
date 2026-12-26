@@ -168,10 +168,15 @@ def hosts_block_lost(count: int) -> None:
     _submit("hosts", "block_lost", "", services=str(min(int(count), 10)))
 
 
+def hosts_stale_row(*, removed: bool, reason: str = "") -> None:
+    """В блоке hosts стоял адрес, которого нынешний выбор не пишет: убран ли он сверкой и почему нет (hosts.commands)."""
+    _submit("hosts", "stale_row", "removed" if removed else "kept", reason=reason_of(reason))
+
+
 def dead_hosts_address(names, ip: str) -> None:
     """Адрес, на который ведёт hosts, не отвечает на соединение (оркестратор, orchestra.address_guard)."""
     names = [str(n) for n in (names or ()) if str(n)]
     _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
 
 
-__all__ = ["dead_hosts_address", "dns_in_use", "dns_spare", "hosts_block_lost", "hosts_check", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
+__all__ = ["dead_hosts_address", "dns_in_use", "dns_spare", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
