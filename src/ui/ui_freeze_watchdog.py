@@ -379,7 +379,8 @@ class UiFreezeWatchdog(QObject):
             self._log(f"Windows приостановила программу на {self._format_pause(gap)} (режим ожидания)", "INFO")
             return
         dump = self._dump_since(dump_offset)
-        short, why = pause_facts.verdict(gap, before, self._last_reading, dump, pause_facts.disk_waits(), self._busy_programs())
+        short, why = pause_facts.verdict(gap, before, self._last_reading, dump, pause_facts.disk_waits(), self._busy_programs(),
+                                         pause_facts.start_words(gap))
         from core.background.ui_thread_guard import gui_thread_id
 
         window = gui_thread_id()
@@ -538,20 +539,20 @@ class UiFreezeWatchdog(QObject):
             return
         reason = self._harmless_reason(duration)
         pause_facts.note_event("freeze", reason or "program", duration, place=self._freeze_place.removeprefix(" — "))
-        tail = f"{self._freeze_load()}{self._samples_tail()}"
+        tail = f"{self._freeze_load(duration)}{self._samples_tail()}"
         if reason:
             self._log(f"Интерфейс снова отвечает, блокировка длилась {duration:.1f}с, {reason}{tail}", "INFO")
         else:
             self._log(f"Интерфейс не отвечал {duration:.1f}с{self._freeze_place}, теперь отвечает{tail}", "⚠ WARNING")
 
-    def _freeze_load(self) -> str:
+    def _freeze_load(self, seconds: float) -> str:
         """Считала программа в это время или ждала: 18 человек с 22.0.1.88 прислали заморозку внутри Windows и Qt, где стек
         кода программы пуст, и причину было не отличить."""
         before, after = self._freeze_reading, self._last_reading
         if before is None or after is None or before is after:
             return ""
-        others = self._busy_programs()
-        return f" ({pause_facts.load_text(before, after)}{', ' + others if others else ''})"
+        facts = (pause_facts.start_words(seconds), pause_facts.load_text(before, after), self._busy_programs())
+        return f" ({', '.join(fact for fact in facts if fact)})"
 
     # ------------------------------------------------------------------
     # Дампы всех потоков

@@ -296,3 +296,49 @@ def test_the_watchdog_writes_the_snapshot_into_the_log(monkeypatch):
     assert "Вся программа стояла 15.0с" in records[0] and "dpi: y/launch.py:9 open_driver" in records[0]
     assert "old.py" not in records[0]
     assert uploads == [["вся программа стояла", "поток ждал и не отдавал управление"]]
+
+
+def _start(monkeypatch, *, age, names=(), watching=True, state=""):
+    from platforms.windows import library_check, read_ahead
+
+    now = time.monotonic()
+    monkeypatch.setattr(read_ahead, "_started_at", now - age)
+    monkeypatch.setattr(read_ahead, "_watching", watching)
+    monkeypatch.setattr(library_check, "_state", state)
+    monkeypatch.setattr(read_ahead, "_arrivals", [(now - ago, name) for ago, name in names])
+    monkeypatch.setattr(pause_facts, "antivirus_name", lambda: "Kaspersky")
+
+
+def test_a_stop_at_the_start_names_what_was_loaded(monkeypatch):
+    _start(monkeypatch, age=10, names=[(9.0, "Qt6Core.dll"), (3.0, "libcrypto-3.dll"), (2.0, "_ssl.pyd")],
+           state="первый запуск версии, антивирус ещё проверяет её библиотеки")
+    words = pause_facts.start_words(4.0)
+    assert words == ("с 6-й секунды запуска, первый запуск версии, антивирус ещё проверяет её библиотеки, "
+                     "подключились libcrypto-3.dll, _ssl.pyd, антивирус: Kaspersky")
+    R = pause_facts.Reading
+    why = pause_facts.verdict(4.0, R(0.0), R(0.1), "", None, "", words)[1]
+    assert "(с 6-й секунды запуска" in why  # первым: конец длинной строки база отчётов отрезает
+
+
+def test_nothing_loaded_is_said_only_while_somebody_looks(monkeypatch):
+    _start(monkeypatch, age=20)
+    assert "новых библиотек не подключалось" in pause_facts.start_words(4.0)
+    _start(monkeypatch, age=20, watching=False)
+    assert pause_facts.start_words(4.0) == "с 16-й секунды запуска, антивирус: Kaspersky"
+
+
+def test_a_stop_long_after_the_start_has_no_such_words(monkeypatch):
+    _start(monkeypatch, age=900, names=[(1.0, "a.dll")])
+    assert pause_facts.start_words(4.0) == ""
+    from platforms.windows import read_ahead
+
+    monkeypatch.setattr(read_ahead, "_started_at", None)
+    assert pause_facts.start_words(4.0) == ""
+
+
+def test_the_end_of_a_freeze_carries_the_start_words(monkeypatch):
+    records = []
+    watchdog = UiFreezeWatchdog(log_fn=lambda text, level: records.append(text), slept_fn=lambda: 0.0)
+    monkeypatch.setattr(pause_facts, "start_words", lambda seconds: "с 3-й секунды запуска")
+    watchdog._freeze_reading, watchdog._last_reading = pause_facts.Reading(1.0), pause_facts.Reading(1.2)
+    assert watchdog._freeze_load(4.0).startswith(" (с 3-й секунды запуска, программа заняла процессор на 0.2 с")

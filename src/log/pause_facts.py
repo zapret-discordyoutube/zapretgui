@@ -229,6 +229,32 @@ def antivirus_name() -> str:
         return ""
 
 
+START_LASTS_S = 120.0
+_LIBRARIES_SHOWN = 8
+
+
+def start_words(seconds: float) -> str:
+    """Остановка при запуске: что в это время подключалось, впервые ли запущена версия и какой антивирус; иначе пусто.
+
+    Отчёты 22.0.1.108–123: окно стояло 3–8 с при свободном процессоре, каждый раз в другом месте, а первый запрос в сеть
+    длился ровно столько же. Замок загрузчика Windows, проверка файлов или сеть — по журналу было не отличить."""
+    try:
+        from platforms.windows import library_check, read_ahead
+
+        age = read_ahead.since_start()
+        if age is None or age - seconds > START_LASTS_S:
+            return ""
+        names = read_ahead.loaded_within(seconds + 0.5)
+        more = f" и ещё {len(names) - _LIBRARIES_SHOWN}" if len(names) > _LIBRARIES_SHOWN else ""
+        facts = [f"с {max(0.0, age - seconds):.0f}-й секунды запуска", library_check.state(),
+                 "подключились " + ", ".join(names[:_LIBRARIES_SHOWN]) + more if names
+                 else "новых библиотек не подключалось" if read_ahead.is_watching() else "",
+                 f"антивирус: {antivirus_name()}"]
+        return ", ".join(fact for fact in facts if fact)
+    except Exception:
+        return ""
+
+
 _held_listener = None
 _held_early: tuple[str, float] | None = None  # остановка при запуске: сказать о ней было ещё некому
 
@@ -266,9 +292,13 @@ def _woke_first(dump: str) -> bool:
     return bool(re.search(r"\(most recent call first\):\s+File \"[^\"]*thread_dump\.py\", line \d+ in arm\b", dump))
 
 
-def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int | None = None, others: str = "") -> tuple[str, str]:
-    """(коротко для автоотчёта, фраза для журнала). ``waits`` — ответ disk_waits(), ``others`` — кто занимал компьютер."""
+def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int | None = None, others: str = "",
+            start: str = "") -> tuple[str, str]:
+    """(коротко для автоотчёта, фраза для журнала). ``waits`` — ответ disk_waits(), ``others`` — кто занимал компьютер,
+    ``start`` — ответ start_words(): стоит первым, длинный хвост строки до базы отчётов не доходит."""
     facts, used, busy, faults = _load(before, after)
+    if start:
+        facts.insert(0, start)
     if waits is not None:
         facts.append(f"страниц программы, поднятых из файлов с запуска (с диска или из кэша Windows): {waits}")
     if others:

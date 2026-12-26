@@ -16,6 +16,7 @@ import os
 import sys
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
@@ -25,6 +26,27 @@ MIN_FREE_BYTES = 700 * _MB
 POLL_S = 0.05
 QUIET_S = 8.0   # новых файлов столько секунд не было: программа загрузилась
 LONGEST_S = 90.0
+
+# что и когда подключилось: сторож зависаний называет это рядом с остановкой при запуске
+_started_at: float | None = None
+_arrivals: deque[tuple[float, str]] = deque(maxlen=600)
+_watching = False
+
+
+def is_watching() -> bool:
+    """Подключения ещё записываются? После этого пустой ответ loaded_within ничего не значит."""
+    return _watching
+
+
+def since_start() -> float | None:
+    """Секунд с запуска программы; None — чтение заранее не запускалось (не Windows)."""
+    return None if _started_at is None else time.monotonic() - _started_at
+
+
+def loaded_within(seconds: float) -> list[str]:
+    """Имена библиотек, подключившихся за последние seconds секунд, по порядку."""
+    edge = time.monotonic() - seconds
+    return list(dict.fromkeys(name for at, name in _arrivals.copy() if at >= edge))
 
 
 @dataclass
@@ -123,6 +145,7 @@ def _windows_calls():
             if not name_of(process, handle, name, len(name)) or not info_of(process, handle, ctypes.byref(info), ctypes.sizeof(info)):
                 unnamed = True
                 continue  # файл как раз подключается: в следующий раз
+            _arrivals.append((time.monotonic(), name.value.rsplit("\\", 1)[-1]))
             if is_own_file(name.value, folder, full_name):
                 known[handle] = int(info.size)
             else:
@@ -151,6 +174,7 @@ def _report(reader: ReadAhead) -> None:
 
 
 def _work() -> None:
+    global _watching
     try:
         from platforms.windows.working_set import available_physical_bytes
 
@@ -159,15 +183,21 @@ def _work() -> None:
         if calls is None or (free is not None and free < MIN_FREE_BYTES):
             return
         reader = ReadAhead(*calls)
-        reader.run()
+        _watching = True
+        try:
+            reader.run()
+        finally:
+            _watching = False
         _report(reader)
     except Exception:  # помощь запуску не должна мешать запуску
         return
 
 
 def start_read_ahead() -> None:
+    global _started_at
     if sys.platform == "win32":
+        _started_at = time.monotonic()
         threading.Thread(target=_work, name="read-ahead", daemon=True).start()
 
 
-__all__ = ["ReadAhead", "start_read_ahead"]
+__all__ = ["ReadAhead", "is_watching", "loaded_within", "since_start", "start_read_ahead"]

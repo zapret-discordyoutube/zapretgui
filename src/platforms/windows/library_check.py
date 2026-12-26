@@ -26,6 +26,12 @@ _SUFFIXES = (".pyd", ".dll")
 # первыми — те, что программа загрузит через секунды после появления окна
 _SOON = ("psutil", "_rust", "cryptography", "_ssl", "libssl", "libcrypto", "_asyncio", "_overlapped", "_socket", "_sqlite",
          "sqlite3", "_cffi", "_hashlib", "_queue", "_multiprocessing", "select", "unicodedata")
+_state = ""
+
+
+def state() -> str:
+    """Чем занята проверка сейчас; пусто — версия запускается не впервые."""
+    return _state
 
 
 @dataclass
@@ -131,6 +137,7 @@ def _windows_touch() -> Callable[[str], bool]:
 
 
 def _work() -> None:
+    global _state
     try:
         from config.build_info import APP_VERSION
         from config.runtime_layout import APPLICATION_PATHS
@@ -138,8 +145,10 @@ def _work() -> None:
 
         if not is_first_start(APPLICATION_PATHS.tmp_dir / STAMP_NAME, str(APP_VERSION)):
             return
+        _state = "первый запуск версии, антивирус ещё проверяет её библиотеки"
         check = LibraryCheck(_windows_touch())
         seconds = check.run(libraries_of(Path(os.path.dirname(os.path.abspath(sys.executable)))))
+        _state = f"первый запуск версии, её библиотеки проверены за {seconds:.1f} с"
         log(check.report(seconds), "INFO")
         from reports.public import submit_feature
 
@@ -153,4 +162,4 @@ def start_library_check() -> None:
         threading.Thread(target=_work, name="library-check", daemon=True).start()
 
 
-__all__ = ["LibraryCheck", "is_first_start", "libraries_of", "start_library_check"]
+__all__ = ["LibraryCheck", "is_first_start", "libraries_of", "start_library_check", "state"]
