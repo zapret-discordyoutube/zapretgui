@@ -1270,7 +1270,7 @@ def test_a_heavy_transfer_past_the_engine_is_said_in_words():
     # только входящая половина адреса (движок .125): обход на месте, это не «сайт работает без обхода»
     half = format_event({**event, "half": 1})
     assert "🚀 DIRECT" in half and "обход работает" in half and "без обхода" not in half and parse_log_line(half)["ev"] == "direct"
-    # через сколько отпустили (движок .126); старый движок этого не говорит
+    # через сколько отпустили (движок .127); старый движок этого не говорит
     assert "отпустил её через 0,3 с." in format_event({**event, "after": 312}) and "отпустил" not in text
     assert "отпустил её через 1,2 с." in format_event({**event, "half": 1, "after": 1204})
 
@@ -1325,6 +1325,8 @@ def test_a_slow_rule_of_windows_is_said_in_words():
 
     text = format_event({"t": 0, "ev": "direct_slow", "ip": "87.250.250.1", "ms": 7600})
     assert "DIRECT SLOW" in text and "87.250.250.1" in text and "7,6 с" in text
+    back = format_event({"t": 0, "ev": "direct_slow", "ip": "87.250.250.1", "ms": 2100, "back": 1})
+    assert "вернула в движок только через 2,1 с" in back and "правило" not in back
 
 
 def test_a_late_copy_of_a_download_is_not_called_a_stop_of_the_internet():
