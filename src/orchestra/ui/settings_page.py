@@ -119,7 +119,7 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         set_control_accessibility(self.programs_edit, name="Программы для правила оркестратора", description="Имена файлов программ через запятую или с новой строки")
         self.layout.addWidget(card)
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.speed", "Скорость больших передач"), "Если сервер открывается без обхода, большая загрузка или отдача идёт к нему мимо движка: быстрее и почти без нагрузки на процессор. Адрес выбирается сам: три соединения с ним подряд прошли без обхода, и обход там не понадобился ни разу. Новое соединение движок снова проверяет.", icon=FluentIcon.SPEED_HIGH)
+        card, box = _card(self, self._t("page.orchestra_settings.section.speed", "Скорость больших передач"), "Если сервер открывается без обхода, большая загрузка или отдача идёт к нему мимо движка: быстрее и почти без нагрузки на процессор. Адрес выбирается сам: три соединения с ним подряд прошли без обхода, и обход там не понадобился ни разу. Если обход нужен, мимо движка идёт только само скачивание, а обход остаётся. Новое соединение движок снова проверяет.", icon=FluentIcon.SPEED_HIGH)
         row = QHBoxLayout()
         row.addWidget(BodyLabel("Пускать большие передачи мимо движка", card))
         row.addStretch(1)
