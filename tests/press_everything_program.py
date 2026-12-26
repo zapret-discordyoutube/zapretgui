@@ -544,6 +544,10 @@ def _walk() -> None:
             if name in done or not here or _shard_of(name.name) != SHARD or (ONLY and name.name not in ONLY.split(",")):
                 continue
             done.add(name)
+            if name.name.startswith("TELEGRAM"):
+                # it starts with the program, sooner or later; while it works, its fields are grey and its button says «stop»
+                subprocess.run([*client, "telegram", "stop"], capture_output=True)
+                time.sleep(1)
             pressing.set()
             try:
                 Presser(window, name).open()

@@ -206,6 +206,14 @@ def link(core, call: CommandCall) -> CommandResult:
     return CommandResult(url, {"link": url})
 
 
+def address(core, call: CommandCall) -> CommandResult:
+    """What a phone in the home network types as the server; the page shows it beside the button that copies the link."""
+    from telegram_proxy.config.settings import device_link_host
+
+    found = device_link_host(call.attachment if call.attachment is not None else _state(core).host)
+    return CommandResult(found or "Прокси открыт только этому компьютеру, или у него нет адреса в домашней сети.", {"address": found})
+
+
 def apply_upstream(core, _call: CommandCall) -> CommandResult:
     """The outer proxy of the settings goes into the running one: the connections of Telegram are not dropped."""
     proxy = core.telegram_proxy
@@ -228,6 +236,7 @@ COMMANDS = (
     Command(("telegram", "toggle"), "включить или выключить прокси", toggle, hidden=True, changes=True),
     Command(("telegram", "hosts"), "имена Telegram в файле hosts: проверить, добавить, убрать", hosts, usage="status|add|remove", takes_words=True, changes=True),
     Command(("telegram", "link"), "ссылка для настройки Telegram на этот прокси (--device: для телефона, --open: открыть её в Telegram)", link, flags=("--open", "--device"), changes=True),
+    Command(("telegram", "address"), "адрес прокси для телефона в домашней сети", address),
     Command(("telegram", "remember"), "включать ли прокси при запуске", remember, takes_words=True, hidden=True, window_only=True),
     Command(("telegram", "open-log"), "журнал прокси в папке", open_log, hidden=True, changes=True),
     Command(("telegram", "open-link"), "ссылка со страницы прокси", open_link, hidden=True, window_only=True, changes=True),

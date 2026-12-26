@@ -32,6 +32,9 @@ class TelegramProxyCommands(CommandAdapter):
         words = ["telegram", "link", *(("--device",) if device else ())]
         return str(self._bus.dispatcher.dispatch(words, from_window=True, attachment=form).data.get("link") or "")
 
+    def device_address(self, host: str) -> str:
+        return str(self._bus.peek("telegram address", attachment=str(host or "")).data.get("address") or "")
+
     def open_log_file(self, *args, **kwargs):
         return self._run("telegram open-log", attachment=(args, kwargs))
 

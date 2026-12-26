@@ -186,6 +186,7 @@ def _feature() -> MagicMock:
     manager.port = 1353
     feature.has_pending_settings_saves.return_value = False
     feature.proxy_link = lambda **form: _commands(feature).proxy_link(**form)
+    feature.device_address = lambda host: _commands(feature).device_address(host)
     return feature
 
 

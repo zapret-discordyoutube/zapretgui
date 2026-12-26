@@ -20,7 +20,8 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from app.architecture_checks import REPO_ROOT, SRC_ROOT, Problem, _allowed_core_reads, _is_window_file
+from app import architecture_checks as base
+from app.architecture_checks import Problem, _allowed_core_reads, _is_window_file
 
 # ---- the hands
 
@@ -43,7 +44,7 @@ def _nodes(path: Path) -> ast.Module:
 def _window_ui_files(files: list[Path]) -> Iterator[Path]:
     """The files of the ui/ folders. The tray and the messages of Windows are the window too, but their work is the system itself."""
     for path in files:
-        if "/ui/" in path.relative_to(REPO_ROOT).as_posix() and _is_window_file(path.relative_to(REPO_ROOT).as_posix()):
+        if "/ui/" in path.relative_to(base.REPO_ROOT).as_posix() and _is_window_file(path.relative_to(base.REPO_ROOT).as_posix()):
             yield path
 
 
@@ -116,7 +117,7 @@ _THREAD_FILES = frozenset({"ui_freeze_watchdog.py", "python_lock_crowd.py", "win
 
 
 def _is_module(name: str) -> bool:
-    place = SRC_ROOT / Path(*name.split("."))
+    place = base.SRC_ROOT / Path(*name.split("."))
     return place.is_dir() or place.with_suffix(".py").is_file()
 
 
@@ -160,7 +161,7 @@ def check_workers_do_what_they_are_given(allowed: dict[str, set[str]] | None = N
     проверка сайта после «Применить»: работник сам ходил по сети и запускал браузер, а в журнале команды не было."""
     problems: list[Problem] = []
     for module, names in (allowed if allowed is not None else _allowed_core_reads()).items():
-        path = (SRC_ROOT / Path(*module.split("."))).with_suffix(".py")
+        path = (base.SRC_ROOT / Path(*module.split("."))).with_suffix(".py")
         if not path.is_file():
             continue
         for node in _nodes(path).body:
@@ -192,7 +193,7 @@ def check_http_clients_share_certificates(files: list[Path]) -> list[Problem]:
     26.12.2026 останавливала окно на 22 секунды."""
     problems: list[Problem] = []
     for path in files:
-        rel = path.relative_to(REPO_ROOT).as_posix()
+        rel = path.relative_to(base.REPO_ROOT).as_posix()
         if rel in {HTTP_HOME, "src/app/window_checks.py"}:
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):

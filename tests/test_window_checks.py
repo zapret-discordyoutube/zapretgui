@@ -12,9 +12,8 @@ from app import window_checks
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    for module in (checks, window_checks):
-        monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
-        monkeypatch.setattr(module, "SRC_ROOT", tmp_path / "src")
+    monkeypatch.setattr(checks, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(checks, "SRC_ROOT", tmp_path / "src")
 
     def _add(rel: str, text: str):
         path = tmp_path / rel

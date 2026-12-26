@@ -1435,7 +1435,7 @@ class TelegramProxyPage(BasePage):
 
     def _refresh_device_row(self, host: str) -> None:
         text = TELEGRAM_PROXY_SETTINGS_TEXT
-        address = telegram_proxy_settings.device_link_host(host)
+        address = self._telegram_proxy.device_address(host)
         if not address:
             description = text.device_description_no_network
         else:
