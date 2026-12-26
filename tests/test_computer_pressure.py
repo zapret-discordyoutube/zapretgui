@@ -34,19 +34,26 @@ def _gauge(*steps):
     return ask
 
 
-def test_a_quiet_computer_is_free_from_the_second_look():
-    ask = _gauge((100, 0, 0, 40), (101, 10, 5, 40), (102, 10, 5, 40))
-    assert [ask(), ask(), ask()] == [True, False, False]
+def test_a_quiet_computer_is_free_after_several_calm_looks():
+    ask = _gauge(*((100 + i, 10, 5, 40) for i in range(6)))
+    assert [ask() for _ in range(6)] == [True, True, True, False, False, False]
 
 
-def test_a_busy_disk_processor_or_full_memory_make_it_wait():
-    ask = _gauge((100, 0, 0, 40), (101, 10, 90, 40), (102, 95, 5, 40), (103, 5, 5, 92), (104, 5, 5, 40))
-    assert [ask() for _ in range(5)] == [True, True, True, True, False]
+def test_a_quiet_second_between_two_bursts_is_not_a_free_computer():
+    ask = _gauge((100, 0, 0, 40), (101, 95, 5, 40), (102, 10, 5, 40), (103, 95, 5, 40), (104, 10, 5, 40), (105, 10, 5, 40),
+                 (106, 10, 5, 40))
+    assert [ask() for _ in range(7)] == [True] * 6 + [False]
+
+
+def test_a_busy_disk_processor_or_full_memory_start_the_wait_again():
+    for busy in ((104, 10, 90, 40), (104, 95, 5, 40), (104, 5, 5, 92)):
+        ask = _gauge(*((100 + i, 5, 5, 40) for i in range(4)), busy, *((105 + i, 5, 5, 40) for i in range(3)))
+        assert [ask() for _ in range(8)] == [True, True, True, False, True, True, True, False]
 
 
 def test_an_old_look_tells_nothing_about_now():
-    ask = _gauge((100, 0, 0, 40), (400, 1, 1, 40), (401, 1, 1, 40))
-    assert [ask(), ask(), ask()] == [True, True, False]
+    ask = _gauge(*((100 + i, 1, 1, 40) for i in range(4)), *((400 + i, 1, 1, 40) for i in range(4)))
+    assert [ask() for _ in range(8)] == [True, True, True, False, True, True, True, False]
 
 
 def test_a_system_without_counters_builds_as_before():
