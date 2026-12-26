@@ -784,7 +784,46 @@ def lag_text(event: dict) -> str:
     load += f"память компьютера занята на {ram} % · " if ram else ""
     load += f"диск отвечал на проверку файла {disk} мс, движок его не ждал · " if disk >= 200 else ""
     return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | {load}пакетов {_count(event.get('packets'))} · "
-            f"новых соединений {_count(event.get('fresh'))}{more}")
+            f"новых соединений {_count(event.get('fresh'))}{more}" + "".join(f" · {part}" for part in _computer_text(event)))
+
+
+def _computer_text(event: dict) -> list[str]:
+    """Чем был занят компьютер (движок .125, load_watch): ядро и драйверы, пакеты всего, повторные отправки, программы. На снимке
+    владельца 2026-12-26 процессор был занят на 100 %, и журнал не говорил, что ядро съел драйвер, а не программа."""
+    if "drv" not in event:
+        return []
+    drv, full, again = (_count(event.get(key)) for key in ("drv", "full", "again"))
+    parts = []
+    if drv >= 20:
+        parts.append(f"ядро {_count(event.get('core'))} занято на {_count(event.get('core_busy'))} %, из них драйверы {drv} %"
+                     + (" (сетевая карта и перехват пакетов: ни одна программа этого не покажет)" if drv >= 50 else ""))
+    if full:
+        parts.append(f"занятых целиком ядер: {full}")
+    parts.append(f"весь компьютер принимал {_count(event.get('rx'))} и отправлял {_count(event.get('tx'))} пакетов в секунду")
+    if again >= 5:
+        parts.append(f"повторно отправлено {again / 10:.1f} % пакетов TCP: они терялись по пути".replace(".", ",", 1))
+    top = str(event.get("top") or "")
+    if top:
+        parts.append("больше всего процессора (в % одного ядра): " + top)
+    return parts
+
+
+# почему тяжёлая передача осталась в движке (движок .125, direct_no)
+_DIRECT_NO = {
+    "bypass": "этому адресу нужен обход или пока слишком мало успехов без него (нужно три подряд)",
+    "chat": "на адресе открыт чат или звонок Discord, движок следит за ним до конца",
+    "udp": "на адресе есть обмен без имени сайта (игра, звонок, торрент), движок следит, не замолчал ли он",
+    "lost": "за последнюю минуту на адресе была неудача, движок ещё разбирается",
+    "early": "на адресе есть соединение, итог которого ещё не ясен",
+    "unknown": "движок не видел начала этих соединений: они открыты до его запуска",
+    "redirect": "программа заменила здесь закрытый адрес сайта другим, пакеты переписывает движок",
+}
+
+
+def direct_no_text(event: dict) -> str:
+    way = "скачивание" if event.get("down") else "отдача"
+    why = _DIRECT_NO.get(str(event.get("why") or ""), str(event.get("why") or "причина неизвестна"))
+    return f"быстрая передача ({way}, {_count(event.get('n'))} пакетов в секунду) остаётся в движке: {why}"
 
 
 def direct_text(event: dict) -> str:
@@ -840,7 +879,10 @@ def load_text(event: dict) -> str:
     text += f" · память компьютера занята на {ram} %" if ram else ""
     copies = _count(event.get("copies"))
     text += f" · копий для анализа {copies} в секунду" if copies else ""
-    text += f" · НЕ ОТПРАВЛЕНО пачек: {errors} (код {_count(event.get('code'))})" if errors else ""
+    lost = _count(event.get("lost"))
+    text += f" · пачек копий движок не успел посмотреть: {lost}" if lost else ""
+    text += f" · НЕ ОТПРАВЛЕНО: {errors} (код {_count(event.get('code'))})" if errors else ""
+    text += "".join(f" · {part}" for part in _computer_text(event))
     bursts = _count(event.get("n"))
     text += f" · коротких всплесков до этого: {bursts}" if bursts else ""
     return text + (" · нагрузка закончилась" if event.get("over") else "")
@@ -992,6 +1034,9 @@ def format_event(event: dict) -> str | None:
     if kind == "direct":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🚀 DIRECT: {host} [{pool}]{app_tag(event)} — {direct_text(event)}" + (f" | {where}" if where else "")
+    if kind == "direct_no":
+        where = details_text({key: event.get(key) for key in ("ip", "port")})
+        return f"[{stamp}] 🚀 DIRECT NO: {host or where} [{pool or '?'}]{app_tag(event)} — {direct_no_text(event)}" + (f" | {where}" if where and host else "")
     if kind == "direct_over":
         return f"[{stamp}] 🚀 DIRECT OVER: {direct_over_text(event)}"
     if kind == "direct_slow":

@@ -1139,6 +1139,7 @@ class OrchestraRunner:
             self.output_thread.start()
             self.events_thread = threading.Thread(target=self._read_events, daemon=True)
             self.events_thread.start()
+            threading.Thread(target=self._write_network_card, name="orchestra-network-card", daemon=True).start()
             self._start_unanswered_watch(self.running_process)
 
             signaled = self._startup_signal.wait(_STARTUP_READY_TIMEOUT_SEC)
@@ -1388,6 +1389,13 @@ class OrchestraRunner:
             if stopping:
                 break
 
+    def _write_network_card(self) -> None:
+        from orchestra.network_card import card_line
+
+        line = card_line()
+        if line:
+            self._write_session_log(line)
+
     def _take_event(self, event) -> None:
         """Одно неудачное событие не останавливает чтение остальных. Раньше ошибка роняла весь поток: до конца запуска
         программа не видела ни удач, ни закрытых адресов (автоотчёт 2026-12-22, ZAP-F23A-F4DD-2E2A: Windows не дала
@@ -1613,7 +1621,7 @@ class OrchestraRunner:
 
             submit_feature("orchestra", kind, str(event.get("loc") or ""), ms=float(event.get("sec") or 0) * 1000)
             self.provider_page = (str(event.get("loc") or "") or "страница провайдера") if kind == "portal" else ""
-        if kind in ("direct", "direct_over", "direct_slow", "direct_off"):
+        if kind in ("direct", "direct_over", "direct_slow", "direct_off", "direct_no"):
             from reports.public import submit_feature
 
             submit_feature("orchestra", kind, str(event.get("code") or event.get("why") or event.get("pool") or ""))

@@ -1231,7 +1231,7 @@ def test_the_engine_under_load_tells_speed_delay_and_threads():
     assert "коротких всплесков до этого: 2" in text and text.endswith("нагрузка закончилась") and "НЕ ОТПРАВЛЕНО" not in text and "переводов между потоками 4" in text
     alone = format_event({**event, "threads": 0, "send10": 218})
     assert "потоков отправки" not in alone and "отправка одного пакета 21,8 мкс" in alone and "отправка одного" not in text
-    assert "НЕ ОТПРАВЛЕНО пачек: 7 (код 1232)" in format_event({**event, "errors": 7, "code": 1232})
+    assert "НЕ ОТПРАВЛЕНО: 7 (код 1232)" in format_event({**event, "errors": 7, "code": 1232})
     # a line of the journal, not of the feed: it is about no site
     assert parse_log_line(text) is None and feed_line(event, COLORS) is None
 def test_a_heavy_transfer_past_the_engine_is_said_in_words():
@@ -1258,6 +1258,42 @@ def test_a_heavy_transfer_past_the_engine_is_said_in_words():
 
     back = format_event({"t": 0, "ev": "direct_over", "ip": "87.250.250.1", "sec": 42, "why": "connect", "n": 3})
     assert "DIRECT OVER: адрес 87.250.250.1" in back and "новое соединение" in back and "42 с" in back and "с прошлой такой строки: 3" in back
+
+
+def test_the_journal_tells_what_held_the_processor():
+    from orchestra.native_events import format_event
+
+    seen = {"core": 0, "drv": 97, "core_busy": 100, "full": 1, "total": 38, "rx": 41000, "tx": 9000, "again": 32, "top": "qbittorrent.exe 31, System 12"}
+    late = format_event({"t": 0, "ev": "lag", "n": 5, "ms": 869, "busy": 2, "orch": 0, "packets": 24, "cpu": 100, **seen})
+    assert "ядро 0 занято на 100 %, из них драйверы 97 %" in late and "qbittorrent.exe 31" in late
+    load = format_event({"t": 0, "ev": "load", "sec": 7, "mbit": 26, "packets": 2361, "ms": 4, "engine": 10, "all": 12, "lost": 3, "errors": 2, "code": 1232, **seen})
+    assert "принимал 41000 и отправлял 9000 пакетов" in load and "повторно отправлено 3,2 %" in load
+    assert "не успел посмотреть: 3" in load and "НЕ ОТПРАВЛЕНО: 2 (код 1232)" in load
+    # старый движок этих чисел не знает, спокойный компьютер ни в чём не виноват
+    assert "ядро" not in format_event({"t": 0, "ev": "lag", "ms": 300, "busy": 2, "packets": 1}).split("|")[-1]
+    calm = format_event({"t": 0, "ev": "load", "sec": 7, "drv": 3, "core": 1, "core_busy": 20, "full": 0, "rx": 10, "tx": 10, "again": 0, "top": ""})
+    assert "драйверы" not in calm and "повторно" not in calm
+
+
+def test_a_heavy_transfer_that_stays_in_the_engine_tells_why():
+    from orchestra.event_view import FEED_KINDS
+    from orchestra.native_events import _DIRECT_NO, format_event
+
+    for why in _DIRECT_NO:
+        text = format_event({"t": 0, "ev": "direct_no", "pool": "tcp_other", "host": "ooklaserver.net", "ip": "62.63.162.194", "port": 8080, "n": 40000,
+                             "app": "msedge.exe", "down": 1, "why": why})
+        assert "DIRECT NO: ooklaserver.net [TCP_OTHER] ‹msedge.exe›" in text and "скачивание, 40000" in text and _DIRECT_NO[why] in text
+    assert "DIRECT NO: 62.63.162.194" in format_event({"t": 0, "ev": "direct_no", "ip": "62.63.162.194", "port": 8080, "why": "unknown"})
+    assert "direct_no" not in FEED_KINDS  # подробность для разбора, не для ленты
+
+
+def test_the_network_card_and_its_driver_are_one_line():
+    from orchestra.network_card import describe
+    from platforms.windows.network_cards import read_cards
+
+    line = describe([{"name": "Intel(R) Ethernet Connection (7) I219-V", "version": "12.19.2.45", "date": "2-8-2023", "rss": "1", "queues": "2"}])
+    assert "I219-V: драйвер 12.19.2.45 от 2-8-2023" in line and "очередей 2" in line and "\\n" not in line
+    assert describe([]) == "" and isinstance(read_cards(), list)
 
 
 def test_a_slow_rule_of_windows_is_said_in_words():
