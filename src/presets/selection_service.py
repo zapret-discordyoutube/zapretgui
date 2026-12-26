@@ -139,6 +139,10 @@ class PresetSelectionService:
         missing_file_name = self._stored_selection(engine)
         if not missing_file_name:
             return self.select_preset(engine, fallback.file_name)
+        if str(fallback.file_name or "").casefold() == missing_file_name.casefold():
+            # папка пресетов дочиталась между двумя взглядами: это и есть выбранный (отчёты 22.0.1.108–122, «Default v1.txt»)
+            self._report_restored_if_needed(engine, fallback)
+            return fallback
         self._report_selection_fallback(engine, missing_file_name, fallback)
         return fallback
 

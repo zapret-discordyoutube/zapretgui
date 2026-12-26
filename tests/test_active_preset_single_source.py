@@ -62,6 +62,23 @@ class SelectionEventsTests(unittest.TestCase):
             ],
         )
 
+    def test_a_folder_still_being_read_is_not_a_missing_preset(self) -> None:
+        """Отчёты 22.0.1.108–122: «Default v1.txt не найден — используется Default v1 (game filter)» — это один и тот же файл."""
+        from presets.models import PresetManifest
+        from presets.selection_service import PresetSelectionService
+
+        manifest = Mock(spec=PresetManifest, file_name="Default v1.txt")
+        manifest.name = "Default v1 (game filter)"
+        store = Mock()
+        store.resolve_file_name.side_effect = lambda _engine, name: name
+        store.get_manifest.side_effect = [None, manifest]
+        service, seen, lines = PresetSelectionService(store), [], []
+        service.add_listener(lambda *event: seen.append(event))
+        with patch("settings.store.get_selected_source_preset_file_name", return_value="Default v1.txt"), \
+             patch("log.log.log", side_effect=lambda text, level="INFO": lines.append((level, text))):
+            self.assertIs(service.ensure_selected_manifest("winws1", "Default v1.txt"), manifest)
+        self.assertEqual(([], []), (seen, lines))
+
     def test_rename_of_selected_preset_is_not_a_switch(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir, patch("settings.store.MAIN_DIRECTORY", temp_dir):
             fx = _SelectionFixture(Path(temp_dir))
