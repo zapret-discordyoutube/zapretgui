@@ -301,6 +301,9 @@ def test_the_check_after_apply_is_a_command_for_the_window_and_for_an_agent(monk
 
     code, text = bus.dispatcher.execute(["check", "verify", "open.example", "--json"])
     assert code == 0 and json.loads(text)["data"]["result"] == after.CHECK_OK
+    with patch.object(after, "run_apply_check", lambda host, **_request: after.ApplyCheck(after.CHECK_BROWSER_UNKNOWN, "молчит", ("192.0.2.1",))):
+        code, text = bus.dispatcher.execute(["check", "verify", "open.example", "--json"])
+    assert code == 0 and json.loads(text)["data"]["result"] == after.CHECK_BROWSER_UNKNOWN  # the site is open, the browser is silent
     code, text = bus.dispatcher.execute(["check", "verify", "closed.example", "--json"])
     assert code == 1 and json.loads(text)["data"]["addresses"] == ["192.0.2.1"]
     running.is_running = lambda: False

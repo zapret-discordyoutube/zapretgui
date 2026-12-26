@@ -278,7 +278,7 @@ def apply(core, call: CommandCall) -> CommandResult:
 
 def verify(core, call: CommandCall) -> CommandResult:
     """The site through the preset that works now: by the program itself, then by the browser of the person."""
-    from blockcheck.strategy_apply_check import CHECK_OK, apply_check_message
+    from blockcheck.strategy_apply_check import CHECK_BROWSER_UNKNOWN, CHECK_OK, apply_check_message
 
     host = call.text.strip().lower()
     if not host:
@@ -292,7 +292,8 @@ def verify(core, call: CommandCall) -> CommandResult:
     said = apply_check_message(host, check)
     text = f"{said[1]}. {said[2]}" if said else f"Проверить не вышло: {check.text or 'проверку остановили'}."
     data = {"host": host, "result": check.code, "addresses": list(check.addresses), "browser": check.browser, "reason": check.text}
-    if check.code != CHECK_OK and not call.from_window:
+    # a browser that said nothing says nothing about the site either: the program itself has opened it
+    if check.code not in (CHECK_OK, CHECK_BROWSER_UNKNOWN) and not call.from_window:
         raise CommandFailed(text, data=data)
     return CommandResult(text, data, payload=check)
 
