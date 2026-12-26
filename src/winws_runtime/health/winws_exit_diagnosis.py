@@ -7,6 +7,7 @@ Handler-функции берут базовые тексты причин/ре�
 драйвера, антивирус, сетевые адаптеры).
 """
 
+import re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -175,6 +176,10 @@ _STDERR_TO_WIN32: List[Tuple[str, int]] = [
 ]
 
 
+# отчёт 22.0.1.124: файлы открывались при проверке пресета, а после сброса прав — уже нет, и движок падал с кодом 0xE24C4A02
+_LUA_FILE_RE = re.compile(r"(?:could not (?:open|unzip) lua file|LUA file) '([^']+)'", re.IGNORECASE)
+
+
 def diagnose_winws_exit(exit_code: int, stderr: str = "") -> Optional[WinDivertDiagnosis]:
     """Diagnose winws2 exit code + stderr and return structured result.
 
@@ -216,6 +221,19 @@ def diagnose_winws_exit(exit_code: int, stderr: str = "") -> Optional[WinDivertD
             exit_code=int(exit_code),
             win32_error=None,
             cause_is_exact=False,
+        )
+
+    lua_file = _LUA_FILE_RE.search(stderr or "")
+    if lua_file:
+        return WinDivertDiagnosis(
+            cause=f"Движок не смог прочитать файл «{lua_file.group(1)}»",
+            solution=(
+                "Перед чтением этих файлов движок отдаёт лишние права, поэтому обычно мешают права папки программы или антивирус. "
+                "Добавьте папку Zapret в исключения антивируса. Если не помогло, установите программу в папку C:\\Zapret"
+            ),
+            severity="critical",
+            exit_code=int(exit_code),
+            win32_error=None,
         )
 
     # 1. Resolve the real Win32 error from stderr text (more reliable)

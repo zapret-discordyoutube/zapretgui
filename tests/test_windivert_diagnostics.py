@@ -147,6 +147,15 @@ class SafeModeAndSpoiltRequestTests(unittest.TestCase):
             self.assertNotIn("windivert:", diagnosis.solution)
 
 
+class UnreadableLuaFileTests(unittest.TestCase):
+    def test_the_file_is_named_with_what_to_do(self):
+        from winws_runtime.health.winws_exit_diagnosis import diagnose_winws_exit
+
+        diagnosis = diagnose_winws_exit(1, f"{_BANNER}\ncould not open lua file 'lua/zapret-lib.lua' or 'lua/zapret-lib.lua.gz' : Permission denied")
+        self.assertIn("«lua/zapret-lib.lua»", diagnosis.cause)
+        self.assertIn("C:\\Zapret", diagnosis.solution)
+
+
 class DriverServiceCheckBeforeSpawnTests(unittest.TestCase):
     """Проверка службы драйвера перед запуском."""
 
