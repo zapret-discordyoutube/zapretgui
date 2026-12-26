@@ -140,7 +140,7 @@ COMMANDS = (
     Command(("fix", "proxy"), "выключить системный прокси Windows", proxy, changes=True),
     Command(("fix", "network"), "сбросить сеть Windows (кэши, Winsock, TCP/IP)", network, changes=True, long=True),
     Command(("fix", "driver"), f"починить WinDivert: {', '.join(DRIVER)}", driver, usage="<что>", takes_words=True, changes=True),
-    Command(("fix", "foreign-winws"), "закрыть чужие копии winws", foreign_winws, takes_words=True, changes=True),
+    Command(("fix", "foreign-winws"), "закрыть чужие копии winws и убрать их службы из автозапуска", foreign_winws, takes_words=True, changes=True),
     Command(("fix", "hosts-lines"), "убрать из hosts чужие строки, которые закрывают сайты", hosts_lines, usage="[сайты]",
             takes_words=True, flags=("--keep",), changes=True),
     Command(("fix", "youtube-caches"), "закрыть кэши YouTube у провайдера (close) или вернуть (back)", youtube_caches,

@@ -42,3 +42,42 @@ class WindowsServices:
         except Exception as exc:
             # The service was already running.
             return "уже запущена" in str(exc) or "already running" in str(exc).lower()
+
+    def of_processes(self, pids) -> dict[int, tuple[str, bool]]:
+        """pid -> (service name, starts with Windows). A process of no service is not in the answer."""
+        import win32service
+
+        wanted = {int(pid) for pid in pids}
+        found: dict[int, tuple[str, bool]] = {}
+        if not wanted:
+            return found
+        scm = win32service.OpenSCManager(None, None, win32service.SC_MANAGER_CONNECT | win32service.SC_MANAGER_ENUMERATE_SERVICE)
+        try:
+            for row in win32service.EnumServicesStatusEx(scm, win32service.SERVICE_WIN32, win32service.SERVICE_ACTIVE):
+                pid = int(row.get("ProcessId") or 0)
+                if pid not in wanted:
+                    continue
+                name = str(row["ServiceName"])
+                svc = win32service.OpenService(scm, name, win32service.SERVICE_QUERY_CONFIG)
+                try:
+                    found[pid] = (name, win32service.QueryServiceConfig(svc)[1] == win32service.SERVICE_AUTO_START)
+                finally:
+                    win32service.CloseServiceHandle(svc)
+        finally:
+            win32service.CloseServiceHandle(scm)
+        return found
+
+    def stop_autostart(self, name: str) -> bool:
+        import win32service
+
+        scm = win32service.OpenSCManager(None, None, win32service.SC_MANAGER_CONNECT)
+        try:
+            svc = win32service.OpenService(scm, name, win32service.SERVICE_CHANGE_CONFIG)
+            try:
+                same = win32service.SERVICE_NO_CHANGE
+                win32service.ChangeServiceConfig(svc, same, win32service.SERVICE_DEMAND_START, same, None, None, 0, None, None, None, None)
+                return True
+            finally:
+                win32service.CloseServiceHandle(svc)
+        finally:
+            win32service.CloseServiceHandle(scm)

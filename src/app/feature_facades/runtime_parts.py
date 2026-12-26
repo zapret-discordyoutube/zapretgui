@@ -81,6 +81,9 @@ class RuntimeObjects:
     foreign_now: Any = None
     foreign_alive: Any = None  # tests: which of these pids still run (default: one process snapshot)
     notify: Any = None
+    close_foreign: Any = None  # winws_runtime.runtime.foreign_winws.ForcedClose: другой обход выключается без вопроса
+    start_again: Any = None
+    start_when_alone: bool = False  # Zapret не запустился из-за другого обхода: как только того не станет, запустить
 
     def snapshot(self):
         if self.runtime_service is None:
@@ -152,6 +155,14 @@ class RuntimeObjects:
                 except Exception:
                     pass
             self.warned_foreign_pid_set = frozenset()
+            if self.start_when_alone:
+                self.start_when_alone = False
+                try:
+                    failed = str(getattr(self.runtime_service.snapshot(), "phase", "") or "") == "failed"
+                except Exception:
+                    failed = False
+                if failed and self.start_again is not None:
+                    self.start_again()
             return
 
         try:
@@ -179,11 +190,19 @@ class RuntimeObjects:
         self.warned_foreign_pid_set = pid_set
         self.warned_foreign_blocked = blocked
         from log.log import log
+        from reports.features import foreign_winws as report
+        from winws_runtime.runtime.foreign_winws import how_it_starts, service_facts
 
         listed = "; ".join(
-            f"PID {pid}: {normalized[pid]}" for pid in sorted(normalized)
+            f"PID {pid}: {normalized[pid]}, {how_it_starts(pid)}" for pid in sorted(normalized)
         )
         where = "мешает запуску Zapret" if blocked else "рядом с работающим Zapret"
+        service, autostart = service_facts(normalized)
+        report("seen", service=service, autostart=autostart)
+        if self.close_foreign is not None and self.close_foreign(normalized, blocked):
+            self.start_when_alone = blocked
+            log(f"Обнаружен другой обход {where}, выключаем его: {listed}", "INFO")
+            return
         log(
             f"Обнаружен посторонний winws {where} — два обхода DPI "
             f"конфликтуют за WinDivert. Закройте другую копию ({listed})",

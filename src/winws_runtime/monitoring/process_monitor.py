@@ -4,6 +4,7 @@ import time
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from core.runtime.presence import return_settle_remaining_ms, window_shown
+from winws_runtime.runtime.foreign_winws import learn_services
 from winws_runtime.runtime.process_probe import WinwsProcessScan, scan_winws_processes
 
 # Пока окно скрыто (трей, свёрнуто), опрос реже: снимок всех процессов Windows
@@ -88,6 +89,7 @@ class ProcessMonitorThread(QThread):
                 foreign = scan.foreign_paths
                 if foreign != self._cur_foreign:
                     self._cur_foreign = foreign
+                    learn_services(foreign)
                     self.foreignProcessesChanged.emit(foreign)
 
                 # Если состояние изменилось — отдаём сигнал в GUI

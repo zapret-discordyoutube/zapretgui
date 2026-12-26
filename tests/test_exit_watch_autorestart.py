@@ -278,7 +278,7 @@ class ForeignWinwsDetectionTests(unittest.TestCase):
         }
         snapshots = []
 
-        def entries_once():
+        def entries_once(*_names):
             snapshots.append(1)
             return list(entries)
 

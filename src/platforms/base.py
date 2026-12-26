@@ -67,6 +67,12 @@ class Services(Protocol):
     def start(self, name: str, timeout: float = 10) -> bool:
         """Tries to start the service and waits up to ``timeout`` seconds. True when it runs afterwards."""
 
+    def of_processes(self, pids) -> dict[int, tuple[str, bool]]:
+        """Which of these processes run as a service: pid -> (service name, does it start with the system)."""
+
+    def stop_autostart(self, name: str) -> bool:
+        """The service no longer starts with the system; it stays installed and can be started by hand."""
+
 
 @dataclass(frozen=True, slots=True)
 class SystemSupport:

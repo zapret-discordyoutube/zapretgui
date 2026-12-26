@@ -72,6 +72,12 @@ class _NoServices:
     def start(self, name: str, timeout: float = 10) -> bool:
         return False
 
+    def of_processes(self, pids) -> dict[int, tuple[str, bool]]:
+        return {}
+
+    def stop_autostart(self, name: str) -> bool:
+        return False
+
 
 class _NoProcesses:
     def hidden_process_options(self) -> dict:

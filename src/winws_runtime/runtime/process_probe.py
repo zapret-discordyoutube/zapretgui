@@ -17,6 +17,8 @@ from winws_runtime.engine.process_control import normalize_image_path as _normal
 
 _WINWS_NAMES = ALL_WINWS_EXE_NAMES
 _WINWS_NAME_SET = frozenset(_WINWS_NAMES)
+# другие обходы на том же драйвере WinDivert: рядом с Zapret они мешают так же, как чужой winws
+_OTHER_BYPASS_NAMES = frozenset({"goodbyedpi.exe"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,17 +78,17 @@ def get_expected_winws_paths() -> dict[str, str]:
     return {name: path for name, path in paths.items() if path}
 
 
-def _listed_winws_entries() -> list[tuple[int, str]]:
+def _listed_winws_entries(names: frozenset[str] = _WINWS_NAME_SET) -> list[tuple[int, str]]:
     return [
         (int(pid), name)
         for pid, raw_name in current_platform().processes.list_processes()
-        if (name := str(raw_name or "").strip().lower()) in _WINWS_NAME_SET
+        if (name := str(raw_name or "").strip().lower()) in names
     ]
 
 
-def _iter_winws_process_entries() -> list[tuple[int, str]]:
+def _iter_winws_process_entries(names: frozenset[str] = _WINWS_NAME_SET) -> list[tuple[int, str]]:
     """Работающие winws. Завершённый, которого Windows ещё закрывает, работающим не считается."""
-    return [(pid, name) for pid, name in _listed_winws_entries() if not process_is_leaving(pid)]
+    return [(pid, name) for pid, name in _listed_winws_entries(names) if not process_is_leaving(pid)]
 
 
 def leaving_engine_pids() -> list[int]:
@@ -233,7 +235,7 @@ def scan_winws_processes() -> WinwsProcessScan:
     }
     canonical: dict[str, list[int]] = {}
     foreign: dict[int, str] = {}
-    for pid, process_name in _iter_winws_process_entries():
+    for pid, process_name in _iter_winws_process_entries(_WINWS_NAME_SET | _OTHER_BYPASS_NAMES):
         process_path = _query_process_image_path(pid)
         if not process_path:
             continue
@@ -273,7 +275,7 @@ def alive_winws_pids(pids) -> set[int]:
     wanted = {int(pid) for pid in pids}
     if not wanted:
         return set()
-    return {int(pid) for pid, _name in _iter_winws_process_entries() if int(pid) in wanted}
+    return {int(pid) for pid, _name in _iter_winws_process_entries(_WINWS_NAME_SET | _OTHER_BYPASS_NAMES) if int(pid) in wanted}
 
 
 def is_winws_process_pid_alive(pid: int, expected_name: str = "") -> bool:

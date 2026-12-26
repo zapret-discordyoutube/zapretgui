@@ -98,7 +98,11 @@ class RuntimeFeature:
 
     def configure_notifications(self, *, notify) -> None:
         self.ui_port.configure_notifications(notify=notify)
+        from winws_runtime.runtime.foreign_winws import ForcedClose
+
         self.objects.notify = notify  # предупреждение о чужом winws с кнопкой (observe_foreign_processes)
+        self.objects.close_foreign = ForcedClose(lambda: self.objects.notify)
+        self.objects.start_again = lambda: self.start(skip_conflict_prompt=True)
 
     def configure_installation_repair(self, *, updater_feature) -> None:
         from app.feature_facades.installation_repair import build_installation_repair_port

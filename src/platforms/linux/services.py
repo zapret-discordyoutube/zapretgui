@@ -36,3 +36,9 @@ class LinuxServices:
 
     def start(self, name: str, timeout: float = 10) -> bool:
         return False
+
+    def of_processes(self, pids) -> dict[int, tuple[str, bool]]:
+        return {}  # asked only about another winws beside ours, and that is a Windows matter
+
+    def stop_autostart(self, name: str) -> bool:
+        return False

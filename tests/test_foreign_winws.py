@@ -207,3 +207,92 @@ def test_center_keeps_one_bar_per_slot_and_dismiss_closes_it():
     assert closed == [first, second] and foreign_winws.SLOT not in center._slot_bars
     parent.deleteLater()
     app.processEvents()
+
+
+class _Services:
+    def __init__(self, found, fail=False):
+        self.found, self.fail, self.quiet = found, fail, []
+
+    def of_processes(self, pids):
+        return {pid: self.found[pid] for pid in pids if pid in self.found}
+
+    def stop_autostart(self, name):
+        if self.fail:
+            raise OSError("отказано в доступе")
+        self.quiet.append(name)
+        return True
+
+
+def test_a_copy_that_starts_with_windows_does_not_come_back():
+    # reports 2026-12-26: 562 of 7018 people in two days, for more than half of them the closed copy was there again
+    scan = lambda: SimpleNamespace(foreign_paths=dict(FOREIGN))
+    services = _Services({4520: ("zapret", True)})
+    ok, text, _ = foreign_winws.close([4520], scan=scan, kill=lambda *a, **k: services.quiet == ["zapret"], services=services)
+    assert ok and services.quiet == ["zapret"] and "«zapret»" in text  # before the process is gone: later the service has no number
+    by_hand = _Services({4520: ("zapret", False)})
+    assert "служба" not in foreign_winws.close([4520], scan=scan, kill=lambda *a, **k: True, services=by_hand)[1] and by_hand.quiet == []
+    refused = _Services({4520: ("zapret", True)}, fail=True)
+    assert foreign_winws.close([4520], scan=scan, kill=lambda *a, **k: True, services=refused)[0] is True
+
+
+def _forced(shown, closer):
+    return foreign_winws.ForcedClose(lambda: shown.append, closer=closer, run=lambda work: work())
+
+
+def test_another_bypass_is_switched_off_without_a_question():
+    # owner 2026-12-26: «zapret-discord-youtube нужно выключать принудительно, как и другие обходы, они мешают»
+    from app.feature_facades.runtime_parts import RuntimeObjects
+
+    shown, closed = [], []
+    objects = RuntimeObjects(runtime_service=SimpleNamespace(snapshot=lambda: SimpleNamespace(running=True, phase="running")))
+    objects.notify = shown.append
+    objects.close_foreign = _forced(shown, lambda pids: closed.append(pids) or (True, "Закрыто: x.", []))
+    objects.observe_foreign_processes(FOREIGN)
+    assert closed == [[4520]] and len(shown) == 1
+    assert shown[0]["title"] == "Другой обход выключен" and "zapret-discord-youtube-1.9.9d" in shown[0]["content"]
+
+
+def test_a_copy_somebody_starts_again_and_again_is_left_to_the_person():
+    shown, closed = [], []
+    forced = _forced(shown, lambda pids: closed.append(pids) or (True, "Закрыто.", []))
+    assert [forced({pid: FOREIGN[4520]}, False) for pid in (1, 2, 3, 4)] == [True, True, True, False]
+    assert len(closed) == 3
+
+
+def test_when_it_cannot_be_closed_the_button_is_offered():
+    shown = []
+    assert _forced(shown, lambda pids: (False, "Не удалось закрыть: x.", []))(FOREIGN, False)
+    assert shown[0]["buttons"][0]["kind"] == foreign_winws.ACTION_CLOSE
+
+
+def test_zapret_starts_by_itself_when_the_copy_that_held_the_driver_is_gone():
+    from app.feature_facades.runtime_parts import RuntimeObjects
+
+    state, started = {"phase": "failed"}, []
+    objects = RuntimeObjects(runtime_service=SimpleNamespace(snapshot=lambda: SimpleNamespace(running=False, phase=state["phase"])))
+    objects.notify = lambda payload: None
+    objects.close_foreign = _forced([], lambda pids: (True, "Закрыто.", []))
+    objects.start_again = lambda: started.append(1)
+    objects.observe_foreign_processes(FOREIGN)
+    assert started == []  # still closing: the monitor says when no copy is left
+    objects.observe_foreign_processes({})
+    objects.observe_foreign_processes({})
+    assert started == [1]
+    objects.observe_foreign_processes({4521: FOREIGN[4520]})
+    state["phase"] = "stopped"  # the person pressed stop meanwhile
+    objects.observe_foreign_processes({})
+    assert started == [1]
+
+
+def test_goodbyedpi_is_another_bypass_too(monkeypatch):
+    from winws_runtime.runtime import process_probe
+
+    system = SimpleNamespace(
+        has=lambda cap: True,
+        processes=SimpleNamespace(list_processes=lambda: [(7, "goodbyedpi.exe"), (8, "chrome.exe")], exe_path=lambda pid: r"C:\gdpi\x86_64\goodbyedpi.exe"),
+    )
+    monkeypatch.setattr(process_probe, "current_platform", lambda: system)
+    monkeypatch.setattr(process_probe, "process_is_leaving", lambda pid: False)
+    monkeypatch.setattr(process_probe, "get_expected_winws_paths", dict)
+    assert list(process_probe.scan_winws_processes().foreign_paths) == [7] and process_probe.alive_winws_pids([7, 8]) == {7}
+    assert "GoodbyeDPI" in foreign_winws.notification_for({7: r"c:\gdpi\x86_64\goodbyedpi.exe"})["content"]
