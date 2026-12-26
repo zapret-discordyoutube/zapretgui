@@ -173,17 +173,40 @@ def format_release_date(published_at: str, language: str) -> str:
     return f"{day} {_MONTHS_RU[month - 1]} {year}"
 
 
+def _table_html(lines: list[str], accent_hex: str) -> str:
+    """Таблица «| a | b |» с чертой «|---|---|» под шапкой. Без черты это обычные строки: вертикальные линии ставят и в тексте."""
+    import html
+    import re
+
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in lines]
+    if len(rows) < 2 or not all(re.fullmatch(r":?-+:?", cell) for cell in rows[1]):
+        return "".join(f"<p style='margin: 2px 0 4px 0;'>{_inline_html(html.escape(line), accent_hex)}</p>" for line in lines)
+
+    def row(cells: list[str], tag: str) -> str:
+        return "<tr>" + "".join(f"<{tag} align='left'>{_inline_html(html.escape(cell), accent_hex)}</{tag}>" for cell in cells) + "</tr>"
+
+    body = "".join(row(cells, "td") for cells in rows[2:])
+    return (
+        "<table border='1' cellspacing='0' cellpadding='5' style='margin: 4px 0 8px 0; border-collapse: collapse; "
+        f"border-color: rgba(128, 128, 128, 0.5);'>{row(rows[0], 'th')}{body}</table>"
+    )
+
+
 def release_notes_body_html(notes: str, *, accent_hex: str) -> str:
-    """Текст одного выпуска: строки «- …» / «• …» — список, «# …» — подзаголовок, между ``` — код как есть."""
+    """Текст одного выпуска: строки «- …» / «• …» — список, «# …» — подзаголовок, «| … |» — таблица, между ``` — код как есть."""
     import html
 
     blocks: list[str] = []
     items: list[str] = []
+    table: list[str] = []
 
     def flush_items() -> None:
         if items:
             blocks.append("<ul style='margin: 2px 0 6px 0;'>" + "".join(items) + "</ul>")
             items.clear()
+        if table:
+            blocks.append(_table_html(table, accent_hex))
+            table.clear()
 
     code: list[str] | None = None
 
@@ -211,6 +234,13 @@ def release_notes_body_html(notes: str, *, accent_hex: str) -> str:
         if not line:
             flush_items()
             continue
+        if len(line) > 1 and line.startswith("|") and line.endswith("|"):
+            if items:
+                flush_items()
+            table.append(line)
+            continue
+        if table:
+            flush_items()
         bullet = None
         for marker in ("- ", "* ", "• ", "— ", "– "):
             if line.startswith(marker):

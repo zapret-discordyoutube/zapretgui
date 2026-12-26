@@ -486,6 +486,20 @@ def test_release_notes_show_a_block_of_commands_as_typed() -> None:
     assert "status</pre>" in release_notes_body_html("```\nstatus", accent_hex="#000")  # a block left open is still shown
 
 
+def test_release_notes_show_a_table() -> None:
+    """22.0.1.127: the window printed the table of the article as «|---|---|---|»."""
+    from updater.ui.plans import release_notes_body_html
+
+    text = "Замер:\n\n| | 22.0.1.125 | 22.0.1.127 |\n|---|---|---|\n| Обычная **задержка** | 7 мс | <1 мс |\n\nДальше | текст\n"
+    html = release_notes_body_html(text, accent_hex="#000")
+    assert "|---" not in html and html.count("<table") == 1 and html.count("<tr>") == 2
+    assert "<th align='left'>22.0.1.125</th>" in html and "<td align='left'>Обычная <b>задержка</b></td>" in html
+    assert "<td align='left'>&lt;1 мс</td>" in html
+    assert "Дальше | текст</p>" in html  # a line in the text is not a table
+    assert "<table" not in release_notes_body_html("|x|\nтекст", accent_hex="#000")
+    assert "<table" in release_notes_body_html("- пункт\n| a | b |\n|:--|--:|\n| 1 | 2 |\n- пункт", accent_hex="#000")
+
+
 def test_release_notes_markup_does_not_leak_into_code_or_let_html_through() -> None:
     from updater.ui.plans import release_notes_body_html
 
