@@ -388,7 +388,10 @@ class UiFreezeWatchdog(QObject):
         outside = short in pause_facts.OUTSIDE_CAUSES
         self._log(f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: {why}.{tail}", "INFO" if outside else "⚠ WARNING")
         held = short == pause_facts.HELD_FROM_OUTSIDE
-        pause_facts.note_event("pause", short, gap, antivirus=pause_facts.antivirus_name() if held else "")
+        antivirus = pause_facts.antivirus_name() if held else ""
+        pause_facts.note_event("pause", short, gap, antivirus=antivirus)
+        if held:
+            pause_facts.tell_held(antivirus, gap)
         # кто придержал программу снаружи, ещё не известно: журналы таких остановок нужны
         if gap >= FREEZE_REPORT_S and (held or not outside):
             self._request_upload(gap, ["вся программа стояла", short])

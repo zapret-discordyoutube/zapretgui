@@ -12,6 +12,24 @@ class _StartupChecksBridge(QObject):
     finished = pyqtSignal(dict)
 
 
+def _tell_about_kaspersky_stops(startup_host, notify_many) -> None:
+    """Сторож окна увидел, что программу остановили снаружи: у кого Kaspersky, тому один раз за запуск — что с этим делать."""
+    from log import pause_facts
+    from startup.kaspersky import build_kaspersky_stop_notification
+
+    told: list[bool] = []
+
+    def _held(antivirus: str, seconds: float) -> None:  # зовётся из потока сторожа: уведомления безопасны из любого
+        if antivirus != pause_facts.KASPERSKY or told or not is_startup_host_alive(startup_host):
+            return
+        told.append(True)
+        notice = build_kaspersky_stop_notification(seconds)
+        if notice is not None:
+            notify_many([notice])
+
+    pause_facts.on_held(_held)
+
+
 def install_startup_checks(
     startup_host,
     *,
@@ -39,6 +57,7 @@ def install_startup_checks(
             log(f"Ошибка при обработке результатов проверок: {exc}", "❌ ERROR")
 
     startup_bridge.finished.connect(_on_startup_checks_finished)
+    _tell_about_kaspersky_stops(startup_host, notify_many)
 
     def _startup_checks_worker() -> None:
         try:

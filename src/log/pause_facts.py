@@ -35,6 +35,7 @@ PAGES_PER_READ = 64
 _FRAMES_SHOWN = 3
 _FRAMES_RE = re.compile(r'^\s+File "', re.MULTILINE)
 HELD_FROM_OUTSIDE = "программу придержали снаружи"
+KASPERSKY = "Kaspersky"
 # 22.0.1.108, 2026-12-25: 0.0 с процессора и 12–148 обращений за памятью за 4–5 с остановки, у всех в фоне, без нажатий
 IDLE_CPU_SHARE = 0.05
 IDLE_FAULTS_PER_S = 100
@@ -228,6 +229,26 @@ def antivirus_name() -> str:
         return ""
 
 
+_held_listener = None
+_held_early: tuple[str, float] | None = None  # остановка при запуске: сказать о ней было ещё некому
+
+
+def on_held(listener) -> None:
+    """Кому говорить об остановках снаружи: listener(антивирус, секунд). О самой долгой, что уже была, говорится сразу."""
+    global _held_listener, _held_early
+    _held_listener, early, _held_early = listener, _held_early, None
+    if early is not None and listener is not None:
+        listener(*early)
+
+
+def tell_held(antivirus: str, seconds: float) -> None:
+    global _held_early
+    if _held_listener is not None:
+        _held_listener(antivirus, seconds)
+    elif _held_early is None or seconds > _held_early[1]:
+        _held_early = (antivirus, seconds)
+
+
 def _antivirus_words() -> str:
     name = antivirus_name()
     return f"; антивирус: {name}" if name else ""
@@ -281,6 +302,9 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
         short = HELD_FROM_OUTSIDE
         why = ("программа в это время ничего не делала, диск и процессор были свободны: скорее всего, её придержали Windows, "
                f"антивирус или защита игры{_antivirus_words()}")
+    elif not measured_why[0] and used < gap * 0.35 and antivirus_name() == KASPERSKY:
+        # 25–26.12.2026: необъяснимые остановки у 20 из 147 людей с Kaspersky и у 13 из 1741 с одним Defender
+        short, why = HELD_FROM_OUTSIDE, "диск и процессор были свободны; скорее всего, программу проверял Kaspersky"
     else:
         short, why = measured_why
         short, why = short or "причина не видна", f"остановка короткая, снимка потоков нет{', но ' + why if why else ''}"
@@ -318,5 +342,5 @@ def outside_cause(seconds: float, before: Reading | None, after: Reading | None)
     return _measured(busy, faults, _disk(before, after)[1], after.memory_percent, *_disk_work(before, after))[0]
 
 
-__all__ = ["HELD_FROM_OUTSIDE", "OUTSIDE_CAUSES", "Reading", "antivirus_name", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
+__all__ = ["HELD_FROM_OUTSIDE", "KASPERSKY", "OUTSIDE_CAUSES", "Reading", "antivirus_name", "on_held", "tell_held", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
            "read", "thread_lines", "verdict"]

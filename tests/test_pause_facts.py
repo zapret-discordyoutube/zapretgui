@@ -144,6 +144,45 @@ def test_a_short_stop_is_explained_by_the_measurements_too():
     assert pause_facts.verdict(5.0, before, R(11.0, 180.0, 500.0, 50, 1100), "")[0] == "причина не видна"
 
 
+def test_an_unexplained_stop_with_kaspersky_is_named(monkeypatch):
+    # 25–26.12.2026: 13.6 % of the people with Kaspersky had such stops, 0.7 % of those with Defender alone
+    R = pause_facts.Reading
+    before, after = R(10.0, 100.0, 400.0, 70, 1000, 50.0, 40.0, 100, 0.0), R(10.3, 180.0, 500.0, 50, 48000, 60.0, 59.9, 110, 0.0)
+    monkeypatch.setattr(pause_facts, "antivirus_name", lambda: "Windows Defender")
+    assert pause_facts.verdict(4.5, before, after, "")[0] == "причина не видна"
+    monkeypatch.setattr(pause_facts, "antivirus_name", lambda: "Kaspersky")
+    short, why = pause_facts.verdict(4.5, before, after, "")
+    assert short == pause_facts.HELD_FROM_OUTSIDE and "Kaspersky" in why
+    busy = R(14.0, 180.0, 500.0, 50, 48000, 60.0, 59.9, 110, 0.0)
+    assert pause_facts.verdict(4.5, before, busy, "")[0] == "причина не видна"  # the program worked itself
+
+
+def test_the_person_is_told_once_what_to_do_about_kaspersky(monkeypatch):
+    from types import SimpleNamespace
+
+    from main.post_startup_checks import _tell_about_kaspersky_stops
+    from startup import kaspersky
+
+    disabled, shown = [False], []
+    monkeypatch.setattr(kaspersky, "_check_kaspersky_warning_disabled", lambda: disabled[0])
+    pause_facts.on_held(None)
+    pause_facts.tell_held("Kaspersky", 5.2)  # at the start, before there is anybody to tell
+    pause_facts.tell_held("Kaspersky", 9.4)
+    host = SimpleNamespace(is_alive=lambda: True)
+    try:
+        _tell_about_kaspersky_stops(host, shown.extend)
+        pause_facts.tell_held("Kaspersky", 12.0)
+        assert len(shown) == 1 and "на 9 с" in shown[0]["title"] and "Zapret.exe" in shown[0]["content"]
+        shown.clear()
+        _tell_about_kaspersky_stops(host, shown.extend)
+        pause_facts.tell_held("Windows Defender", 6.0)
+        disabled[0] = True
+        pause_facts.tell_held("Kaspersky", 6.0)
+        assert shown == []
+    finally:
+        pause_facts.on_held(None)
+
+
 def test_a_starved_program_is_not_blamed_for_its_threads():
     # 22.0.1.108: 15,3 с при занятом на 100 % компьютере и 0.0 с у программы, а журнал винил «один поток»
     R = pause_facts.Reading

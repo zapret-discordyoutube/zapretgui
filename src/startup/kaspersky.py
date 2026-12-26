@@ -61,21 +61,42 @@ def build_kaspersky_notification() -> dict | None:
     if _check_kaspersky_warning_disabled():
         return None
 
+    return _notification(
+        "Обнаружен Kaspersky",
+        "Обнаружен антивирус Kaspersky.\n"
+        "Чтобы Zapret работал стабильнее, лучше добавить программу в исключения.\n"
+        "{paths}"
+        "Без исключения антивирус может мешать запуску и работе программы.",
+        queue="startup",
+        duration=20000,
+    )
+
+
+def build_kaspersky_stop_notification(seconds: float) -> dict | None:
+    """Программа только что стояла целиком при свободных диске и процессоре, а на компьютере Kaspersky (log.pause_facts)."""
+    if _check_kaspersky_warning_disabled():
+        return None
+    return _notification(
+        f"Программа замерла на {max(1, round(seconds))} с",
+        "Диск и процессор были свободны, так что её, скорее всего, остановил для проверки Kaspersky. Обход при этом работает.\n"
+        "Чтобы это не повторялось, добавьте Zapret в исключения и доверенные программы Kaspersky:\n"
+        "{paths}",
+        queue="immediate",
+        duration=-1,
+    )
+
+
+def _notification(title: str, content: str, *, queue: str, duration: int) -> dict:
     exe_path, base_dir = _resolve_kaspersky_paths()
     return advisory_notification(
         level="warning",
-        title="Обнаружен Kaspersky",
-        content=(
-            "Обнаружен антивирус Kaspersky.\n"
-            "Чтобы Zapret работал стабильнее, лучше добавить программу в исключения.\n"
-            f"Папка: {base_dir}\n"
-            f"Файл: {exe_path}\n"
-            "Без исключения антивирус может мешать запуску и работе программы."
-        ),
+        title=title,
+        content=content.replace("{paths}", f"Папка: {base_dir}\nФайл: {exe_path}\n").strip(),
         source="startup.kaspersky",
-        queue="startup",
-        duration=20000,
+        queue=queue,
+        duration=duration,
         dedupe_key="startup.kaspersky",
+        slot="startup.kaspersky",
         buttons=[
             notification_action(
                 "copy_text",
