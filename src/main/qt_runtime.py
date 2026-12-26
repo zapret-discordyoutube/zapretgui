@@ -255,6 +255,9 @@ def ensure_qt_runtime() -> QApplication:
     if _QT_RUNTIME_READY:
         return app
 
+    from platforms import current as current_platform
+
+    current_platform().desktop.prepare_first_window()
     t_hooks = _time.perf_counter()
     preload_darkdetect_without_wmi()
     t_fluent_translator = _time.perf_counter()

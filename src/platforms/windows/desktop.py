@@ -37,6 +37,18 @@ class WindowsDesktop:
         # Explorer does not pass OLE drag-and-drop into an elevated window: only WM_DROPFILES works.
         return False
 
+    def prepare_first_window(self) -> None:
+        from log.log import log
+
+        try:
+            from platforms.windows.qt_gpu_probe import skip_qt_gpu_probe
+
+            refused = skip_qt_gpu_probe()
+        except Exception as exc:
+            refused = f"{type(exc).__name__}: {exc}"
+        log(f"Qt спросит видеокарту при создании окна: {refused}" if refused else
+            "Qt не спрашивает видеокарту при создании окна", "INFO")
+
     def bind_window(self, window) -> bool:
         from platforms.windows.file_drop import enable_windows_file_drop
         from platforms.windows.screen_presence import register_screen_presence_notifications

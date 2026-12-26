@@ -282,6 +282,9 @@ class Desktop(Protocol):
     def uses_qt_file_drop(self) -> bool:
         """True when Qt's own drag-and-drop receives files (False: the system hands them over in a native message)."""
 
+    def prepare_first_window(self) -> None:
+        """Once, after QApplication and before the first window: takes away what Qt does there for nothing."""
+
     def bind_window(self, window) -> bool:
         """Binds the window's native handle to system notifications (file drops, locked screen, display off).
 

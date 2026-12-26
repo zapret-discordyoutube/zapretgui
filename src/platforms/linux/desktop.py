@@ -11,6 +11,9 @@ class LinuxDesktop:
     def uses_qt_file_drop(self) -> bool:
         return True
 
+    def prepare_first_window(self) -> None:
+        return None
+
     def bind_window(self, window) -> bool:
         return False
 
