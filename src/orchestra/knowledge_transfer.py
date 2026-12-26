@@ -22,11 +22,13 @@ import hmac
 import json
 import os
 import secrets
+import sqlite3
 import time
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from log.log import log
+from orchestra import knowledge_copy
 from orchestra.native_store import OrchestraStore
 
 SCHEMA = 1
@@ -81,6 +83,7 @@ class Received:
     locks: int          # поставлено закреплений
     same_network: bool
     restarted: bool = False
+    copied: bool = False  # прежние знания сохранены, их можно вернуть (orchestra.knowledge_copy)
 
     @property
     def text(self) -> str:
@@ -92,6 +95,8 @@ class Received:
         text = ", ".join(parts) + "."
         if not self.same_network:
             text += " Провайдер другой, поэтому стратегии перенесены как советы: оркестратор попробует их первыми и сам закрепит те, что подойдут."
+        if self.copied:
+            text += " Прежние знания сохранены: их вернёт кнопка «Вернуть прежние»."
         return text
 
 
@@ -387,7 +392,17 @@ def receive(code_text: str, apply, *, link=None) -> Received:
     try:
         package, same = fetch(code_text, link=link)
         box: list[Received] = []
-        restarted = bool(apply(lambda store: box.append(merge(store, package, same_network=same))))
+
+        def change(store: OrchestraStore) -> None:
+            try:
+                saved = knowledge_copy.save(store, knowledge_copy.RECEIVE)
+            except (OSError, sqlite3.Error) as error:  # без копии чужое не принимается: вернуться было бы не к чему
+                log(f"Передача знаний: прежние знания не сохранились в копию, чужие не приняты: {error}", "WARNING")
+                return
+            got = merge(store, package, same_network=same)
+            box.append(replace(got, copied=saved))
+
+        restarted = bool(apply(change))
         if not box:
             raise TransferError("server", "запись в базу не дошла")
     except TransferError as error:

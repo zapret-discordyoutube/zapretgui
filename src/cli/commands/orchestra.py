@@ -89,6 +89,7 @@ def _settings_text(row) -> str:
     return "\n".join((
         f"Закреплять после удач: {row.lock_successes}, снимать после неудач: {row.unlock_fails}",
         f"Подробный журнал: {'включён' if row.debug_log else 'выключен'}",
+        *((f"Копия прежних знаний: {row.knowledge_copy.text}",) if row.knowledge_copy else ()),
         "Программы: " + (programs + ", ".join(row.programs) if programs else "для всех"),
         "Без обхода, добавили вы: " + (", ".join(row.whitelist_user) or "ничего"),
         "Без обхода всегда: " + ", ".join(row.whitelist_system),
@@ -161,6 +162,7 @@ BY_METHOD = {
     "clear_learned": "orchestra clear-learned", "clear_bans": "orchestra clear-bans", "whitelist_add": "orchestra skip add",
     "whitelist_remove": "orchestra skip remove", "set_rules": "orchestra rules", "set_programs": "orchestra programs",
     "set_debug_log": "orchestra debug", "set_heavy_direct": "orchestra heavy-direct", "send_knowledge": "orchestra send-knowledge", "receive_knowledge": "orchestra receive-knowledge",
+    "bring_back_knowledge": "orchestra bring-back-knowledge",
     "delete_log": "orchestra delete-log", "clear_logs": "orchestra clear-logs",
     "open_logs_folder": "orchestra open-logs",
 }
@@ -234,4 +236,5 @@ COMMANDS = (
     _command("clear-logs", "удалить все журналы оркестратора", _act("clear_logs", "", 0, "Журналы удалены."), changes=True),
     _command("send-knowledge", "передать найденное на другой компьютер: выдаёт код", _transfer("send_knowledge", "", lambda sent: f"Код для другого компьютера: {sent.code}. Сайтов: {sent.sites}, код действует {sent.seconds_left // 60} мин."), changes=True),
     _command("receive-knowledge", "принять найденное на другом компьютере", _transfer("receive_knowledge", "<код>", lambda got: f"Принято сайтов: {got.sites}, новых: {got.added}."), usage="<код>", changes=True),
+    _command("bring-back-knowledge", "вернуть знания, какими они были до приёма чужих или до сброса", _act("bring_back_knowledge", "", 0, "Прежние знания возвращены."), changes=True),
 )

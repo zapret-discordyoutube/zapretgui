@@ -143,7 +143,7 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
 
         self._build_transfer()
 
-        card, box = _card(self, self._t("page.orchestra_settings.section.learning", "Обучение"), "Забыть всё, что оркестратор выучил, и все закрепления. Запреты и белый список останутся.", icon=FluentIcon.BROOM)
+        card, box = _card(self, self._t("page.orchestra_settings.section.learning", "Обучение"), "Забыть всё, что оркестратор выучил, и все закрепления. Запреты и белый список останутся, а прежние знания сохранятся в копии.", icon=FluentIcon.BROOM)
         row = QHBoxLayout()
         self.reset_btn = PushButton(FluentIcon.SYNC, "Сбросить обучение", card)
         self.reset_btn.clicked.connect(self._reset_learning)
@@ -192,6 +192,17 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         self.receive_knowledge_btn.clicked.connect(self._receive_knowledge)
         row.addWidget(self.receive_knowledge_btn)
         box.addLayout(row)
+        # прежние знания: копия делается сама перед приёмом чужих и перед сбросом (orchestra.knowledge_copy)
+        row = QHBoxLayout()
+        self.copy_label = BodyLabel("", card)
+        self.copy_label.setWordWrap(True)
+        row.addWidget(self.copy_label, 1)
+        self.bring_back_btn = PushButton(FluentIcon.HISTORY, "Вернуть прежние", card)
+        self.bring_back_btn.clicked.connect(self._bring_back_knowledge)
+        row.addWidget(self.bring_back_btn)
+        box.addLayout(row)
+        self._show_copy(None)
+        set_control_accessibility(self.bring_back_btn, name="Вернуть прежние знания оркестратора")
         set_control_accessibility(self.send_knowledge_btn, name="Создать код для передачи знаний оркестратора")
         set_control_accessibility(self.code_edit, name="Код передачи знаний с другого устройства")
         set_control_accessibility(self.receive_knowledge_btn, name="Принять знания оркестратора по коду")
@@ -346,6 +357,7 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
             self.direct_switch.setChecked(settings.heavy_direct)
             self._program_modes.get(settings.programs_mode, self._program_modes["off"]).setChecked(True)
             self.programs_edit.setPlainText("\n".join(settings.programs))
+            self._show_copy(settings.knowledge_copy)
         finally:
             self._loading = False
 
@@ -440,8 +452,22 @@ class OrchestraSettingsPage(ControlPageWindowsFeatureMixin, BasePage):
         InfoBar.success("Знания приняты", got.text + (" Оркестратор перезапущен." if got.restarted else ""), parent=self.window(), duration=8000)
         self._reload()
 
+    def _show_copy(self, copy) -> None:
+        self._copy = copy
+        self.copy_label.setText(f"Прежние знания сохранены: {copy.text}" if copy else "")
+        self.copy_label.setVisible(copy is not None)
+        self.bring_back_btn.setVisible(copy is not None)
+
+    def _bring_back_knowledge(self) -> None:
+        if self._copy is None or not self._confirm(
+            "Вернуть прежние знания?",
+            f"Оркестратор снова будет знать то, что знал в этот момент: {self._copy.text}. Всё, что он выучил после этого, забудется.",
+        ):
+            return
+        self._action_bg.run(self._service().bring_back_knowledge, self._done("Прежние знания возвращены."), self._failed)
+
     def _reset_learning(self) -> None:
-        if not self._confirm("Сбросить обучение?", "Оркестратор забудет, какие стратегии работают, и снимет все закрепления. Запреты и белый список останутся."):
+        if not self._confirm("Сбросить обучение?", "Оркестратор забудет, какие стратегии работают, и снимет все закрепления. Запреты и белый список останутся. Прежние знания сохранятся в копии, их можно будет вернуть."):
             return
         service = self._service()
         self._action_bg.run(service.clear_learned, self._done("Обучение сброшено"), self._failed)

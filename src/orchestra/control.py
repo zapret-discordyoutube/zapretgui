@@ -81,11 +81,13 @@ class Settings:
     programs_mode: str = "off"
     programs: list[str] = field(default_factory=list)
     heavy_direct: bool = True
+    knowledge_copy: object = None  # orchestra.knowledge_copy.KnowledgeCopy или None
 
 
 _ACTIONS = {
     "pin": "закрепил стратегию", "unpin": "снял закрепление", "ban": "запретил стратегию", "unban": "снял запрет",
     "forget": "забыл сайт", "reset": "сбросил обучение", "clear_bans": "снял все запреты",
+    "bring_back": "вернул прежние знания",
 }
 
 
@@ -97,6 +99,19 @@ def _note_action(name: str) -> None:
 
     log(f"Оркестратор: человек {_ACTIONS[name]}, движок применит это после перезапуска", "INFO")
     submit_feature("orchestra", "action", name)
+
+
+def _forget_all(store) -> None:
+    import sqlite3
+
+    from log.log import log
+    from orchestra import knowledge_copy
+
+    try:
+        knowledge_copy.save(store, knowledge_copy.RESET)
+    except (OSError, sqlite3.Error) as error:  # человек просил сбросить: сбрасываем и без копии
+        log(f"Знания оркестратора перед сбросом не сохранились в копию: {error}", "WARNING")
+    store.clear_learned()
 
 
 class OrchestraService:
@@ -156,6 +171,7 @@ class OrchestraService:
         return list(self.runner.pool_strategies(pool))
 
     def settings(self) -> Settings:
+        from orchestra import knowledge_copy
         from orchestra.orchestra_runner import DEFAULT_WHITELIST_DOMAINS
         from settings.store import (
             get_orchestra_heavy_direct,
@@ -177,6 +193,7 @@ class OrchestraService:
             programs_mode=str(values.get("programs_mode") or "off"),
             programs=list(values.get("programs") or []),
             heavy_direct=bool(get_orchestra_heavy_direct()),
+            knowledge_copy=knowledge_copy.last(self.runner.store),
         )
 
     # ---- сети российских сервисов (страница «Белый список») -----------------------------------
@@ -249,7 +266,7 @@ class OrchestraService:
 
     def clear_learned(self) -> bool:
         _note_action("reset")
-        return self._apply(lambda store: store.clear_learned())
+        return self._apply(_forget_all)
 
     # ---- передача знаний на другое устройство (orchestra.knowledge_transfer) ----------------------
     def send_knowledge(self):
@@ -262,6 +279,15 @@ class OrchestraService:
         from orchestra.knowledge_transfer import receive
 
         return receive(code, self._apply)
+
+    def bring_back_knowledge(self) -> bool:
+        """Знания такие, какими были до приёма чужих или до сброса (orchestra.knowledge_copy)."""
+        from orchestra import knowledge_copy
+
+        if knowledge_copy.last(self.runner.store) is None:
+            raise ValueError("Копии прежних знаний нет")
+        _note_action("bring_back")
+        return self._apply(knowledge_copy.bring_back)
 
     def clear_bans(self) -> bool:
         _note_action("clear_bans")
