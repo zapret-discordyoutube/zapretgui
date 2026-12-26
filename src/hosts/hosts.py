@@ -785,6 +785,13 @@ class HostsManager:
         log("Hosts при запуске: устаревшие адреса в блоке ZapretGUI заменены по свежему каталогу", "INFO")
         return True, reason
 
+    def drop_address_rows(self, address: str) -> bool:
+        """Убирает из блока ZapretGUI строки одного адреса, остальные строки блока остаются. True — файл переписан."""
+        key = str(address or "").strip().casefold()
+        rows = _iter_managed_hosts_block_rows((safe_read_hosts_file() or "").splitlines(keepends=True))
+        left = [(domain, ip) for domain, ip in rows if str(ip).strip().casefold() != key]
+        return len(left) < len(rows) and bool(self.apply_domain_ip_rows(left, keep_block=True))
+
     def apply_domain_ip_map(self, domain_ip_map: dict[str, str]) -> bool:
         """Применяет домены в hosts из словаря {domain: ip}."""
         rows: list[tuple[str, str]] = []

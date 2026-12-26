@@ -104,6 +104,8 @@ def test_nothing_changes_while_it_answers_or_windows_resolves_or_there_is_no_int
     assert world.watch.step() == spare.WATCH_S
     world.zapret_alive, world.resolves = False, True  # программе сеть закрыл брандмауэр, а у человека всё открывается
     assert world.watch.step() == spare.WATCH_S
+    assert world.watch.step() == spare.WATCH_S
+    assert [item for item in world.features if item[0] == "spare"] == [("spare", "not_needed", "")]  # сказано один раз
     world.resolves, world.internet = False, False
     assert world.watch.step() == spare.BUSY_S
     assert world.applied == [] and world.events == []

@@ -111,7 +111,8 @@ def encrypted_dns(mode: str, server: str, *, success: bool, no_server: bool = Fa
 
 
 def dns_spare(result: str, server: str, *, seconds: float = 0.0) -> None:
-    """Запасной DNS вместо молчащего Zapret DNS (dns.spare): «on», «back» (ms — сколько он простоял) или «failed»."""
+    """Запасной DNS вместо молчащего Zapret DNS (dns.spare): «on», «back» (ms — сколько он простоял), «failed» или
+    «not_needed» — сервер молчит, а Windows имена разбирает сама (второй DNS: роутер по IPv6, другой адаптер)."""
     _submit("dns", "spare", result, ms=max(0.0, seconds) * 1000, server=str(server)[:40])
 
 

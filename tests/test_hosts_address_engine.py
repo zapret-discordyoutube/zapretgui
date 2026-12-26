@@ -950,6 +950,7 @@ class UnreachableSignalTests(unittest.TestCase):
              patch("hosts.hosts._build_service_selection_rows", side_effect=lambda sel: (rows[next(iter(sel))], True)), \
              patch.object(commands, "check_addresses", side_effect=lambda **kw: calls.append(kw)), \
              patch.object(commands, "refresh_applied_selection") as refresh, \
+             patch.object(commands, "names_on_address", return_value=[]), \
              patch("utils.probe_gate.user_run_active", return_value=False):
             self.assertTrue(commands.recheck_after_unreachable("103.137.248.145"))
             self.assertEqual(calls, [{"why": Why.SIGNAL, "recheck": {"Twitch"}, "accused": {"103.137.248.145"}}])
@@ -957,6 +958,31 @@ class UnreachableSignalTests(unittest.TestCase):
             self.assertFalse(commands.recheck_after_unreachable("9.9.9.9"))
             # the address stands in the file though the choice does not write it any more: the block is put in order
             self.assertEqual((len(calls), refresh.call_count), (1, 2))
+
+
+    def test_a_dead_row_of_an_unsaved_choice_leaves_the_block_and_a_living_one_stays(self) -> None:
+        """26.12.2026: a block written by an old version, no saved choice: the check at the start leaves such a block
+        alone, and one person had a dead relay in hosts for 32 hours."""
+        from hosts import commands
+
+        for verdict, internet, left in ((DEAD, True, False), (DEAD, False, True), (UNKNOWN, True, True)):
+            text = {"now": self.HOSTS}
+            with patch.object(commands, "load_user_selection", return_value={}), \
+                 patch("hosts.proxy_domains.has_saved_user_hosts_selection", return_value=False), \
+                 patch("hosts.hosts.safe_read_hosts_file", side_effect=lambda: text["now"]), \
+                 patch("hosts.hosts.safe_write_hosts_file", side_effect=lambda new: text.update(now=new) or True), \
+                 patch("hosts.hosts.HostsManager.is_hosts_file_accessible", return_value=True), \
+                 patch("hosts.hosts.is_ipv6_available", return_value=False), \
+                 patch("hosts.address_probe.check_address", return_value=Probe(verdict)), \
+                 patch("hosts.relay_check.internet_reachable", return_value=internet), \
+                 patch("utils.probe_gate.user_run_active", return_value=False), \
+                 patch("reports.features.hosts_stale_row") as told:
+                self.assertFalse(commands.recheck_after_unreachable("103.137.248.145"))
+            self.assertEqual("103.137.248.145" in text["now"], left)
+            self.assertIn("91.132.224.167 gql.twitch.tv", text["now"])
+            self.assertIn("1.2.3.4 other.example", text["now"])
+            self.assertIn("127.0.0.1 localhost", text["now"])
+            self.assertEqual(told.call_args.kwargs["removed"], not left)
 
 
 class CommandTests(unittest.TestCase):

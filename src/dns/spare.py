@@ -250,6 +250,9 @@ class SpareWatch:
                 if not self._told_resolves:
                     self._told_resolves = True
                     log("Zapret DNS не ответил программе, но Windows имена разбирает: DNS не меняется", "INFO")
+                    from reports import features
+
+                    features.dns_spare("not_needed", "")
                 return WATCH_S
             if not self._internet():
                 return BUSY_S

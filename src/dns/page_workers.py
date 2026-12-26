@@ -188,6 +188,9 @@ class DnsCustomServerWorker(QThread):
 
 
 class DnsApplyWorker(QThread):
+    # Ждёт ответов сервера и движка до минуты; сама запись DNS идёт под unbroken, а поднятый зря движок уберёт repair.
+    EXIT_MAY_CUT = True
+
     """Применяет DNS и перечитывает адаптеры: completed(request_id, {"plan", "state"})."""
 
     completed = pyqtSignal(int, object)

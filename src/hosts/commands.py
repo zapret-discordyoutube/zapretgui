@@ -447,6 +447,18 @@ def names_on_address(address: str) -> list[str]:
     return list(dict.fromkeys(str(domain) for domain, ip in rows if str(ip).strip().casefold() == key))
 
 
+def _drop_dead_rows(address: str) -> bool:
+    """Убирает из блока ZapretGUI строки с адресом, если он не отвечает и пробе, а интернет есть. True — убраны."""
+    from hosts.address_probe import DEAD, check_address
+    from hosts.relay_check import internet_reachable
+
+    names = names_on_address(address)
+    if not names or check_address(address, names[0]).verdict != DEAD or not internet_reachable():
+        return False
+    with _WRITE_LOCK:
+        return create_hosts_manager().drop_address_rows(address)
+
+
 def recheck_after_unreachable(address: str) -> bool:
     """Оркестратор увидел, что адрес из hosts не принимает соединение: это сигнал беды (utils.probe_gate,
     Why.SIGNAL) для сервисов, чьи строки ведут на него. Их адреса проверяются сразу, не дожидаясь плановой
@@ -469,8 +481,14 @@ def recheck_after_unreachable(address: str) -> bool:
     if not services:
         # в файле адрес есть, а по нынешнему выбору его быть не должно: строка осталась от прежнего выбора или адреса
         result = refresh_applied_selection()
-        log(f"Hosts: адрес {key} остался в файле от прежнего выбора: {'убран' if result.changed else 'не убран'} ({result.message})", "INFO")
-        features.hosts_stale_row(removed=bool(result.changed), reason=str(result.message or ""))
+        removed, reason = bool(result.changed), str(result.message or "")
+        if not removed:
+            # Сверка такую строку не трогает (выбор не сохранён: блок написала старая версия), и мёртвый адрес ломал сайт
+            # часами (отчёты 25–26.12.2026: 32 часа у одного человека). Убирается только он и только после пробы.
+            removed = _drop_dead_rows(key)
+            reason = f"{reason}; {'адрес мёртв' if removed else 'проба мёртвым его не признала'}"
+        log(f"Hosts: адрес {key} остался в файле от прежнего выбора: {'убран' if removed else 'не убран'} ({reason})", "INFO")
+        features.hosts_stale_row(removed=removed, reason=reason)
         return False
     check_addresses(why=Why.SIGNAL, recheck=set(services), accused={key})
     refresh_applied_selection()
