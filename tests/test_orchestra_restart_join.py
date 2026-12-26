@@ -129,7 +129,7 @@ def _stuck_engine(monkeypatch, *, left):
     runner.handoff = False
     runner.current_log_id = None
     runner.is_running = lambda: runner.running_process is not None
-    for name in ("_stop_readers", "_apply_pending_changes", "_save_site_apps"):
+    for name in ("_stop_readers", "_apply_pending_changes", "_save_site_apps", "_release_session_log"):
         setattr(runner, name, lambda: None)
     monkeypatch.setattr(module, "stop_process", lambda process, timeout: False)
     monkeypatch.setattr(module, "process_is_leaving", lambda pid: True)
