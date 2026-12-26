@@ -77,6 +77,7 @@ def running_qt_threads() -> list[QThread]:
     их объекты созданы не из Python, и ждать их бессмысленно.
     """
     threads: list[QThread] = []
+    gc.unfreeze()  # созданное при запуске заморожено (main.gui_garbage), и gc.get_objects() его не показывает
     for candidate in gc.get_objects():
         if not isinstance(candidate, QThread):
             continue
@@ -141,13 +142,16 @@ def finish_process(exit_code: int, *, timeout_ms: int = THREAD_DRAIN_TIMEOUT_MS)
     elif waited > 0.05:
         log(f"Выход дождался изменения системы: {waited:.1f} с", "INFO")
     try:
-        names = [describe_thread(thread) for thread in stop_running_qt_threads(timeout_ms)]
-        names += [thread.name for thread in wait_for_python_threads(timeout_ms)]
+        qt_left = stop_running_qt_threads(timeout_ms)
+        left = wait_for_python_threads(timeout_ms)
+        names = [describe_thread(thread) for thread in qt_left] + [thread.name for thread in left]
+        # поток, который только ждёт ответа сети, можно оборвать: систему он меняет под unbroken, а это уже закончено
+        trouble = bool(left) or any(getattr(type(thread), "EXIT_MAY_CUT", False) is not True for thread in qt_left)
     except Exception as exc:
         log(f"Не удалось дождаться фоновых потоков при выходе: {exc}", "WARNING")
-        names = []
+        names, trouble = [], False
     if names:
-        log(f"При выходе не остановились фоновые потоки: {', '.join(sorted(names))}", "WARNING")
+        log(f"При выходе не остановились фоновые потоки: {', '.join(sorted(names))}", "WARNING" if trouble else "INFO")
 
     # Последним из шагов закрывается журнал программы, писать в него дальше нельзя.
     run_exit_steps()

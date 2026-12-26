@@ -3,6 +3,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QTimer
 
 from log.log import log
+from profile.launch_validation import launch_trouble_level
 
 from settings.mode import is_preset_launch_method, normalize_launch_method
 
@@ -380,11 +381,13 @@ def handle_presets_switch_finished(runtime_owner, success, error_message, genera
             set_runtime_owner_status(runtime_owner, text)
             show_launch_warning_top(runtime_owner, text)
         else:
+            level = launch_trouble_level(error_message)
             log(
                 f"Ошибка preset mode switch, поколение {generation} ({launch_method}): {error_message}",
-                "❌ ERROR",
+                level,
             )
-            set_runtime_owner_status(runtime_owner, f"❌ Ошибка переключения пресета: {error_message}")
+            set_runtime_owner_status(
+                runtime_owner, f"❌ Ошибка переключения пресета: {error_message}" if level != "INFO" else str(error_message))
             show_launch_error_top(runtime_owner, error_message)
     finally:
         if runtime_owner._presets_switch_requested_generation > runtime_owner._presets_switch_completed_generation:

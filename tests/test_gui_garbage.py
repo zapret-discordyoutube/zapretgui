@@ -86,7 +86,7 @@ def test_pages_survive_busy_background_threads():
 
 class _Gc:
     def __init__(self):
-        self.count, self.collected, self.enabled = 0, [], True
+        self.count, self.collected, self.enabled, self.gone, self.frozen = 0, [], True, 0, 0
 
     def get_threshold(self):
         return (2000, 10, 10)
@@ -97,27 +97,29 @@ class _Gc:
     def disable(self):
         self.enabled = False
 
+    def freeze(self):
+        self.frozen += 1
+
     def collect(self, generation):
         self.collected.append(generation)
+        return self.gone
 
 
-def _collector(monkeypatch, *, shown=False):
+def _collector():
     from PyQt6.QtCore import QObject
     from PyQt6.QtWidgets import QApplication
 
-    import core.runtime.presence as presence
     from main.gui_garbage import GuiGarbageCollector
 
     QApplication.instance() or QApplication([])
-    monkeypatch.setattr(presence, "window_shown", lambda: shown)
     fake, parent, clock = _Gc(), QObject(), [1000.0]
     made = GuiGarbageCollector(parent, collector=fake, clock=lambda: clock[0])
     made._test_parent = parent
     return made, fake, clock
 
 
-def test_nothing_is_done_below_the_threshold(monkeypatch):
-    made, fake, _clock = _collector(monkeypatch)
+def test_nothing_is_done_below_the_threshold():
+    made, fake, _clock = _collector()
     assert not fake.enabled
     fake.count = 1999
     made.check()
@@ -127,20 +129,56 @@ def test_nothing_is_done_below_the_threshold(monkeypatch):
     assert fake.collected == [1]
 
 
-def test_old_objects_get_a_full_collection_more_seldom_with_an_open_window(monkeypatch):
-    # Python 3.13.5 and 3.14.6: light steps alone never free an old object, the memory would only grow
-    from main.gui_garbage import FULL_HIDDEN_S, FULL_SHOWN_S
-
-    for shown, pause in ((False, FULL_HIDDEN_S), (True, FULL_SHOWN_S)):
-        made, fake, clock = _collector(monkeypatch, shown=shown)
-        fake.count = 5000
-        for _ in range(int(pause) * 2):
-            clock[0] += 1
-            made.check()
-        assert fake.collected.count(2) == 2 and fake.collected.index(2) == int(pause) - 1
+def test_a_day_in_the_tray_gets_one_full_collection_and_not_one_a_minute():
+    # 22.0.1.115 walked over every object once a minute: Windows had taken their pages, and the program stood for up to 262 s
+    made, fake, clock = _collector()
+    fake.count = fake.gone = 3000  # the background work leaves only garbage that light steps take
+    for _ in range(24 * 60):
+        clock[0] += 60
+        made.check()
+    assert fake.collected.count(2) == 1 and fake.collected[0] == 2
+    assert fake.frozen == 1, "what the start has made is never walked over again"
 
 
-def test_old_garbage_really_goes(monkeypatch):
+def test_the_start_itself_is_not_held_by_a_full_collection():
+    from main.gui_garbage import FREEZE_AFTER_S
+
+    made, fake, clock = _collector()
+    fake.count = 2500
+    for _ in range(int(FREEZE_AFTER_S) - 1):
+        clock[0] += 1
+        made.check()
+    assert fake.collected and 2 not in fake.collected and not fake.frozen
+
+
+def test_many_new_objects_bring_a_full_collection():
+    from main.gui_garbage import FREEZE_AFTER_S, FULL_AFTER_NEW
+
+    made, fake, clock = _collector()
+    clock[0] += FREEZE_AFTER_S
+    fake.count = 10_000
+    made.check()
+    steps = FULL_AFTER_NEW // 10_000
+    for _ in range(2 * (steps + 1)):
+        clock[0] += 1
+        made.check()
+    assert fake.collected.count(2) == 3 and fake.frozen == 1
+
+
+def test_a_slow_collection_is_counted_in_the_reports(monkeypatch):
+    from main import gui_garbage
+
+    told = []
+    monkeypatch.setattr(gui_garbage.features, "_submit", lambda *a, **k: told.append((a, k)))
+    made, fake, clock = _collector()
+    fake.count = 5000
+    fake.collect = lambda generation: clock.__setitem__(0, clock[0] + 0.5) or 0
+    made.check()
+    made.check()
+    assert told == [(("ui", "garbage", "new"), {"ms": 500.0})] * 2
+
+
+def test_old_garbage_really_goes():
     import gc
     import weakref
 
@@ -149,19 +187,38 @@ def test_old_garbage_really_goes(monkeypatch):
     class Node:
         pass
 
-    made, _fake, clock = _collector(monkeypatch)
-    made._gc = gc
+    made, _fake, clock = _collector()
+    made._gc, made._threshold, made._frozen = gc, 0, True
     node = Node()
     node.me = node
     gc.collect()
     gone = weakref.ref(node)
     del node
-    monkeypatch.setattr(made, "_threshold", 0)
     made.check()
     assert gone() is not None
-    clock[0] += gui_garbage.FULL_HIDDEN_S
+    made._survived = gui_garbage.FULL_AFTER_NEW
     made.check()
     assert gone() is None
+
+
+def test_a_frozen_thread_is_still_found_at_the_exit():
+    import gc
+
+    from PyQt6.QtCore import QThread
+    from PyQt6.QtWidgets import QApplication
+
+    from main.process_exit import running_qt_threads
+
+    QApplication.instance() or QApplication([])
+    thread = QThread()
+    thread.start()
+    gc.freeze()
+    try:
+        assert thread in running_qt_threads()
+    finally:
+        gc.unfreeze()
+        thread.quit()
+        assert thread.wait(5000)
 
 
 def test_the_program_installs_it_with_the_application():

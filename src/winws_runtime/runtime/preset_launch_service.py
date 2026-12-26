@@ -223,7 +223,7 @@ class PresetLaunchService:
         if not is_preset_file or not preset_path or skip_stop:
             return True
         try:
-            from profile.launch_validation import preset_has_enabled_profiles_for_launch
+            from profile.launch_validation import NO_ENABLED_PROFILES, preset_has_enabled_profiles_for_launch
             from platforms import current as current_platform
 
             try:
@@ -234,8 +234,8 @@ class PresetLaunchService:
                 return False
 
             if not preset_has_enabled_profiles_for_launch(self.launch_method, preset_text):
-                message = "В выбранном preset нет включённых profile для запуска"
-                log(message, "❌ ERROR")
+                message = NO_ENABLED_PROFILES
+                log(message, "INFO")
                 self.last_error_message = message
                 self._progress(message)
                 return False

@@ -250,6 +250,9 @@ class FinishProcessTests(unittest.TestCase):
     def _run_finish(self, *, unfinished, exit_code: int = 5):
         import main.process_exit as process_exit
 
+        from utils import unbroken
+
+        self.addCleanup(setattr, unbroken, "_closed", False)
         calls: list[str] = []
 
         def _hard_exit(code):
@@ -290,6 +293,15 @@ class FinishProcessTests(unittest.TestCase):
         message = log_mock.call_args.args[0]
         self.assertIn("не остановились фоновые потоки", message)
         self.assertIn("«probe»", message)
+        self.assertEqual(log_mock.call_args.args[1], "WARNING")
+
+    def test_a_thread_that_only_waits_for_the_network_is_no_warning(self) -> None:
+        from hosts.call_worker import HostsCallWorker
+
+        thread = HostsCallWorker(1, lambda: None, name="probe")
+        _calls, log_mock = self._run_finish(unfinished=[thread])
+        self.assertIn("HostsCallWorker", log_mock.call_args.args[0])
+        self.assertEqual(log_mock.call_args.args[1], "INFO")
 
     def test_process_with_stuck_thread_exits_cleanly_after_exit_steps(self) -> None:
         import tempfile

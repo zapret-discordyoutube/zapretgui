@@ -469,7 +469,7 @@ class StartupAutostartTests(unittest.TestCase):
             result = service.run()
 
         self.assertFalse(result.success)
-        self.assertIn("нет включённых profile", result.error_message)
+        self.assertIn("нет ни одного включённого профиля", result.error_message)
 
     def test_startup_worker_skips_pre_stop_validation_when_no_previous_process(self) -> None:
         from winws_runtime.runtime.start_workers import PresetLaunchStartWorker

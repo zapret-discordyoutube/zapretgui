@@ -7,6 +7,11 @@
 
 Поэтому своя сборка Python выключена, а по таймеру главного потока делается то же самое. Объекты без круговых ссылок, как и
 раньше, исчезают сразу.
+
+Полная сборка обходит все объекты программы, а у скрытой программы их страницы Windows уже отдала другим: 22.0.1.115 делала её
+раз в минуту и каждый раз поднимала память с диска. В автоотчётах 26.12.2026 окно стояло от 0,4 до 262 с у 7 человек из 25.
+Теперь полная сборка — только когда накопилось много новых объектов (правило самого Python), а всё, что создано при запуске,
+один раз замораживается (gc.freeze) и больше не обходится: эти модули, классы и страницы живут до выхода.
 """
 
 from __future__ import annotations
@@ -17,12 +22,13 @@ import time
 from PyQt6.QtCore import QObject, Qt, QTimer
 
 from log.log import log
+from reports import features
 
 CHECK_MS = 1000
 # Лёгкий шаг смотрит только новые объекты, старые — одна полная сборка (замер 26.12.2026 на 3.13.5 и 3.14.6: после 400
-# лёгких шагов из 5000 старых не ушёл ни один). Полная держит окно десятки миллисекунд, поэтому при открытом окне она реже.
-FULL_HIDDEN_S = 60.0
-FULL_SHOWN_S = 300.0
+# лёгких шагов из 5000 старых не ушёл ни один). Сколько новых объектов должно пережить лёгкие шаги, чтобы её сделать:
+FULL_AFTER_NEW = 200_000
+FREEZE_AFTER_S = 60.0  # запуск закончен, запасные страницы построены: оставшееся живёт до выхода
 SLOW_MS = 300
 
 
@@ -32,7 +38,9 @@ class GuiGarbageCollector(QObject):
         self._gc = collector
         self._clock = clock
         self._threshold = max(1, int(collector.get_threshold()[0]))
-        self._full_at = clock()
+        self._born_at = clock()
+        self._frozen = False
+        self._survived = 0  # новых объектов, переживших лёгкие шаги после прошлой полной сборки
         self._told_slow = False
         collector.disable()
         self._timer = QTimer(self)
@@ -42,26 +50,27 @@ class GuiGarbageCollector(QObject):
         self._timer.start()
 
     def check(self) -> None:
-        if self._gc.get_count()[0] < self._threshold:
+        new = self._gc.get_count()[0]
+        if new < self._threshold:
             return
         started = self._clock()
-        full = self._full_is_due(started)
-        self._gc.collect(2 if full else 1)
-        ended = self._clock()
+        freeze = not self._frozen and started - self._born_at >= FREEZE_AFTER_S
+        full = freeze or self._survived >= FULL_AFTER_NEW
+        gone = self._gc.collect(2 if full else 1)
         if full:
-            self._full_at = ended
-        took_ms = (ended - started) * 1000
-        if took_ms >= SLOW_MS and not self._told_slow:
+            self._survived = 0
+        else:
+            self._survived += max(0, new - gone)
+        if freeze:
+            self._frozen = True
+            self._gc.freeze()
+        took_ms = (self._clock() - started) * 1000
+        if took_ms < SLOW_MS:
+            return
+        features.garbage_slow("full" if full else "new", took_ms)
+        if not self._told_slow:
             self._told_slow = True
             log(f"Сборка мусора Python держала окно {took_ms:.0f} мс ({'полная' if full else 'новые объекты'})", "INFO")
-
-    def _full_is_due(self, now: float) -> bool:
-        waited = now - self._full_at
-        if waited < FULL_HIDDEN_S:
-            return False
-        from core.runtime.presence import window_shown
-
-        return waited >= FULL_SHOWN_S or not window_shown()
 
 
 _collector: GuiGarbageCollector | None = None

@@ -14,6 +14,7 @@ from settings.mode import (
 
 from winws_runtime.runtime.start_workers import PreparedDpiStartRequest
 from profile.launch_validation import (
+    NO_ENABLED_PROFILES,
     preset_filter_flags_for_launch_method,
     preset_has_enabled_profiles_for_launch,
 )
@@ -98,7 +99,7 @@ def validate_preset_selected_mode(selected_mode, launch_method: str, *, prepared
             else read_preset_file_text(preset_path).strip()
         )
         if not preset_has_enabled_profiles_for_launch(method, content):
-            raise RuntimeError("В выбранном preset нет включённых profile для запуска")
+            raise RuntimeError(NO_ENABLED_PROFILES)
     except RuntimeError:
         raise
     except Exception as e:

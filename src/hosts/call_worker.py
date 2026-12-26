@@ -10,6 +10,8 @@ from log.log import log
 class HostsCallWorker(QThread):
     """Выполняет одну функцию hosts вне UI-потока и отдаёт её результат."""
 
+    EXIT_MAY_CUT = True  # ждёт ответов DNS и сайтов; запись hosts идёт под unbroken (main.process_exit)
+
     loaded = pyqtSignal(int, object)
     failed = pyqtSignal(int, str)
 

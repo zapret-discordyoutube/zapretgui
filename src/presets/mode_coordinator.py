@@ -15,7 +15,7 @@ from settings.mode import (
 from presets.file_store import PresetFileStore
 from presets.models import PresetManifest
 from presets.selection_service import PresetSelectionService
-from profile.launch_validation import preset_has_enabled_profiles_for_launch
+from profile.launch_validation import NO_ENABLED_PROFILES, preset_has_enabled_profiles_for_launch
 from utils.atomic_text import read_preset_file_text
 
 
@@ -137,7 +137,7 @@ class PresetModeCoordinator:
 
             t_filters = time.perf_counter()
             if not self._has_required_filters(method, text):
-                raise PresetModeError("В выбранном preset нет включённых profile для запуска")
+                raise PresetModeError(NO_ENABLED_PROFILES)
             self._emit_timing(timing_callback, f"{label}.filter_validation", t_filters)
 
         self._emit_timing(timing_callback, f"{label}.total", started_at)

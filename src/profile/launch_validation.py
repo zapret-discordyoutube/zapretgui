@@ -4,6 +4,16 @@ from settings.mode import ZAPRET1_MODE, engine_for_launch_method, normalize_laun
 
 from .parser import parse_preset_text
 
+NO_ENABLED_PROFILES = (
+    "В выбранном пресете нет ни одного включённого профиля, обходить нечего. "
+    "Включите нужный профиль или верните пресет к исходному"
+)
+
+
+def launch_trouble_level(message: object) -> str:
+    """Уровень строки журнала об отказе в запуске: выключенные человеком профили — не поломка программы."""
+    return "INFO" if NO_ENABLED_PROFILES in str(message or "") else "❌ ERROR"
+
 
 def preset_filter_flags_for_launch_method(launch_method: str) -> tuple[str, ...]:
     method = normalize_launch_method(launch_method, default="")

@@ -6,6 +6,7 @@ import re
 from typing import Optional
 
 from log.log import log
+from profile.launch_validation import NO_ENABLED_PROFILES
 from settings.mode import EXE_NAME_WINWS1, EXE_NAME_WINWS2
 
 from winws_runtime.health.antivirus_detection import _detect_active_antivirus
@@ -23,7 +24,7 @@ def publish_startup_diagnosis(diagnosis: str) -> str:
     text = str(diagnosis or "").strip()
     if not text:
         return ""
-    log(text, "WARNING")
+    log(text, "INFO" if text == NO_ENABLED_PROFILES else "WARNING")
     return diagnosis_sentence(text)
 
 
@@ -67,6 +68,10 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
 
     # Определяем тип ошибки
     diagnostics = []
+
+    # ========== Все профили выключил сам человек: права и антивирус ни при чём ==========
+    if NO_ENABLED_PROFILES in error_str:
+        return NO_ENABLED_PROFILES
 
     # ========== WinError 5: Отказано в доступе ==========
     if error_code == 5 or "WinError 5" in error_str or "отказано в доступе" in error_str.lower() or "access is denied" in error_str.lower():

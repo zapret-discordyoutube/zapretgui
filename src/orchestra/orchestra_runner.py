@@ -553,6 +553,12 @@ class OrchestraRunner:
             except OSError:
                 self._log_handle = None
 
+    def _release_session_log(self) -> None:
+        """The last lines after a stop («Оркестратор остановлен») opened the file again and nobody closed it: the journal could
+        not be deleted until the program was closed (auto reports 22.0.1.104-.115)."""
+        if not self.is_running():
+            self._flush_session_log(close=True)
+
     # ==================== LOG ROTATION METHODS ====================
 
     def _generate_log_id(self) -> str:
@@ -706,6 +712,7 @@ class OrchestraRunner:
         log_path = self._generate_log_path(log_id)
         if not os.path.exists(log_path):
             return False
+        self._release_session_log()
 
         for attempt in range(LOG_DELETE_ATTEMPTS):
             try:
@@ -732,6 +739,7 @@ class OrchestraRunner:
         """
         logs = self._get_all_orchestra_logs()
         deleted = 0
+        self._release_session_log()
 
         for log_info in logs:
             # Пропускаем текущий активный лог
@@ -2063,6 +2071,7 @@ class OrchestraRunner:
 
             self.current_log_id = None
             self.running_process = None
+            self._release_session_log()
             return True
 
         except Exception as e:

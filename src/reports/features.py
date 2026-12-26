@@ -48,6 +48,11 @@ def preset_label(selected_mode) -> str:
     return parts.stem[:80] if parts.parent.name.lower().endswith("_builtin") else "user"
 
 
+def garbage_slow(kind: str, ms: float) -> None:
+    """Сборка мусора Python держала окно заметно долго: «full» — обход всех объектов, «new» — только новых (main.gui_garbage)."""
+    _submit("ui", "garbage", kind, ms=ms)
+
+
 def _after_bucket(seconds: float) -> str:
     for limit, label in ((60, "<1m"), (300, "<5m"), (1800, "<30m"), (7200, "<2h")):
         if seconds < limit:

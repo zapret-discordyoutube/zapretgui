@@ -11,6 +11,7 @@ from .ipv6_detection import is_ipv6_address, is_ipv6_available
 from .adobe_domains import ADOBE_DOMAINS
 from .relay_check import internet_reachable, unreachable_relays
 from log.log import log
+from utils.unbroken import ProgramCloses, unbroken
 
 
 def _platform_hosts():
@@ -355,9 +356,13 @@ def safe_write_hosts_file(content):
         # Как именно пишется файл (на месте, через службу-помощник), решает система.
         platform_hosts = _platform_hosts()
         data = str(content or "").replace("\r\n", "\n").encode(platform_hosts.encoding)
-        platform_hosts.write(HOSTS_PATH, data)
+        with unbroken("запись hosts"):  # выход из программы не должен оставить файл обрезанным
+            platform_hosts.write(HOSTS_PATH, data)
         _set_hosts_cache(content, _get_hosts_sig(HOSTS_PATH))
         return True
+    except ProgramCloses as e:
+        log(f"Файл hosts не записан: {e}", "INFO")
+        return False
     except PermissionError:
         log("Нет прав на запись в файл hosts. Используйте кнопку «Восстановить права доступа».", "WARNING")
         return False

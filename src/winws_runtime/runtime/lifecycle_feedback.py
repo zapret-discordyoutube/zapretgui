@@ -3,6 +3,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QTimer
 
 from log.log import log
+from profile.launch_validation import launch_trouble_level
 
 from .discord_restart_flow import maybe_restart_discord_after_runtime_apply
 from .status_feedback import set_runtime_owner_status
@@ -87,8 +88,9 @@ def on_dpi_start_finished(runtime_owner, success, error_message):
                 QTimer.singleShot(150, lambda text=warning_text: show_launch_warning_top(runtime_owner, text))
         else:
             _finish_restart_request(runtime_owner, completed_restart_generation)
-            log(f"Ошибка асинхронного запуска DPI: {error_message}", "❌ ERROR")
-            set_runtime_owner_status(runtime_owner, f"❌ Ошибка запуска: {error_message}")
+            level = launch_trouble_level(error_message)
+            log(f"Ошибка асинхронного запуска DPI: {error_message}", level)
+            set_runtime_owner_status(runtime_owner, f"❌ Ошибка запуска: {error_message}" if level != "INFO" else str(error_message))
             show_launch_error_top(runtime_owner, error_message)
             runtime_owner._mark_runtime_failed(error_message)
             wait_for_game_protection(runtime_owner, "start", str(error_message or "-"))

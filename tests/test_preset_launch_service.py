@@ -78,7 +78,7 @@ class PresetLaunchServiceTests(unittest.TestCase):
                 result = service.run()
 
         self.assertFalse(result.success)
-        self.assertIn("нет включённых profile", result.error_message)
+        self.assertIn("нет ни одного включённого профиля", result.error_message)
         shutdown.assert_not_called()
 
     def test_service_prepares_lists_before_validating_preset_with_running_process(self) -> None:
