@@ -194,6 +194,58 @@ class PresetLaunchServiceTests(unittest.TestCase):
         runner.stop_extra_adopted_engines.assert_called_once_with()
         self.assertEqual(service.started_pid, 4242)
 
+    def _failed_hand_over(self, reason: str):
+        """Передача не удалась по причине reason: результат, останавливали ли прежний движок, runner."""
+        from winws_runtime.runtime.preset_launch_service import PresetLaunchService
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            preset_path = Path(tmp_dir) / "ready.txt"
+            preset_path.write_text(
+                "--new\n--wf-tcp-out=443\n--filter-tcp=443\n--hostlist=lists/tiktok.txt\n", encoding="utf-8"
+            )
+            runner = SimpleNamespace(
+                validate_preset_file=Mock(return_value=(True, "")),
+                adopt_running_engine=Mock(return_value=True),
+                switch_preset_file_fast=Mock(return_value=False),
+                start_from_preset_file=Mock(return_value=True),
+                last_error=reason,
+            )
+            service = PresetLaunchService(
+                selected_mode={"is_preset_file": True, "preset_path": str(preset_path), "name": "Пресет"},
+                launch_method="zapret2_mode",
+                runtime_feature=SimpleNamespace(),
+                runtime_api=SimpleNamespace(expected_exe_path="winws2.exe", has_residual_processes=Mock(return_value=True)),
+            )
+            with (
+                patch("winws_runtime.runtime.preset_launch_service.ensure_required_files_fast", return_value=True),
+                patch("winws_runtime.runners.runner_factory.get_strategy_runner", return_value=runner),
+                patch(
+                    "winws_runtime.runtime.preset_launch_service.shutdown_runtime_sync",
+                    return_value=SimpleNamespace(still_running=False),
+                ) as shutdown,
+            ):
+                return service.run(), shutdown, runner
+
+    def test_the_working_engine_is_kept_when_the_antivirus_refuses_the_new_one(self) -> None:
+        from winws_runtime.health.startup_error_diagnosis import diagnose_startup_error, diagnosis_sentence
+
+        refusal = OSError(225, "Операция не была успешно завершена, так как файл содержит вирус")
+        reason = f"winws2.exe не запустился. {diagnosis_sentence(diagnose_startup_error(refusal, 'winws2.exe'))}"
+        result, shutdown, runner = self._failed_hand_over(reason)
+
+        self.assertFalse(result.success)
+        self.assertIn("прежний движок", result.error_message)
+        self.assertIn("исключения антивируса", result.error_message)
+        shutdown.assert_not_called()
+        runner.start_from_preset_file.assert_not_called()
+
+    def test_after_another_failed_hand_over_the_engine_is_started_anew(self) -> None:
+        result, shutdown, runner = self._failed_hand_over("winws2 завершился сразу (код 1)")
+
+        self.assertTrue(result.success)
+        shutdown.assert_called_once()
+        runner.start_from_preset_file.assert_called_once()
+
     def test_engine_that_cannot_be_adopted_is_stopped_and_started_as_before(self) -> None:
         from winws_runtime.runtime.preset_launch_service import PresetLaunchService
 

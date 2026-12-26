@@ -28,6 +28,14 @@ def publish_startup_diagnosis(diagnosis: str) -> str:
     return diagnosis_sentence(text)
 
 
+_REFUSED_BY_ANTIVIRUS = "АНТИВИРУС НЕ ДАЛ ЗАПУСТИТЬ ФАЙЛ"
+
+
+def refused_by_antivirus(reason: str | None) -> bool:
+    """Причина отказа (диагноз или его строка для человека) — антивирус: повторный запуск ничего не даст."""
+    return _REFUSED_BY_ANTIVIRUS.casefold() in str(reason or "").casefold()
+
+
 def diagnosis_sentence(diagnosis: str) -> str:
     """Диагноз одной строкой для человека: что случилось, почему и что сделать.
 
@@ -153,7 +161,7 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
     # ========== WinError 225 и 226: антивирус принял файл за вирус ==========
     if error_code in (225, 226) or "WinError 225" in error_str or "WinError 226" in error_str:
         antivirus = _antivirus_name()
-        diagnostics.append("🛡 АНТИВИРУС НЕ ДАЛ ЗАПУСТИТЬ ФАЙЛ")
+        diagnostics.append(f"🛡 {_REFUSED_BY_ANTIVIRUS}")
         diagnostics.append(f"Ответ Windows: {error_str}")
         diagnostics.append(f"❌ Причина: {antivirus or 'Антивирус'} принимает {_exe_name(exe_path)} за вирус")
         diagnostics.append("   Решение: Добавьте папку программы в исключения антивируса и запустите обход снова")

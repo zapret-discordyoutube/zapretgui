@@ -13,6 +13,7 @@ from winws_runtime.health.process_health_check import (
     publish_startup_diagnosis,
 )
 from winws_runtime.engine.process_control import LATE_EXIT_WAIT_SECONDS
+from winws_runtime.health.startup_error_diagnosis import refused_by_antivirus
 from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
 from utils.atomic_text import read_preset_file_text
 
@@ -323,6 +324,13 @@ class PresetLaunchService:
         self._progress("Передача работы новому движку...")
         if not runner.switch_preset_file_fast(preset_path, strategy_name):
             log("Передача без разрыва не удалась: прежний движок работает дальше", "WARNING")
+            reason = str(getattr(runner, "last_error", "") or "")
+            if refused_by_antivirus(reason):
+                # остановить прежний движок — оставить человека без обхода: новый антивирус не пустит и во второй раз
+                # (отчёт 22.0.1.126)
+                self.last_error_message = f"{reason.rstrip('.')}. Обход пока держит прежний движок"
+                self._progress(self.last_error_message)
+                return self._result(False, self.last_error_message)
             return None
         runner.stop_extra_adopted_engines()
         try:
