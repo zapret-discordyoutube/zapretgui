@@ -10,6 +10,7 @@ import pytest
 from orchestra.control import OrchestraService, SiteRow
 from orchestra.event_view import feed_line, matches
 from orchestra.native_store import OrchestraStore
+from orchestra.session_stats import SessionStats
 from orchestra.status import Facts, Status, status_of
 
 _KEEP: list = []
@@ -421,6 +422,17 @@ def test_log_says_a_failure_on_a_down_address_is_not_counted():
     assert "адрес сайта сейчас не отвечает" in line and "не засчитана" in block_kind(fail) and short_reason(fail) == "адрес молчит"
 
 
+_APPLICATIONS: list = []
+
+
+def _application():
+    """Одно на весь файл и до конца прогона: уничтоженное приложение уносит с собой общий QConfig (падали соседние тесты)."""
+    from PyQt6.QtWidgets import QApplication
+
+    _APPLICATIONS.append(QApplication.instance() or QApplication([]))
+    return _APPLICATIONS[-1]
+
+
 class _Runner:
     def __init__(self, path: Path):
         self.store = OrchestraStore(str(path))
@@ -429,6 +441,13 @@ class _Runner:
         self.pending = []
         self.last_start_error = ""
         self.session_counts = {}
+        self._stats = SessionStats()
+
+    def session_stats(self):
+        return self._stats
+
+    def provider_state(self):
+        return ""
 
     def is_running(self):
         return self.running
@@ -501,7 +520,7 @@ def test_feed_view_survives_hover_press_and_selection():
     # 22.0.0.10 crashed: the fluent ListView calls setHoverRow/setPressedRow/setSelectedRows on its delegate
     from PyQt6.QtWidgets import QApplication
 
-    app = QApplication.instance() or QApplication([])
+    app = _application()
     _KEEP.append(app)  # a QApplication freed after the test takes qfluentwidgets' theme config with it
     from orchestra.ui.feed_view import FeedView
 
@@ -521,7 +540,7 @@ def test_sites_table_changes_in_place_and_stays_fast():
     # refresh (1.8 s of a frozen window with 800 sites) and a new site reset the whole model
     from PyQt6.QtWidgets import QApplication, QHeaderView
 
-    app = QApplication.instance() or QApplication([])
+    app = _application()
     _KEEP.append(app)
     from orchestra.ui.sites_page import OrchestraSitesPage
     from orchestra.ui.strategy_picker import StrategyPicker
@@ -562,7 +581,7 @@ def test_find_shortcut_works_from_anywhere_in_the_window():
     from PyQt6.QtCore import Qt
     from PyQt6.QtWidgets import QApplication
 
-    app = QApplication.instance() or QApplication([])
+    app = _application()
     _KEEP.append(app)
     from orchestra.ui.sites_page import OrchestraSitesPage
 
@@ -599,7 +618,7 @@ def test_settings_keep_the_migration_flag_and_programs():
 def test_pages_build_offscreen(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication
 
-    app = QApplication.instance() or QApplication([])
+    app = _application()
     from orchestra.ui.page import OrchestraPage
     from orchestra.ui.settings_page import OrchestraSettingsPage
 
@@ -708,7 +727,7 @@ def test_pages_build_offscreen(tmp_path, monkeypatch):
     page._poll_events()
     assert page.status_title.text() == "Работает"
     # icons and motion (owner 2026-12-17): the dot beats while the engine runs, tiles hold numbers
-    assert page.status_dot._is_pulsing and page._tiles["success"].value() == 1
+    assert page.status_dot._is_pulsing and set(page._tiles) == {"share", "answer", "sites", "provider"}
     feature.runner.running = False
     page._poll_events()
     assert not page.status_dot._is_pulsing
@@ -791,7 +810,7 @@ def test_orchestrator_mode_has_the_program_settings_and_the_discord_restart_swit
 
     from PyQt6.QtWidgets import QApplication
 
-    app = QApplication.instance() or QApplication([])
+    app = _application()
     _KEEP.append(app)
     from app.page_names import PageName
     from discord import discord_restart
@@ -1145,7 +1164,7 @@ def test_banned_strategies_have_their_own_page(monkeypatch):
 
     from PyQt6.QtWidgets import QApplication
 
-    app = QApplication.instance() or QApplication([])
+    app = _application()
     _KEEP.append(app)
     from app.page_names import PageName
     from orchestra.ui.bans_page import OrchestraBansPage

@@ -191,7 +191,7 @@ def test_the_runner_writes_the_line_the_feed_and_the_card(tmp_path, monkeypatch)
 def test_the_card_of_the_page_says_it() -> None:
     now = time.time()
     view = status_of(Facts(running=True, events_total=50, locked_sites=9, provider_down_since=now - 300, now=now))
-    assert view.status is Status.WAITING and view.title == "Похоже, проблема у провайдера" and "Уже 5 мин" in view.detail
+    assert view.status is Status.PROVIDER and view.title == "Сбой у провайдера" and "уже 5 мин" in view.detail
     assert status_of(Facts(running=False, provider_down_since=now - 300, now=now)).status is Status.STOPPED
 
 

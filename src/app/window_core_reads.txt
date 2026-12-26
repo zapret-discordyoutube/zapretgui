@@ -78,6 +78,7 @@ log.thread_dump: FAULTHANDLER_DUMP_NAME FaulthandlerHangTimer dump_reports_dir f
 orchestra.control: BanRow POOL_TITLES SiteRow
 orchestra.event_view: FeedLine feed_line log_lines matches
 orchestra.native_events: site_label site_name
+orchestra.session_stats: BAR_S Bar SessionView SiteLine
 orchestra.status: Status facts_from status_of
 platforms: Cap current
 platforms.base: PrefetchResult WorkingSetHold WorkingSetSnapshot

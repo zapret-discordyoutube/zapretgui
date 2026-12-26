@@ -13,10 +13,10 @@ def _runner():
 
 def test_repeats_are_quiet_and_a_change_is_written():
     runner = _runner()
-    ok = {"ev": "success", "pool": "stun", "host": "172.237.61.0/24", "strategy": "s1", "app": "tailscaled.exe"}
+    ok = {"ev": "success", "pool": "tls", "host": "chatgpt.com", "strategy": "s1", "app": "chrome.exe"}
     assert runner._repeat_success(ok, now=0.0) is False          # first: written
     assert runner._repeat_success(ok, now=60.0) is True          # the same within 10 min: quiet
     assert runner._repeat_success({**ok, "strategy": "s2"}, now=61.0) is False   # another strategy: written
     assert runner._repeat_success(ok, now=REPEAT_SUCCESS_QUIET_S + 1) is False  # after 10 min: written again
-    runner._forget_success({"pool": "stun", "host": "172.237.61.0/24"})         # a failure in between
+    runner._forget_success({"pool": "tls", "host": "chatgpt.com"})         # a failure in between
     assert runner._repeat_success(ok, now=REPEAT_SUCCESS_QUIET_S + 2) is False

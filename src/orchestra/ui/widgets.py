@@ -275,7 +275,7 @@ class ActivityStrip(QWidget):
 
         self._state = str(state)
         mood = {"learning": MOOD_BUSY, "relearning": MOOD_BUSY, "working": MOOD_HAPPY, "waiting": MOOD_IDLE,
-                "stopped": MOOD_SAD, "failed": MOOD_ALARM}.get(self._state, MOOD_IDLE)
+                "stopped": MOOD_SAD, "failed": MOOD_ALARM, "provider": MOOD_ALARM}.get(self._state, MOOD_IDLE)
         self.badger.set_mood(mood)
         self._restart_timer()
         self.update()

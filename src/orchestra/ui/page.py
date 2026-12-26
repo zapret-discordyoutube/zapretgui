@@ -38,7 +38,8 @@ from orchestra.event_view import feed_line
 from orchestra.status import Status, facts_from, status_of
 from orchestra.ui.background import Background
 from orchestra.ui.feed_view import FeedView
-from orchestra.ui.widgets import ActivityStrip, FindBar, StatTile, bind_find, fit_to_viewport, section_card
+from orchestra.ui.session_view import InfoTile, SessionPanel, tiles_of
+from orchestra.ui.widgets import ActivityStrip, FindBar, bind_find, fit_to_viewport, section_card
 from ui.pulsing_dot import PulsingDot
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility
 from ui.navigation.history import ScreenState
@@ -51,7 +52,7 @@ EVENTS_POLL_MS = 1000
 DATA_REFRESH_MS = 4000
 
 # states in which the engine is running: the dot beats
-_BEATING = frozenset({Status.WAITING, Status.LEARNING, Status.WORKING, Status.RELEARNING})
+_BEATING = frozenset({Status.WAITING, Status.LEARNING, Status.WORKING, Status.RELEARNING, Status.PROVIDER})
 
 _STATUS_COLORS = {
     Status.STOPPED: "#8a8a8a",
@@ -60,6 +61,7 @@ _STATUS_COLORS = {
     Status.LEARNING: "#f59e0b",
     Status.WORKING: "#22c55e",
     Status.RELEARNING: "#f97316",
+    Status.PROVIDER: "#f97316",
 }
 
 
@@ -89,6 +91,7 @@ class OrchestraPage(BasePage):
         self._events_bg = Background()
         self._event_seq = 0
         self._locked_sites = 0
+        self._known_sites = 0
         self._screen = self.SCREEN_MAIN
         self._open_log_id = ""
 
@@ -159,24 +162,25 @@ class OrchestraPage(BasePage):
         self.status_detail = BodyLabel("", card)
         self.status_detail.setWordWrap(True)
         box.addWidget(self.status_detail)
-        # плитки с числами: сколько сайтов знает, сколько закрепил, что за этот запуск
+        # главные числа словами: всё ли открывается, быстро ли, сколько выучено и в порядке ли сам провайдер
         tiles = QHBoxLayout()
         tiles.setSpacing(8)
         self._tiles = {}
         for key, caption, icon, color in (
-            ("sites", "сайтов знает", FluentIcon.GLOBE, "#60a5fa"),
-            ("locked", "закреплено", FluentIcon.PIN, "#f59e0b"),
-            ("success", "успехов за запуск", FluentIcon.ACCEPT, "#22c55e"),
-            ("fail", "неудач за запуск", FluentIcon.CLOSE, "#e5484d"),
+            ("share", "соединений с сайтами удались", FluentIcon.ACCEPT, "#22c55e"),
+            ("answer", "сайты отвечают через", FluentIcon.STOP_WATCH, "#60a5fa"),
+            ("sites", "сайтов знает", FluentIcon.GLOBE, "#a78bfa"),
+            ("provider", "связь у провайдера", FluentIcon.WIFI, "#f59e0b"),
         ):
-            tile = StatTile(caption, icon, color, card)
+            tile = InfoTile(caption, icon, color, card)
             tiles.addWidget(tile, 1)
             self._tiles[key] = tile
         box.addLayout(tiles)
-        self.counters = CaptionLabel("", card)
-        self.counters.setVisible(False)
-        box.addWidget(self.counters)
         layout.addWidget(card)
+
+        # что было за последний час и с какими сайтами (владелец 2026-12-26: «больше статистики … чтобы понятнее было»)
+        self.session = SessionPanel(root)
+        layout.addWidget(self.session)
 
         # лента событий
         # the search is hidden until Ctrl+F; «Только важное» and «Копировать» sit in the title row
@@ -304,7 +308,7 @@ class OrchestraPage(BasePage):
             if reset:
                 seq, events = runner.events_since(0)
             lines = [line for line in (feed_line(event, colors) for event in events) if line is not None]
-            return seq, reset, lines, events
+            return seq, reset, lines, events, runner.session_stats().view()
 
         def failed(_error) -> None:
             self._events_busy = False
@@ -318,7 +322,10 @@ class OrchestraPage(BasePage):
         except RuntimeError:
             pass  # the page was closed while the background read: nothing to show
 
-    def _apply_events_now(self, seq, reset, lines, events) -> None:
+    def _apply_events_now(self, seq, reset, lines, events, session) -> None:
+        self._session_view = session
+        self.session.show_view(session)
+        self._render_tiles()
         if reset:
             self.feed.feed_model.clear()
         self._event_seq = seq
@@ -343,12 +350,10 @@ class OrchestraPage(BasePage):
 
     def _render_status(self, runner) -> None:
         view = status_of(facts_from(runner, locked_sites=self._locked_sites, now=time.time()))
-        counts = getattr(runner, "session_counts", {}) or {}
-        state = (view, counts.get("success", 0), counts.get("fail", 0), self._locked_sites)
-        if state == getattr(self, "_shown_state", None):
+        if view == getattr(self, "_shown_state", None):
             self._render_launch_button()
             return  # nothing changed: no restyling and relabelling every tick
-        self._shown_state = state
+        self._shown_state = view
         color = _STATUS_COLORS.get(view.status, "#888")
         self.status_dot.set_color(color)
         self.badger.set_state(view.status.value)
@@ -359,15 +364,17 @@ class OrchestraPage(BasePage):
         self.status_title.setStyleSheet(f"color: {color};")
         self.status_title.setText(view.title)
         self.status_detail.setText(view.detail)
-        counts = getattr(runner, "session_counts", {}) or {}
-        self._tiles["success"].set_value(counts.get("success", 0))
-        self._tiles["fail"].set_value(counts.get("fail", 0))
-        self._tiles["locked"].set_value(max(self._locked_sites, 0))
-        self.counters.setText(
-            f"За этот запуск: закреплений {counts.get('lock', 0)} · успехов {counts.get('success', 0)} · неудач {counts.get('fail', 0)}"
-        )
         set_control_accessibility(self.status_title, name=f"Состояние оркестратора: {view.title}", description=view.detail)
         self._render_launch_button()
+
+    def _render_tiles(self) -> None:
+        runner = self._runner()
+        session = getattr(self, "_session_view", None)
+        if runner is None or session is None:
+            return
+        state = runner.provider_state() if runner.is_running() else ""
+        for key, shown in tiles_of(session, known=self._known_sites, locked=self._locked_sites, provider=state).items():
+            self._tiles[key].show_value(*shown)
 
     def _render_launch_button(self) -> None:
         control = self._launch_control
@@ -420,8 +427,8 @@ class OrchestraPage(BasePage):
         if overview is None:
             return
         self._locked_sites = overview.locked
-        self._tiles["sites"].set_value(overview.sites)
-        self._tiles["locked"].set_value(overview.locked)
+        self._known_sites = overview.sites
+        self._render_tiles()
         runner = self._runner()
         if runner is not None:
             self._render_status(runner)

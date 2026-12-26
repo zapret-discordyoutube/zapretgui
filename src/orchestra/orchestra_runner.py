@@ -20,7 +20,7 @@ import shlex
 import subprocess
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Callable, Dict, List, Optional
@@ -1092,6 +1092,7 @@ class OrchestraRunner:
             self.vpn_tunnels = {}
             self.provider_page = ""
             self.__dict__.pop("_provider", None)
+            self.__dict__.pop("_session_stats", None)
             self.session_started_at = time.time()
             self.last_event_at = 0.0
 
@@ -1217,6 +1218,7 @@ class OrchestraRunner:
             self._emit(f"[INFO] {self._session_facts()}")
             if total_locked:
                 self._emit(f"[INFO] Закреплено сайтов: {total_locked}")
+            self._emit("[INFO] Сайт, который открылся как раньше, пишется строкой не чаще раза в 10 минут, остальные разы — числом в «КАРТИНЕ за 5 минут»")
             threading.Thread(target=self._report_hosts_sinks, name="hosts-foreign-blocks", daemon=True).start()
             return True
 
@@ -1419,7 +1421,7 @@ class OrchestraRunner:
             with self._events_lock:
                 events = [event for _n, event in self._events]
             title = "ИТОГ ЗАПУСКА" if final else "КАРТИНА за 5 минут"
-            for line in summary_lines(events, since=since, title=title, limit=25 if final else 12):
+            for line in summary_lines(events, since=since, title=title, limit=25 if final else 12, quiet=self.__dict__.pop("_quiet_successes", None)):
                 self._write_session_log(line)
             # how fast each strategy opened the sites (owner 2026-12-19: «открывать максимально быстро»)
             from orchestra.block_picture import speed_lines
@@ -1634,6 +1636,7 @@ class OrchestraRunner:
             self._note_tunnel(event, kind == "tunnel")
         if event.get("app"):
             self._note_site_app(event)
+        self.session_stats().add(event)
         with self._events_lock:
             self._event_seq += 1
             self._events.append((self._event_seq, event))
@@ -1742,6 +1745,22 @@ class OrchestraRunner:
         self._emit(provider_watch.log_line(change))
         provider_watch.tell(change, vpn=bool(getattr(self, "vpn_tunnels", None)))
 
+    def provider_state(self) -> str:
+        """«bad» — молчат и сайты без обхода, «good» — недавно открывались, «» — судить не по чему."""
+        watch = self.__dict__.get("_provider")
+        if watch is None:
+            return ""
+        return "bad" if watch.down_since else "good" if time.time() - watch.opened_at <= 900 else ""
+
+    def session_stats(self):
+        """Числа этого запуска для страницы (orchestra.session_stats)."""
+        stats = self.__dict__.get("_session_stats")
+        if stats is None:
+            from orchestra.session_stats import SessionStats
+
+            stats = self.__dict__["_session_stats"] = SessionStats()
+        return stats
+
     def _home_networks(self) -> Callable[[str], bool]:
         """Сеть ли это российского сервиса (lists/ipset-ru-white.txt)."""
         home = getattr(self, "_home_set", None)
@@ -1766,7 +1785,12 @@ class OrchestraRunner:
         moment = time.monotonic() if now is None else now
         seen = self.__dict__.setdefault("_success_seen", {})
         last = seen.get(key)
-        if last is not None and moment - last < REPEAT_SUCCESS_QUIET_S:
+        # адрес без имени (узел Tailscale, участник раздачи) — один раз за запуск: 420 из 1125 строк журнала владельца
+        # 2026-12-26 были о них, числа всё равно идут в «КАРТИНУ» по программам
+        if last is not None and ("/" in key[1] or moment - last < REPEAT_SUCCESS_QUIET_S):
+            if "/" not in key[1]:
+                quiet = self.__dict__.setdefault("_quiet_successes", Counter())
+                quiet[key[1]] += 1
             return True
         seen[key] = moment
         if len(seen) > 4096:

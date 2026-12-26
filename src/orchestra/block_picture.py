@@ -204,8 +204,9 @@ def _nameless(found: list[SitePicture], limit: int = 4) -> list[str]:
     return [f"{app}: адресов без имени {good + bad}, отвечали {good}, молчали {bad}" for app, (good, bad) in rows]
 
 
-def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", limit: int = 15, now: float | None = None) -> list[str]:
-    """Строки сводки для журнала: сайты с бедой (неудачи без удач — первыми), не больше limit."""
+def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", limit: int = 15, now: float | None = None, quiet: Counter | None = None) -> list[str]:
+    """Строки сводки для журнала: сайты с бедой (неудачи без удач — первыми), не больше limit. quiet — повторные удачи,
+    которым отдельной строки не дали (владелец 2026-12-26: «почему в логах иногда не попадают сайты?»)."""
     found = pictures(events, since=since)
     # адреса без имени (участники раздач, игроки, узлы VPN) — одной строкой на программу: у торрента их сотни, и они
     # вытесняли из сводки настоящие сайты (автоотчёты 2026-12-22)
@@ -218,6 +219,10 @@ def summary_lines(events, *, since: float = 0.0, title: str = "КАРТИНА", 
     lines = [f"[{stamp}] 📊 {title}: соединений с итогом {ok + fail}, удач {ok} ({round(100 * ok / max(1, ok + fail))} %), "
              f"сайтов {sum('/' not in site.host for site in found)}"]
     lines += [f"[{stamp}] 📊   {text}" for text in _nameless(found)]
+    if quiet:
+        shown = ", ".join(f"{site_label(host)} ×{n}" for host, n in quiet.most_common(12))
+        rest = len(quiet) - 12
+        lines.append(f"[{stamp}] 📊   открылись как раньше, отдельной строки нет: {shown}{f' и ещё сайтов: {rest}' if rest > 0 else ''}")
     if slow:
         names = ", ".join(f"{site_label(site.host)} ×{site.slow}{_own(site)}" for site in slow[:6])
         lines.append(f"[{stamp}] 📊   отвечают поздно, но не закрыты: {names}")

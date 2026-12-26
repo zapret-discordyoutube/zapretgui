@@ -20,6 +20,7 @@ class Status(str, Enum):
     LEARNING = "learning"        # подбирает стратегии, закреплений ещё нет
     WORKING = "working"          # есть закреплённые сайты, обход идёт
     RELEARNING = "relearning"    # недавно сменился DPI или слетели закрепления
+    PROVIDER = "provider"        # не открываются и сайты без обхода: дело в провайдере
 
 
 # Как долго смена DPI или снятые закрепления считаются «недавними»
@@ -59,7 +60,7 @@ def status_of(facts: Facts) -> StatusView:
         return StatusView(Status.WAITING, "Провайдер показывает свою страницу", f"Вместо сайтов открывается {facts.provider_page}: похоже, закончились деньги на счёте или сеть просит войти. Обход тут не поможет: откройте эту страницу в браузере")
     if facts.provider_down_since:
         minutes = max(1, round((facts.now - facts.provider_down_since) / 60))
-        return StatusView(Status.WAITING, "Похоже, проблема у провайдера", f"Уже {minutes} мин не открываются даже сайты, которым обход не нужен. Менять настройки не нужно: перезагрузите роутер, а если не поможет, позвоните провайдеру")
+        return StatusView(Status.PROVIDER, "Сбой у провайдера", f"Похоже, дело не в Zapret: уже {minutes} мин не открываются даже сайты, которым обход не нужен. Менять настройки не нужно: перезагрузите роутер, а если не поможет, позвоните провайдеру")
     if facts.tunnel:
         return StatusView(Status.WORKING, "Работает", f"Включён VPN «{facts.tunnel}»: что идёт через него, обхода не требует. Для остальных соединений обход работает как обычно")
     recent = lambda t: t > 0 and facts.now - t <= RELEARN_WINDOW_S  # noqa: E731

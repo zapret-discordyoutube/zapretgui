@@ -70,6 +70,7 @@ class ProviderWatch:
         self._seen: deque[tuple[float, str, str, bool, bool]] = deque()  # время, сайт, сеть, ответил ли, российский ли
         self._all: deque[tuple[float, bool]] = deque(maxlen=4000)
         self._bad_since = self._bad_last = self._calm_since = 0.0
+        self.opened_at = 0.0  # когда последний раз что-нибудь открылось без обхода
         self.down_since = 0.0  # с какого времени плохо; 0 — всё хорошо или ещё не ясно
 
     def note(self, event: dict) -> dict | None:
@@ -97,6 +98,7 @@ class ProviderWatch:
             self._seen.append((now, str(event.get("sni") or host), _network(ip) or host, opened, bool(ip) and self._is_home(ip)))
         if opened:
             counts[0] += 1
+            self.opened_at = now
         elif not self._bad_since:  # пока плохо всем, свидетель не перестаёт быть свидетелем
             counts[1] += 1
 
