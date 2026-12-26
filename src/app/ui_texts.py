@@ -2350,6 +2350,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Адаптер «{adapter}» подключён, но не отмечен: на нём свой DNS ({addresses}), и запросы через него идут мимо выбранного сервера.",
         "en": "Adapter “{adapter}” is connected but not ticked: it keeps its own DNS ({addresses}), and queries through it bypass the chosen server.",
     },
+    "page.network.now.spare": {
+        "ru": "Zapret DNS не отвечает, поэтому с {since} программа временно держит {server} и вернёт Zapret DNS сама, когда он ответит. Выберите любой сервер — тогда останется ваш выбор.",
+        "en": "Zapret DNS does not answer, so since {since} the program keeps {server} for now and will put Zapret DNS back by itself once it answers. Pick any server and your choice stays.",
+    },
+    "page.network.now.spare.auto": {
+        "ru": "автоматический DNS",
+        "en": "the automatic DNS",
+    },
     "page.network.now.intercepted.unknown": {
         "ru": "Вы выбрали {name}, но отвечает не он, а чужая сеть: провайдер или роутер перехватывает обычные DNS-запросы. Выберите сервер из группы «Шифрованные» — его ответы не подменить.",
         "en": "You chose {name}, but another network answers instead: your provider or router intercepts plain DNS queries. Pick a server from the “Encrypted” group — its answers cannot be replaced.",

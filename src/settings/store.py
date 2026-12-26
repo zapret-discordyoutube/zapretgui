@@ -1569,6 +1569,25 @@ def set_dns_learned_server(name: str, *, ipv4: list[str], former_ipv4: list[str]
     _update_settings(update)
 
 
+def get_dns_spare_enabled() -> bool:
+    return _get_bool(("dns", "spare_enabled"), True)
+
+
+def set_dns_spare_enabled(value: bool) -> bool:
+    return _set_bool(("dns", "spare_enabled"), value)
+
+
+def get_dns_spare() -> dict[str, Any]:
+    """Запасной DNS, поставленный программой вместо Zapret DNS (dns.spare); пустые адаптеры — не стоит."""
+    value = _read_path_value(("dns", "spare"), {})
+    return copy.deepcopy(value) if isinstance(value, dict) else {}
+
+
+def set_dns_spare(*, server: str, adapters: list[str], since: float, returned_at: float) -> None:
+    value = {"server": str(server), "adapters": list(adapters), "since": float(since), "returned_at": float(returned_at)}
+    _update_settings(lambda data: data["dns"].__setitem__("spare", value))
+
+
 def get_isp_dns_info_shown() -> bool:
     return _get_bool(("warnings", "isp_dns_info_shown"), False)
 
@@ -2159,6 +2178,8 @@ __all__ = [
     "get_custom_dns_servers",
     "get_dns_doh_enabled",
     "get_dns_learned_servers",
+    "get_dns_spare",
+    "get_dns_spare_enabled",
     "get_dpi_autostart",
     "get_editor_smooth_scroll_enabled",
     "get_live_animations_enabled",
@@ -2273,6 +2294,8 @@ __all__ = [
     "set_hosts_selection",
     "set_dns_doh_enabled",
     "set_dns_learned_server",
+    "set_dns_spare",
+    "set_dns_spare_enabled",
     "set_isp_dns_info_shown",
     "set_onboarding_tour_done",
     "set_profile_display_order_hint_shown",

@@ -121,6 +121,13 @@ class DnsPageTests(unittest.TestCase):
         # Своя проверка «Работает» снимает и отметку каталога.
         self.assertEqual(page._line_status("Comss DNS", {"status": STATUS_BLOCKED})[0], "")
 
+    def test_the_spare_server_is_explained_under_the_panel(self) -> None:
+        page = self._page(state=replace(STATE, spare_server="Cloudflare", spare_since=1_800_000_000.0))
+        self.assertIn("Zapret DNS не отвечает", page.now_panel.notice_label.text())
+        self.assertIn("временно держит Cloudflare", page.now_panel.notice_label.text())
+        page._apply_state(STATE)
+        self.assertNotIn("Zapret DNS", page.now_panel.notice_label.text())
+
     def test_doh_switch_is_saved_at_once_not_after_the_apply(self) -> None:
         """Применение бывает долгим, а свежий снимок настроек возвращал переключатель назад."""
         page = self._page()

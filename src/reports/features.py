@@ -110,6 +110,17 @@ def encrypted_dns(mode: str, server: str, *, success: bool, no_server: bool = Fa
             mode=str(mode)[:20], server=_known_server(server), reason=reason_of(reason))
 
 
+def dns_spare(result: str, server: str, *, seconds: float = 0.0) -> None:
+    """Запасной DNS вместо молчащего Zapret DNS (dns.spare): «on», «back» (ms — сколько он простоял) или «failed»."""
+    _submit("dns", "spare", result, ms=max(0.0, seconds) * 1000, server=str(server)[:40])
+
+
+def dns_in_use(servers) -> None:
+    """Какой DNS стоит на адаптерах с интернетом — раз за запуск: без этого не видно, скольких людей задел молчащий сервер."""
+    for server in sorted({str(item) for item in servers or () if str(item)}):
+        _submit("dns", "in_use", "", server=server if server in ("auto", "other") else _known_server(server))
+
+
 def _known_server(name: str) -> str:
     """Имя плитки из каталога; свой сервер человек называет как угодно — наружу уходит «custom»."""
     from dns.dns_providers import DNS_PROVIDERS
@@ -163,4 +174,4 @@ def dead_hosts_address(names, ip: str) -> None:
     _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
 
 
-__all__ = ["dead_hosts_address", "hosts_block_lost", "hosts_check", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]
+__all__ = ["dead_hosts_address", "dns_in_use", "dns_spare", "hosts_block_lost", "hosts_check", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "zapret_dns"]

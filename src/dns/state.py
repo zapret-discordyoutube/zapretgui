@@ -36,6 +36,11 @@ class DnsState:
     local_proxy_server: str = ""
     # Свои DNS-серверы пользователя из настроек (записи dns.custom_servers).
     custom_servers: tuple[dict, ...] = ()
+    # Сервер, который программа временно поставила вместо молчащего Zapret DNS (dns.spare); «auto» — автоматический, пусто — нет.
+    spare_server: str = ""
+    # Когда поставила (время UNIX) и разрешено ли ей это («dns spare on|off»).
+    spare_since: float = 0.0
+    spare_enabled: bool = True
     # Прошлая проверка серверов на этой линии; None — её нет или она устарела.
     line_check: LineCheck | None = None
 

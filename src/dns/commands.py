@@ -71,6 +71,26 @@ def set_doh_enabled(value: bool) -> bool:
     return doh_switch.set_enabled(value)
 
 
+def set_spare_enabled(value: bool) -> bool:
+    from dns import spare
+
+    return spare.set_enabled(value)
+
+
+def servers_in_use() -> tuple[str, ...]:
+    """Что стоит на адаптерах с интернетом: имена серверов из списка, «auto» или «other» — для автоотчёта."""
+    from dns.custom_servers import build_dns_providers_with_custom
+    from dns.dns_providers import DNS_PROVIDERS
+    from dns.page_plans import describe_adapter_dns
+    from dns.runtime import load_state
+
+    state = load_state()
+    providers = build_dns_providers_with_custom(DNS_PROVIDERS, state.custom_servers)
+    plans = [describe_adapter_dns(item, providers, state.local_proxy_mode, state.local_proxy_server)
+             for item in state.adapters if item.internet]
+    return tuple(dict.fromkeys("auto" if plan.kind == "auto" else str(plan.provider or "other") for plan in plans))
+
+
 def run_dns_poisoning_check(*, log_callback=None, should_stop=None) -> dict:
     from diagnostics.engine import run_dns_check
 

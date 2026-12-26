@@ -25,6 +25,9 @@ class DnsManualModeTests(unittest.TestCase):
                 "custom_servers": [],
                 "doh_enabled": True,
                 "zapret_dns_server": {"ipv4": [], "former_ipv4": [], "checked_at": 0.0, "relay_ipv4": []},
+                "learned_servers": {},
+                "spare_enabled": True,
+                "spare": {"server": "", "adapters": [], "since": 0.0, "returned_at": 0.0},
             },
         )
         for name in ("get_force_dns_enabled", "set_force_dns_enabled", "get_dns_crash_count", "increment_dns_crash_count"):

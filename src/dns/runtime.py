@@ -42,6 +42,7 @@ def load_state() -> DnsState:
             static[interface.guid] = system_dns.read_static_dns(interface.guid)
         except system_dns.DnsBackendError as exc:
             log(f"DNS: не удалось прочитать DNS адаптера «{interface.name}»: {exc}", "WARNING")
+    spare_server, spare_since, spare_enabled = _spare()
     return DnsState(
         adapters=build_dns_adapters(interfaces, route, static),
         ipv6_available=route.has_ipv6,
@@ -50,7 +51,22 @@ def load_state() -> DnsState:
         local_proxy_mode=_local_proxy_mode(),
         local_proxy_server=_local_proxy_server(),
         custom_servers=tuple(load_custom_servers()),
+        spare_server=spare_server,
+        spare_since=spare_since,
+        spare_enabled=spare_enabled,
     )
+
+
+def _spare() -> tuple[str, float, bool]:
+    """Запасной DNS вместо молчащего Zapret DNS: (сервер, с какого времени, разрешён ли)."""
+    from dns import spare
+
+    try:
+        state = spare.current()
+        return (state.server, state.since, spare.is_enabled()) if state.active else ("", 0.0, spare.is_enabled())
+    except Exception as exc:
+        log(f"DNS: запись о запасном DNS не прочитана: {exc}", "WARNING")
+        return "", 0.0, True
 
 
 def load_custom_servers() -> list[dict]:

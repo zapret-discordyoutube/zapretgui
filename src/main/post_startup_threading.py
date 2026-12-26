@@ -35,7 +35,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from queue import Queue
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QCoreApplication, QObject, Qt, QThread, QTimer, pyqtSignal, pyqtSlot
 
 from main import startup_audit
 
@@ -294,7 +294,37 @@ def schedule_after(delay_ms: int, callback: Callable[[], None]) -> None:
         startup_audit.audit_timer_fired(str(callback_name), delay)
         callback()
 
-    QTimer.singleShot(delay, _run_callback)
+    app = QCoreApplication.instance()
+    if app is None or app.thread() is QThread.currentThread():
+        QTimer.singleShot(delay, _run_callback)
+        return
+    # В фоновом потоке нет цикла событий Qt: таймер, поставленный там, не срабатывает никогда. Так на Linux проверка
+    # обновлений шла один раз за запуск и больше не повторялась. Таймер ставит поток окна.
+    _timer_starter(app).asked.emit(delay, _run_callback)
+
+
+class _TimerStarter(QObject):
+    asked = pyqtSignal(int, object)
+
+    @pyqtSlot(int, object)
+    def start(self, delay: int, callback: object) -> None:
+        QTimer.singleShot(delay, callback)
+
+
+# Один на всю программу и не удаляется: объект Qt, чья последняя ссылка пропала в фоновом потоке, роняет программу.
+_starter: _TimerStarter | None = None
+_starter_lock = threading.Lock()
+
+
+def _timer_starter(app) -> _TimerStarter:
+    global _starter
+    with _starter_lock:
+        if _starter is None:
+            made = _TimerStarter()
+            made.moveToThread(app.thread())
+            made.asked.connect(made.start, Qt.ConnectionType.QueuedConnection)
+            _starter = made
+        return _starter
 
 
 def _run_audited_target(name: str, target: Callable[[], None]) -> None:

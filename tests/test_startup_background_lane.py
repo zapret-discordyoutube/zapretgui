@@ -185,7 +185,8 @@ class StartupBackgroundLaneTests(unittest.TestCase):
 
     def test_no_startup_task_starts_its_own_thread_for_local_work(self) -> None:
         # start_daemon_thread остаётся только для задачи, которая ждёт чужой
-        # процесс: перенос автозапуска вызывает Планировщик заданий.
+        # процесс: перенос автозапуска вызывает Планировщик заданий, а наблюдение
+        # за Zapret DNS спит минутами и ждёт ответа сервера.
         from pathlib import Path
 
         source_root = Path(lane_module.__file__).resolve().parents[1]
@@ -195,7 +196,7 @@ class StartupBackgroundLaneTests(unittest.TestCase):
             if "start_daemon_thread(" in path.read_text(encoding="utf-8")
             and path.name != "post_startup_threading.py"
         )
-        self.assertEqual(users, ["main/startup_coordinator.py"])
+        self.assertEqual(users, ["main/post_startup_dns_spare.py", "main/startup_coordinator.py"])
 
 
 if __name__ == "__main__":

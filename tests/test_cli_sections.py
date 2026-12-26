@@ -456,6 +456,18 @@ def test_status_of_dns_names_what_is_set(dns) -> None:
     assert code == 0 and data["current"]["kind"] == "auto" and data["adapters"][0]["ipv4"] == ["192.168.0.1"]
 
 
+def test_the_spare_dns_is_shown_and_switched_from_the_console(dns) -> None:
+    from dataclasses import replace
+
+    run = dns.bus.dispatcher.execute
+    dns.core._answers["set_spare_enabled"] = False
+    assert run(["dns", "spare", "off"])[0] == 0 and ("set_spare_enabled", (False,), {}) in dns.core.calls
+    assert run(["dns", "spare", "maybe"])[0] != 0
+    dns.core._answers["load_page_state"] = replace(dns.state, spare_server="Quad9", spare_since=5.0)
+    assert json.loads(run(["dns", "spare", "--json"])[1])["data"] == {"enabled": True, "server": "Quad9", "since": 5.0}
+    assert "временно поставила вместо него Quad9" in run(["dns", "status"])[1]
+
+
 def test_a_crash_of_the_core_reaches_the_page_with_its_own_words(dns) -> None:
     from dns.ui.dns_commands import DnsCommands
 

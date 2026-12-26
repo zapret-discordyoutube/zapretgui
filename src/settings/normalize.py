@@ -428,6 +428,26 @@ def normalize_dns(data: object) -> dict[str, Any]:
         "doh_enabled": as_bool(raw.get("doh_enabled"), True),
         "zapret_dns_server": _normalize_zapret_dns_server(raw.get("zapret_dns_server")),
         "learned_servers": _normalize_learned_servers(raw.get("learned_servers")),
+        "spare_enabled": as_bool(raw.get("spare_enabled"), True),
+        "spare": _normalize_dns_spare(raw.get("spare")),
+    }
+
+
+def _unix_time(value: object) -> float:
+    try:
+        return max(float(value or 0.0), 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _normalize_dns_spare(data: object) -> dict[str, Any]:
+    raw = as_dict(data)
+    adapters = raw.get("adapters")
+    return {
+        "server": as_clean_str(raw.get("server")),
+        "adapters": [str(item).strip() for item in adapters if str(item or "").strip()][:32] if isinstance(adapters, list) else [],
+        "since": _unix_time(raw.get("since")),
+        "returned_at": _unix_time(raw.get("returned_at")),
     }
 
 

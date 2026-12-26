@@ -63,7 +63,10 @@ def status(core, _call: CommandCall) -> CommandResult:
     names = {"auto": "автоматически", "provider": str(current["server"]), "custom": "свои адреса", "mixed": "разный на адаптерах", "none": "нет подключённых адаптеров"}
     lines = [f"DNS: {names.get(current['kind'], current['kind'])}", f"Шифрование (DoH): {'включено' if state.doh_enabled else 'выключено'}"]
     lines += [f"  {item['name']}: {', '.join(item['ipv4']) or 'нет'}" + (" (автоматически)" if item["automatic"] else "") for item in adapters if item["connected"]]
-    data = {"current": current, "doh_enabled": state.doh_enabled, "ipv6_available": state.ipv6_available, "adapters": adapters}
+    if state.spare_server:
+        lines.append(f"Zapret DNS не отвечает: программа временно поставила вместо него {_spare_name(state.spare_server)} и вернёт его сама")
+    data = {"spare": {"enabled": state.spare_enabled, "server": state.spare_server, "since": state.spare_since},
+            "current": current, "doh_enabled": state.doh_enabled, "ipv6_available": state.ipv6_available, "adapters": adapters}
     return CommandResult("\n".join(lines), data, payload=state)
 
 
@@ -137,6 +140,24 @@ def doh(core, call: CommandCall) -> CommandResult:
     result = core.dns.set_doh_enabled(wanted)
     text = f"Шифрование DNS {'включено' if wanted else 'выключено'}. Действует для сервера, который вы поставите следующим."
     return CommandResult(text, {"doh_enabled": wanted}, payload=result)
+
+
+def _spare_name(server: str) -> str:
+    return "автоматический DNS" if server == "auto" else server
+
+
+def spare(core, call: CommandCall) -> CommandResult:
+    """The spare DNS while Zapret DNS is silent: what stands now, and whether the program may do it."""
+    if call.text:
+        wanted = {"on": True, "off": False}.get(call.text.casefold())
+        if wanted is None:
+            raise CommandFailed("dns spare, dns spare on или dns spare off.", code=EXIT_USAGE)
+        core.dns.set_spare_enabled(wanted)
+    state = core.dns.load_page_state()
+    text = "Запасной DNS включён: если Zapret DNS замолчит, программа временно поставит другой сервер." if state.spare_enabled else "Запасной DNS выключен."
+    if state.spare_server:
+        text += f" Сейчас вместо Zapret DNS стоит {_spare_name(state.spare_server)}."
+    return CommandResult(text, {"enabled": state.spare_enabled, "server": state.spare_server, "since": state.spare_since})
 
 
 def flush(core, _call: CommandCall) -> CommandResult:
@@ -306,6 +327,7 @@ COMMANDS = (
             flags=("--yes",), options=_ADAPTER, changes=True),
     Command(("dns", "auto"), "вернуть автоматический DNS", set_auto, options=_ADAPTER, changes=True),
     Command(("dns", "doh"), "шифрование DNS: on или off", doh, usage="on|off", takes_words=True, changes=True),
+    Command(("dns", "spare"), "запасной DNS, пока Zapret DNS молчит: on, off или пусто — что сейчас", spare, usage="[on|off]", takes_words=True, changes=True),
     Command(("dns", "flush"), "сбросить кэш DNS", flush, changes=True),
     Command(("dns", "speed"), "скорость серверов", speed, long=True),
     Command(("dns", "who"), "чей сервер на самом деле отвечает", who, usage="[адрес]", takes_words=True),

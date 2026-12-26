@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import Callable
 
@@ -29,6 +30,11 @@ class DnsFeature:
     # Свой сервер Zapret DNS (dns.zapret_dns_server): адрес при запуске, вопрос по имени, отметка.
     adopt_zapret_dns_server: Callable = lambda: ()
     refresh_zapret_dns_server: Callable = lambda: None
+    # Запасной DNS, пока Zapret DNS молчит (dns.spare): один шаг наблюдения → через сколько секунд следующий.
+    spare_step: Callable = lambda _tell=None: 0.0
+    set_spare_enabled: Callable = lambda _value: False
+    # Какой DNS стоит на адаптерах с интернетом: для автоотчёта.
+    servers_in_use: Callable = lambda: ()
     # Адреса чужих серверов, узнанные по имени DoH (dns.provider_addresses): при запуске и раз в сутки.
     adopt_provider_addresses: Callable = lambda: {}
     refresh_provider_addresses: Callable = lambda: []
@@ -61,8 +67,30 @@ def build_dns_feature() -> DnsFeature:
     def _command_call(name: str):
         return lambda *args, **kwargs: getattr(_commands(), name)(*args, **kwargs)
 
+    # Человек и запасной DNS (dns.spare) пишут одним адаптерам: одновременно — только один из них.
+    apply_lock = threading.RLock()
+    spare_watch: list = []
+
     def _apply_choice(**request) -> dict:
-        """request: action ("provider", "auto", "doh_setting"), adapters, name, data, ipv6_available, proxy_mode, doh_enabled."""
+        """Выбор человека; request: action ("provider", "auto", "doh_setting"), adapters, name, data, ipv6_available, proxy_mode, doh_enabled."""
+        with apply_lock:
+            result = _apply(**request)
+            if request.get("action") in ("provider", "auto") and int(getattr(result.get("plan"), "success_count", 0) or 0):
+                from dns import spare
+
+                if spare.forget(request.get("adapters")) and result.get("state") is not None:
+                    result = {**result, "state": _public().load_page_state()}  # в прежнем состоянии запасной ещё значился
+            return result
+
+    def _spare_step(tell=None) -> float:
+        from dns.runtime import load_state
+        from dns.spare import SpareWatch
+
+        if not spare_watch:
+            spare_watch.append(SpareWatch(load_state=load_state, apply=_apply, lock=apply_lock, tell=tell or (lambda _event: None)))
+        return spare_watch[0].step()
+
+    def _apply(**request) -> dict:
         from dns.apply_choice import DnsApply
 
         public = _public()
@@ -85,6 +113,9 @@ def build_dns_feature() -> DnsFeature:
         adopt_provider_addresses=lambda: _public().adopt_provider_addresses(),
         refresh_provider_addresses=lambda: _public().refresh_provider_addresses(),
         provider_run_completed=lambda changes: _public().provider_run_completed(changes),
+        spare_step=_spare_step,
+        set_spare_enabled=_public_call("set_spare_enabled"),
+        servers_in_use=_public_call("servers_in_use"),
         warm_page_data_cache=lambda *args, **kwargs: _public().warm_state(*args, **kwargs),
         consume_warmed_page_data=lambda *args, **kwargs: _public().consume_warmed_state(*args, **kwargs),
         # Странице нужен и итог прошлой проверки серверов на этой линии (dns.line_check).

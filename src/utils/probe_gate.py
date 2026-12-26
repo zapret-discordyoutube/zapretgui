@@ -42,6 +42,7 @@ __all__ = [
     "HOSTS_ADDRESSES",
     "PROVIDER_ADDRESSES",
     "ZAPRET_DNS_ADDRESS",
+    "DNS_SPARE",
     "BackgroundKind",
     "BackgroundPermit",
     "Why",
@@ -80,6 +81,9 @@ class BackgroundKind:
     key: str
     min_interval_s: float
     retry_after_s: float | None = None
+    # False — частая лёгкая проверка (один запрос к серверу, которым человек сейчас пользуется): темп держит она сама,
+    # а отметка времени на диск не пишется — иначе диск трогался бы каждые две минуты.
+    remembered: bool = True
 
     @property
     def attempt_key(self) -> str:
@@ -100,6 +104,10 @@ ZAPRET_DNS_ADDRESS = BackgroundKind("zapret_dns_address", 24 * 3600.0)
 # (33 сервера, настоящие запросы DoH), поэтому «сделано» пишется только по её окончании, а оборванная
 # повторяется через полчаса. Раз в сутки — когда она дошла до конца.
 PROVIDER_ADDRESSES = BackgroundKind("dns_provider_addresses", 24 * 3600.0, retry_after_s=1800.0)
+
+
+# Отвечает ли Zapret DNS, пока он стоит на адаптерах, и ожил ли он, пока стоит запасной (dns.spare).
+DNS_SPARE = BackgroundKind("dns_spare", 0.0, remembered=False)
 
 
 def may_search(why: Why) -> bool:
@@ -214,7 +222,7 @@ def try_background(
     if user_run_active():
         return None
     now = clock()
-    previous = last_run(kind.key)
+    previous = last_run(kind.key) if kind.remembered else 0.0
     # at_start: the check at every program start (owner 2026-12-18: hosts must learn the current addresses
     # at each start by itself); the interval only spaces the checks while the program keeps running
     if not at_start and 0 < now - previous < kind.min_interval_s:
@@ -230,7 +238,9 @@ def try_background(
         return None
     on_complete: Callable[[], None] | None = None
     try:
-        if kind.retry_after_s is None:
+        if not kind.remembered:
+            pass
+        elif kind.retry_after_s is None:
             store_last_run(kind.key, now)
         else:
             store_last_run(kind.attempt_key, now)

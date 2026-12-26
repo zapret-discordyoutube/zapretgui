@@ -188,6 +188,10 @@ def default_dns() -> dict[str, Any]:
         # Адреса чужих серверов, которые программа сама узнаёт по имени DoH (dns.provider_addresses):
         # {название плитки: {"ipv4": нынешние, "former_ipv4": прежние, "checked_at": время UNIX}}.
         "learned_servers": {},
+        # Запасной DNS, пока Zapret DNS молчит (dns.spare): включён ли; какой сервер программа поставила вместо него
+        # («auto» — автоматический), на какие адаптеры (GUID) и когда; returned_at — когда Zapret DNS вернулся.
+        "spare_enabled": True,
+        "spare": {"server": "", "adapters": [], "since": 0.0, "returned_at": 0.0},
     }
 
 

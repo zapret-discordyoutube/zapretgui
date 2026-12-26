@@ -171,6 +171,9 @@ class NetworkPage(BasePage):
         # Режим работающего шифрованного DNS; по нему находится его плитка.
         self._local_proxy_mode = ""
         self._local_proxy_server = ""
+        # Сервер, временно поставленный программой вместо молчащего Zapret DNS (dns.spare), и с какого времени.
+        self._spare_server = ""
+        self._spare_since = 0.0
         self._loaded = False
         self._load_started = False
         self._closed = False
@@ -542,6 +545,8 @@ class NetworkPage(BasePage):
         self._set_doh_toggle(self._doh_enabled)
         self._local_proxy_mode = str(getattr(state, "local_proxy_mode", "") or "")
         self._local_proxy_server = str(getattr(state, "local_proxy_server", "") or "")
+        self._spare_server = str(getattr(state, "spare_server", "") or "")
+        self._spare_since = float(getattr(state, "spare_since", 0.0) or 0.0)
         line_check = getattr(state, "line_check", None)
         self._line_check = line_check if isinstance(line_check, LineCheck) else None
         self._loaded = True
@@ -1372,7 +1377,9 @@ class NetworkPage(BasePage):
         """Подпись-предупреждение под панелью: одна на два источника, чтобы они не стирали друг друга."""
         plan = self._current_plan() if self._loaded else dns_page_plans.CurrentDnsPlan(kind="none")
         answering = self._current_answering(plan)
-        if self._interception_shown(plan, answering):
+        if self._loaded and self._spare_server:
+            text = self._spare_text()
+        elif self._interception_shown(plan, answering):
             name = plan.provider or self._t("page.network.now.custom.title", "Свой DNS")
             owner = str(getattr(answering, "owner", "") or "")
             text = (
@@ -1400,6 +1407,16 @@ class NetworkPage(BasePage):
         else:
             text = self._leftover_text()
         self.now_panel.set_notice(text)
+
+    def _spare_text(self) -> str:
+        server = self._t("page.network.now.spare.auto", "автоматический DNS") if self._spare_server == "auto" else self._spare_server
+        return self._t(
+            "page.network.now.spare",
+            "Zapret DNS не отвечает, поэтому с {since} программа временно держит {server} и вернёт Zapret DNS сама, когда он "
+            "ответит. Выберите любой сервер — тогда останется ваш выбор.",
+            since=time.strftime("%d.%m %H:%M", time.localtime(self._spare_since)),
+            server=server,
+        )
 
     def _leftover_text(self) -> str:
         """Дороги, по которым запросы идут мимо выбранного сервера: IPv6-DNS роутера, неотмеченный адаптер."""
