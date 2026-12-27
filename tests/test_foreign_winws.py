@@ -259,6 +259,36 @@ def test_a_copy_somebody_starts_again_and_again_is_left_to_the_person():
     assert len(closed) == 3
 
 
+def test_another_bypass_is_closed_before_the_engine_starts(monkeypatch):
+    # 22.0.1.128 on win10: a copy with the same filter — 16 s, two failed starts and an error first, only then it was closed
+    from winws_runtime.runtime.preset_launch_service import PresetLaunchService
+
+    shown, order = [], []
+    forced = foreign_winws.ForcedClose(
+        lambda: shown.append, closer=lambda pids: order.append(("close", pids)) or (True, "Закрыто: zapret-discord-youtube-1.9.9d.", []),
+        run=lambda work: order.append("in the background"),
+    )
+    monkeypatch.setattr(foreign_winws, "learn_services", lambda foreign: None)
+    scans = [SimpleNamespace(foreign_paths=dict(FOREIGN)), SimpleNamespace(foreign_paths={})]
+    monkeypatch.setattr("winws_runtime.runtime.process_probe.scan_winws_processes", lambda: scans.pop(0))
+    feature = SimpleNamespace(objects=SimpleNamespace(close_foreign=forced))
+    service = PresetLaunchService(
+        selected_mode=None, launch_method="orchestra", runtime_feature=feature,
+        runtime_api=SimpleNamespace(has_residual_processes=lambda silent=True: False),
+    )
+    monkeypatch.setattr(service, "_check_installation", lambda: None)
+    monkeypatch.setattr(service, "_run_launch_method", lambda: order.append("start") or True)
+    assert service.run().success and service.run().success
+    assert order == [("close", [4520]), "start", "start"]
+    assert shown[0]["title"] == "Другой обход выключен" and shown[0]["content"].count("zapret-discord-youtube-1.9.9d") == 1
+
+
+def test_nothing_is_told_when_the_copy_left_by_itself():
+    shown = []
+    assert _forced(shown, lambda pids: (True, foreign_winws.ALREADY_GONE, []))(FOREIGN, False)
+    assert shown == []
+
+
 def test_when_it_cannot_be_closed_the_button_is_offered():
     shown = []
     assert _forced(shown, lambda pids: (False, "Не удалось закрыть: x.", []))(FOREIGN, False)

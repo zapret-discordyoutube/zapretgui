@@ -29,6 +29,8 @@ ACTION_CLOSE_AND_START = "close_foreign_winws_start"
 # Проверка 22.0.1.53 на win10: без этого плашки копились (по одной на каждый новый набор процессов)
 SLOT = "runtime.foreign_winws"
 
+ALREADY_GONE = "Другой копии уже нет."
+
 # номер процесса -> (служба, запускается ли вместе с Windows). Узнаёт поток слежения за процессами, читает окно
 _services: dict[int, tuple[str, bool]] = {}
 
@@ -117,11 +119,12 @@ def notification_for(foreign: dict[int, str], *, blocked_start: bool = False) ->
 
 def _closed_notification(foreign: dict[int, str], text: str, *, blocked_start: bool) -> dict:
     names = ", ".join(sorted({_folder(path) or "winws" for path in foreign.values()}))
+    text = text.removeprefix(f"Закрыто: {names}.").strip()  # имя уже названо
     return advisory_notification(
         level="info",
         title="Другой обход выключен",
-        content=f"Рядом с Zapret работал ещё один обход ({names}). Два обхода мешают друг другу, поэтому Zapret выключил его. {text}"
-        + (" Zapret сейчас запустится." if blocked_start else ""),
+        content=f"Рядом с Zapret работал ещё один обход ({names}). Два обхода мешают друг другу, поэтому Zapret выключил его."
+        + (f" {text}" if text else "") + (" Zapret сейчас запустится." if blocked_start else ""),
         source="runtime.foreign_winws.closed",
         queue="immediate",
         duration=-1,
@@ -143,7 +146,7 @@ class ForcedClose:
         self._run = run or (lambda work: threading.Thread(target=work, name="ForeignBypassClose", daemon=True).start())
         self._closed: dict[str, list[float]] = {}
 
-    def __call__(self, foreign: dict[int, str], blocked: bool) -> bool:
+    def __call__(self, foreign: dict[int, str], blocked: bool, *, wait: bool = False) -> bool:
         """False — закрывать без вопроса уже нельзя, нужно уведомление с кнопкой."""
         now = time.monotonic()
         paths = {str(path).casefold() for path in foreign.values()}
@@ -153,14 +156,38 @@ class ForcedClose:
                 return False
         for path in paths:
             self._closed[path].append(now)
-        self._run(lambda: self._work(dict(foreign), blocked))
+        if wait:
+            self._work(dict(foreign), blocked)
+        else:
+            self._run(lambda: self._work(dict(foreign), blocked))
         return True
+
+    def before_start(self, *, scan=None) -> None:
+        """Из потока запуска, перед движком. Иначе Zapret сначала не запускался: 22.0.1.128 на win10 16 секунд пробовал дважды,
+        показывал ошибку и только потом закрывал ту копию. Здесь закрытие дожидаются, предел тот же."""
+        if scan is None:
+            from winws_runtime.runtime.process_probe import scan_winws_processes as scan
+        foreign = dict(scan().foreign_paths)
+        if not foreign:
+            return
+        learn_services(foreign)
+        from log.log import log
+        from reports.features import foreign_winws as report
+
+        service, autostart = service_facts(foreign)
+        report("seen", service=service, autostart=autostart)
+        listed = "; ".join(f"PID {pid}: {path}, {how_it_starts(pid)}" for pid, path in foreign.items())
+        log(f"Перед запуском найден другой обход: {listed}", "INFO")
+        if not self(foreign, False, wait=True):
+            log("Другой обход закрывали уже три раза за десять минут, больше не трогаем: дальше решает человек", "INFO")
 
     def _work(self, foreign: dict[int, str], blocked: bool) -> None:
         from log.log import log
 
         ok, text, _buttons = self._close(list(foreign))
         log(f"Другой обход рядом с Zapret: {text}", "INFO" if ok else "WARNING")
+        if text == ALREADY_GONE:
+            return
         notify = self._notify()
         if notify is not None:
             notify(_closed_notification(foreign, text, blocked_start=blocked) if ok else notification_for(foreign, blocked_start=blocked))
@@ -190,7 +217,7 @@ def close(pids, *, scan=None, kill=None, services=None) -> tuple[bool, str, list
     del pids
     targets = sorted(foreign)
     if not targets:
-        return True, "Другой копии уже нет.", []
+        return True, ALREADY_GONE, []
     service, quiet = _stop_autostart(targets, services)
     closed, failed = [], []
     for pid in targets:

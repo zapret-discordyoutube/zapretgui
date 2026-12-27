@@ -575,6 +575,16 @@ class PresetLaunchService:
         log(preflight.message, "❌ ERROR")
         return self._fail(preflight.message)
 
+    def _close_other_bypasses(self) -> None:
+        """До первой попытки, а не после неудачи (winws_runtime.runtime.foreign_winws.ForcedClose)."""
+        forced = getattr(getattr(self._runtime_feature, "objects", None), "close_foreign", None)
+        if forced is None:
+            return
+        try:
+            forced.before_start()
+        except Exception as e:
+            log(f"Другой обход перед запуском не проверен: {e}", "WARNING")
+
     def run(self) -> PresetLaunchResult:
         try:
             self._progress("Подготовка к запуску...")
@@ -617,6 +627,7 @@ class PresetLaunchService:
                 process_running=previous_process_running,
             )
 
+            self._close_other_bypasses()
             self._progress("Запуск DPI...")
 
             success = self._run_launch_method()
