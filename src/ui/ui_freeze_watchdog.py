@@ -27,10 +27,11 @@ import time
 from collections import deque
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, QTimer
+from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 
 from log import pause_facts
 from log.live_stack import all_thread_places, format_places, thread_places
+from log.pulse import Pulse
 
 HEARTBEAT_INTERVAL_MS = 500
 FREEZE_THRESHOLD_SECONDS = 2.0
@@ -47,6 +48,13 @@ HARD_FREEZE_DUMP_SECONDS = 8.0
 FREEZE_REPORT_S = 8.0
 # Наблюдатель просыпается каждые полсекунды. Если он сам молчал дольше этого, стояло не окно, а вся программа.
 SELF_GAP_SECONDS = 4.0
+# Опоздание наблюдателя короче прошлого порога: программа постояла, но недолго. Окну эти секунды не засчитываются: проснувшись
+# раньше него, наблюдатель писал «окно не отвечало» (22.0.1.128–133: 72 заморозки «внутри Windows» из 189 замечены с опозданием).
+SHORT_GAP_SECONDS = 1.5
+# Живое окно отвечает на вопрос за миг. Два таких ответа подряд, пока таймер молчит, — опаздывает таймер, а не окно.
+QUICK_ANSWER_SECONDS = 0.4
+QUICK_ANSWERS_ENOUGH = 2
+TIMERS_LATE = "окно отвечало, опаздывали только таймеры Windows"
 # Замеров за последние шесть секунд хватает, чтобы посчитать заморозку с её начала.
 READINGS_KEPT = 12
 # Таблица всех программ обновляется раз в столько секунд (около 7 мс в фоновом потоке): после остановки она говорит, кто
@@ -82,14 +90,14 @@ def _format_gui_stack() -> str:
 
 
 def _windows_place(thread_id: int) -> str:
-    """Нашего кода в стеке нет: кого и на каком вызове ждёт поток окна, говорит сама Windows."""
+    """Нашего кода в стеке нет: чем занят поток окна и кого он ждёт, говорит сама Windows."""
     try:
         from platforms.windows.thread_wait import waits_for
 
         waited = waits_for(thread_id)
     except Exception:
         waited = ""
-    return f"внутри Windows, ждёт: {waited}" if waited else "внутри Qt или Windows"
+    return f"внутри Windows: {waited}" if waited else "внутри Qt или Windows"
 
 
 def _gui_place() -> str:
@@ -188,6 +196,9 @@ def _format_busy_threads() -> str:
 class UiFreezeWatchdog(QObject):
     """Измеряет задержку event loop и логирует блокировки интерфейса."""
 
+    # вопрос окну из фонового потока; ответ приходит через обычную очередь сообщений окна, без таймера
+    asked = pyqtSignal(float)
+
     def __init__(
         self,
         *,
@@ -205,6 +216,7 @@ class UiFreezeWatchdog(QObject):
         window_shown_fn=None,
         dump_dir=None,
         native_timer=None,
+        pulse: Pulse | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -222,6 +234,11 @@ class UiFreezeWatchdog(QObject):
         self._sample_fn = sample_fn or _sample_gui_stack
         self._slept_fn = slept_fn or _slept_seconds
         self._window_shown_fn = window_shown_fn or (lambda: None)
+        self._pulse = pulse
+        self._slowest: tuple[str, float] = ("", 0.0)  # на чём наблюдатель сам провёл больше всего времени за прошлый шаг
+        self._question_open = False
+        self._quick_answers = 0
+        self.asked.connect(self._answer, Qt.ConnectionType.QueuedConnection)
         self._upload_asked = False
         self._last_tick: float | None = None
         self._last_slept: float | None = None
@@ -263,6 +280,9 @@ class UiFreezeWatchdog(QObject):
         timer.start()
         self._timer = timer
         self.beat()
+        if self._pulse is None:
+            self._pulse = Pulse()
+        self._pulse.start()
 
         thread = threading.Thread(
             target=self._watch_loop,
@@ -274,6 +294,8 @@ class UiFreezeWatchdog(QObject):
 
     def stop(self) -> None:
         self._stop_event.set()
+        if self._pulse is not None:
+            self._pulse.stop()
         timer = self._timer
         self._timer = None
         if timer is not None:
@@ -305,6 +327,26 @@ class UiFreezeWatchdog(QObject):
             self._last_beat = time.monotonic()
         self._arm_native_timer()
 
+    def _ask_window(self) -> None:
+        """Таймер молчит: спросить окно ещё и обычным сообщением. Новый вопрос — только после ответа на прошлый."""
+        if self._question_open:
+            return
+        self._question_open = True
+        try:
+            self.asked.emit(time.monotonic())
+        except RuntimeError:  # объект окна уже разрушен: программа завершается
+            pass
+
+    def _answer(self, asked_at: float) -> None:
+        """Ответ окна. Вызывается в GUI-потоке."""
+        self._question_open = False
+        if time.monotonic() - asked_at <= QUICK_ANSWER_SECONDS:
+            self._quick_answers += 1
+            self._arm_native_timer()  # окно живо: снимок потоков не нужен
+
+    def _timers_late(self) -> bool:
+        return self._quick_answers >= QUICK_ANSWERS_ENOUGH
+
     def stall_seconds(self, now: float | None = None) -> float:
         with self._lock:
             last_beat = self._last_beat
@@ -314,6 +356,10 @@ class UiFreezeWatchdog(QObject):
         """Одна проверка. Возвращает текущую задержку event loop."""
         moment = time.monotonic() if now is None else now
         stall = self.stall_seconds(moment)
+        if stall >= self._freeze_threshold / 2 and not self._is_jitter_mode():
+            self._ask_window()
+        elif self._freeze_started_at is None:
+            self._quick_answers = 0
 
         if stall >= self._freeze_threshold:
             self._take_sample()
@@ -338,12 +384,13 @@ class UiFreezeWatchdog(QObject):
             self.longest_freeze_seconds = max(self.longest_freeze_seconds, duration)
             self._freeze_started_at = None
             self._report_freeze_ended(duration)
-            self._samples = {}
+            self._samples, self._quick_answers = {}, 0
         return stall
 
     def tick(self, now: float | None = None) -> None:
         """Шаг фонового потока: сначала проверка самого себя, потом окна."""
         moment = time.monotonic() if now is None else now
+        stuck_at, self._slowest = self._slowest, ("", 0.0)
         try:
             slept = self._slept_fn()
         except Exception:
@@ -352,12 +399,21 @@ class UiFreezeWatchdog(QObject):
         self._last_tick, self._last_slept = moment, slept
         gap = 0.0 if last_tick is None else moment - last_tick
         reading, dump_size = self._last_reading, self._last_dump_size
-        self._last_reading, self._last_dump_size = pause_facts.read(), self._dump_written()
+        self._last_reading = self._timed("счётчики процессора и диска", pause_facts.read)
+        self._last_dump_size = self._timed("файл снимков", self._dump_written)
         self._readings.append((moment, self._last_reading))
-        if gap < SELF_GAP_SECONDS or self._is_jitter_mode():
+        alone = gap >= SHORT_GAP_SECONDS and self._stood_alone(last_tick, moment)
+        if gap < SELF_GAP_SECONDS or alone or self._is_jitter_mode():
             if self._programs is None or moment - self._programs_at >= PROGRAMS_EVERY_SECONDS and self._freeze_started_at is None:
-                self._programs, self._programs_at = pause_facts.program_table(), moment
-            self.check_once(moment)
+                self._programs, self._programs_at = self._timed("таблица процессов", pause_facts.program_table), moment
+            if alone and gap >= SELF_GAP_SECONDS:
+                where = f" (больше всего — {stuck_at[0]}, {stuck_at[1]:.1f} с)" if stuck_at[1] >= 1.0 else ""
+                self._log(f"Сторож окна сам простоял {gap:.1f} с{where}, программа в это время работала", "INFO")
+                pause_facts.note_event("watchdog", "late", gap, place=stuck_at[0])
+            elif gap >= SHORT_GAP_SECONDS and not alone and not self._is_jitter_mode():
+                self._forgive(gap - self._heartbeat_interval_ms / 1000.0)
+                pause_facts.note_event("pause", "short", gap, cause="короткая остановка программы")
+            self._timed("вопросы о стоящем окне", lambda: self.check_once(moment))
             return
         self._report_pause(
             gap,
@@ -370,6 +426,27 @@ class UiFreezeWatchdog(QObject):
         self._samples = {}
         with self._lock:
             self._last_beat = max(self._last_beat, moment)
+
+    def _timed(self, name: str, call):
+        started = time.perf_counter()
+        try:
+            return call()
+        finally:
+            took = time.perf_counter() - started
+            if took > self._slowest[1]:
+                self._slowest = (name, took)
+
+    def _stood_alone(self, since: float, until: float) -> bool:
+        """Опоздал только наблюдатель: пульс программы всё это время бился."""
+        silence = self._pulse.silence(since, until) if self._pulse is not None else None
+        return silence is not None and silence < min(SHORT_GAP_SECONDS, (until - since) / 2)
+
+    def _forgive(self, seconds: float) -> None:
+        """Вся программа постояла: эти секунды не идут в счёт окну."""
+        with self._lock:
+            self._last_beat += seconds
+        if self._freeze_started_at is not None:
+            self._freeze_started_at += seconds
 
     def _dump_written(self) -> int:
         try:
@@ -404,7 +481,7 @@ class UiFreezeWatchdog(QObject):
         self._log(f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: {why}.{tail}", "INFO" if outside else "⚠ WARNING")
         held = short == pause_facts.HELD_FROM_OUTSIDE
         antivirus = pause_facts.antivirus_name() if held else ""
-        pause_facts.note_event("pause", short, gap, antivirus=antivirus)
+        pause_facts.note_event("pause", short, gap, antivirus=antivirus, cause=short)
         if held:
             pause_facts.tell_held(antivirus, gap)
         # кто придержал программу снаружи, ещё не известно: журналы таких остановок нужны
@@ -494,6 +571,8 @@ class UiFreezeWatchdog(QObject):
     def _harmless_reason(self, seconds: float) -> str:
         """Почему эта заморозка — не беда программы; пусто — беда. Скрытого окна никто не ждёт, а занятый другими
         программами компьютер программа не исправит: 23 из 29 заморозок 22.0.1.105–107 были такими."""
+        if self._timers_late():
+            return TIMERS_LATE
         if self._freeze_hidden:
             return "окно было скрыто"
         return pause_facts.outside_cause(seconds, self._freeze_reading, self._last_reading)
@@ -552,12 +631,24 @@ class UiFreezeWatchdog(QObject):
             self._log(f"Интерфейс снова отвечает, рывок длился {self._format_stall(duration)}", "INFO")
             return
         reason = self._harmless_reason(duration)
-        pause_facts.note_event("freeze", reason or "program", duration, place=self._freeze_place.removeprefix(" — "))
+        self._freeze_place = self._settled_place()
+        # причина ещё и полем: в базе отчётов русские слова в итоге события не сохраняются, и 523 заморозки 22.0.1.133 из 557
+        # остались без причины
+        pause_facts.note_event("freeze", reason or "program", duration, place=self._freeze_place.removeprefix(" — "),
+                               cause=reason or "сама программа")
         tail = f"{self._freeze_load(duration)}{self._samples_tail()}"
         if reason:
             self._log(f"Интерфейс снова отвечает, блокировка длилась {duration:.1f}с, {reason}{tail}", "INFO")
         else:
             self._log(f"Интерфейс не отвечал {duration:.1f}с{self._freeze_place}, теперь отвечает{tail}", "⚠ WARNING")
+
+    def _settled_place(self) -> str:
+        """Где поток окна стоял чаще всего, если это внутри Windows: первый замер случаен, а хвост строки с остальными
+        замерами до базы отчётов не доходит (там первые 300 знаков)."""
+        if not self._freeze_place.startswith(" — внутри") or not self._samples:
+            return self._freeze_place
+        place = max(self._samples, key=self._samples.get)
+        return f" — {place}" if place.startswith("внутри") else self._freeze_place
 
     def _freeze_load(self, seconds: float) -> str:
         """Считала программа в это время или ждала: 18 человек с 22.0.1.88 прислали заморозку внутри Windows и Qt, где стек

@@ -2,8 +2,11 @@
 
 Зависание окна без нашего кода в стеке в отчётах было одной строкой «внутри Qt или Windows»: 21 человек 27.12.2026, и ни
 слова, Проводник это, видеодрайвер или антивирус. Здесь спрашивается то, что ядро знает и так: цепочка ожидания
-(Wait Chain Traversal) и последний системный вызов. Поток при этом не останавливается и стек его не читается: на чтении
-живого стека программа уже падала (log/live_stack.py). Оба вызова отпускают замок Python.
+(Wait Chain Traversal), состояние потока и последний системный вызов. Поток при этом не останавливается и стек его не
+читается: на чтении живого стека программа уже падала (log/live_stack.py). Все вызовы отпускают замок Python.
+
+Одного последнего вызова мало: ядро помнит его и тогда, когда поток из него уже вышел и ждёт только процессора. Журналы
+22.0.1.133 называли ожиданием NtUserKillTimer и NtCallbackReturn, которые ждать не умеют.
 """
 
 from __future__ import annotations
@@ -15,10 +18,20 @@ from ctypes import wintypes
 from platforms.windows.loaded import library
 
 _NODES = 16  # столько звеньев цепочки Windows отдаёт за один раз
-_ALL_KINDS = 0x1 | 0x4  # и чужие процессы, и критические секции (COM без особой подготовки не показывается)
+_ALL_KINDS = 0x1 | 0x2 | 0x4  # и чужие процессы, и вызовы COM в них, и критические секции
 _THREAD_NODE = 8
 _KINDS = {1: "критическая секция", 2: "ответ окна", 3: "мьютекс", 4: "ответ службы", 5: "ответ COM", 6: "конец потока",
           7: "конец процесса", 9: "запуск COM", 11: "сеть", 12: "сетевой диск"}
+_WAITING = 5
+_STATES = {1: "ждёт процессора", 2: "работает", 3: "ждёт процессора", 6: "ждёт процессора", 7: "ждёт процессора"}
+# KWAIT_REASON; причин около сорока, остальные называются номером
+_REASONS = {2: "ждёт память с диска", 9: "ждёт память с диска", 18: "ждёт память с диска", 39: "ждёт память с диска",
+            0: "ждёт ядро", 7: "ждёт ядро", 6: "ждёт события", 13: "ждёт сообщений", 15: "ждёт задания", 17: "ждёт ответа службы",
+            4: "спит", 11: "спит", 5: "приостановлен", 12: "приостановлен", 37: "ждёт другой поток",
+            27: "ждёт блокировку Windows", 28: "ждёт блокировку Windows", 29: "ждёт блокировку Windows",
+            34: "ждёт блокировку Windows", 35: "ждёт блокировку Windows"}
+# Так ждёт и свободное окно, и окно внутри вызова COM: второе отличает только цепочка (win10 27.12.2026, Проводник остановлен)
+_MESSAGE_WAITS = frozenset({"NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage"})
 _GET_CONTEXT_AND_QUERY = 0x0008 | 0x0800 | 0x0040
 _LAST_SYSTEM_CALL = 21
 _STUB = b"\x4c\x8b\xd1\xb8"  # mov r10, rcx; mov eax, <номер вызова>
@@ -44,8 +57,23 @@ class _LastCall(ctypes.Structure):
     _fields_ = [("argument", ctypes.c_void_p), ("number", ctypes.c_ushort), ("wait", ctypes.c_ulonglong)]
 
 
+@functools.lru_cache(maxsize=1)
+def _let_com_answer() -> bool:
+    """О вызовах COM в чужие программы (Проводник, служба) цепочка знает, только если дать ей две функции самого COM."""
+    kernel32, advapi, ole32 = library(__name__, "kernel32"), library(__name__, "advapi32"), library(__name__, "ole32")
+    kernel32.GetProcAddress.argtypes, kernel32.GetProcAddress.restype = [ctypes.c_void_p, ctypes.c_char_p], ctypes.c_void_p
+    register = advapi.RegisterWaitChainCOMCallback
+    register.argtypes, register.restype = [ctypes.c_void_p, ctypes.c_void_p], None
+    call, activation = (kernel32.GetProcAddress(ole32._handle, name) for name in (b"CoGetCallState", b"CoGetActivationState"))
+    if not call or not activation:
+        return False
+    register(call, activation)
+    return True
+
+
 def _chain(thread_id: int) -> list[_Node]:
     advapi = library(__name__, "advapi32")
+    _let_com_answer()
     advapi.OpenThreadWaitChainSession.restype = ctypes.c_void_p
     advapi.OpenThreadWaitChainSession.argtypes = [wintypes.DWORD, ctypes.c_void_p]
     advapi.CloseThreadWaitChainSession.argtypes = [ctypes.c_void_p]
@@ -62,6 +90,44 @@ def _chain(thread_id: int) -> list[_Node]:
         return list(nodes[: min(count.value, _NODES)])
     finally:
         advapi.CloseThreadWaitChainSession(session)
+
+
+def state_in(raw: bytes, process_id: int, thread_id: int) -> tuple[int, int] | None:
+    """(состояние потока, причина ожидания) из ответа Windows обо всех процессах; None — такого потока в нём нет."""
+    # SYSTEM_PROCESS_INFORMATION: +0 до следующей, +4 число потоков, +80 номер; с +256 по 80 байт на поток:
+    # +48 номер потока, +68 состояние, +72 причина
+    def number(at: int, size: int = 4) -> int:
+        return int.from_bytes(raw[at : at + size], "little")
+
+    offset = 0
+    while offset + 256 <= len(raw):
+        if number(offset + 80, 8) == process_id:
+            for at in range(offset + 256, offset + 256 + 80 * number(offset + 4), 80):
+                if number(at + 48, 8) == thread_id:
+                    return number(at + 68), number(at + 72)
+            return None
+        step = number(offset)
+        if not step:
+            return None
+        offset += step
+    return None
+
+
+def _state(thread_id: int) -> tuple[int, int] | None:
+    import os
+
+    from platforms.windows.disk_load import process_table
+
+    table = process_table()
+    return state_in(table.raw, os.getpid(), int(thread_id)) if table is not None else None
+
+
+def state_words(state: tuple[int, int] | None) -> str:
+    if state is None:
+        return ""
+    if state[0] != _WAITING:
+        return _STATES.get(state[0], "")
+    return _REASONS.get(state[1], f"ждёт (причина {state[1]})")
 
 
 def _call_number(thread_id: int) -> int | None:
@@ -130,20 +196,30 @@ def waited_program(nodes, own_pid: int, program=_program) -> str:
 
 
 def waits_for(thread_id: int) -> str:
-    """Чего ждёт поток, одной фразой: «explorer (ответ окна), NtUserMessageCall». Пусто — не ждёт или не узнать."""
+    """Что с потоком, одной фразой: «ждёт сообщений, explorer (ответ окна), NtUserMessageCall». Пусто — не узнать."""
     import os
 
-    parts = []
+    parts, state = [], None
+    try:
+        state = _state(thread_id)
+        parts.append(state_words(state))
+    except Exception:
+        pass
+    if state is not None and state[0] != _WAITING:
+        return parts[0] if parts else ""  # не ждёт: ни цепочки, ни вызова, который бы его держал, нет
     try:
         parts.append(waited_program(_chain(thread_id), os.getpid()))
     except Exception:
         pass
     try:
         number = _call_number(thread_id)
-        parts.append("" if number is None else call_name(number))
+        name = "" if number is None else call_name(number)
+        if name in _MESSAGE_WAITS and not any(parts[1:]):
+            return "ждёт сообщений"  # обычный покой окна: в чужой программе оно не застряло
+        parts.append(name)
     except Exception:
         pass
     return ", ".join(part for part in parts if part)
 
 
-__all__ = ["call_name", "waited_program", "waits_for"]
+__all__ = ["call_name", "state_in", "state_words", "waited_program", "waits_for"]
