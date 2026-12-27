@@ -166,6 +166,25 @@ class PremiumPagePlanTests(unittest.TestCase):
         self.assertEqual(plan.badge_plan.status, "neutral")
         self.assertEqual(plan.badge_plan.details_default, "unlinked")
 
+    def test_the_ended_tariff_is_said_so_and_no_code_is_asked_for(self) -> None:
+        plan = build_status_check_plan(
+            {"activated": False, "found": True, "subscription_ended": True, "status": "Подписка не активна"},
+            linked_hint="linked", unlinked_hint="unlinked",
+        )
+        self.assertEqual(plan.badge_plan.text_default, "Тариф закончился")
+        self.assertIn("Продлите подписку", plan.badge_plan.details_default)
+        self.assertTrue(plan.hide_activation_section and plan.is_linked)
+
+    def test_the_words_of_the_server_reach_the_card(self) -> None:
+        # up to 22.0.1.136 a text without a key was dropped: «Продлите подписку в боте» of the server was never seen
+        from types import SimpleNamespace
+
+        from donater.ui.page import PremiumPage
+
+        page = SimpleNamespace(status_badge=Mock(), _tr=lambda _key, default, **_kwargs: default)
+        PremiumPage._set_status_badge(page, status="neutral", text_key="k", text_default="Подписка не активна", details_default="Продлите подписку")
+        page.status_badge.set_status.assert_called_once_with("Подписка не активна", "Продлите подписку", "neutral")
+
     def test_page_skips_snapshot_until_status_known(self) -> None:
         apply_snapshot = Mock()
 

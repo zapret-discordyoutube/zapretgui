@@ -94,6 +94,14 @@ class WindowPremiumAppearanceTests(unittest.TestCase):
 
         appearance._start_reset.assert_not_called()
 
+    def test_the_look_comes_back_when_the_tariff_is_paid(self) -> None:
+        appearance_settings.store_warmed_hidden_premium_look("amoled|1|0")
+        self.addCleanup(appearance_settings.store_warmed_hidden_premium_look, "")
+        appearance, store = self._start(AppUiState(subscription_known=False))
+        appearance._start_reset.assert_not_called()  # not known yet whether it is paid
+        store.set_subscription(True, 30)
+        appearance._start_reset.assert_called_once_with(restore=True)
+
     def test_page_toggle_is_blocked_for_known_free_status(self) -> None:
         appearance, _store = self._start(AppUiState(subscription_known=True, subscription_is_premium=False))
         self.mocks["garland"].reset_mock()

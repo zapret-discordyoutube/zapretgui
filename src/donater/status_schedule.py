@@ -17,11 +17,21 @@ PAIRING_POLL_MS = 3_000
 # Каждый запрос приостанавливает winws2 — ждём привязку реже.
 PAIRING_POLL_DIRECT_MS = 10_000
 PAIRING_NETWORK_RETRY_MS = 15_000
-# Устройство привязано, но подписка не активна: продление ловим быстрее.
-INACTIVE_REFRESH_MS = 30 * 60_000
-# Обычное обновление. Подписанный ответ сервера живёт 7 дней, так что
-# сохранённый статус не успевает устареть, пока программа хоть иногда в сети.
-REFRESH_MS = 3 * 60 * 60_000
+# Устройство привязано, но тариф закончился: оплату в другом месте (телефон) ловим за минуты.
+INACTIVE_REFRESH_MS = 5 * 60_000
+# Обычное обновление. Конец тарифа программа знает заранее и спрашивает точно в срок (seconds_left), а возврат денег —
+# только отсюда. Решение владельца 2026-12-27: доступ прекращается сразу, привязка остаётся.
+REFRESH_MS = 30 * 60_000
+# То же, когда каждый запрос останавливает winws2: обход нельзя дёргать каждые полчаса.
+REFRESH_DIRECT_MS = 3 * 60 * 60_000
+INACTIVE_REFRESH_DIRECT_MS = 30 * 60_000
+# Человек открыл бота, чтобы заплатить: четверть часа спрашиваем часто.
+PAYMENT_POLL_MS = 15_000
+PAYMENT_POLL_DIRECT_MS = 60_000
+PAYMENT_WATCH_SEC = 15 * 60
+# Срок вышел: серверу нужно несколько секунд, чтобы это увидеть. Если он всё ещё говорит «активно», часы расходятся.
+EXPIRY_GRACE_MS = 5_000
+EXPIRY_RETRY_MS = 60_000
 # Повторы после сбоя сети: быстро в начале, затем всё реже.
 NETWORK_RETRY_STEPS_MS = (30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000)
 # Запрос «заодно» (открыли страницу Premium) не чаще раза в минуту.
@@ -32,6 +42,7 @@ def next_check_delay_ms(
     info: Mapping[str, Any] | None,
     *,
     network_failures: int = 0,
+    awaiting_payment: bool = False,
 ) -> int:
     """Пауза до следующей проверки по итогу только что завершённой.
 
@@ -46,10 +57,22 @@ def next_check_delay_ms(
         return PAIRING_POLL_MS
     if info is None or info.get("network_failed"):
         step = max(1, int(network_failures)) - 1
-        return NETWORK_RETRY_STEPS_MS[min(step, len(NETWORK_RETRY_STEPS_MS) - 1)]
+        delay = NETWORK_RETRY_STEPS_MS[min(step, len(NETWORK_RETRY_STEPS_MS) - 1)]
+        return delay if info is None else _not_after_the_end(info, delay)
+    direct = bool(info.get("direct_window"))
     if info.get("found") and not info.get("activated"):
-        return INACTIVE_REFRESH_MS
-    return REFRESH_MS
+        if awaiting_payment:
+            return PAYMENT_POLL_DIRECT_MS if direct else PAYMENT_POLL_MS
+        return INACTIVE_REFRESH_DIRECT_MS if direct else INACTIVE_REFRESH_MS
+    return _not_after_the_end(info, REFRESH_DIRECT_MS if direct else REFRESH_MS)
+
+
+def _not_after_the_end(info: Mapping[str, Any], delay: int) -> int:
+    """Тариф заканчивается раньше следующей проверки — проверяем сразу после его конца (и без сети: срок подписан)."""
+    left = info.get("seconds_left")
+    if not info.get("activated") or not isinstance(left, int):
+        return delay
+    return min(delay, left * 1000 + EXPIRY_GRACE_MS if left > 0 else EXPIRY_RETRY_MS)
 
 
 def soft_refresh_allowed(*, now: float, last_network_check_at: float) -> bool:
@@ -60,11 +83,18 @@ def soft_refresh_allowed(*, now: float, last_network_check_at: float) -> bool:
 
 
 __all__ = [
+    "EXPIRY_GRACE_MS",
+    "EXPIRY_RETRY_MS",
+    "INACTIVE_REFRESH_DIRECT_MS",
     "INACTIVE_REFRESH_MS",
     "NETWORK_RETRY_STEPS_MS",
     "PAIRING_NETWORK_RETRY_MS",
     "PAIRING_POLL_DIRECT_MS",
     "PAIRING_POLL_MS",
+    "PAYMENT_POLL_DIRECT_MS",
+    "PAYMENT_POLL_MS",
+    "PAYMENT_WATCH_SEC",
+    "REFRESH_DIRECT_MS",
     "REFRESH_MS",
     "SOFT_REFRESH_MIN_GAP_SEC",
     "STARTUP_NETWORK_DELAY_MS",

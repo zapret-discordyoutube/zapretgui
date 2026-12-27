@@ -54,11 +54,13 @@ class AppearanceFeature:
             parent=parent,
         )
 
-    def create_premium_reset_worker(self, *, parent=None):
+    def create_premium_reset_worker(self, *, restore: bool = False, parent=None):
+        """Снять Premium-оформление (тариф закончился) или вернуть снятое (оплачен)."""
         from settings.appearance_workers import AppearancePremiumResetWorker
 
+        appearance = self._appearance()
         return AppearancePremiumResetWorker(
-            reset_premium_appearance=self._appearance().reset_premium_appearance,
+            reset_premium_appearance=appearance.restore_premium_appearance if restore else appearance.reset_premium_appearance,
             parent=parent,
         )
 

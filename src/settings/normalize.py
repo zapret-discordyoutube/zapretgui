@@ -348,6 +348,7 @@ def normalize_appearance(data: object) -> dict[str, Any]:
         ),
         "garland_enabled": as_bool(raw.get("garland_enabled"), defaults["garland_enabled"]),
         "snowflakes_enabled": as_bool(raw.get("snowflakes_enabled"), defaults["snowflakes_enabled"]),
+        "hidden_premium_look": as_clean_str(raw.get("hidden_premium_look"), defaults["hidden_premium_look"])[:40],
         "selected_theme": as_clean_str(raw.get("selected_theme"), defaults["selected_theme"]),
     }
 

@@ -126,6 +126,8 @@ def default_appearance() -> dict[str, Any]:
         "sidebar_icon_style": "standard",
         "garland_enabled": False,
         "snowflakes_enabled": False,
+        # Premium-оформление человека, чей тариф закончился («фон|гирлянда|снежинки»): вернётся после оплаты.
+        "hidden_premium_look": "",
         "selected_theme": "",
     }
 

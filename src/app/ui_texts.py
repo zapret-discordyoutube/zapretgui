@@ -2959,8 +2959,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "✅ Device linked. Premium is active.",
     },
     "page.premium.activation.success.linked_inactive": {
-        "ru": "✅ Устройство привязано. Подписка сейчас не активна.",
-        "en": "✅ Device linked. The subscription is currently inactive.",
+        "ru": "✅ Компьютер остаётся привязанным. Новый код не нужен: Premium включится сам после оплаты.",
+        "en": "✅ This computer stays linked. No new code is needed: Premium turns on by itself after the payment.",
     },
     "page.premium.connection.progress.testing": {
         "ru": "🔄 Проверка соединения...",
@@ -2985,6 +2985,14 @@ TEXTS: dict[str, dict[str, str]] = {
     "page.premium.status.expiring_soon.title": {
         "ru": "Скоро истекает!",
         "en": "Expiring soon!",
+    },
+    "page.premium.status.ended.title": {
+        "ru": "Тариф закончился",
+        "en": "The plan has ended",
+    },
+    "page.premium.status.ended.details": {
+        "ru": "Продлите подписку в боте",
+        "en": "Extend the subscription in the bot",
     },
     "page.premium.status.inactive.title": {
         "ru": "Подписка не активна",

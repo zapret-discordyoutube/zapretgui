@@ -827,16 +827,40 @@ def effective_holiday_effects(
     )
 
 
+_hidden_premium_look = ""
+
+
+def store_warmed_hidden_premium_look(value: object) -> None:
+    global _hidden_premium_look
+    _hidden_premium_look = str(value or "").strip()
+
+
+def has_hidden_premium_look() -> bool:
+    """Есть ли оформление, снятое при конце тарифа: его пора вернуть, как только Premium снова действует."""
+    return bool(_hidden_premium_look)
+
+
 def reset_premium_appearance() -> AppearancePremiumEffectsPlan:
-    """Сбрасывает в базе Premium-фон и эффекты у бесплатной версии.
+    """Снимает в базе Premium-фон и эффекты у бесплатной версии (они запоминаются до оплаты).
 
     Кэш обновляется только после успешной записи. Возвращает итоговые эффекты.
     """
     from settings.store import reset_premium_appearance as _reset_in_store
 
-    appearance = _reset_in_store()
+    return _warm_premium_look(_reset_in_store())
+
+
+def restore_premium_appearance() -> AppearancePremiumEffectsPlan:
+    """Возвращает снятое Premium-оформление: тариф оплачен."""
+    from settings.store import restore_premium_appearance as _restore_in_store
+
+    return _warm_premium_look(_restore_in_store())
+
+
+def _warm_premium_look(appearance: dict) -> AppearancePremiumEffectsPlan:
     store_warmed_background_preset(appearance.get("background_preset"))
     store_warmed_premium_effects(appearance.get("garland_enabled"), appearance.get("snowflakes_enabled"))
+    store_warmed_hidden_premium_look(appearance.get("hidden_premium_look"))
     return AppearancePremiumEffectsPlan(
         garland_enabled=bool(appearance.get("garland_enabled")),
         snowflakes_enabled=bool(appearance.get("snowflakes_enabled")),

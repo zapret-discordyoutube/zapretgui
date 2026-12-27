@@ -138,6 +138,23 @@ class PremiumStatusScheduleTests(unittest.TestCase):
         )
         self.assertLess(status_schedule.INACTIVE_REFRESH_MS, status_schedule.REFRESH_MS)
 
+    def test_the_end_of_the_tariff_is_checked_when_it_comes(self) -> None:
+        # owner 2026-12-27: the access ends at once. The next check was up to three hours after the end
+        ends = dict(ACTIVE, seconds_left=120)
+        self.assertEqual(status_schedule.next_check_delay_ms(ends), 125_000)
+        self.assertEqual(status_schedule.next_check_delay_ms(dict(ends, network_failed=True), network_failures=4), 125_000)
+        self.assertEqual(status_schedule.next_check_delay_ms(dict(ACTIVE, seconds_left=-3)), status_schedule.EXPIRY_RETRY_MS)
+        self.assertEqual(status_schedule.next_check_delay_ms(dict(ACTIVE, seconds_left=40 * 86400)), status_schedule.REFRESH_MS)
+
+    def test_a_payment_is_waited_for_often_but_winws2_is_not_stopped_often(self) -> None:
+        ended = dict(FREE_UNLINKED, found=True, subscription_ended=True)
+        self.assertEqual(status_schedule.next_check_delay_ms(ended, awaiting_payment=True), status_schedule.PAYMENT_POLL_MS)
+        self.assertLessEqual(status_schedule.PAYMENT_POLL_MS, 20_000)
+        direct = dict(ended, direct_window=True)
+        self.assertGreaterEqual(status_schedule.next_check_delay_ms(direct, awaiting_payment=True), 60_000)
+        self.assertGreaterEqual(status_schedule.next_check_delay_ms(direct), 30 * 60_000)
+        self.assertGreaterEqual(status_schedule.next_check_delay_ms(dict(ACTIVE, direct_window=True)), 3 * 60 * 60_000)
+
     def test_network_failures_back_off(self) -> None:
         info = dict(ACTIVE, network_failed=True, source="offline")
         steps = status_schedule.NETWORK_RETRY_STEPS_MS
@@ -395,6 +412,15 @@ class PremiumStatusRuntimeTests(unittest.TestCase):
         self.assertFalse(self.store.snapshot().subscription_is_premium)
         self.assertEqual(len(self.checked), 1)
         self.assertTrue(self.runtime._timer.isActive())
+
+    def test_the_opened_bot_makes_the_checks_frequent(self) -> None:
+        self.runtime._last_info = dict(FREE_UNLINKED, found=True, subscription_ended=True)
+        self.runtime.payment_expected.emit()
+        self.assertEqual(self.runtime._timer.interval(), status_schedule.PAYMENT_POLL_MS)
+        self.runtime._last_info = dict(ACTIVE)
+        self.runtime._timer.start(777)
+        self.runtime.payment_expected.emit()  # an active one has nothing to wait for
+        self.assertEqual(self.runtime._timer.interval(), 777)
 
     def test_cleanup_stops_schedule_and_ignores_late_result(self) -> None:
         self.runtime.start()

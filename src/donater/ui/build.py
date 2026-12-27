@@ -116,9 +116,9 @@ def build_premium_activation_section(
 
     activation_status = CaptionLabel("")
     activation_status.setWordWrap(True)
-    key_v.addWidget(activation_status)
 
     card.add_widget(key_input_container)
+    card.add_widget(activation_status)  # виден и без поля кода: «Устройство привязано»
 
     return PremiumActivationWidgets(
         card=card,

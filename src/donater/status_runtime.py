@@ -22,6 +22,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from donater.state import PremiumState, premium_state_from_activation_info
 from donater.status_schedule import (
+    PAYMENT_WATCH_SEC,
     REFRESH_MS,
     STARTUP_NETWORK_DELAY_MS,
     next_check_delay_ms,
@@ -46,6 +47,8 @@ class PremiumStatusRuntime(QObject):
     status_checked = pyqtSignal(object)
     # текст ошибки, если проверку не удалось выполнить вовсе
     status_failed = pyqtSignal(str)
+    # человек открыл бота, чтобы оплатить (приходит из потока команды)
+    payment_expected = pyqtSignal()
 
     def __init__(
         self,
@@ -74,6 +77,9 @@ class PremiumStatusRuntime(QObject):
         self._network_failures = 0
         self._last_network_check_at = 0.0
         self._last_published: tuple[bool, int | None] | None = None
+        self._last_info: dict | None = None
+        self._payment_watch_until = 0.0
+        self.payment_expected.connect(self._on_payment_expected)
         # Растёт при локальном сбросе привязки: результат проверки, начатой
         # до сброса, уже не описывает устройство и не должен попасть в UI.
         self._epoch = 0
@@ -116,6 +122,19 @@ class PremiumStatusRuntime(QObject):
             return
         self._start_check(use_cache=False)
 
+    def last_info(self) -> dict | None:
+        """Итог последней проверки: странице, которую открыли уже после неё."""
+        return self._last_info
+
+    def _on_payment_expected(self) -> None:
+        if self._cleanup_in_progress:
+            return
+        self._payment_watch_until = time.monotonic() + PAYMENT_WATCH_SEC
+        info = self._last_info
+        if self._worker_runtime.is_running() or info is None or not info.get("found") or info.get("activated"):
+            return
+        self._timer.start(next_check_delay_ms(info, awaiting_payment=True))
+
     def apply_local_reset(self) -> None:
         """Привязку сбросили на этом устройстве: оно Free без вопроса к серверу."""
         if self._cleanup_in_progress:
@@ -123,6 +142,7 @@ class PremiumStatusRuntime(QObject):
         self._epoch += 1
         self._queued_check = False
         self._network_failures = 0
+        self._last_info = None
         self._publish(PremiumState(is_premium=False, source="reset"))
         self._timer.start(REFRESH_MS)
 
@@ -219,6 +239,7 @@ class PremiumStatusRuntime(QObject):
                 set_status=self.ui_actions.set_status,
                 mark_startup_ready=self.ui_actions.mark_startup_ready,
             )
+        self._last_info = payload
         self.status_checked.emit(payload)
         self._schedule_next(payload, used_cache=used_cache)
 
@@ -232,7 +253,11 @@ class PremiumStatusRuntime(QObject):
         else:
             self._network_failures = 0
         self._timer.start(
-            next_check_delay_ms(info, network_failures=self._network_failures)
+            next_check_delay_ms(
+                info,
+                network_failures=self._network_failures,
+                awaiting_payment=time.monotonic() < self._payment_watch_until,
+            )
         )
 
     def _publish(self, state: PremiumState) -> bool:

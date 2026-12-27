@@ -146,7 +146,7 @@ def apply_status_check_success(
         else:
             set_activation_status(
                 text_key="page.premium.activation.success.linked_inactive",
-                text_default="✅ Устройство привязано. Подписка сейчас не активна.",
+                text_default="✅ Компьютер остаётся привязанным. Новый код не нужен: Premium включится сам после оплаты.",
             )
 
     return plan.days_plan.kind, plan.days_plan.value

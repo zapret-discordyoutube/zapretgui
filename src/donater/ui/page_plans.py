@@ -277,7 +277,13 @@ def build_status_check_plan(result, *, linked_hint: str, unlinked_hint: str, err
             days_plan=days_plan,
         )
 
-    badge_plan.details_default = str(result.get("status", "") or (linked_hint if is_linked else unlinked_hint))
+    if result.get("subscription_ended") and not pairing_pending:
+        badge_plan.status = "warning"
+        badge_plan.text_key, badge_plan.text_default = "page.premium.status.ended.title", "Тариф закончился"
+        badge_plan.details_key = "page.premium.status.ended.details"
+        badge_plan.details_default = "Продлите подписку в боте"
+    else:
+        badge_plan.details_default = str(result.get("status", "") or (linked_hint if is_linked else unlinked_hint))
     return PremiumStatusCheckPlan(
         valid=True,
         is_premium=False,

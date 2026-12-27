@@ -196,6 +196,25 @@ class SettingsSqliteStoreTests(unittest.TestCase):
                 self.assertEqual(settings_store.get_settings_revision(), revision_before + 1)
                 settings_store.close_settings_database()
 
+    def test_the_premium_look_is_hidden_and_comes_back(self) -> None:
+        from settings import store as settings_store
+
+        with TemporaryDirectory() as temp_dir:
+            with patch("settings.store.MAIN_DIRECTORY", str(Path(temp_dir))):
+                settings_store.reset_settings()
+                settings_store.set_background_preset("amoled")
+                settings_store.set_snowflakes_enabled(True)
+                settings_store.reset_premium_appearance()
+                settings_store.reset_premium_appearance()  # a second one must not forget what the first has hidden
+
+                appearance = settings_store.restore_premium_appearance()
+
+                self.assertEqual(appearance["background_preset"], "amoled")
+                self.assertTrue(appearance["snowflakes_enabled"])
+                self.assertFalse(appearance["garland_enabled"])
+                self.assertEqual(appearance["hidden_premium_look"], "")
+                settings_store.close_settings_database()
+
     def test_reset_premium_appearance_keeps_free_background(self) -> None:
         from settings import store as settings_store
 

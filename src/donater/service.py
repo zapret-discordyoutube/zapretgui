@@ -70,6 +70,17 @@ def _error_message(code: str, *, pairing: bool = False) -> str:
     return messages.get(code, fallback)
 
 
+def _seconds_left(signed: dict, now: int) -> int | None:
+    """До конца тарифа по подписанному ответу; None — срок не назван или не читается."""
+    try:
+        if signed.get("expires_at_epoch") is not None:
+            return int(signed["expires_at_epoch"]) - now
+        expires = datetime.fromisoformat(str(signed.get("expires_at") or "").replace("Z", "+00:00"))
+        return int((expires if expires.tzinfo is not None else expires.astimezone()).timestamp()) - now
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 class PremiumService:
     """One serialized client actor backed by transactional SQLite state."""
 
@@ -224,24 +235,9 @@ class PremiumService:
             return None
         if valid_until < now:
             return None
-        expires_epoch = signed.get("expires_at_epoch")
-        if expires_epoch is not None:
-            try:
-                if int(expires_epoch) <= now:
-                    return None
-            except (TypeError, ValueError):
-                return None
-        else:
-            try:
-                expires = datetime.fromisoformat(
-                    str(signed.get("expires_at") or "").replace("Z", "+00:00")
-                )
-                if expires.tzinfo is None:
-                    expires = expires.astimezone()
-                if int(expires.timestamp()) <= now:
-                    return None
-            except (TypeError, ValueError):
-                return None
+        seconds_left = _seconds_left(signed, now)
+        if seconds_left is None or seconds_left <= 0:
+            return None
         return ActivationStatus(
             is_activated=True,
             days_remaining=signed.get("days_remaining"),
@@ -250,6 +246,7 @@ class PremiumService:
             is_linked=True,
             subscription_level=str(signed.get("subscription_level") or "zapretik"),
             source="offline" if offline else "cache",
+            seconds_left=seconds_left,
         )
 
     def check_status(self, *, allow_network: bool = True) -> ActivationStatus:
@@ -381,6 +378,9 @@ class PremiumService:
                                 signed.get("subscription_level")
                                 or ("zapretik" if activated else "–")
                             ),
+                            # часы компьютера могут врать, срок сервера считаем по его же часам
+                            seconds_left=_seconds_left(signed, raw.get("_server_time") or int(time.time())) if activated else None,
+                            subscription_ended=linked and not activated,
                         )
                     )
                 code, _retryable = _error_data(raw, signed)
@@ -423,6 +423,8 @@ class PremiumService:
             "pairing_pending": status.pairing_pending,
             "network_failed": status.network_failed,
             "direct_window": self._api.uses_direct_window,
+            "seconds_left": status.seconds_left,
+            "subscription_ended": status.subscription_ended,
         }
 
 

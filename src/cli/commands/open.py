@@ -47,6 +47,8 @@ def open_place(core, call: CommandCall) -> CommandResult:
     if getattr(result, "ok", True) is False:
         reason = str(getattr(result, "message", "") or "система не открыла ссылку")
         raise CommandFailed(f"Не открылось: {reason}.", payload=result)
+    if name == "premium-bot":
+        core.premium.expect_payment()  # a person goes there to pay: the answer of the server is asked more often for a while
     return CommandResult(f"Открыто: {places[name]}.", {"name": name}, payload=result)
 
 

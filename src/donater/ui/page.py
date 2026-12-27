@@ -175,7 +175,8 @@ class PremiumPage(BasePage):
         if text_key:
             resolved_text = self._tr(text_key, text_default, **(text_kwargs or {}))
 
-        resolved_details = details or ""
+        # без ключа перевода текст приходит готовым, например от сервера: до 22.0.1.137 он терялся, и «Продлите подписку» не видели
+        resolved_details = details or details_default or ""
         if details_key:
             resolved_details = self._tr(details_key, details_default, **(details_kwargs or {}))
 
@@ -565,6 +566,9 @@ class PremiumPage(BasePage):
     def _set_activation_section_visible(self, visible: bool):
         if hasattr(self, "key_input_container"):
             self.key_input_container.setVisible(visible)
+            # привязанному компьютеру рассказ о коде только мешает: казалось, что код нужен снова
+            self.about_label.setVisible(visible)
+            self.instructions_label.setVisible(visible)
 
     def _update_device_info(self):
         self._request_device_info_load()

@@ -72,7 +72,15 @@ class PremiumFeature:
         links = SignalLinks()
         links.connect(runtime.status_checked, on_checked)
         links.connect(runtime.status_failed, on_failed)
+        last = runtime.last_info()
+        if last is not None:  # проверка прошла до открытия страницы: без этого подсказка появлялась только после следующей
+            on_checked(last)
         return links.disconnect_all
+
+    def expect_payment(self) -> None:
+        """Открыт бот: оплату скоро ждём и спрашиваем сервер чаще. Можно звать из любого потока."""
+        if self._status_runtime is not None:
+            self._status_runtime.payment_expected.emit()
 
     def apply_local_reset(self) -> None:
         """Привязка сброшена на этом устройстве: статус становится Free."""

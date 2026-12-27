@@ -81,7 +81,7 @@ INSIDE: dict[str, frozenset[str]] = {
         run_startup_update_check
     """),
     "logs": _names("open_logs_folder"),
-    "premium": _names("prepare_subscription initialize_subscription cleanup_subscription ensure_checker_ready reset_premium_storage"),
+    "premium": _names("expect_payment prepare_subscription initialize_subscription cleanup_subscription ensure_checker_ready reset_premium_storage"),
     "telegram_proxy": _names("start_proxy_if_enabled_async set_enabled save_settings_action run_telegram_hosts_action start_now stop_now cleanup"),
     "orchestra": _names("stop_runner"),
     "orchestra_service": _names(""),

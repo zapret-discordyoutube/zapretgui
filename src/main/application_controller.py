@@ -76,10 +76,13 @@ class ApplicationController:
             f"{(_time.perf_counter() - t_feature_window_deps) * 1000:.0f}ms",
         )
 
-        def _create_premium_reset_worker():
+        def _create_premium_reset_worker(restore=False):
             # Фасад оформления появляется вместе с AppRuntime ниже; поток сброса
             # нужен только после ответа сервера, когда runtime уже собран.
-            return app_runtime.features.appearance.create_premium_reset_worker(parent=window)
+            return app_runtime.features.appearance.create_premium_reset_worker(restore=restore, parent=window)
+
+        def _on_premium_look_restored():
+            app_runtime.features.appearance.tell_followers("premium_look", None)  # страница «Оформление» перечитает настройки
 
         def _build_feature_deps(state):
             t_state_actions = _time.perf_counter()
@@ -90,6 +93,7 @@ class ApplicationController:
                     window=window,
                     ui_state_store=state.ui,
                     create_reset_worker=_create_premium_reset_worker,
+                    on_restored=_on_premium_look_restored,
                 ),
             )
             self._window_state_actions = appearance_actions

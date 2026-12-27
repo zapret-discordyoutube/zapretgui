@@ -21,13 +21,15 @@ class WindowPremiumAppearance:
         *,
         window,
         ui_state_store,
-        create_reset_worker: Callable[[], object],
+        create_reset_worker: Callable[..., object],
+        on_restored: Callable[[], None] | None = None,
     ) -> None:
         from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 
         self._window = window
         self._ui_state_store = ui_state_store
         self._create_reset_worker = create_reset_worker
+        self._on_restored = on_restored
         self._reset_runtime = OneShotWorkerRuntime()
         self._unsubscribe: Callable[[], None] | None = None
         self._background_applied = False
@@ -106,6 +108,7 @@ class WindowPremiumAppearance:
         from settings.appearance import (
             PREMIUM_BACKGROUND_PRESETS,
             effective_background_preset,
+            has_hidden_premium_look,
             peek_warmed_background_preset,
             peek_warmed_premium_effects,
         )
@@ -121,25 +124,38 @@ class WindowPremiumAppearance:
         self.sync_holiday_effects()
 
         if not access.reset_saved_premium:
+            # подписка известна и действует, а оформление снято при конце прошлого тарифа
+            if self._ui_state_store.snapshot().subscription_is_premium and has_hidden_premium_look():
+                self._start_reset(restore=True)
             return
         effects = peek_warmed_premium_effects()
         has_premium_effects = effects is not None and (effects.garland_enabled or effects.snowflakes_enabled)
         if saved_preset in PREMIUM_BACKGROUND_PRESETS or has_premium_effects:
             self._start_reset()
 
-    def _start_reset(self) -> None:
+    def _start_reset(self, *, restore: bool = False) -> None:
         if self._reset_runtime.is_running():
             return
-        log("Бесплатная версия: сбрасываем сохранённые Premium-фон и эффекты", "INFO")
+        log(
+            "Premium снова действует: возвращаем прежние фон и эффекты" if restore
+            else "Бесплатная версия: снимаем Premium-фон и эффекты, после оплаты они вернутся",
+            "INFO",
+        )
         self._reset_runtime.start_qthread_worker(
-            worker_factory=lambda _request_id: self._create_reset_worker(),
-            on_loaded=self._on_reset_completed,
+            worker_factory=lambda _request_id: self._create_reset_worker(restore=True) if restore else self._create_reset_worker(),
+            on_loaded=self._on_restore_completed if restore else self._on_reset_completed,
             signal_includes_request_id=False,
             loaded_signal_name="completed",
         )
 
     def _on_reset_completed(self, _request_id: int, _result) -> None:
         self.sync_holiday_effects()
+
+    def _on_restore_completed(self, _request_id: int, _result) -> None:
+        self._background_applied = False  # фон в настройках другой, окно должно его взять
+        self.on_subscription_changed()
+        if self._on_restored is not None:
+            self._on_restored()
 
 
 __all__ = ["WindowPremiumAppearance"]

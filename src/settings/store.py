@@ -1456,7 +1456,7 @@ _PREMIUM_BACKGROUND_PRESETS = ("amoled", "rkn_chan")
 
 
 def reset_premium_appearance() -> dict[str, Any]:
-    """Одной транзакцией снимает Premium-фон и праздничные эффекты.
+    """Одной транзакцией снимает Premium-фон и праздничные эффекты и запоминает их: после оплаты они вернутся.
 
     Возвращает итоговый раздел appearance.
     """
@@ -1466,10 +1466,33 @@ def reset_premium_appearance() -> dict[str, Any]:
         if not isinstance(appearance, dict):
             appearance = {}
             data["appearance"] = appearance
-        if appearance.get("background_preset") in _PREMIUM_BACKGROUND_PRESETS:
+        background = appearance.get("background_preset")
+        garland, snowflakes = bool(appearance.get("garland_enabled")), bool(appearance.get("snowflakes_enabled"))
+        if background in _PREMIUM_BACKGROUND_PRESETS or garland or snowflakes:
+            appearance["hidden_premium_look"] = f"{background}|{int(garland)}|{int(snowflakes)}"
+        if background in _PREMIUM_BACKGROUND_PRESETS:
             appearance["background_preset"] = "standard"
         appearance["garland_enabled"] = False
         appearance["snowflakes_enabled"] = False
+
+    return dict(_update_settings(_mutate).get("appearance") or {})
+
+
+def restore_premium_appearance() -> dict[str, Any]:
+    """Возвращает Premium-оформление, снятое при конце тарифа. Возвращает итоговый раздел appearance."""
+
+    def _mutate(data: dict[str, Any]) -> None:
+        appearance = data.get("appearance")
+        if not isinstance(appearance, dict):
+            return
+        background, garland, snowflakes = (str(appearance.get("hidden_premium_look") or "").split("|") + ["", ""])[:3]
+        appearance["hidden_premium_look"] = ""
+        if background in _PREMIUM_BACKGROUND_PRESETS:
+            appearance["background_preset"] = background
+        if garland == "1":
+            appearance["garland_enabled"] = True
+        if snowflakes == "1":
+            appearance["snowflakes_enabled"] = True
 
     return dict(_update_settings(_mutate).get("appearance") or {})
 
@@ -2265,6 +2288,7 @@ __all__ = [
     "remove_orchestra_user_locked",
     "remove_orchestra_whitelist_domain",
     "reset_premium_appearance",
+    "restore_premium_appearance",
     "reset_self_repair_attempts",
     "reset_settings",
     "set_accent_color",
