@@ -81,6 +81,17 @@ def _format_gui_stack() -> str:
     return "".join(lines).rstrip()
 
 
+def _windows_place(thread_id: int) -> str:
+    """Нашего кода в стеке нет: кого и на каком вызове ждёт поток окна, говорит сама Windows."""
+    try:
+        from platforms.windows.thread_wait import waits_for
+
+        waited = waits_for(thread_id)
+    except Exception:
+        waited = ""
+    return f"внутри Windows, ждёт: {waited}" if waited else "внутри Qt или Windows"
+
+
 def _gui_place() -> str:
     """Чем занят поток окна, одной короткой фразой в начале сообщения: по ней зависания разных причин в базе отчётов не
     складываются в одно (22.0.1.103: 44 человека одной строкой, и ни слова, на чём стояло окно). Имена через двоеточие:
@@ -97,7 +108,7 @@ def _gui_place() -> str:
         return ""
     file_name, _line, function = top[0]
     module = file_name.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".py")
-    place = "внутри Qt или Windows" if (module, function) == ("entry", "main") else f"{module}:{function}"
+    place = _windows_place(ident) if (module, function) == ("entry", "main") else f"{module}:{function}"
     task = running_task_name().replace(".", ":")
     return f" — {place}" + (f", подготовка {task}" if task else "")
 
@@ -117,13 +128,16 @@ def _sample_gui_stack() -> str:
     from core.background.ui_thread_guard import gui_thread_id
 
     try:
-        places = thread_places(gui_thread_id(), _SAMPLE_DEPTH)
+        ident = gui_thread_id()
+        places = thread_places(ident, _SAMPLE_DEPTH)
     except Exception:
         return ""
     parts: list[str] = []
     for file_name, line, function in places:
         name = file_name.replace("\\", "/").rsplit("/", 2)
         parts.append(f"{'/'.join(name[-2:])}:{line} {function}")
+    if places and parts[0].endswith(" main") and "/entry.py:" in parts[0]:
+        return _windows_place(ident)  # своего кода нет: место на каждом замере называет Windows
     return " ← ".join(parts)
 
 
