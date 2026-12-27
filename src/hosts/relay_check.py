@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import socket
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 CONNECT_TIMEOUT_S = 3.0
 RELAY_PORT = 443
-# Одна потеря — ещё не блокировка: молчащий посредник пробуется второй раз.
-RETRY_PAUSE_S = 0.5
+# Одна потеря — ещё не блокировка: молчащий посредник пробуется второй раз. Второй раз начинается, не дожидаясь конца
+# первого: подряд они держали человека 6,5 с на каждом молчащем адресе.
+RETRY_PAUSE_S = 0.7
 # Почти всё время — ожидание молчащих, поэтому все посредники профиля спрашиваются разом.
 MAX_WORKERS = 24
 # Контроль «интернет вообще есть»: российские адреса, которые не блокируют. Если молчат
@@ -48,19 +49,30 @@ def _connect_once(address: str) -> bool:
 
 
 def _connects(address: str) -> bool:
-    """Соединяется ли адрес: две попытки с паузой."""
-    if _connect_once(address):
-        return True
-    time.sleep(RETRY_PAUSE_S)
-    return _connect_once(address)
+    """Соединяется ли адрес: две попытки внахлёст, годится любая."""
+    pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="hosts-relay-try")
+    try:
+        first = pool.submit(_connect_once, address)
+        try:
+            if first.result(timeout=RETRY_PAUSE_S):
+                return True
+            time.sleep(RETRY_PAUSE_S)  # отказ пришёл сразу
+        except TimeoutError:
+            pass
+        return any(attempt.result() for attempt in as_completed((first, pool.submit(_connect_once, address))))
+    finally:
+        pool.shutdown(wait=False)
 
 
 def internet_reachable() -> bool:
     """Есть ли связь с интернетом: отвечает хоть один контрольный адрес."""
-    with ThreadPoolExecutor(max_workers=len(CONTROL_ADDRESSES), thread_name_prefix="hosts-control") as pool:
+    pool = ThreadPoolExecutor(max_workers=len(CONTROL_ADDRESSES), thread_name_prefix="hosts-control")
+    try:
         # две попытки на адрес, как у посредника: одна потеря у Яндекса не значит «нет связи» (e2e 2026-12-18:
-        # «Нет связи с интернетом» при живой сети отменило запись hosts)
-        return any(pool.map(_connects, CONTROL_ADDRESSES))
+        # «Нет связи с интернетом» при живой сети отменило запись hosts). Первый ответ решает: молчащего соседа не ждём
+        return any(answer.result() for answer in as_completed([pool.submit(_connects, address) for address in CONTROL_ADDRESSES]))
+    finally:
+        pool.shutdown(wait=False)
 
 
 def unreachable_relays(
@@ -68,8 +80,8 @@ def unreachable_relays(
 ) -> list[str]:
     """Посредники из строк hosts, с которыми не удалось соединиться.
 
-    ``answers`` — что уже узнали в этой же записи (адрес → соединился ли): молчащий посредник держит проверку 6,5 с,
-    и одна запись спрашивала его до трёх раз.
+    ``answers`` — что уже узнали в этой же записи (адрес → соединился ли): молчащий посредник держит проверку до 3,7 с,
+    а одна запись спрашивала его до трёх раз.
 
     ``ipv6=False`` — у компьютера нет IPv6: такие посредники не проверяются и
     недоступными не считаются (запись IPv6 в hosts и так отфильтруется).

@@ -71,27 +71,28 @@ def _fresh_addresses(host: str, want_ipv6: bool) -> list[str]:
     return found
 
 
-def check_addresses(selection: dict[str, str] | None = None, *, why, recheck=None, accused=()):
+def check_addresses(selection: dict[str, str] | None = None, *, why, recheck=None, accused=(), silent=()):
     """Умный движок: проверяет адреса включённых сервисов и запоминает рабочие (hosts.address_engine).
 
     ``selection`` — выбор «сервис → профиль»; None — сохранённый выбор. ``why`` — повод
     (``utils.probe_gate.Why``): ``USER`` — человек только что переключил сервис, мёртвый адрес
     убирается сразу; ``SCHEDULE`` — плановая проверка, только первые адреса, поиск лишь при беде.
     ``recheck`` — названия сервисов, которые проверить сейчас (None — все включённые); ``accused`` — адреса,
-    до которых программа человека только что не смогла соединиться.
+    до которых программа человека только что не смогла соединиться; ``silent`` — адреса, которые эта же запись
+    только что спросила и не дождалась: второй раз их не ждут.
     Сам файл hosts здесь не меняется: его переписывает refresh_applied_selection, если
     проверенные адреса отличаются от записанных.
     """
     with _CHECK_LOCK:
-        return _check_addresses(selection, why=why, recheck=recheck, accused=accused)
+        return _check_addresses(selection, why=why, recheck=recheck, accused=accused, silent=silent)
 
 
-def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused):
+def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused, silent):
     global _OVERLAY_BEFORE_REFRESH
     import time
 
     from hosts import address_engine, profile_dns, proxy_domains
-    from hosts.address_probe import ALIVE, check_address, sweep
+    from hosts.address_probe import ALIVE, DEAD, NO_ANSWER, Probe, check_address, sweep
     from hosts.ipv6_detection import is_ipv6_available
     from hosts.relay_check import internet_reachable
     from log.log import log
@@ -102,7 +103,11 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused)
         for name, profile in chosen.items()
         if isinstance(name, str) and isinstance(profile, str) and profile.strip().lower() not in _OFF_PROFILES
     }
+    already_silent = {str(address).strip().lower() for address in silent}
+
     def _probe(address: str, host: str, front: str):
+        if address in already_silent:
+            return Probe(DEAD, reason=NO_ANSWER)
         # Адрес, который ответил несколько минут назад, заново не проверяется: иначе каждое
         # переключение любого тумблера перепроверяло бы все включённые сервисы.
         key = (address, host, front)
@@ -116,6 +121,7 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused)
             _PROBE_CACHE.pop(key, None)
         return result
 
+    started = time.monotonic()
     previous = proxy_domains.get_engine_overlay()
     catalog = proxy_domains.load_shipped_catalog()
     overlay, report = address_engine.check_selection(
@@ -139,7 +145,8 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused)
             _OVERLAY_BEFORE_REFRESH = previous
         proxy_domains.set_engine_overlay(overlay)
     text = describe_address_check(report)
-    log(f"Hosts, проверка адресов: проверено {report.checked}, изменилось: {report.changed}. {text}".strip(), "INFO")
+    took = f"{time.monotonic() - started:.1f} с"
+    log(f"Hosts, проверка адресов: проверено {report.checked} за {took}, изменилось: {report.changed}. {text}".strip(), "INFO")
     from reports import features
 
     features.hosts_check(report, why=str(getattr(why, "value", why) or ""))
@@ -310,11 +317,10 @@ def _write_selection(manager, target: dict[str, str], before: dict[str, str], sw
         # сервис на другие. Свежие посредники спрашиваются у него самого, и запись — ещё раз.
         log(f"Hosts: посредники не отвечают ({', '.join(stranded)}) — спрашиваю свежие у DNS профиля", "INFO")
         try:
-            check_addresses(target, why=Why.USER, recheck=set(stranded))
+            check_addresses(target, why=Why.USER, recheck=set(stranded), silent=manager.silent_relays())
         except Exception as exc:
             log(f"Hosts: свежие посредники не получены: {exc}", "WARNING")
         else:
-            manager.forget_relay_answers()
             success = bool(manager.apply_service_dns_selections(target, required=switched_on))
             stranded = [] if success else list(manager.stranded_services)
     message = str(manager.last_status or "")

@@ -21,10 +21,14 @@ Zapret DNS здесь нет: за его адресом следит dns.zapret
 
 from __future__ import annotations
 
+import threading
+import time
+from collections import defaultdict
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from urllib.parse import urlsplit
-from zlib import crc32
 
 from dns.doh_name_addresses import doh_host_addresses as _doh_host_addresses
+from log.log import log
 
 __all__ = ["PROFILE_SERVERS", "ask_profile", "has_server"]
 
@@ -38,8 +42,12 @@ PROFILE_SERVERS: dict[str, str] = {
 }
 
 TIMEOUT_S = 3.0
-MAX_TRIES = 3  # больше адресов подряд одно имя не ждёт
-_answered_by: dict[str, str] = {}  # профиль → адрес сервера, ответивший последним
+NAME_TRIES = 2  # сколько раз спросить живой сервер об одном имени: одна потеря бывает и на здоровой линии
+# Сколько помнить, какой адрес сервера отвечает (пусто — не отвечает никакой). Раньше это узнавало каждое имя само:
+# 35 имён ChatGPT ждали молчащий AstraCat 25 с (22.0.1.129 на win10).
+SERVER_KEPT_S = 60.0
+_found: dict[str, tuple[float, str]] = {}  # профиль → (когда узнали, ответивший адрес)
+_finding: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 def has_server(profile_id: str) -> bool:
@@ -64,13 +72,42 @@ def _server(profile_id: str) -> tuple[list[str], str, int, str] | None:
     return None
 
 
+def _first_to_answer(question, listed: list[str], own_addresses) -> str:
+    """Адрес сервера, ответивший первым; пусто — не ответил никакой. Спрашиваются все разом, а адреса имени DoH
+    (их ещё надо узнать) — как только стали известны."""
+    pool = ThreadPoolExecutor(max_workers=max(2, len(listed) + 4), thread_name_prefix="hosts-profile-server")
+    try:
+        own = pool.submit(own_addresses)
+        asked = {pool.submit(question, address): address for address in listed}
+        waiting = {own, *asked}
+        while waiting:
+            done, waiting = wait(waiting, return_when=FIRST_COMPLETED)
+            for item in done:
+                try:
+                    result = item.result()
+                except Exception:
+                    continue
+                if item is not own:
+                    if result:
+                        return asked[item]
+                    continue
+                for address in dict.fromkeys(str(value) for value in result):
+                    if address not in listed:
+                        new = pool.submit(question, address)
+                        asked[new] = address
+                        waiting.add(new)
+        return ""
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def ask_profile(
     profile_id: str, host: str, want_ipv6: bool = False, *, query=None, host_addresses=None
 ) -> list[str] | None:
     """Адреса имени, которые сейчас отдаёт сервер профиля. None — сервера нет или он не ответил.
 
-    Сначала пробуются адреса имени DoH, потом адреса сервера из списка — по
-    очереди, пока один не ответит. Пустой список — сервер ответил, но адресов у
+    Первое имя узнаёт за всех, какой адрес сервера отвечает: адреса из списка и адреса имени DoH спрашиваются разом.
+    Не ответил никакой — остальные имена не ждут. Пустой список — сервер ответил, но адресов у
     имени нет. ``query`` и ``host_addresses`` — подмена сети для тестов.
     """
     from utils.dns_wire import TYPE_A, TYPE_AAAA, query_doh
@@ -79,29 +116,33 @@ def ask_profile(
     if server is None:
         return None
     listed, tls_host, port, path = server
-    own = (host_addresses or _doh_host_addresses)(tls_host)
-    addresses = list(dict.fromkeys([*own, *listed]))
-    # Ответивший адрес идёт первым: иначе каждое из сотен имён профиля заново ждало молчащий (DNS-AI: 145 имён за 24 с).
-    if len(addresses) > MAX_TRIES:
-        # Адресов у GeoHide девять, и молчать может любой: разные имена начинают с разных, живой находится за одно ожидание.
-        turn = crc32(host.encode("utf-8", "ignore")) % len(addresses)
-        addresses = addresses[turn:] + addresses[:turn]
-    addresses.sort(key=lambda address: address != _answered_by.get(profile_id))
-    addresses = addresses[:MAX_TRIES]
     ask = query or query_doh
+
+    def question(address: str, rtype: int = TYPE_A):
+        try:
+            result = ask(address, host, rtype, tls_host=tls_host, port=port, path=path, timeout_s=TIMEOUT_S)
+        except Exception:
+            return None
+        return result if result.answered else None
+
+    with _finding[profile_id]:
+        found_at, address = _found.get(profile_id, (0.0, ""))
+        if profile_id not in _found or time.monotonic() - found_at > SERVER_KEPT_S:
+            started = time.monotonic()
+            address = _first_to_answer(question, listed, lambda: (host_addresses or _doh_host_addresses)(tls_host))
+            _found[profile_id] = (time.monotonic(), address)
+            said = f"отвечает {address}" if address else "не ответил ни по одному адресу, свежих адресов не будет"
+            log(f"Hosts: DNS-сервер профиля {profile_id} {said} · {time.monotonic() - started:.1f} с", "INFO")
+    if not address:
+        return None  # свежих данных нет — остаётся то, что известно
     found: list[str] = []
     for rtype in (TYPE_A, TYPE_AAAA) if want_ipv6 else (TYPE_A,):
-        for address in addresses:
-            try:
-                result = ask(address, host, rtype, tls_host=tls_host, port=port, path=path, timeout_s=TIMEOUT_S)
-            except Exception:
-                continue
-            if result.answered:
-                _answered_by[profile_id] = address
+        for _ in range(NAME_TRIES):
+            result = question(address, rtype)
+            if result is not None:
                 found.extend(str(value).strip().lower() for value in result.values(rtype))
                 break
         else:
             if rtype == TYPE_A:
-                # Сервер не ответил ни по одному адресу: свежих данных нет — остаётся то, что известно.
                 return None
     return list(dict.fromkeys(found))

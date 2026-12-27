@@ -14,6 +14,9 @@ def _answer(values=(), answered=True):
 
 
 class ProfileDnsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        profile_dns._found.clear()
+
     def test_every_profile_server_is_in_the_dns_list_with_a_doh_template(self) -> None:
         for profile_id in profile_dns.PROFILE_SERVERS:
             with self.subTest(profile=profile_id):
@@ -26,17 +29,18 @@ class ProfileDnsTests(unittest.TestCase):
         # Профиль Malw.link (каталог 2026.11.21.1) тоже спрашивает свежие ответы у своего сервера.
         self.assertTrue(profile_dns.has_server("malw_link"))
 
-    def test_doh_name_address_is_asked_first_with_the_doh_name_for_tls(self) -> None:
+    def test_the_doh_name_goes_to_tls_and_its_own_address_is_asked_too(self) -> None:
         asked: list[tuple] = []
 
         def query(address, host, rtype, *, tls_host, port, path, timeout_s):
             asked.append((address, host, rtype, tls_host, path))
-            return _answer(["157.22.178.170", "206.223.246.75"])
+            return _answer(["157.22.178.170", "206.223.246.75"], answered=address == "195.133.25.16")
 
         found = profile_dns.ask_profile("comss_dns", "chatgpt.com", query=query, host_addresses=lambda _name: ["195.133.25.16"])
 
         self.assertEqual(found, ["157.22.178.170", "206.223.246.75"])
-        self.assertEqual(asked, [("195.133.25.16", "chatgpt.com", TYPE_A, "dns.comss.one", "/dns-query")])
+        self.assertEqual({item[1:] for item in asked}, {("chatgpt.com", TYPE_A, "dns.comss.one", "/dns-query")})
+        self.assertEqual(asked[-1][0], "195.133.25.16")
 
     def test_next_address_is_tried_when_one_is_silent(self) -> None:
         def query(address, host, rtype, **_kwargs):

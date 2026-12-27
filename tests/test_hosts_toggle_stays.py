@@ -133,6 +133,30 @@ def test_address_check_that_changes_addresses_does_not_switch_the_tile_off(world
     assert not world.entry(service).idle
 
 
+def test_a_service_whose_relays_are_all_gone_is_refused_even_if_usual_addresses_are_left(world, monkeypatch):
+    """22.0.1.129 на win10: «ChatGPT включён: astracat», а единственный посредник профиля не отвечал."""
+    catalog = proxy_domains.load_shipped_catalog()
+    known = proxy_domains.relay_addresses_of(catalog)
+    for service in proxy_domains.get_all_services():
+        for profile in proxy_domains.get_service_available_dns_profiles(service):
+            rows = proxy_domains._get_profile_rows(catalog, service, profile)
+            led = {host for host, ip in rows if ip.casefold() in known}
+            if led and led != {host for host, _ip in rows}:
+                break
+        else:
+            continue
+        break
+    else:
+        raise AssertionError("в каталоге нет сервиса с посредником и обычными адресами вместе")
+    world.silent = {ip for _host, ip in rows}
+    monkeypatch.setattr(commands, "check_addresses", lambda *_a, **_k: world.leave_out(service, profile, led))
+    before = world.text()
+    result = commands.apply_hosts_changes({service: profile})
+    assert not result.success and result.refused == (service,)
+    assert "другой профиль" in result.message
+    assert world.text() == before and world.saved == {} and world.shown() == {}
+
+
 def test_name_left_out_by_the_check_does_not_move_the_choice_to_another_profile(world):
     for service in proxy_domains.get_all_services():
         profiles = [item for item in proxy_domains.get_service_available_dns_profiles(service)]

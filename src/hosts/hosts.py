@@ -6,6 +6,7 @@ from .proxy_domains import (
     get_relay_addresses,
     get_service_domain_ip_rows,
     service_has_proxy_profiles,
+    without_any_relay,
 )
 from .ipv6_detection import is_ipv6_address, is_ipv6_available
 from .adobe_domains import ADOBE_DOMAINS
@@ -408,8 +409,13 @@ def _enabled_services(service_dns: dict[str, str]) -> list[str]:
     ]
 
 
-def _has_rows(service_dns: dict[str, str], service_name: str) -> bool:
-    return bool(get_service_domain_ip_rows(service_name, service_dns[service_name].strip()))
+def _with_nothing_to_write(service_dns: dict[str, str], wanted: set[str]) -> set[str]:
+    """Сервисы, которым писать нечего. Обычные адреса сайтов сервис не открывают: убрала проверка все имена, которые профиль
+    вёл через посредника, — не осталось ничего. 22.0.1.129 отвечала «ChatGPT включён: astracat» при молчащем посреднике."""
+    chosen = {name: service_dns[name].strip() for name in _enabled_services(service_dns) if name in wanted}
+    if not chosen:
+        return set()
+    return {name for name, profile in chosen.items() if not get_service_domain_ip_rows(name, profile)} | without_any_relay(chosen)
 
 
 def _services_losing_names(
@@ -568,9 +574,9 @@ class HostsManager:
         self.stranded_services: list[str] = []
         self.skipped_relays: list[str] = []
 
-    def forget_relay_answers(self) -> None:
-        """После проверки адресов: молчавший посредник мог ответить, спросить его заново."""
-        self._relay_answers = {}
+    def silent_relays(self) -> list[str]:
+        """Посредники, которые промолчали этой записи: проверка адресов не ждёт их второй раз."""
+        return [address for address, answered in (self._relay_answers or {}).items() if not answered]
 
     def restore_permissions(self):
         """Восстанавливает права доступа к файлу hosts"""
@@ -667,7 +673,7 @@ class HostsManager:
         # Отказ — только если живого посредника не осталось ни у одного имени.
         relay_keys = {str(address).strip().casefold() for address in relays}
         stranded, thinned = _services_losing_names(service_dns, dead_keys, relay_keys) if dead else ([], [])
-        without_rows = [name for name in _enabled_services(service_dns) if name in wanted and not _has_rows(service_dns, name)]
+        without_rows = _with_nothing_to_write(service_dns, wanted)
         blocked = [name for name in service_dns if name in wanted and (name in stranded or name in without_rows)]
         # Связь спрашивается, только когда отказ грозит тому, что включил человек. Проверка без человека её не
         # спрашивает: молчащие новые посредники просто не пишутся, а строки, что уже в файле, остаются.

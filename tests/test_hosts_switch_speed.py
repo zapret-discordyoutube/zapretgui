@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -135,34 +136,110 @@ def test_one_write_asks_a_relay_once(monkeypatch):
     assert len(asked) == 4
 
 
-def test_the_address_of_the_server_that_answered_is_asked_first(monkeypatch):
-    monkeypatch.setattr(profile_dns, "_answered_by", {})
-    monkeypatch.setattr(profile_dns, "_server", lambda _profile: (["2.2.2.2"], "dns.example", 443, "/dns-query"))
-    asked = []
+def test_a_silent_relay_is_known_to_the_address_check(monkeypatch):
+    """22.0.1.129 на win10: молчание посредника узнала запись, а проверка адресов ждала его ещё раз."""
+    from hosts import commands
 
-    def query(address, _host, rtype, **_options):
-        asked.append(address)
-        return SimpleNamespace(answered=address == "2.2.2.2", values=lambda _rtype: ["7.7.7.7"])
+    monkeypatch.setattr(address_probe, "check_address", lambda *_a, **_k: pytest.fail("этот адрес уже промолчал"))
+    probed = {}
+    monkeypatch.setattr(
+        engine, "check_selection", lambda *_a, probe, **_k: probed.update(dead=probe("1.1.1.1", "a.example", "")) or (None, engine.EngineReport())
+    )
+    commands.check_addresses({}, why=commands_why(), silent=["1.1.1.1"])
+    assert probed["dead"] == Probe(DEAD, reason=NO_ANSWER)
 
-    for host in ("a.example", "b.example"):
-        assert profile_dns.ask_profile("astracat", host, query=query, host_addresses=lambda _name: ["1.1.1.1"]) == ["7.7.7.7"]
-    assert asked == ["1.1.1.1", "2.2.2.2", "2.2.2.2"]
+
+def commands_why():
+    from utils.probe_gate import Why
+
+    return Why.USER
 
 
-def test_a_server_with_many_addresses_is_found_by_one_wait(monkeypatch):
-    """У GeoHide девять адресов: одно имя пробует три, но разные имена вместе обходят все."""
-    monkeypatch.setattr(profile_dns, "_answered_by", {})
-    own = [f"1.1.1.{number}" for number in range(9)]
-    monkeypatch.setattr(profile_dns, "_server", lambda _profile: (own[:2], "dns.example", 443, "/dns-query"))
-    first, tries = set(), []
+class Slow:
+    """Попытки соединения: сколько каждая длится и чем кончается."""
 
-    def query(address, _host, _rtype, **_options):
-        tries.append(address)
-        return SimpleNamespace(answered=False, values=lambda _rtype: [])
+    def __init__(self, *attempts) -> None:
+        self._attempts, self._lock = list(attempts), threading.Lock()
 
-    for number in range(60):
-        tries.clear()
-        assert profile_dns.ask_profile("geohide", f"name{number}.example", query=query, host_addresses=lambda _name: own) is None
-        assert len(tries) == profile_dns.MAX_TRIES
-        first.add(tries[0])
-    assert first == set(own)
+    def __call__(self, _address) -> bool:
+        with self._lock:
+            seconds, connected = self._attempts.pop(0)
+        time.sleep(seconds)
+        return connected
+
+
+@pytest.mark.parametrize(
+    "attempts, connected, seconds",
+    [
+        ([(1.0, False), (1.0, False)], False, 1.4),  # подряд было бы 2,2
+        ([(1.0, False), (0.0, True)], True, 0.5),  # первый запрос потерялся: второй не ждёт его конца
+        ([(0.0, True)], True, 0.2),
+    ],
+)
+def test_the_second_attempt_does_not_wait_for_the_end_of_the_first(monkeypatch, attempts, connected, seconds):
+    monkeypatch.setattr(relay_check, "RETRY_PAUSE_S", 0.2)
+    monkeypatch.setattr(relay_check, "_connect_once", Slow(*attempts))
+    started = time.monotonic()
+    assert relay_check._connects("1.1.1.1") is connected
+    assert time.monotonic() - started < seconds
+
+
+def test_one_answer_is_enough_to_know_the_internet_is_there(monkeypatch):
+    silent, _answers = relay_check.CONTROL_ADDRESSES
+    monkeypatch.setattr(relay_check, "_connects", lambda address: bool(time.sleep(1.5)) if address == silent else True)
+    started = time.monotonic()
+    assert relay_check.internet_reachable() is True
+    assert time.monotonic() - started < 1.0
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """DNS-сервер профиля с адресами 1.1.1.0…8; отвечают только те, что в ``alive``."""
+    monkeypatch.setattr(profile_dns, "_found", {})
+    monkeypatch.setattr(profile_dns, "_server", lambda _profile: (["1.1.1.0", "1.1.1.1"], "dns.example", 443, "/dns-query"))
+    state = SimpleNamespace(alive=set(), asked=[], own=[f"1.1.1.{number}" for number in range(9)], deaf_to="")
+
+    def query(address, host, _rtype, **_options):
+        state.asked.append((address, host))
+        return SimpleNamespace(answered=address in state.alive and host != state.deaf_to, values=lambda _rtype: ["7.7.7.7"])
+
+    state.ask = lambda host: profile_dns.ask_profile("geohide", host, query=query, host_addresses=lambda _name: state.own)
+    return state
+
+
+def test_a_silent_server_is_found_out_once_for_all_names(server):
+    assert [server.ask(f"name{number}.example") for number in range(60)] == [None] * 60
+    assert sorted(server.asked) == [(address, "name0.example") for address in server.own]
+
+
+def test_the_address_that_answered_serves_all_names(server):
+    server.alive = {"1.1.1.7"}
+    assert [server.ask(host) for host in ("a.example", "b.example", "c.example")] == [["7.7.7.7"]] * 3
+    assert server.asked[-3:] == [("1.1.1.7", "a.example"), ("1.1.1.7", "b.example"), ("1.1.1.7", "c.example")]
+
+
+def test_a_name_without_an_answer_does_not_silence_the_server(server):
+    server.alive, server.deaf_to = {"1.1.1.1"}, "b.example"
+    assert [server.ask(host) for host in ("a.example", "b.example", "c.example")] == [["7.7.7.7"], None, ["7.7.7.7"]]
+    assert server.asked.count(("1.1.1.1", "b.example")) == profile_dns.NAME_TRIES
+
+
+def test_the_server_is_asked_anew_after_a_while(server, monkeypatch):
+    assert server.ask("a.example") is None
+    server.alive = {"1.1.1.0"}
+    assert server.ask("a.example") is None
+    monkeypatch.setattr(profile_dns, "SERVER_KEPT_S", -1.0)
+    assert server.ask("a.example") == ["7.7.7.7"]
+
+
+@pytest.mark.parametrize("left, lost", [([], True), ([("site.example", "9.9.9.9")], True), ([("led.example", "5.5.5.6")], False)])
+def test_a_service_without_any_relay_is_not_called_switched_on(monkeypatch, left, lost):
+    """«ChatGPT включён: astracat» при единственном молчащем посреднике: в hosts остались обычные адреса сайта."""
+    from hosts import proxy_domains
+
+    shipped = [("led.example", "5.5.5.5"), ("site.example", "9.9.9.9")]
+    monkeypatch.setattr(proxy_domains, "load_shipped_catalog", lambda: "shipped")
+    monkeypatch.setattr(proxy_domains, "_load_catalog", lambda: "checked")
+    monkeypatch.setattr(proxy_domains, "relay_addresses_of", lambda _catalog: {"5.5.5.5"})
+    monkeypatch.setattr(proxy_domains, "_get_profile_rows", lambda catalog, *_a: shipped if catalog == "shipped" else left)
+    assert proxy_domains.without_any_relay({"ChatGPT": "astracat"}) == ({"ChatGPT"} if lost else set())

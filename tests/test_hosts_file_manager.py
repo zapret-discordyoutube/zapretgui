@@ -103,8 +103,8 @@ class HostsFileManagerTests(unittest.TestCase):
             last_status = ""
             stranded_services: list[str] = []
 
-            def forget_relay_answers(self) -> None:
-                calls.append("ask the relays anew")
+            def silent_relays(self) -> list[str]:
+                return ["1.1.1.1"]
 
             def apply_service_dns_selections(self, service_dns, *, required=None) -> bool:
                 calls.append("apply")
@@ -116,8 +116,8 @@ class HostsFileManagerTests(unittest.TestCase):
                 self.last_status = "Файл hosts обновлён"
                 return True
 
-        def check(selection, *, why, recheck):
-            calls.append(f"check:{why.name}:{sorted(recheck)}")
+        def check(selection, *, why, recheck, silent):
+            calls.append(f"check:{why.name}:{sorted(recheck)}:{silent}")
 
         with (
             patch.object(hosts_commands, "create_hosts_manager", return_value=FakeHostsManager()),
@@ -128,7 +128,7 @@ class HostsFileManagerTests(unittest.TestCase):
             result = hosts_commands.apply_hosts_changes({"Gemini AI": "comss_dns"})
 
         self.assertTrue(result.success)
-        self.assertEqual(calls, ["apply", f"check:{Why.USER.name}:['Gemini AI']", "ask the relays anew", "apply", "save"])
+        self.assertEqual(calls, ["apply", f"check:{Why.USER.name}:['Gemini AI']:['1.1.1.1']", "apply", "save"])
         self.assertEqual(result.message, "Файл hosts обновлён")
 
     def test_other_write_failures_are_not_retried(self) -> None:

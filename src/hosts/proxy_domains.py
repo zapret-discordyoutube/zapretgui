@@ -280,6 +280,20 @@ def get_service_domain_ip_rows(service_name: str, profile_name: str) -> list[tup
     )
 
 
+def without_any_relay(selection: dict[str, str]) -> set[str]:
+    """Сервисы выбора «сервис → профиль», чьи имена поставленный каталог ведёт через посредника, а после проверки адресов
+    не осталось ни одного такого имени. Для всего выбора сразу: список посредников стоит 45 мс, а сервисов бывает 88."""
+    shipped = load_shipped_catalog()
+    relays = relay_addresses_of(shipped)
+    lost: set[str] = set()
+    for service_name, profile_name in selection.items():
+        profile = _clean_str(profile_name)
+        led = {domain.casefold() for domain, ip in _get_profile_rows(shipped, service_name, profile) if _clean_str(ip).casefold() in relays}
+        if led and led.isdisjoint(domain.casefold() for domain, _ip in get_service_domain_ip_rows(service_name, profile)):
+            lost.add(service_name)
+    return lost
+
+
 def _get_service_available_dns_profiles_from_catalog(
     catalog: HostsCatalog,
     service_name: str,
