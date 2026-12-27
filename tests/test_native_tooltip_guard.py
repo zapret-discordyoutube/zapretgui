@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import os
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -185,6 +186,36 @@ class NativeToolTipGuardTests(unittest.TestCase):
         self._app.processEvents()
 
         self.assertEqual(_native_tips(), [])
+
+    def test_the_guard_steps_aside_only_while_a_page_is_built(self) -> None:
+        from ui.block_build import gui_build_turn
+
+        button = self._button()
+        button.setToolTip("после сборки")
+        seen: list[int] = []
+        real = NativeToolTipGuard.eventFilter
+        with patch.object(NativeToolTipGuard, "eventFilter", lambda *args: seen.append(1) or real(*args)):
+            with gui_build_turn(), gui_build_turn():  # блок внутри страницы
+                QPushButton("новая", self.window).show()
+            self.assertEqual(seen, [])
+            _send_tooltip_event(button, QPoint(5, 5))
+        self._app.processEvents()
+
+        self.assertEqual(_native_tips(), [])
+        self.assertEqual([tip.text() for tip in _fluent_tips(self.window)], ["после сборки"])
+
+    def test_the_guard_stays_while_its_tooltip_is_open(self) -> None:
+        from ui.block_build import gui_build_turn
+
+        button = self._button()
+        button.setToolTip("открыта")
+        _send_tooltip_event(button, QPoint(5, 5))
+        self._app.processEvents()
+        with gui_build_turn():
+            button.hide()
+        self._app.processEvents()
+
+        self.assertFalse(self.guard.is_showing)
 
     def test_install_is_idempotent(self) -> None:
         self.assertIs(install_native_tooltip_guard(self._app), self.guard)

@@ -14,6 +14,8 @@ qfluentwidgets, ``install_fluent_item_tooltips``, свои delegate), фильт
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
 from PyQt6.QtGui import QCursor
@@ -49,7 +51,23 @@ class NativeToolTipGuard(QObject):
         self._text = ""
         self._controller = None
         self._native_sweep_pending = False
+        self._aside = 0
         app.installEventFilter(self)
+
+    def step_aside(self) -> None:
+        """Окно собирает страницу: см. ``without_tooltip_guard``."""
+        self._aside += 1
+        if self._aside == 1 and self._app is not None:
+            self._app.removeEventFilter(self)
+
+    def step_back(self) -> None:
+        self._aside -= 1
+        if not self._aside and self._app is not None:
+            self._app.installEventFilter(self)
+
+    @property
+    def is_showing(self) -> bool:
+        return self._source is not None
 
     def eventFilter(self, obj, event):  # noqa: N802 (Qt override)
         try:
@@ -170,6 +188,23 @@ def _has_fluent_tooltip(widget: QWidget) -> bool:
     return any(isinstance(child, ToolTipFilter) for child in widget.children())
 
 
+@contextmanager
+def without_tooltip_guard():
+    """Пока поток окна собирает страницу одним куском, подсказке взяться неоткуда, а фильтр на всё приложение получает каждое
+    событие каждого нового виджета: 12 700 вызовов Python на страницу, шестая часть её сборки (замер 27.12.2026: 610 мс против 505). В отчётах
+    22.0.1.134–136 это было самое частое место в коде, где стояло окно: «enum:__call__», 25 человек."""
+    guard = getattr(QApplication.instance(), _APP_ATTR, None)
+    # открытую подсказку фильтр обязан вовремя спрятать: от неё он не отходит
+    if guard is None or guard.is_showing:
+        yield
+        return
+    guard.step_aside()
+    try:
+        yield
+    finally:
+        guard.step_back()
+
+
 def install_native_tooltip_guard(app: QApplication | None = None) -> NativeToolTipGuard | None:
     qapp = app or QApplication.instance()
     if qapp is None:
@@ -182,4 +217,4 @@ def install_native_tooltip_guard(app: QApplication | None = None) -> NativeToolT
     return guard
 
 
-__all__ = ["NativeToolTipGuard", "install_native_tooltip_guard"]
+__all__ = ["NativeToolTipGuard", "install_native_tooltip_guard", "without_tooltip_guard"]

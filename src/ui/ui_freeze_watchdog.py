@@ -412,7 +412,7 @@ class UiFreezeWatchdog(QObject):
                 pause_facts.note_event("watchdog", "late", gap, place=stuck_at[0])
             elif gap >= SHORT_GAP_SECONDS and not alone and not self._is_jitter_mode():
                 self._forgive(gap - self._heartbeat_interval_ms / 1000.0)
-                pause_facts.note_event("pause", "short", gap, cause="короткая остановка программы")
+                self._note_short_pause(gap, reading)
             self._timed("вопросы о стоящем окне", lambda: self.check_once(moment))
             return
         self._report_pause(
@@ -448,6 +448,17 @@ class UiFreezeWatchdog(QObject):
         if self._freeze_started_at is not None:
             self._freeze_started_at += seconds
 
+    def _note_short_pause(self, gap: float, before) -> None:
+        """До 22.0.1.137 о таких остановках был известен только счёт: 1458 у 285 человек за вечер, и ни причины, ни видно ли
+        было окно."""
+        cause = pause_facts.outside_cause(gap, before, self._last_reading) or "причина не видна"
+        shown = {True: "на экране", False: "скрыто"}.get(self._window_shown_fn(), "неизвестно")
+        place = _gui_place().removeprefix(" — ")
+        load = pause_facts.load_text(before, self._last_reading) if before is not None and self._last_reading is not None else ""
+        self._log(f"Вся программа постояла {gap:.1f} с: {cause}, окно {shown}" + (f", его поток: {place}" if place else "")
+                  + (f" ({load})" if load else ""), "INFO")
+        pause_facts.note_event("pause", "short", gap, cause=cause, window=shown, place=place)
+
     def _dump_written(self) -> int:
         try:
             return int(self._native_timer.written()) if self._native_timer is not None else 0
@@ -476,12 +487,15 @@ class UiFreezeWatchdog(QObject):
 
         window = gui_thread_id()
         places = pause_facts.thread_lines(dump, {window: "поток окна"} if window is not None else None)
+        place = pause_facts.window_place(dump, window)
         tail = "\nГде стояли потоки во время остановки:\n" + "\n".join(places) if places else self._busy_threads_tail()
         outside = short in pause_facts.OUTSIDE_CAUSES
-        self._log(f"Вся программа стояла {gap:.1f}с, вместе с фоновыми потоками: {why}.{tail}", "INFO" if outside else "⚠ WARNING")
+        where = f" — {place}" if place else ""
+        self._log(f"Вся программа стояла {gap:.1f}с{where}, вместе с фоновыми потоками: {why}.{tail}",
+                  "INFO" if outside else "⚠ WARNING")
         held = short == pause_facts.HELD_FROM_OUTSIDE
         antivirus = pause_facts.antivirus_name() if held else ""
-        pause_facts.note_event("pause", short, gap, antivirus=antivirus, cause=short)
+        pause_facts.note_event("pause", short, gap, antivirus=antivirus, cause=short, place=place)
         if held:
             pause_facts.tell_held(antivirus, gap)
         # кто придержал программу снаружи, ещё не известно: журналы таких остановок нужны

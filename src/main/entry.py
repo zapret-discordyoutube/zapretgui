@@ -51,10 +51,29 @@ def warm_up_modules(names) -> tuple[str, ...]:
 
 
 def _run_import_warmup() -> None:
+    fonts = None
     try:
-        warm_up_modules(IMPORT_WARMUP_MODULES)
+        warmed = warm_up_modules(IMPORT_WARMUP_MODULES)
+        if "qtawesome" in warmed:
+            fonts = _icon_fonts()
     finally:
         _qtawesome_warmup_finished.set()
+    # Окно уже не ждёт: сами файлы шрифтов дочитываются рядом с его сборкой.
+    if fonts is not None:
+        fonts.read()
+
+
+def _icon_fonts():
+    """Шрифты значков читает этот поток, а не поток окна при первом значке."""
+    try:
+        import qtawesome
+
+        from main.qtawesome_fonts import IconFonts
+
+        return IconFonts(qtawesome, lambda text: log(text, "INFO"))
+    except Exception as exc:
+        log(f"Шрифты значков не подготовлены заранее: {exc}", "INFO")
+        return None
 
 
 def start_qtawesome_warmup() -> None:

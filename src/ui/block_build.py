@@ -85,9 +85,10 @@ def gui_build_turn():
         yield
         return
     from ui.gui_thread_priority import window_rush
+    from ui.native_tooltip_guard import without_tooltip_guard
 
     # замок Python окно в это время берёт без ожидания, но не дольше четверти секунды подряд
-    with gui_build_turn(), window_rush():
+    with gui_build_turn(), window_rush(), without_tooltip_guard():
         yield
 
 

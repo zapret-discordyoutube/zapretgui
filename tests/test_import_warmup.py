@@ -37,6 +37,10 @@ class ImportWarmupTests(unittest.TestCase):
         }
 
         self.assertTrue(icon_names)
+        # этих значков в шрифте нет, и рисуется их замена
+        from ui.theme import _QTA_REPLACED
+
+        icon_names = {_QTA_REPLACED.get(name, name) for name in icon_names}
         for icon_name in sorted(icon_names):
             with self.subTest(icon_name=icon_name):
                 self.assertFalse(qtawesome.icon(icon_name).isNull())

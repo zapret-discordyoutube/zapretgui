@@ -130,10 +130,30 @@ def thread_lines(dump: str, names: dict[int, str] | None = None) -> list[str]:
                 places.append(f"{file}:{frame[2]} {frame[3]}")
             threads[-1] = (name, places, top or frame[3].strip())
     # поток окна виден всегда: до 22.0.1.108 он пропадал из журнала, если сам ждал, а стояла из-за этого вся программа
+    # и стоит первым: в снимке он последний, и в длинном списке его съедало «… и ещё потоков» (отчёты 22.0.1.134)
+    threads.sort(key=lambda thread: thread[0] not in named)
     lines = [f"  {name}: {' ← '.join(places)}" for name, places, top in threads
              if places and (top not in WAITING_FUNCTIONS or name in named)]
     more = len(lines) - _THREADS_SHOWN
     return lines[:_THREADS_SHOWN] + ([f"  … и ещё потоков: {more}"] if more > 0 else [])
+
+
+def window_place(dump: str, window: int | None) -> str:
+    """Где во время остановки стоял поток окна: «iconic_font:load_font». Он чаще всех держит общий замок внутри Qt, а в базу
+    отчётов из строки журнала попадают только первые слова."""
+    if window is None:
+        return ""
+    mine = False
+    for line in dump.splitlines():
+        head = _THREAD_RE.match(line)
+        if head:
+            mine = int(head[1], 16) == window
+            continue
+        frame = _FRAME_RE.match(line) if mine else None
+        if frame:
+            module = frame[1].replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".py")
+            return "внутри Qt или Windows" if (module, frame[3].strip()) == ("entry", "main") else f"{module}:{frame[3].strip()}"
+    return ""
 
 
 def _nobody_worked(dump: str) -> bool:
@@ -373,4 +393,4 @@ def outside_cause(seconds: float, before: Reading | None, after: Reading | None)
 
 
 __all__ = ["HELD_FROM_OUTSIDE", "KASPERSKY", "OUTSIDE_CAUSES", "Reading", "antivirus_name", "on_held", "tell_held", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
-           "read", "thread_lines", "verdict"]
+           "read", "thread_lines", "verdict", "window_place"]
