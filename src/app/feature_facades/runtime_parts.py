@@ -201,7 +201,7 @@ class RuntimeObjects:
         report("seen", service=service, autostart=autostart)
         if self.close_foreign is not None and self.close_foreign(normalized, blocked):
             self.start_when_alone = blocked
-            log(f"Обнаружен другой обход {where}, выключаем его: {listed}", "INFO")
+            log(f"Другой обход {where}, выключаем его: {listed}", "INFO")
             return
         log(
             f"Обнаружен посторонний winws {where} — два обхода DPI "
@@ -214,7 +214,8 @@ class RuntimeObjects:
             # уведомление с кнопкой «Закрыть другую копию» (автоотчёты 2026-12-21: ~90 человек за час)
             from winws_runtime.runtime.foreign_winws import notification_for
 
-            payload = notification_for(normalized, blocked_start=blocked)
+            # закрывать без вопроса отказались — значит, его уже закрывали и он возвращается
+            payload = notification_for(normalized, blocked_start=blocked, returns=self.close_foreign is not None)
             if payload:
                 try:
                     self.notify(payload)

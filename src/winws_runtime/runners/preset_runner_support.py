@@ -5,7 +5,7 @@ from enum import Enum
 import hashlib
 import os
 import re
-
+import threading
 
 
 _INLINE_ARG_SPLIT_RE = re.compile(r"(?<=\S)\s+(?=--)")
@@ -193,6 +193,24 @@ def remember_cache_entry(cache: dict, key, value, max_entries: int = 128) -> Non
 
 AT_CONFIG_MAX_FILES = 64
 
+# Файлы, которые этот запуск программы записал или взял последними: уборка их не трогает, что бы ни говорили часы. Запуск
+# пишет два файла подряд — для движка и для пробной проверки (--dry-run), и уборка после второго удаляла первый, если он
+# оказывался «самым старым»: часы компьютера сбиты назад или выбран давно не нужный пресет. Движок тогда отвечал
+# «could not load config file» (автоотчёты 22.0.1.130: трое, у двоих неверная дата — обход не включался, у третьего
+# сорвалась передача работы новому движку).
+_IN_USE_FILES = 16
+_in_use: dict[str, None] = {}
+_in_use_lock = threading.Lock()
+
+
+def _remember_in_use(norm_path: str) -> set[str]:
+    with _in_use_lock:
+        _in_use.pop(norm_path, None)
+        _in_use[norm_path] = None
+        while len(_in_use) > _IN_USE_FILES:
+            _in_use.pop(next(iter(_in_use)))
+        return set(_in_use)
+
 
 def prune_at_config_cache(
     config_dir: str,
@@ -207,6 +225,7 @@ def prune_at_config_cache(
         limit = AT_CONFIG_MAX_FILES
 
     keep_norm = os.path.normcase(os.path.abspath(str(keep_path or "")))
+    in_use = _remember_in_use(keep_norm)
     entries: list[tuple[bool, int, str, str]] = []
 
     try:
@@ -222,7 +241,7 @@ def prune_at_config_cache(
                     continue
                 path = os.path.abspath(entry.path)
                 norm = os.path.normcase(path)
-                entries.append((norm == keep_norm, int(stat.st_mtime_ns), entry.name, path))
+                entries.append((norm in in_use, int(stat.st_mtime_ns), entry.name, path))
     except OSError:
         return
 
@@ -230,7 +249,7 @@ def prune_at_config_cache(
         return
 
     has_keep = any(is_keep for is_keep, _mtime, _name, _path in entries)
-    keep_count = limit - 1 if has_keep else limit
+    keep_count = max(0, limit - sum(is_keep for is_keep, _mtime, _name, _path in entries))
     newest = sorted(
         (item for item in entries if not item[0]),
         key=lambda item: (item[1], item[2]),
@@ -238,7 +257,7 @@ def prune_at_config_cache(
     )[:keep_count]
     allowed = {os.path.normcase(os.path.abspath(path)) for _is_keep, _mtime, _name, path in newest}
     if has_keep:
-        allowed.add(keep_norm)
+        allowed |= in_use
 
     for _is_keep, _mtime, _name, path in entries:
         norm = os.path.normcase(os.path.abspath(path))

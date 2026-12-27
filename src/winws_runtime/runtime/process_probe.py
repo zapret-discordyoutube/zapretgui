@@ -43,10 +43,35 @@ def is_moved_own_engine(path: str) -> bool:
     место встаёт новый. Обход работает всю установку (владелец 2026-12-18: обновление выключало
     обход секунд на 25, и вкладки, открытые в это время, зависали). Новая версия принимает такой
     движок как свой и передаёт работу своему движку.
+
+    Полный установщик делает то же самое иначе: работающий winws2.exe он переименовывает на месте в ``exe/is-….tmp``
+    (отчёт 22.0.1.130: программа приняла его за чужой обход и закрыла посреди установки).
     """
     base = _moved_engine_dir()
     current = _plain(path)
-    return bool(base and current and current.startswith(base))
+    if not current:
+        return False
+    if base and current.startswith(base):
+        return True
+    folder, _, name = current.rpartition("\\")
+    return name.startswith("is-") and name.endswith(".tmp") and folder == _own_engine_dir()
+
+
+def _own_engine_dir() -> str:
+    return _plain(exe_path_for_launch_method(ZAPRET2_MODE)).rpartition("\\")[0]
+
+
+def _is_own_engine(process_path: str, expected_path: str) -> bool:
+    """Тот же файл, что и наш движок, как бы ни был записан путь: Windows называет настоящую папку, а программа могла быть
+    запущена через короткое имя, ссылку на папку или диск subst. Чужой обход закрывается без вопроса — ошибиться нельзя."""
+    if not process_path or not expected_path:
+        return False
+    if process_path == expected_path or is_moved_own_engine(process_path):
+        return True
+    try:
+        return os.path.samefile(process_path, expected_path)
+    except OSError:
+        return False
 
 
 def _plain(path: str) -> str:
@@ -146,7 +171,7 @@ def find_expected_winws_processes(expected_exe_path: str) -> list[WinwsProcessRe
         if process_name != expected_name:
             continue
         process_path = _query_process_image_path(pid)
-        if not process_path or (process_path != normalized_expected_path and not is_moved_own_engine(process_path)):
+        if not _is_own_engine(process_path, normalized_expected_path):
             continue
         matches.append(
             WinwsProcessRecord(
@@ -174,7 +199,7 @@ def find_foreign_winws_processes() -> list[WinwsProcessRecord]:
         if not process_path:
             continue
         expected_path = expected_paths.get(process_name, "")
-        if (expected_path and process_path == expected_path) or is_moved_own_engine(process_path):
+        if _is_own_engine(process_path, expected_path) or is_moved_own_engine(process_path):
             continue
         foreign.append(
             WinwsProcessRecord(
@@ -240,7 +265,7 @@ def scan_winws_processes() -> WinwsProcessScan:
         if not process_path:
             continue
         expected_path = expected_paths.get(process_name, "")
-        if expected_path and (process_path == expected_path or is_moved_own_engine(process_path)):
+        if _is_own_engine(process_path, expected_path):
             if process_name in existing_expected:
                 canonical.setdefault(process_name, []).append(int(pid))
             continue

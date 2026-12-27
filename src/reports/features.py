@@ -186,7 +186,7 @@ def refused_certificate(name: str, ip: str, cert: str, *, cert_for: str = "", by
 
 
 def foreign_winws(result: str, *, autostart: bool, service: bool) -> None:
-    """Чужой winws рядом с Zapret (winws_runtime.runtime.foreign_winws): «seen», «closed» или «failed», служба ли он и вернётся ли сам."""
+    """Чужой winws рядом с Zapret (winws_runtime.runtime.foreign_winws): «seen», «closed», «failed» или «returns» (снова и снова запускает другая программа), служба ли он и вернётся ли сам."""
     _submit("conflict", "foreign_winws", result, service=int(service), autostart=int(autostart))
 
 

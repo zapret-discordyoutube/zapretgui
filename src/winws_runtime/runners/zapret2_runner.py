@@ -1079,6 +1079,10 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         ):
             return False
 
+        if artifact.normalized_text and not self._launch_args_files_exist(artifact.launch_args):
+            log("Файл настроек движка пропал между записью и запуском, записан заново", "INFO")
+            self._write_winws2_at_config(artifact.preset_path, artifact.normalized_text)
+
         try:
             startup_output_path = self._startup_output_path_for_artifact(artifact)
             self._last_startup_output_path = startup_output_path

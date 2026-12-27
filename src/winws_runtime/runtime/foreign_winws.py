@@ -65,20 +65,30 @@ def how_it_starts(pid: int) -> str:
     return f"служба «{name}», " + ("запускается вместе с Windows" if auto else "сама не запускается")
 
 
+# папки внутри сборки, по которым её не узнать: имя берётся из папки выше них
+_INNER_FOLDERS = {"bin", "exe", "app", "engines", "zapret"}
+
+
 def _folder(path: str) -> str:
+    """Имя сборки для человека: …\\zapret-discord-youtube-1.9.9d\\bin\\winws.exe → zapret-discord-youtube-1.9.9d."""
     text = str(path or "").replace("/", "\\")
     parts = [p for p in text.split("\\") if p]
     if parts and parts[-1].lower() == "goodbyedpi.exe":
         return "GoodbyeDPI"
-    if len(parts) >= 2 and parts[-2].lower() == "bin":
-        parts = parts[:-2]  # …\zapret-discord-youtube-1.9.9d\bin\winws.exe → папка сборки
-    else:
-        parts = parts[:-1]
-    return parts[-1] if parts else text
+    folders = [p for p in parts[:-1] if not p.endswith(":")]
+    if folders and folders[-1].lower() in {"bin", "exe"}:
+        folders.pop()
+    named = list(folders)
+    while named and named[-1].lower() in _INNER_FOLDERS:
+        named.pop()  # …\zapretkvn 0.9.56\app\zapret\exe\winws2.exe: уведомление 22.0.1.128 называло её «exe»
+    if len(named) >= 2 and named[-2].lower() == "zapret" and named[-1].lower() in {"stable", "dev"}:
+        return f"Zapret {named[-1].capitalize()}"
+    return (named or folders or [text])[-1]
 
 
-def notification_for(foreign: dict[int, str], *, blocked_start: bool = False) -> dict | None:
-    """blocked_start — Zapret из-за этой копии не запустился (драйвер WinDivert занят ею): кнопка закрывает её
+def notification_for(foreign: dict[int, str], *, blocked_start: bool = False, returns: bool = False) -> dict | None:
+    """returns — Zapret уже закрывал её несколько раз подряд, и её каждый раз запускает другая программа.
+    blocked_start — Zapret из-за этой копии не запустился (драйвер WinDivert занят ею): кнопка закрывает её
     и запускает Zapret снова (автоотчёты 2026-12-21: «Драйвер WinDivert (Monkey) выгружается, но его ещё держит
     другая программа» с чужим winws рядом — была только красная ошибка, без кнопки)."""
     pids = sorted(int(pid) for pid in foreign)
@@ -104,6 +114,13 @@ def notification_for(foreign: dict[int, str], *, blocked_start: bool = False) ->
                if comes_back else "Закройте другую копию — кнопкой ниже или сами.")
         )
         button = notification_action(ACTION_CLOSE, "Закрыть и убрать из автозапуска" if comes_back else "Закрыть другую копию", value=value)
+    if returns:
+        # отчёты 22.0.1.128: так бывает рядом с Zapret Stable и с Zapret KVN — их окно следит за своим движком
+        content = (
+            f"Zapret уже несколько раз закрывал другой обход ({names}), но его снова запускает его собственная программа. "
+            "Два обхода мешают друг другу: сайты то открываются, то нет. Закройте саму ту программу, вместе со значком "
+            "возле часов."
+        )
     return advisory_notification(
         level="warning",
         title=title,
@@ -153,6 +170,9 @@ class ForcedClose:
         for path in paths:
             self._closed[path] = [t for t in self._closed.get(path, ()) if now - t < self.WITHIN_S]
             if len(self._closed[path]) >= self.TIMES:
+                from reports.features import foreign_winws as report
+
+                report("returns", autostart=False, service=False)
                 return False
         for path in paths:
             self._closed[path].append(now)

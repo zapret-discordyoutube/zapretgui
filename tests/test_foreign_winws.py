@@ -326,3 +326,27 @@ def test_goodbyedpi_is_another_bypass_too(monkeypatch):
     monkeypatch.setattr(process_probe, "get_expected_winws_paths", dict)
     assert list(process_probe.scan_winws_processes().foreign_paths) == [7] and process_probe.alive_winws_pids([7, 8]) == {7}
     assert "GoodbyeDPI" in foreign_winws.notification_for({7: r"c:\gdpi\x86_64\goodbyedpi.exe"})["content"]
+
+
+def test_the_name_is_the_build_not_an_inner_folder():
+    # reports of 22.0.1.128: the notification said «Закрыто: exe» for Zapret Stable and Zapret KVN
+    for path, name in {
+        r"c:\zapret\stable\exe\winws2.exe": "Zapret Stable",
+        r"c:\program files\zapretkvn 0.9.56\app\zapret\exe\winws2.exe": "zapretkvn 0.9.56",
+        r"c:\desktop\netzapret\engines\zapret\exe\winws2.exe": "netzapret",
+        r"k:\2.0\exe\winws2.exe": "2.0",
+        r"d:\zapret\bin\winws.exe": "zapret",
+        r"c:\x\zapret-discord-youtube-1.9.9d\bin\winws.exe": "zapret-discord-youtube-1.9.9d",
+    }.items():
+        assert foreign_winws._folder(path) == name
+
+
+def test_a_copy_that_keeps_coming_back_names_its_program():
+    from app.feature_facades.runtime_parts import RuntimeObjects
+
+    shown = []
+    objects = RuntimeObjects(runtime_service=SimpleNamespace(snapshot=lambda: SimpleNamespace(running=True, phase="running")))
+    objects.notify = shown.append
+    objects.close_foreign = lambda foreign, blocked: False  # closed three times already
+    objects.observe_foreign_processes({7: r"c:\zapret\stable\exe\winws2.exe"})
+    assert "Zapret Stable" in shown[-1]["content"] and "саму ту программу" in shown[-1]["content"]
