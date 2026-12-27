@@ -350,3 +350,19 @@ def test_a_copy_that_keeps_coming_back_names_its_program():
     objects.close_foreign = lambda foreign, blocked: False  # closed three times already
     objects.observe_foreign_processes({7: r"c:\zapret\stable\exe\winws2.exe"})
     assert "Zapret Stable" in shown[-1]["content"] and "саму ту программу" in shown[-1]["content"]
+
+
+def test_a_copy_that_left_while_it_was_being_closed_is_no_failure():
+    # reports of 22.0.1.130-133: five of eight people were told «Не удалось закрыть» about a process that was gone within the second
+    scans = [SimpleNamespace(foreign_paths=dict(FOREIGN)), SimpleNamespace(foreign_paths={})]
+    assert foreign_winws.close([4520], scan=lambda: scans.pop(0), kill=lambda *a, **k: False)[:2] == (True, foreign_winws.ALREADY_GONE)
+
+
+def test_an_old_install_of_the_program_is_called_so(monkeypatch):
+    for path in (r"c:\programdata\zaprettwo\exe\winws2.exe", r"c:\users\<user>\appdata\roaming\zaprettwodev\exe\winws2.exe"):
+        assert foreign_winws._folder(path) == "старая установка Zapret"
+    told = []
+    monkeypatch.setattr("reports.features._submit", lambda *args, **fields: told.append(fields))
+    scan = lambda: SimpleNamespace(foreign_paths={1: r"c:\users\ivan\desktop\ivan petrov\bin\winws.exe", 2: r"c:\x\zapretkvn 0.9.56\app\zapret\exe\winws2.exe"})
+    foreign_winws.close([1], scan=scan, kill=lambda *a, **k: True)
+    assert told[0]["build"] == "other+zapretkvn"  # the kind only, never the name of a folder

@@ -69,6 +69,25 @@ def how_it_starts(pid: int) -> str:
 _INNER_FOLDERS = {"bin", "exe", "app", "engines", "zapret"}
 
 
+# прежние папки самой программы: с её старой установкой рядом «zaprettwo» в уведомлении никто не узнавал
+_OLD_INSTALLS = {"zaprettwo", "zaprettwodev"}
+OLD_INSTALL = "старая установка Zapret"
+
+
+def build_kind(paths) -> str:
+    """Для отчёта: что это за обход, одним словом из известных. Имени папки здесь нет: в нём может быть имя человека."""
+    kinds = set()
+    for path in paths:
+        name = _folder(path)
+        low = str(path or "").lower()
+        if name in {OLD_INSTALL, "GoodbyeDPI", "Zapret Stable", "Zapret Dev"}:
+            kinds.add(name)
+        else:
+            known = ("zapret-discord-youtube", "zapretkvn", "netzapret", "stealthsurf")
+            kinds.add(next((k for k in known if k in low), "system" if "\\systemprofile\\" in low else "other"))
+    return "+".join(sorted(kinds))
+
+
 def _folder(path: str) -> str:
     """Имя сборки для человека: …\\zapret-discord-youtube-1.9.9d\\bin\\winws.exe → zapret-discord-youtube-1.9.9d."""
     text = str(path or "").replace("/", "\\")
@@ -83,6 +102,8 @@ def _folder(path: str) -> str:
         named.pop()  # …\zapretkvn 0.9.56\app\zapret\exe\winws2.exe: уведомление 22.0.1.128 называло её «exe»
     if len(named) >= 2 and named[-2].lower() == "zapret" and named[-1].lower() in {"stable", "dev"}:
         return f"Zapret {named[-1].capitalize()}"
+    if named and named[-1].lower() in _OLD_INSTALLS:
+        return OLD_INSTALL
     return (named or folders or [text])[-1]
 
 
@@ -172,7 +193,7 @@ class ForcedClose:
             if len(self._closed[path]) >= self.TIMES:
                 from reports.features import foreign_winws as report
 
-                report("returns", autostart=False, service=False)
+                report("returns", autostart=False, service=False, build=build_kind(foreign.values()))
                 return False
         for path in paths:
             self._closed[path].append(now)
@@ -195,7 +216,7 @@ class ForcedClose:
         from reports.features import foreign_winws as report
 
         service, autostart = service_facts(foreign)
-        report("seen", service=service, autostart=autostart)
+        report("seen", service=service, autostart=autostart, build=build_kind(foreign.values()))
         listed = "; ".join(f"PID {pid}: {path}, {how_it_starts(pid)}" for pid, path in foreign.items())
         log(f"Перед запуском найден другой обход: {listed}", "INFO")
         if not self(foreign, False, wait=True):
@@ -245,9 +266,20 @@ def close(pids, *, scan=None, kill=None, services=None) -> tuple[bool, str, list
             (closed if kill(pid, wait_timeout_ms=5000) else failed).append(pid)
         except Exception:
             failed.append(pid)
+    if failed:
+        # копия, которую запускают на секунду, успевает закрыться сама: отчёты 22.0.1.130–133 — пять человек из восьми видели
+        # «Не удалось закрыть» о процессе, которого уже нет
+        try:
+            left = set(dict(scan().foreign_paths))
+        except Exception:
+            left = set(failed)
+        gone = [pid for pid in failed if pid not in left]
+        failed = [pid for pid in failed if pid in left]
+        if gone and not failed and not closed:
+            return True, ALREADY_GONE, []
     from reports.features import foreign_winws as report
 
-    report("failed" if failed else "closed", autostart=bool(quiet), service=service)
+    report("failed" if failed else "closed", autostart=bool(quiet), service=service, build=build_kind(foreign.values()))
     if failed:
         return False, (
             f"Не удалось закрыть: {', '.join(_folder(foreign[pid]) for pid in failed)}. Закройте её сами "

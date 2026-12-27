@@ -85,3 +85,14 @@ def test_the_persons_actions_are_reported_without_the_site(monkeypatch):
     service.clear_learned()
     service.ban("example.com", "tls", "s1")
     assert seen == [(("orchestra", "action", "reset"), {}), (("orchestra", "action", "ban"), {})]
+
+
+def test_why_a_dead_video_server_was_waited_for_longer():
+    # reports 27.12.2026: half of the dead video servers cost 21 s, and the line did not say why
+    from orchestra.native_events import details_text
+
+    base = {"pool": "tls", "host": "googlevideo.com", "strategy": "s", "ip": "74.125.110.7", "port": 443, "ev": "fail", "why": "stalled", "req": 1, "wait": 9100}
+    alone, left = {**base, "asked": 3, "said": "", "alone": 1}, {**base, "wait": 20400, "unasked": "left"}
+    assert "других соединений в это время не было" in details_text(alone) and "закрыла свою сторону" in details_text(left)
+    row, = _rows([(1201, alone), (1202, alone), (1203, left)])
+    assert (row["alone"], row["unasked_left"], row["said_none"]) == (2, 1, 2)

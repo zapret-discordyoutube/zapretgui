@@ -60,6 +60,13 @@ def _note_facts(facts: dict, event: dict, offset: float) -> None:
         said = str(event.get("said") or "none")
         name = "said_" + (said if said in ("held", "lost", "unheard") else "none")
         facts[name] = facts.get(name, 0) + 1
+    # почему молчащего сервера ждали дольше: других соединений не было (alone) или его не спросили (unasked_left — программа
+    # сама закрыла свою сторону). Отчёты 27.12.2026: половина зависших видео ждала 21 с, и по строке было не понять почему
+    if number("alone") >= 1:
+        facts["alone"] = facts.get("alone", 0) + 1
+    unasked = str(event.get("unasked") or "")
+    if unasked in ("left", "no_packet", "late"):
+        facts["unasked_" + unasked] = facts.get("unasked_" + unasked, 0) + 1
 
 
 class Collector:

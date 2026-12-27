@@ -604,6 +604,10 @@ def details_text(event: dict) -> str:
         parts.append(f"ответа ждали {_count(event.get('held')) / 1000:.1f} с".replace(".", ","))
     if str(event.get("ev") or "") != "late" and said_text(event):  # у «late» это уже сказано главными словами строки
         parts.append(said_text(event))
+    if event.get("alone"):
+        parts.append("других соединений в это время не было, поэтому ждали дольше")
+    if event.get("unasked") == "left":
+        parts.append("программа сама уже закрыла свою сторону")
     if event.get("refused"):
         parts.append("программе сразу отказано, чтобы взяла запасной сервер")
     return " · ".join(parts)

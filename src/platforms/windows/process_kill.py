@@ -77,7 +77,8 @@ def kill_process_by_pid_winapi(pid: int, wait_timeout_ms: int = 3000) -> bool:
             finally:
                 CloseHandle(h_process)
         else:
-            log(f"Не удалось открыть процесс PID={pid} через WinAPI", "DEBUG")
+            code = int(kernel32.GetLastError())  # 87 — процесса уже нет, 5 — Windows не разрешила
+            log(f"Не удалось открыть процесс PID={pid}, чтобы закрыть его: код Windows {code}", "INFO")
 
     except Exception as e:
         log(f"Win API не сработал для PID={pid}: {e}", "DEBUG")
