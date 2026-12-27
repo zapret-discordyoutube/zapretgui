@@ -25,6 +25,9 @@ from utils.unbroken import ProgramCloses, unbroken
 
 _warmed_state: DnsState | None = None
 _warmed_lock = RLock()
+# что о каждом адаптере уже сказано: страницу перечитывают раз в несколько минут, а выключенная служба Windows отвечает одно
+# и то же (автоотчёт 22.0.1.130: 41 одинаковое предупреждение за ночь)
+_unread: dict[str, set[str]] = {}
 
 
 # ── состояние ─────────────────────────────────────────────────────────────
@@ -40,8 +43,13 @@ def load_state() -> DnsState:
             continue
         try:
             static[interface.guid] = system_dns.read_static_dns(interface.guid)
+            if _unread.pop(interface.guid, None):
+                log(f"DNS: адаптер «{interface.name}» снова читается", "INFO")
         except system_dns.DnsBackendError as exc:
-            log(f"DNS: не удалось прочитать DNS адаптера «{interface.name}»: {exc}", "WARNING")
+            told = _unread.setdefault(interface.guid, set())
+            if str(exc) not in told:
+                told.add(str(exc))
+                log(f"DNS: не удалось прочитать DNS адаптера «{interface.name}»: {exc}", "WARNING")
     spare_server, spare_since, spare_enabled = _spare()
     return DnsState(
         adapters=build_dns_adapters(interfaces, route, static),

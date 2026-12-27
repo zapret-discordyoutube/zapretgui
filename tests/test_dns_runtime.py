@@ -269,5 +269,32 @@ class DnsProviderCatalogTests(unittest.TestCase):
         self.assertNotIn("Xbox DNS v2", ai)
 
 
+
+def test_an_adapter_that_cannot_be_read_is_told_once(monkeypatch):
+    # auto report of 22.0.1.130: 41 equal warnings in a night, the Windows service was off
+    from types import SimpleNamespace
+
+    said = []
+    answers = ["ошибка Windows 1722", "ошибка Windows 1053", "ошибка Windows 1722", None, "ошибка Windows 1722"]
+
+    def read(_guid):
+        answer = answers.pop(0)
+        if answer:
+            raise system_dns.DnsBackendError(answer)
+        return ()
+
+    monkeypatch.setattr(runtime, "_unread", {})
+    monkeypatch.setattr(runtime, "log", lambda text, level: said.append(level))
+    monkeypatch.setattr(runtime, "is_dns_adapter", lambda *_a: True)
+    monkeypatch.setattr(runtime, "build_dns_adapters", lambda *_a: ())
+    monkeypatch.setattr(system_dns, "list_interfaces", lambda: [SimpleNamespace(guid=WIFI, name="Беспроводная сеть")])
+    monkeypatch.setattr(system_dns, "internet_route", lambda: SimpleNamespace(has_ipv6=False))
+    monkeypatch.setattr(system_dns, "read_static_dns", read)
+    monkeypatch.setattr(system_dns, "is_doh_supported", lambda: False)
+    for _ in range(5):
+        runtime.load_state()
+    assert said == ["WARNING", "WARNING", "INFO", "WARNING"]
+
+
 if __name__ == "__main__":
     unittest.main()
