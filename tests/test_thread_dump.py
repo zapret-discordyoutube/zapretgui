@@ -117,7 +117,7 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
         self.path = Path(self._tempdir.name) / "nested" / "hangs_faulthandler.log"
 
     def test_fires_and_writes_thread_stacks(self) -> None:
-        timer = FaulthandlerHangTimer(self.path)
+        timer = FaulthandlerHangTimer(self.path, rest_seconds=0.05)
         self.addCleanup(timer.close)
 
         timer.arm(0.2)
@@ -130,7 +130,7 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
         self.assertIn("test_fires_and_writes_thread_stacks", text)
 
     def test_rearming_postpones_dump(self) -> None:
-        timer = FaulthandlerHangTimer(self.path)
+        timer = FaulthandlerHangTimer(self.path, rest_seconds=0.1)
         self.addCleanup(timer.close)
 
         # Живой GUI-поток перевзводит таймер каждым биением, поэтому дампа быть
@@ -148,7 +148,7 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
         from unittest import mock
 
         waiting: list = []
-        timer = FaulthandlerHangTimer(self.path, start_thread_fn=lambda fn, args: waiting.append((fn, args)))
+        timer = FaulthandlerHangTimer(self.path, rest_seconds=0.25, start_thread_fn=lambda fn, args: waiting.append((fn, args)))
         with mock.patch.object(faulthandler, "dump_traceback_later") as later:
             timer.arm(1.0)
             time.sleep(0.26)
@@ -183,7 +183,7 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
         script = (
             "import os, sys, time\n"
             "from log.thread_dump import FaulthandlerHangTimer\n"
-            "timer = FaulthandlerHangTimer(sys.argv[1])\n"
+            "timer = FaulthandlerHangTimer(sys.argv[1], rest_seconds=0.05)\n"
             "read, write = os.pipe()\n"  # заполненная труба: запись в неё не кончается, как на вставшем диске
             "os.set_blocking(write, False)\n"
             "try:\n"
@@ -201,17 +201,20 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
     def test_timer_works_again_after_its_dump_is_written(self) -> None:
         from unittest import mock
 
-        timer = FaulthandlerHangTimer(self.path)
+        timer = FaulthandlerHangTimer(self.path, rest_seconds=0.05)
         self.addCleanup(timer.close)
-        timer.arm(0.2)
-        time.sleep(0.5)
+        started = time.monotonic()
+        timer.arm(0.4)
+        self.assertFalse(timer.was_due(started, time.monotonic()))
+        time.sleep(0.8)
         with mock.patch("log.thread_dump.DUMP_QUIET_S", 0.2):
-            timer.arm(0.2)  # снимок только что записан: может быть, ещё не весь
+            timer.arm(0.4)  # снимок только что записан: может быть, ещё не весь
             self.assertLess(timer._due_at, time.monotonic())
-            time.sleep(0.3)
-            timer.arm(0.2)
+            time.sleep(0.6)
+            timer.arm(0.4)
             self.assertGreater(timer._due_at, time.monotonic())
-            time.sleep(0.5)
+            self.assertTrue(timer.was_due(started, time.monotonic()))  # срок прошёл, хотя таймер уже взведён снова
+            time.sleep(0.8)
         self.assertEqual(self.path.read_text(encoding="utf-8").count("Timeout ("), 2)
 
     def test_the_wait_of_the_watchdog_itself_is_counted(self) -> None:
@@ -224,8 +227,41 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
         self.assertGreaterEqual(timer.take_own_wait(), 0.09)
         self.assertEqual(timer.take_own_wait(), 0.0)
 
+    def test_window_thread_never_asks_for_the_size_of_the_dump(self) -> None:
+        """Пока снимок пишется, ответ о размере файла ждёт диска: окно стояло здесь до 22.0.1.139 включительно."""
+        import threading
+
+        timer = FaulthandlerHangTimer(self.path, rest_seconds=0.05)
+        self.addCleanup(timer.close)
+        asked, written = [], timer.written
+        timer.written = lambda: (asked.append(threading.get_ident()), written())[1]
+        timer.arm(0.3)
+        until = time.monotonic() + 1.0
+        time.sleep(0.6)
+        while time.monotonic() < until:
+            timer.arm(0.3)
+            time.sleep(0.05)
+        self.assertTrue(asked)
+        self.assertNotIn(threading.get_ident(), asked)
+
+    def test_live_window_rearms_twice_a_minute(self) -> None:
+        """Взвод может остановить всю программу (33 человека из 3042 на 22.0.1.139): за минуту их два, а не тридцать."""
+        import faulthandler
+        from unittest import mock
+
+        timer = FaulthandlerHangTimer(self.path)
+        clock = [1000.0]
+        with mock.patch.object(faulthandler, "dump_traceback_later") as later, \
+                mock.patch("log.thread_dump.time.monotonic", lambda: clock[0]):
+            for _ in range(120):
+                timer.arm(8.0)
+                timer._thread_started.set()
+                clock[0] += 0.5
+        self.assertEqual(later.call_count, 2)
+        self.assertEqual(later.call_args.args[0], 38.0)  # окну всегда даётся не меньше восьми секунд молчания
+
     def test_timer_is_not_rearmed_on_every_beat(self) -> None:
-        """Каждый взвод — новый поток Windows: удар окна раз в полсекунды при сроке 8 с взводит раз в две секунды."""
+        """Каждый взвод — новый поток Windows."""
         import faulthandler
         from unittest import mock
 
@@ -238,7 +274,7 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
             self.assertEqual(later.call_count, 1)
 
     def test_disarm_before_timeout_prevents_dump(self) -> None:
-        timer = FaulthandlerHangTimer(self.path)
+        timer = FaulthandlerHangTimer(self.path, rest_seconds=0.0)
         self.addCleanup(timer.close)
 
         timer.arm(0.4)

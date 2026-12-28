@@ -10,6 +10,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 class _FakeNativeTimer:
@@ -132,8 +133,15 @@ class UiFreezeWatchdogDumpTests(unittest.TestCase):
         watchdog, records = self._build(native_timer=native)
         for _ in range(3):
             watchdog.beat()
+        self.assertEqual(records, [])
+        with mock.patch("log.pause_facts.outside_cause", return_value="не хватало памяти"), \
+                mock.patch("log.pause_facts.note_event") as event:
+            watchdog.tick()
+            watchdog.tick()
         self.assertEqual(len(records), 1)
         self.assertIn("Сторож зависаний сам держал программу 5.2 с", records[0][0])
+        self.assertIn("не хватало памяти", records[0][0])
+        event.assert_called_once_with("watchdog", "rearm", 5.2, priority="normal", cause="не хватало памяти")
 
     def test_broken_native_timer_does_not_break_heartbeat(self) -> None:
         watchdog, records = self._build(native_timer=_BrokenNativeTimer())

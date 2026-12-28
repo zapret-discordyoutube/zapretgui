@@ -19,7 +19,7 @@ def _hold_the_python_lock(seconds: float) -> None:
 
 
 def test_the_snapshot_taken_during_a_real_stop_names_the_guilty_place(tmp_path):
-    timer = FaulthandlerHangTimer(tmp_path / "hangs.log")
+    timer = FaulthandlerHangTimer(tmp_path / "hangs.log", rest_seconds=0.0)
     timer.arm(0.3)
     before, mark = pause_facts.read(), timer.written()
     assert mark > 0
@@ -47,6 +47,9 @@ def test_three_reasons_are_told_apart():
     assert pause_facts.verdict(20.0, before, R(10.2), dump)[0] == "поток ждал и не отдавал управление"
     assert pause_facts.verdict(20.0, before, R(10.2), "")[0] == "программу остановила Windows"
     assert pause_facts.verdict(5.0, before, R(10.2), "")[0] == "причина не видна"
+    # срок запасного таймера за эту остановку не выходил: снимка и не должно быть, Windows винить не за что
+    short, why = pause_facts.verdict(20.0, before, R(10.2), "", expected=False)
+    assert short == "причина не видна" and "короткая" not in why
     assert pause_facts.thread_lines(dump) == ["  dpi: a/b.py:7 run"]
     # У потока окна имени в снимке нет: в отчётах он стоял как «0x00003034», и его приходилось узнавать по местам.
     window = dump.replace(" [dpi]", "")

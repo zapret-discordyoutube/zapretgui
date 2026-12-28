@@ -313,9 +313,10 @@ def _woke_first(dump: str) -> bool:
 
 
 def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int | None = None, others: str = "",
-            start: str = "") -> tuple[str, str]:
+            start: str = "", expected: bool = True) -> tuple[str, str]:
     """(коротко для автоотчёта, фраза для журнала). ``waits`` — ответ disk_waits(), ``others`` — кто занимал компьютер,
-    ``start`` — ответ start_words(): стоит первым, длинный хвост строки до базы отчётов не доходит."""
+    ``start`` — ответ start_words(): стоит первым, длинный хвост строки до базы отчётов не доходит. ``expected`` — вышел ли за
+    эту остановку срок запасного таймера: не вышел — снимка и не должно быть, винить кого-то снаружи рано."""
     facts, used, busy, faults = _load(before, after)
     if start:
         facts.insert(0, start)
@@ -346,7 +347,7 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
             short, why = _measured(busy, faults, *measured)
         else:
             short, why = "поток ждал и не отдавал управление", "один поток чего-то ждал и не давал работать остальным"
-    elif gap >= SNAPSHOT_EXPECTED_S:
+    elif gap >= SNAPSHOT_EXPECTED_S and expected:
         short, why = _stopped_from_outside(busy, faults, *measured)
     elif not (measured_why := _measured(busy, faults, *measured))[0] and _did_nothing(gap, used, faults):
         short = HELD_FROM_OUTSIDE
@@ -357,7 +358,7 @@ def verdict(gap: float, before: Reading, after: Reading, dump: str, waits: int |
         short, why = HELD_FROM_OUTSIDE, "диск и процессор были свободны; скорее всего, программу проверял Kaspersky"
     else:
         short, why = measured_why
-        short, why = short or "причина не видна", f"остановка короткая, снимка потоков нет{', но ' + why if why else ''}"
+        short, why = short or "причина не видна", f"{'остановка короткая, снимка' if gap < SNAPSHOT_EXPECTED_S else 'снимка'} потоков нет{', но ' + why if why else ''}"
     return short, f"{why} ({', '.join(facts)})"
 
 

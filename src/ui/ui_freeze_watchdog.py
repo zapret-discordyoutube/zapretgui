@@ -259,6 +259,7 @@ class UiFreezeWatchdog(QObject):
         self._native_timer = native_timer
         self._native_timer_owned = native_timer is None
         self._native_timer_failed = False
+        self._own_wait: tuple[float, bool] | None = None  # взвод держал программу; ждёт счётчиков, чтобы назвать причину
         self._last_beat = time.monotonic()
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -403,6 +404,7 @@ class UiFreezeWatchdog(QObject):
         self._last_reading = self._timed("счётчики процессора и диска", pause_facts.read)
         self._last_dump_size = self._timed("файл снимков", self._dump_written)
         self._readings.append((moment, self._last_reading))
+        self._tell_own_wait(moment)
         alone = gap >= SHORT_GAP_SECONDS and self._stood_alone(last_tick, moment)
         if gap < SELF_GAP_SECONDS or alone or self._is_jitter_mode():
             if self._programs is None or moment - self._programs_at >= PROGRAMS_EVERY_SECONDS and self._freeze_started_at is None:
@@ -473,6 +475,11 @@ class UiFreezeWatchdog(QObject):
         except Exception:
             return ""
 
+    def _snapshot_due(self, gap: float) -> bool:
+        was_due = getattr(self._native_timer, "was_due", None)
+        until = self._last_tick if self._last_tick is not None else time.monotonic()
+        return bool(was_due(until - gap, until)) if was_due is not None else True
+
     def _report_pause(self, gap: float, slept: float, before, dump_offset: int) -> None:
         """Стояла вся программа, а не окно: сон компьютера, приостановка или нехватка процессора и диска."""
         if slept >= gap * 0.5:
@@ -483,7 +490,7 @@ class UiFreezeWatchdog(QObject):
             return
         dump = self._dump_since(dump_offset)
         short, why = pause_facts.verdict(gap, before, self._last_reading, dump, pause_facts.disk_waits(), self._busy_programs(),
-                                         pause_facts.start_words(gap))
+                                         pause_facts.start_words(gap), self._snapshot_due(gap))
         from core.background.ui_thread_guard import gui_thread_id
 
         window = gui_thread_id()
@@ -718,10 +725,18 @@ class UiFreezeWatchdog(QObject):
         take = getattr(timer, "take_own_wait", None)
         wait = float(take()) if take is not None else 0.0
         if wait >= OWN_WAIT_SECONDS:
-            hurried = bool(getattr(timer, "previous_hurried", False))
-            self._log(f"Сторож зависаний сам держал программу {wait:.1f} с: его запасной таймер не просыпался (высокий "
-                      f"приоритет {'был' if hurried else 'не дан'})", "INFO")
-            pause_facts.note_event("watchdog", "rearm", wait, priority="high" if hurried else "normal")
+            self._own_wait = (wait, bool(getattr(timer, "previous_hurried", False)))
+
+    def _tell_own_wait(self, moment: float) -> None:
+        """Строку пишет наблюдатель, когда снял счётчики после ожидания: 33 человека с 22.0.1.139 ждали таймер в среднем 2 с
+        при высоком приоритете, и чего не хватало компьютеру, видно не было."""
+        if self._own_wait is None:
+            return
+        (wait, hurried), self._own_wait = self._own_wait, None
+        cause = pause_facts.outside_cause(wait, self._reading_at(moment - wait - 1.0), self._last_reading) or "причина не видна"
+        self._log(f"Сторож зависаний сам держал программу {wait:.1f} с: его запасной таймер не просыпался (высокий "
+                  f"приоритет {'был' if hurried else 'не дан'}; {cause})", "INFO")
+        pause_facts.note_event("watchdog", "rearm", wait, priority="high" if hurried else "normal", cause=cause)
 
     def _arm_native_timer(self) -> None:
         """Перевзводит сторожевой таймер: живой event loop — значит дампа нет.
