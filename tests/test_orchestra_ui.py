@@ -1327,6 +1327,10 @@ def test_a_slow_rule_of_windows_is_said_in_words():
     assert "DIRECT SLOW" in text and "87.250.250.1" in text and "7,6 с" in text
     back = format_event({"t": 0, "ev": "direct_slow", "ip": "87.250.250.1", "ms": 2100, "back": 1})
     assert "вернула в движок только через 2,1 с" in back and "правило" not in back
+    calm = format_event({"t": 0, "ev": "direct_slow", "ip": "87.250.250.1", "ms": 1400, "back": 0, "stood": 56, "care": 0})
+    assert "отпустила мимо движка только через 1,4 с" in calm and "не стояла" in calm and "56 мс" in calm and "осторожнее" not in calm
+    care = format_event({"t": 0, "ev": "direct_slow", "ip": "87.250.250.1", "ms": 2100, "back": 1, "stood": 1900, "care": 1})
+    assert "вернула в движок только через 2,1 с" in care and "1900 мс" in care and "осторожнее" in care
 
 
 def test_a_late_copy_of_a_download_is_not_called_a_stop_of_the_internet():
