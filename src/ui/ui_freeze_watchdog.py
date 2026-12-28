@@ -62,6 +62,7 @@ READINGS_KEPT = 12
 PROGRAMS_EVERY_SECONDS = 20.0
 # Столько загрузчик библиотек Windows должен быть занят подряд, чтобы об этом была строка в журнале.
 LOADER_PAUSE_SECONDS = 2.0
+OWN_WAIT_SECONDS = 0.5  # столько взвод запасного таймера держал всю программу — это уже заметно
 # Сон без отметки в часах Windows (современный режим ожидания приостанавливает программы, а не компьютер)
 SUSPENDED_GAP_SECONDS = 120.0
 
@@ -712,6 +713,16 @@ class UiFreezeWatchdog(QObject):
             self._log(
                 f"Загрузка библиотек Windows была занята {pause:.1f} с (обычно их файлы проверяет антивирус)", "INFO")
 
+    def _note_own_wait(self, timer) -> None:
+        """Сторож сам держал программу: до 22.0.1.138 это было видно только строкой «thread_dump:arm» в чужой остановке."""
+        take = getattr(timer, "take_own_wait", None)
+        wait = float(take()) if take is not None else 0.0
+        if wait >= OWN_WAIT_SECONDS:
+            hurried = bool(getattr(timer, "previous_hurried", False))
+            self._log(f"Сторож зависаний сам держал программу {wait:.1f} с: его запасной таймер не просыпался (высокий "
+                      f"приоритет {'был' if hurried else 'не дан'})", "INFO")
+            pause_facts.note_event("watchdog", "rearm", wait, priority="high" if hurried else "normal")
+
     def _arm_native_timer(self) -> None:
         """Перевзводит сторожевой таймер: живой event loop — значит дампа нет.
 
@@ -744,6 +755,7 @@ class UiFreezeWatchdog(QObject):
         try:
             timer.arm(self._hard_freeze_dump_seconds)
             self._note_loader_pause(timer)
+            self._note_own_wait(timer)
         except Exception:
             # Без файла или без faulthandler остаются два верхних уровня.
             self._native_timer = None

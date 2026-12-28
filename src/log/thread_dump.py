@@ -33,6 +33,8 @@ from log.live_stack import all_thread_places, format_places, places_from
 DISABLE_ENV_VAR = "ZAPRET_DISABLE_HANG_DUMPS"
 FAULTHANDLER_DUMP_NAME = "hangs_faulthandler.log"
 DISARM_WAIT_S = 1.0
+DUMP_QUIET_S = 0.9  # столько файл снимка не растёт — снимок дописан
+DUMP_GIVE_UP_S = 30.0  # срок вышел, а в файле ничего: снимка уже не будет (диск полон)
 
 
 def is_thread_dump_disabled(environ: dict[str, str] | None = None) -> bool:
@@ -108,6 +110,29 @@ def save_thread_dump(
         return ""
 
 
+def _before_new_timer():
+    """Потоки программы до взвода; None — не Windows или Windows не сказала (тогда всё как раньше, с обычным приоритетом)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        from platforms.windows.thread_priority import own_threads
+
+        return own_threads()
+    except Exception:
+        return None
+
+
+def _hurry_new_timer(before) -> bool:
+    if before is None:
+        return False
+    try:
+        from platforms.windows.thread_priority import hurry_new_thread
+
+        return hurry_new_thread(before)
+    except Exception:
+        return False
+
+
 class FaulthandlerHangTimer:
     """Сторожевой таймер без GIL: единственный уровень, переживающий дедлок.
 
@@ -120,6 +145,10 @@ class FaulthandlerHangTimer:
     замок загрузчика, мало: пока файл ещё только открывается, замок свободен, а новые потоки уже ждут (замер на win10
     2026-12-24: 2,41 с с такой проверкой, 0,03 с — с нынешней). Поэтому следом за таймером запускается поток-метка:
     пока она не отметилась, прежний таймер, возможно, не начал работать, и удар пропускается — он остаётся взведённым.
+
+    Два других таких ожидания нашлись 28.12.2026 (отчёты 22.0.1.138: поток окна стоял здесь в 37 долгих остановках).
+    Процессор забит чужими программами — прежний поток просыпается через секунды (platforms/windows/thread_priority.py даёт
+    ему высокий приоритет). Срок вышел — поток пишет снимок на занятый диск, и до конца записи взвода нет.
     """
 
     def __init__(self, path: Path | str, *, start_thread_fn=_thread.start_new_thread) -> None:
@@ -130,6 +159,13 @@ class FaulthandlerHangTimer:
         self._armed = False
         self._start_thread_fn = start_thread_fn
         self._armed_at = 0.0
+        self._due_at = 0.0
+        self._size_at_arm = 0
+        self._seen_size = 0
+        self._seen_at = 0.0
+        self._longest_wait = 0.0
+        self.hurried = False  # получил ли нынешний поток-таймер высокий приоритет
+        self.previous_hurried = False  # получил ли его тот, которого ждал последний взвод
         self._thread_started = threading.Event()
         self._loader_busy_since: float | None = None
         self._loader_pause = 0.0
@@ -155,6 +191,22 @@ class FaulthandlerHangTimer:
         pause, self._loader_pause = self._loader_pause, 0.0
         return pause
 
+    def take_own_wait(self) -> float:
+        """Сколько секунд самый долгий взвод держал общий замок Python, то есть всю программу; отдаётся один раз."""
+        wait, self._longest_wait = self._longest_wait, 0.0
+        return wait
+
+    def _dump_in_progress(self, now: float) -> bool:
+        """Срок вышел, и поток-таймер пишет снимок (или вот-вот начнёт): отменять его — значит ждать его диск."""
+        if now < self._due_at:
+            return False
+        size = self.written()
+        if size == self._size_at_arm:
+            return now - self._due_at < DUMP_GIVE_UP_S
+        if size != self._seen_size:
+            self._seen_size, self._seen_at = size, now
+        return now - self._seen_at < DUMP_QUIET_S
+
     def arm(self, timeout_seconds: float) -> None:
         import faulthandler
 
@@ -167,10 +219,18 @@ class FaulthandlerHangTimer:
             if self._loader_busy_since is None:
                 self._loader_busy_since = now
             return
+        if self._armed and self._dump_in_progress(now):
+            return
         if self._loader_busy_since is not None:
             self._loader_pause, self._loader_busy_since = now - self._loader_busy_since, None
-        faulthandler.dump_traceback_later(timeout, repeat=False, file=self._ensure_file(), exit=False)
+        file, before = self._ensure_file(), _before_new_timer()
+        asked_at = time.monotonic()
+        faulthandler.dump_traceback_later(timeout, repeat=False, file=file, exit=False)
+        armed_at = time.monotonic()
+        self.previous_hurried, self.hurried = self.hurried, _hurry_new_timer(before)
+        self._longest_wait = max(self._longest_wait, armed_at - asked_at)
         self._armed, self._armed_at, self._thread_started = True, now, threading.Event()
+        self._due_at, self._size_at_arm = armed_at + timeout, self.written()
         try:
             self._start_thread_fn(self._thread_started.set, ())
         except RuntimeError:  # программа завершается, новых потоков не будет
@@ -203,7 +263,10 @@ class FaulthandlerHangTimer:
         if not self._armed:
             return
         # Отмена тоже ждёт поток-таймер с замком Python: если он так и не начал работать, отменять нечего.
-        if self._thread_started.wait(DISARM_WAIT_S):
+        until = time.monotonic() + DISARM_WAIT_S
+        while self._dump_in_progress(time.monotonic()) and time.monotonic() < until:
+            time.sleep(0.05)
+        if self._thread_started.wait(DISARM_WAIT_S) and not self._dump_in_progress(time.monotonic()):
             faulthandler.cancel_dump_traceback_later()
             self._armed = False
 

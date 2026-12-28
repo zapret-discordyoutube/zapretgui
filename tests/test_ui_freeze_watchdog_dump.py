@@ -125,6 +125,16 @@ class UiFreezeWatchdogDumpTests(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertIn("Загрузка библиотек Windows была занята 6.4 с", records[0][0])
 
+    def test_own_wait_of_the_watchdog_is_written_to_the_log(self) -> None:
+        native = _FakeNativeTimer()
+        waits = [0.0, 0.1, 5.2]
+        native.take_own_wait = lambda: waits.pop(0)
+        watchdog, records = self._build(native_timer=native)
+        for _ in range(3):
+            watchdog.beat()
+        self.assertEqual(len(records), 1)
+        self.assertIn("Сторож зависаний сам держал программу 5.2 с", records[0][0])
+
     def test_broken_native_timer_does_not_break_heartbeat(self) -> None:
         watchdog, records = self._build(native_timer=_BrokenNativeTimer())
 

@@ -150,16 +150,16 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
         waiting: list = []
         timer = FaulthandlerHangTimer(self.path, start_thread_fn=lambda fn, args: waiting.append((fn, args)))
         with mock.patch.object(faulthandler, "dump_traceback_later") as later:
-            timer.arm(0.1)
-            time.sleep(0.03)
-            timer.arm(0.1)
+            timer.arm(1.0)
+            time.sleep(0.26)
+            timer.arm(1.0)
             time.sleep(0.05)
-            timer.arm(0.1)
+            timer.arm(1.0)
             self.assertEqual(later.call_count, 1)
             self.assertEqual(timer.take_loader_pause(), 0.0)
             fn, args = waiting.pop()
             fn(*args)  # Windows освободилась: поток-метка начал работать
-            timer.arm(0.1)
+            timer.arm(1.0)
             self.assertEqual(later.call_count, 2)
         self.assertGreater(timer.take_loader_pause(), 0.04)
         self.assertEqual(timer.take_loader_pause(), 0.0)
@@ -174,6 +174,55 @@ class FaulthandlerHangTimerTests(unittest.TestCase):
             timer.close()
             cancel.assert_called_once()
             self.assertEqual(timer.written(), 0)
+
+    def test_rearming_does_not_wait_for_a_dump_being_written(self) -> None:
+        """Срок вышел, снимок пишется на занятый диск: взвод ждал бы его с замком Python, и стояла бы вся программа."""
+        import subprocess
+        import sys
+
+        script = (
+            "import os, sys, time\n"
+            "from log.thread_dump import FaulthandlerHangTimer\n"
+            "timer = FaulthandlerHangTimer(sys.argv[1])\n"
+            "read, write = os.pipe()\n"  # заполненная труба: запись в неё не кончается, как на вставшем диске
+            "os.set_blocking(write, False)\n"
+            "try:\n"
+            "    while True: os.write(write, b'x' * 4096)\n"
+            "except BlockingIOError: pass\n"
+            "os.set_blocking(write, True)\n"
+            "timer._file = os.fdopen(write, 'wb', buffering=0)\n"
+            "timer.arm(0.2); time.sleep(0.6); timer.arm(0.2)\n"
+            "print('alive', flush=True); os._exit(0)\n"
+        )
+        done = subprocess.run([sys.executable, "-c", script, str(self.path)], capture_output=True, text=True, timeout=20,
+                              cwd=Path(__file__).parents[1] / "src")
+        self.assertEqual(done.stdout.strip(), "alive", done.stderr)
+
+    def test_timer_works_again_after_its_dump_is_written(self) -> None:
+        from unittest import mock
+
+        timer = FaulthandlerHangTimer(self.path)
+        self.addCleanup(timer.close)
+        timer.arm(0.2)
+        time.sleep(0.5)
+        with mock.patch("log.thread_dump.DUMP_QUIET_S", 0.2):
+            timer.arm(0.2)  # снимок только что записан: может быть, ещё не весь
+            self.assertLess(timer._due_at, time.monotonic())
+            time.sleep(0.3)
+            timer.arm(0.2)
+            self.assertGreater(timer._due_at, time.monotonic())
+            time.sleep(0.5)
+        self.assertEqual(self.path.read_text(encoding="utf-8").count("Timeout ("), 2)
+
+    def test_the_wait_of_the_watchdog_itself_is_counted(self) -> None:
+        import faulthandler
+        from unittest import mock
+
+        timer = FaulthandlerHangTimer(self.path)
+        with mock.patch.object(faulthandler, "dump_traceback_later", side_effect=lambda *_a, **_k: time.sleep(0.1)):
+            timer.arm(5.0)
+        self.assertGreaterEqual(timer.take_own_wait(), 0.09)
+        self.assertEqual(timer.take_own_wait(), 0.0)
 
     def test_timer_is_not_rearmed_on_every_beat(self) -> None:
         """Каждый взвод — новый поток Windows: удар окна раз в полсекунды при сроке 8 с взводит раз в две секунды."""
