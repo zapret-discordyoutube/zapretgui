@@ -622,5 +622,20 @@ class LocalProxyApplyWorkerTests(unittest.TestCase):
         self.assertEqual(self.log, [("apply", [], []), ("stop_if_unused",)])
 
 
+def test_our_service_switched_off_in_windows_is_switched_on_again(monkeypatch):
+    """Отчёты 22.0.1.110–.144: StartService 1058 при каждом запуске — службу выключил «оптимизатор» Windows."""
+    from dns import local_proxy_windows as windows
+
+    calls, answers = [], {"start": [(1058, "1058"), (0, "")]}
+
+    def sc(*args, **_kwargs):
+        calls.append(args)
+        return answers["start"].pop(0) if args[0] == "start" else (0, "")
+
+    monkeypatch.setattr(windows, "_sc", sc)
+    assert windows.start_service("ZapretDnsCrypt") == (True, "")
+    assert calls == [("start", "ZapretDnsCrypt"), ("config", "ZapretDnsCrypt", "start=", "auto"), ("start", "ZapretDnsCrypt")]
+
+
 if __name__ == "__main__":
     unittest.main()

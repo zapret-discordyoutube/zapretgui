@@ -40,3 +40,19 @@ def test_a_quiet_timer_gives_python_the_turn_to_run_the_handler() -> None:
     finally:
         signal.signal(signal.SIGINT, previous)
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def test_the_built_windows_program_is_not_woken_for_a_console_it_does_not_have(monkeypatch) -> None:
+    import sys
+
+    app = QCoreApplication([]) if QCoreApplication.instance() is None else QCoreApplication.instance()
+    previous = signal.getsignal(signal.SIGINT)
+    app._interrupt_wake_timer = None
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "__stdin__", None)
+    try:
+        install_interrupt_handlers(app, lambda: None, lambda code: None)
+        assert app._interrupt_wake_timer is None
+    finally:
+        signal.signal(signal.SIGINT, previous)
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)

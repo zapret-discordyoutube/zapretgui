@@ -5,13 +5,15 @@ nothing runs them. When one finally ran, the default handler raised ``KeyboardIn
 current (an event filter), where the global exception hook logged it as "UNCAUGHT EXCEPTION" and the program went on.
 
 Now: the handler only asks for a normal exit (``window.request_exit``, the same path as the tray's "Exit" without stopping
-the bypass), and a quiet timer wakes Python a few times a second so the handler gets its turn. A second Ctrl+C while the
+the bypass), and a quiet timer wakes Python a few times a second so the handler gets its turn (not in the built Windows
+program: it has no console). A second Ctrl+C while the
 program is already leaving ends the process at once.
 """
 
 from __future__ import annotations
 
 import signal
+import sys
 from collections.abc import Callable
 
 from PyQt6.QtCore import QTimer
@@ -41,6 +43,8 @@ def install_interrupt_handlers(app, ask_exit: Callable[[], None], force_exit: Ca
                 signal.signal(number, handler)
             except (ValueError, OSError):  # not the main thread, or a platform without it
                 pass
+    if sys.platform == "win32" and sys.__stdin__ is None:
+        return handler  # the built program has no console: no signal can come, and the window thread is not woken 4 times a second
     wake = QTimer(app)
     wake.setInterval(WAKE_INTERVAL_MS)
     wake.timeout.connect(lambda: None)  # an empty Python callback is all it takes for pending signals to be handled

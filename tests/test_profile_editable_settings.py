@@ -62,5 +62,24 @@ class ProfileEditableSettingsTests(unittest.TestCase):
         self.assertFalse(filter_value_is_file_reference("discord.com"))
 
 
+class ProfileWithoutAListFileTests(unittest.TestCase):
+    def test_ranges_of_a_profile_with_sites_in_the_text_are_saved(self) -> None:
+        """22.0.1.143, два человека: «не удалось сохранить настройки профиля: filter_kind must be hostlist or ipset»."""
+        from dataclasses import replace
+
+        from profile.editable_settings import read_editable_profile_settings, with_editable_profile_settings
+        from profile.parser import parse_preset_text
+
+        for line in ("--hostlist-domains=example.org", "--filter-applist=game.exe", ""):
+            preset = parse_preset_text(
+                "\n".join(x for x in ("--filter-tcp=443", line, "--out-range=-d10", "--lua-desync=fake") if x) + "\n", engine="winws2"
+            )
+            current = read_editable_profile_settings(preset.profiles[0])
+            for kind in (current.filter_kind, ""):
+                saved = with_editable_profile_settings(preset, 0, replace(current, filter_kind=kind, out_range="-d8"))
+                again = read_editable_profile_settings(saved.profiles[0])
+                self.assertEqual((again.out_range, again.filter_kind), ("-d8", current.filter_kind), line)
+
+
 if __name__ == "__main__":
     unittest.main()

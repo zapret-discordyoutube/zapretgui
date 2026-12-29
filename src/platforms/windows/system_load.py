@@ -3,6 +3,19 @@
 from __future__ import annotations
 
 import sys
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _memory_type():
+    """Один класс на программу: сторож окна спрашивает дважды в секунду, а каждый новый класс ctypes — круг объектов для сборки мусора."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _Memory(ctypes.Structure):
+        _fields_ = [("length", wintypes.DWORD), ("load", wintypes.DWORD), ("rest", ctypes.c_ulonglong * 7)]
+
+    return _Memory
 
 
 def system_load() -> dict:
@@ -11,19 +24,16 @@ def system_load() -> dict:
         return {}
     try:
         import ctypes
-        from ctypes import wintypes
 
         from platforms.windows.loaded import library
         from platforms.windows.working_set import process_page_faults
-
-        class _Memory(ctypes.Structure):
-            _fields_ = [("length", wintypes.DWORD), ("load", wintypes.DWORD), ("rest", ctypes.c_ulonglong * 7)]
 
         kernel32 = library("system_load", "kernel32")
         idle, kernel, user = ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong()
         if not kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
             return {}
-        memory = _Memory(length=ctypes.sizeof(_Memory))
+        memory_type = _memory_type()
+        memory = memory_type(length=ctypes.sizeof(memory_type))
         load = int(memory.load) if kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)) else None
         # время ядра у Windows уже включает простой
         return {"system_idle": idle.value / 1e7, "system_total": (kernel.value + user.value) / 1e7,

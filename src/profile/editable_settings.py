@@ -89,7 +89,9 @@ def with_editable_profile_settings(
     profile = updated.profiles[int(profile_index)]
     current = read_editable_profile_settings(profile)
     filter_kind = str(settings.filter_kind or "").strip().lower()
-    if filter_kind not in {"hostlist", "ipset"}:
+    # У профиля без файла-списка (сайты вписаны строкой --hostlist-domains, фильтр программ, все сайты) фильтр здесь не
+    # правится, и его тип не важен: из-за этой проверки у таких профилей не сохранялись диапазоны (22.0.1.143, два человека)
+    if current.filter_editable and filter_kind not in {"hostlist", "ipset"}:
         raise ValueError("filter_kind must be hostlist or ipset")
     filter_role = str(settings.filter_role or "primary").strip().lower()
     if filter_role not in {"primary", "exclude"}:

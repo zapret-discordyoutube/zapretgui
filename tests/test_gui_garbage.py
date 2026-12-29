@@ -129,14 +129,15 @@ def test_nothing_is_done_below_the_threshold():
     assert fake.collected == [1]
 
 
-def test_a_day_in_the_tray_gets_one_full_collection_and_not_one_a_minute():
+def test_a_day_in_the_tray_gets_no_full_collection():
     # 22.0.1.115 walked over every object once a minute: Windows had taken their pages, and the program stood for up to 262 s
     made, fake, clock = _collector()
     fake.count = fake.gone = 3000  # the background work leaves only garbage that light steps take
     for _ in range(24 * 60):
         clock[0] += 60
         made.check()
-    assert fake.collected.count(2) == 1 and fake.collected[0] == 2
+    # nor one before the freeze: 788 installs of 22.0.1.143 stood for 2 s on average, and it found 6 objects of 150 079
+    assert 2 not in fake.collected
     assert fake.frozen == 1, "what the start has made is never walked over again"
 
 
@@ -162,7 +163,7 @@ def test_many_new_objects_bring_a_full_collection():
     for _ in range(2 * (steps + 1)):
         clock[0] += 1
         made.check()
-    assert fake.collected.count(2) == 3 and fake.frozen == 1
+    assert fake.collected.count(2) == 2 and fake.frozen == 1
 
 
 def test_a_slow_collection_is_counted_in_the_reports(monkeypatch):

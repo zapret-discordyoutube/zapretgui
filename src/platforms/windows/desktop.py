@@ -1,6 +1,21 @@
 from __future__ import annotations
 
 import sys
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _last_input_call():
+    """The structure and the calls of user_idle_ms, made once: the idle tasks ask every few seconds, and each ctypes class made
+    anew is a circle of objects that only the garbage collection removes."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _LastInputInfo(ctypes.Structure):
+        _fields_ = (("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD))
+
+    ctypes.windll.kernel32.GetTickCount.restype = wintypes.DWORD
+    return ctypes, _LastInputInfo, ctypes.windll.user32.GetLastInputInfo, ctypes.windll.kernel32.GetTickCount
 
 
 class WindowsDesktop:
@@ -14,22 +29,14 @@ class WindowsDesktop:
         if sys.platform != "win32":
             return None
         try:
-            import ctypes
-            from ctypes import wintypes
-
-            class _LastInputInfo(ctypes.Structure):
-                _fields_ = (("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD))
-
-            info = _LastInputInfo()
-            info.cbSize = ctypes.sizeof(_LastInputInfo)
-            user32 = ctypes.windll.user32
-            kernel32 = ctypes.windll.kernel32
-            if not user32.GetLastInputInfo(ctypes.byref(info)):
+            ctypes, last_input_info, get_last_input, get_tick_count = _last_input_call()
+            info = last_input_info()
+            info.cbSize = ctypes.sizeof(last_input_info)
+            if not get_last_input(ctypes.byref(info)):
                 return None
-            kernel32.GetTickCount.restype = wintypes.DWORD
             # Both counters are 32-bit and wrap every ~49 days: take the difference modulo 2**32
             # so a wrap does not give a negative pause.
-            return int((int(kernel32.GetTickCount()) - int(info.dwTime)) & 0xFFFFFFFF)
+            return int((int(get_tick_count()) - int(info.dwTime)) & 0xFFFFFFFF)
         except Exception:
             return None
 

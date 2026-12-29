@@ -87,8 +87,17 @@ def create_service(name: str, command: str, *, display_name: str, description: s
     return True, ""
 
 
+_ERROR_SERVICE_DISABLED = 1058
+
+
 def start_service(name: str) -> tuple[bool, str]:
     code, output = _sc("start", name)
+    if code == _ERROR_SERVICE_DISABLED:
+        # Нашу службу выключил «оптимизатор» Windows: шифрованный DNS не поднимался ни при одном запуске, хотя человек его
+        # выбрал (отчёты 22.0.1.110–.144, один компьютер). Своей службе возвращаем автозапуск и пробуем ещё раз
+        changed, said = _sc("config", name, "start=", "auto")
+        log(f"DNS: служба {name} была выключена в Windows, включаю её снова" + ("" if changed == 0 else f": {said or changed}"), "INFO")
+        code, output = _sc("start", name)
     if code not in (0, 1056):  # 1056 — уже запущена
         reason = " ".join((output or f"код {code}").split())
         log(f"DNS: служба {name} не запустилась: {reason}", "WARNING")

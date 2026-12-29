@@ -12,6 +12,9 @@
 раз в минуту и каждый раз поднимала память с диска. В автоотчётах 26.12.2026 окно стояло от 0,4 до 262 с у 7 человек из 25.
 Теперь полная сборка — только когда накопилось много новых объектов (правило самого Python), а всё, что создано при запуске,
 один раз замораживается (gc.freeze) и больше не обходится: эти модули, классы и страницы живут до выхода.
+
+До 22.0.1.145 перед заморозкой шла ещё одна полная сборка. У 788 установок с 22.0.1.143 она держала окно в среднем 2 с, у
+отдельных людей 13 и 33 с, а находила 6 ненужных объектов из 150 079 (замер настоящей программы 29.12.2026). Её больше нет.
 """
 
 from __future__ import annotations
@@ -55,9 +58,9 @@ class GuiGarbageCollector(QObject):
             return
         started = self._clock()
         freeze = not self._frozen and started - self._born_at >= FREEZE_AFTER_S
-        full = freeze or self._survived >= FULL_AFTER_NEW
+        full = not freeze and self._survived >= FULL_AFTER_NEW
         gone = self._gc.collect(2 if full else 1)
-        if full:
+        if full or freeze:
             self._survived = 0
         else:
             self._survived += max(0, new - gone)
