@@ -787,6 +787,10 @@ def lag_text(event: dict) -> str:
     ram, disk = _count(event.get("ram")), _count(event.get("disk"))
     load += f"память компьютера занята на {ram} % · " if ram else ""
     load += f"диск отвечал на проверку файла {disk} мс, движок его не ждал · " if disk >= 200 else ""
+    # с 2026-12-29: при забитой памяти Windows забирает страницы движка, и он ждёт их возврата с диска, ни о чём её не спрашивая.
+    # Новая память тоже считается, поэтому говорит о чём-то только большое число
+    faults = _count(event.get("faults"))
+    load += f"памяти движка не было на месте {faults} {_plural(faults, 'раз', 'раза', 'раз')}: Windows её забирала · " if faults >= 64 else ""
     return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | {load}пакетов {_count(event.get('packets'))} · "
             f"новых соединений {_count(event.get('fresh'))}{more}" + "".join(f" · {part}" for part in _computer_text(event)))
 
@@ -871,6 +875,16 @@ def direct_slow_text(event: dict) -> str:
                 "карту, был занят целиком. Дальше, до перезапуска, движок убирает передачи со своего пути осторожнее")
     return (f"правило для адреса {event.get('ip') or '?'} Windows приняла только через {seconds} с: процессор, который обслуживает сетевую "
             "карту, был занят целиком. Всё это время передача шла через движок, как раньше")
+
+
+def ask_slow_text(event: dict) -> str:
+    """Windows долго не говорила, чьё это соединение. До 2026-12-29 движок ждал ответа, и вместе с ним стояла вся сеть
+    (отчёты .132–.144: до 20,8 с); теперь спрашивает отдельный поток."""
+    seconds = f"{_count(event.get('ms')) / 1000:.1f}".replace(".", ",")
+    n = _count(event.get("n"))
+    ram = _count(event.get("ram"))
+    return (f"Windows до {seconds} с не отвечала, какая программа открыла соединение: заняты процессор, память или диск. Движок не стал ждать "
+            f"({n} {_plural(n, 'раз', 'раза', 'раз')}), сайты в это время работали" + (f" | память компьютера занята на {ram} %" if ram else ""))
 
 
 def direct_off_text(event: dict) -> str:
@@ -1067,6 +1081,8 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] ⚙ ENGINE LOAD: {load_text(event)}"
     if kind == "lag":
         return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
+    if kind == "ask_slow":
+        return f"[{stamp}] ⚙ WINDOWS SLOW: {ask_slow_text(event)}"
     if kind == "storm":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🌊 STORM: {host} [{pool}]{app_tag(event)} — {storm_text(event)}" + (f" | {where}" if where else "")

@@ -1355,8 +1355,8 @@ def test_slow_answer_of_windows_about_a_program_is_told():
     assert "WINDOWS SLOW" in text and "3,7 с" in text and "3 раза" in text and "92 %" in text
     assert "1 раз)" in format_event({"t": 0, "ev": "ask_slow", "n": 1, "ms": 210})
     late = {"t": 0, "ev": "lag", "ms": 700, "busy": 700, "own": 0, "ram": 93}
-    assert "возвращала движку его память: 240 страниц" in format_event({**late, "faults": 240})
-    assert "его память" not in format_event({**late, "faults": 3})
+    assert "памяти движка не было на месте 240 раз" in format_event({**late, "faults": 240})
+    assert "памяти движка" not in format_event({**late, "faults": 3})
 
 
 def test_a_late_copy_of_a_download_is_not_called_a_stop_of_the_internet():
