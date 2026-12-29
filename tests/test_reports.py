@@ -474,3 +474,35 @@ def test_an_old_orchestrator_log_is_not_sent(tmp_path, monkeypatch):
     old = log.stat().st_mtime - 2 * 86400
     os.utime(log, (old, old))
     assert log not in default_sources()
+
+
+def test_a_name_that_takes_no_reports_gives_way_to_another(tmp_path, monkeypatch):
+    """29.12.2026: 98 попыток подряд под одним именем, и в журнале ни слова о причине."""
+    from reports.sender import SILENT_FOR_S, SMALL_PART, Answer, Sender
+    from utils import site_links
+
+    said, now = [], [1000.0]
+
+    class Names:
+        def hosts(self):
+            return ["a.example", "b.example"]
+
+        def note_failure(self, host, exc):
+            said.append(f"{host}: {exc}")
+
+    monkeypatch.setattr(site_links, "mirror_list", lambda family="git": Names())
+    monkeypatch.setattr(site_links, "chosen_host", lambda family="git": "a.example")
+    asked = []
+
+    def post(url, body):
+        asked.append(url.split("/")[2])
+        return Answer(None, {}, error="ReadTimeout") if "a.example" in url else Answer(202, {})
+
+    sender = Sender(tmp_path / "s.json", post_fn=post, clock=lambda: now[0])
+    sender.post("events", b"x" * (SMALL_PART + 1))  # a big part: the same name gets a small one first
+    sender.post("events", b"x")
+    sender.post("events", b"x")
+    assert asked == ["a.example", "a.example", "b.example"]
+    assert "ReadTimeout" in said[0]
+    now[0] += SILENT_FOR_S + 1
+    assert sender.host() == "a.example"
