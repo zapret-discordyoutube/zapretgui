@@ -159,7 +159,8 @@ def test_an_error_keeps_the_version_that_wrote_it_through_an_update(tmp_path):
     old = _service(tmp_path, FakeSender([]))
     old.app["version"] = "22.0.1.104"
     old.collector.add_log_error("WARNING", "driver is foreign")
-    old.stop()  # the program is replaced: the row waits in the queue on the disk
+    old.collector.add_feature("ui", "freeze", "", {"cause": "окно было скрыто"}, 2000)
+    old.stop()  # the program is replaced: the rows wait in the queue on the disk
     sender = FakeSender([Answer(202, {})])
     new = _service(tmp_path, sender)
     new.app["version"] = "22.0.1.105"
@@ -168,6 +169,8 @@ def test_an_error_keeps_the_version_that_wrote_it_through_an_update(tmp_path):
     payload = sender.posts[0][1]
     assert payload["app"]["version"] == "22.0.1.105"
     assert [event["v"] for event in payload["events"] if event["kind"] == "warning"] == ["22.0.1.104", "22.0.1.105"]
+    # a stall of the old window must not be counted for the new version (2026-12-29: 16 of 18 were)
+    assert [event["v"] for event in payload["events"] if event["kind"] == "feature"] == ["22.0.1.104"]
 
 
 def test_log_asked_by_the_server_goes_out_with_the_error_group(tmp_path):
