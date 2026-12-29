@@ -66,11 +66,23 @@ class Reading:
     disk_written: int | None = None
 
 
+_latest: tuple[float, Reading] | None = None
+
+
 def read() -> Reading:
+    """Снять показания; они остаются для latest(). Вопрос драйверу занятого диска ждёт этот диск: только фоновый поток."""
     from platforms.windows.disk_load import disk_counters
     from platforms.windows.system_load import system_load
 
-    return Reading(time.process_time(), **system_load(), **disk_counters(sys.executable))
+    global _latest
+    reading = Reading(time.process_time(), **system_load(), **disk_counters(sys.executable))
+    _latest = (time.monotonic(), reading)
+    return reading
+
+
+def latest() -> tuple[float, Reading] | None:
+    """(когда снято, показания) последнего read(); None — ещё никто не снимал. Не ждёт ничего, можно из потока окна."""
+    return _latest
 
 
 @functools.lru_cache(maxsize=1)

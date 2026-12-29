@@ -857,10 +857,10 @@ class WindowNotificationCenter(QObject):
             return
 
         if self._should_enqueue_for_startup(normalized):
-            self._startup_notification_queue.append(dict(normalized))
+            self._enqueue(normalized)
             try:
                 log(
-                    "Notification queued for startup display: "
+                    "Notification queued until the window is ready and shown: "
                     f"source={normalized.get('source', '')}, "
                     f"queue_size={len(self._startup_notification_queue)}",
                     "⏱ STARTUP",
@@ -921,7 +921,28 @@ class WindowNotificationCenter(QObject):
         if self._startup_notification_queue:
             self.schedule_startup_notification_queue(900)
 
+    def _is_window_hidden(self) -> bool:
+        try:
+            return not self._is_window_visible()
+        except Exception:
+            return False
+
+    def _enqueue(self, payload: dict) -> None:
+        """Ставит в очередь до показа окна. То же самое или занявшее то же место (slot) заменяет прежнее, а не копится."""
+        slot = str(payload.get("slot") or "")
+        words = ("source", "title", "content")
+        self._startup_notification_queue = [
+            item
+            for item in self._startup_notification_queue
+            if not (slot and str(item.get("slot") or "") == slot) and any(item.get(key) != payload.get(key) for key in words)
+        ]
+        self._startup_notification_queue.append(dict(payload))
+
     def _should_enqueue_for_startup(self, payload: dict) -> bool:
+        # Скрытому окну плашка не строится: её никто не увидит (своё время она и так отсчитывает только с показа), а сборка
+        # будит окно, чьи страницы Windows уже отдала диску, — в отчётах 22.0.1.143 это стоило 2–10 с остановки.
+        if self._is_window_hidden():
+            return True
         queue_mode = str(payload.get("queue") or "auto").lower()
         if queue_mode == "immediate":
             return False

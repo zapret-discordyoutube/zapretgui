@@ -41,7 +41,7 @@ class NotificationCenterThreadTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls._app = QApplication.instance() or QApplication([])
 
-    def _center(self, *, startup_ready: bool = True) -> WindowNotificationCenter:
+    def _center(self, *, startup_ready: bool = True, is_visible=lambda: True) -> WindowNotificationCenter:
         center = WindowNotificationCenter(
             None,
             startup_state=SimpleNamespace(post_init_ready=startup_ready, background_init_started=startup_ready),
@@ -50,7 +50,7 @@ class NotificationCenterThreadTests(unittest.TestCase):
             create_notification_action_worker=Mock(),
             show_tray_notification=Mock(),
             show_page=Mock(),
-            is_window_visible=lambda: True,
+            is_window_visible=is_visible,
             is_window_minimized=lambda: False,
         )
         self.addCleanup(center.deleteLater)
@@ -78,6 +78,33 @@ class NotificationCenterThreadTests(unittest.TestCase):
             center.notify(_payload())
 
         present.assert_called_once()
+
+    def test_a_hidden_window_gets_its_notices_when_it_is_shown(self) -> None:
+        shown = {"window": False}
+        center = self._center(is_visible=lambda: shown["window"])
+        first, other = _payload(), {**_payload(), "title": "Другое", "dedupe_key": "other"}
+        for payload in (first, other, {**first, "dedupe_window_ms": 0}):
+            with patch.object(center, "_present_notification") as present:
+                center.notify(payload)
+                center.flush_startup_notification_queue()
+            present.assert_not_called()
+        self.assertEqual([item["title"] for item in center._startup_notification_queue], ["Другое", first["title"]])
+
+        shown["window"] = True
+        with patch.object(center, "_present_notification") as present:
+            center.flush_startup_notification_queue()
+            center.flush_startup_notification_queue()
+        self.assertEqual(present.call_count, 2)
+        center._startup_notification_timer.stop()
+
+    def test_a_newer_notice_of_the_same_place_replaces_the_waiting_one(self) -> None:
+        center = self._center(is_visible=lambda: False)
+        for title in ("Старое", "Новое"):
+            center.notify({**_payload(), "title": title, "slot": "launch", "dedupe_key": title})
+        self.assertEqual([item["title"] for item in center._startup_notification_queue], ["Новое"])
+        center.notify({"dismiss": True, "slot": "launch"})
+        self.assertEqual(center._startup_notification_queue, [])
+        center._startup_notification_timer.stop()
 
     def test_notice_from_background_thread_is_shown_only_in_window_thread(self) -> None:
         center = self._center()
