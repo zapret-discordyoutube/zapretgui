@@ -381,3 +381,43 @@ def test_numbers_of_the_old_orchestrator_do_not_shift():
     ids = number_to_id_map(text, pools)
     by_id = {s.strategy_id: s.desyncs for s in pools["unknown"]}
     assert ids["unknown"] and all(by_id[sid] == old_numbers(text)["unknown"][n] for n, sid in ids["unknown"].items())
+
+
+def test_knowledge_of_the_last_stable_goes_to_its_own_pools_only(monkeypatch, tmp_path):
+    """Upgrade of 22.0.0.1 on win10, 2026-12-29: the settings answer an unknown pool with «tls», so every lock of a site was
+    also written into «TCP on other ports», where the same number is another strategy."""
+    from types import SimpleNamespace
+
+    import settings.store as store
+    from orchestra import native_migration
+
+    template = Path(__file__).resolve().parents[1].parent / "private_zapretgui" / "dist" / "lua" / "circular-config.txt"
+    if not template.exists():
+        pytest.skip("the private build tree is not next to this one")
+    known = {"tls", "http", "quic", "discord", "wireguard", "mtproto", "dns", "stun", "unknown"}
+    locks = {"tls": {"one.example.org": 5}, "unknown": {"198.51.101.0/24": 5}}
+    blocks = {"unknown": {"198.51.101.0/24": [6]}}
+
+    def pool(key):
+        return key if key in known else "tls"
+
+    saved = {}
+    monkeypatch.setattr(store, "get_orchestra_settings", lambda: {})
+    monkeypatch.setattr(store, "set_orchestra_settings", saved.update)
+    monkeypatch.setattr(store, "get_orchestra_history", lambda: {})
+    monkeypatch.setattr(store, "get_orchestra_locked_map", lambda key: locks.get(pool(key), {}))
+    monkeypatch.setattr(store, "get_orchestra_user_locked", lambda key: list(locks.get(pool(key), {})))
+    monkeypatch.setattr(store, "get_orchestra_user_blocked", lambda key: blocks.get(pool(key), {}))
+    catalogs = {path.stem: _parse_catalog_file(path, path.stem) for path in sorted(CATALOGS.glob("*.txt"))}
+    pools = build_native_config(template.read_text(encoding="utf-8"), catalogs, lambda: None, events="e", db="d").pools
+    written = []
+    runner = SimpleNamespace(
+        config_path=str(template),
+        store=SimpleNamespace(is_empty=lambda: True, _write=lambda *statements: written.extend(statements)),
+        build_config=lambda write_files: SimpleNamespace(pools=pools),
+    )
+    native_migration.migrate_old_settings(runner)
+    rows = [args[:3] for _sql, args in written]
+    assert {row[0] for row in rows} == {"tls", "unknown"} and saved == {"native_migrated": True}
+    assert ("unknown", "198.51.101.0/24", "fake-quic_google-r4-all_c912") in rows
+    assert ("unknown", "198.51.101.0/24", "fake-quic_google-r6-all_6acb") in rows

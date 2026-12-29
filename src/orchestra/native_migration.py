@@ -23,6 +23,9 @@ _NUM_RE = re.compile(r":strategy=(\d+)")
 _OLD_ORCHESTRATOR_RE = re.compile(r"^--lua-desync=(?:circular|circular_quality)(?::|$)")
 _SPLIT_RE = re.compile(r"(?<=\S)\s+(?=--)")
 _FLAG_KEY = "native_migrated"
+# Группы, которых у старого оркестратора не было. На незнакомое имя хранилище настроек отвечает группой «tls», и закрепления
+# сайтов копировались сюда под теми же номерами, то есть на чужие стратегии (проверка перехода с 22.0.0.1 на win10, 29.12.2026)
+_NEW_POOLS = frozenset({"tcp_other"})
 # Строки шаблона, появившиеся уже после старого оркестратора (последний его выпуск — Stable
 # 22.0.0.1). У него их не было, поэтому в счёт номеров они не идут: иначе всё, что стоит
 # ниже, сдвигается, и закрепление человека попадает на соседнюю стратегию.
@@ -104,7 +107,8 @@ def migrate_old_settings(runner) -> int:
         set_orchestra_settings({_FLAG_KEY: True})
         return 0
 
-    old = {key: (get_orchestra_locked_map(key) or {}, set(get_orchestra_user_locked(key) or []), get_orchestra_user_blocked(key) or {}) for key in ASKEY_ALL}
+    old = {key: (get_orchestra_locked_map(key) or {}, set(get_orchestra_user_locked(key) or []), get_orchestra_user_blocked(key) or {})
+           for key in ASKEY_ALL if key not in _NEW_POOLS}
     history = get_orchestra_history() or {}
     if not history and not any(locked or user or blocked for locked, user, blocked in old.values()):
         set_orchestra_settings({_FLAG_KEY: True})
