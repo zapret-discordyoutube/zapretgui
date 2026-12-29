@@ -367,6 +367,48 @@ class PresetReplacedDuringLaunchTests(unittest.TestCase):
         self.assertEqual(runner.start_from_preset_file.call_args.args[0], str(builtin))
         self.assertEqual(result.selected_mode["preset_path"], str(builtin))
 
+    def _run_with_replacement_at(self, moment: str):
+        """Копия на месте, когда запуск начинается, и уходит в указанный момент подготовки (отчёт 22.0.1.140)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot, builtin = self._snapshot(Path(tmp), self.NAME)
+            service, copy, _feature = self._service(Path(tmp), snapshot=snapshot)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(builtin.read_text(encoding="utf-8"), encoding="utf-8")
+
+            def replaced(*_args, **_kwargs):
+                copy.unlink(missing_ok=True)
+                return True
+
+            prepare = Mock(return_value=True)
+            if moment == "engine":
+                service.launch_runtime_api.has_residual_processes = Mock(side_effect=replaced)
+            else:
+                prepare.side_effect = replaced
+            runner = SimpleNamespace(
+                validate_preset_file=Mock(return_value=(True, "")),
+                start_from_preset_file=Mock(return_value=True),
+            )
+            with (
+                patch("winws_runtime.runtime.preset_launch_service.ensure_required_files_fast", prepare),
+                patch("winws_runtime.runners.runner_factory.get_strategy_runner", return_value=runner),
+                patch(
+                    "winws_runtime.runtime.preset_launch_service.shutdown_runtime_sync",
+                    return_value=SimpleNamespace(still_running=False),
+                ),
+            ):
+                result = service.run()
+        self.assertTrue(result.success, result.error_message)
+        runner.validate_preset_file.assert_called_once_with(str(builtin))
+        self.assertEqual(runner.start_from_preset_file.call_args.args[0], str(builtin))
+        return prepare, builtin
+
+    def test_copy_replaced_while_the_old_engine_is_looked_for(self) -> None:
+        prepare, builtin = self._run_with_replacement_at("engine")
+        self.assertEqual(prepare.call_args.kwargs["active_preset_path"], str(builtin))  # списки готовят для нового файла
+
+    def test_copy_replaced_while_the_lists_are_prepared(self) -> None:
+        self._run_with_replacement_at("lists")
+
 
 if __name__ == "__main__":
     unittest.main()

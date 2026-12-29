@@ -223,6 +223,9 @@ class PresetLaunchService:
     def _validate_preset_before_stop(self, *, is_preset_file: bool, preset_path: str, skip_stop: bool) -> bool:
         if not is_preset_file or not preset_path or skip_stop:
             return True
+        # поиск прежнего движка и подготовка списков длятся секунды: копию могли заменить встроенным пресетом и за это
+        # время (отчёт 22.0.1.140)
+        preset_path = self._recover_replaced_preset_path(preset_path)
         try:
             from profile.launch_validation import NO_ENABLED_PROFILES, preset_has_enabled_profiles_for_launch
             from platforms import current as current_platform
@@ -598,12 +601,11 @@ class PresetLaunchService:
                 return deferred_result
 
             is_preset_file, preset_path = self._extract_preset_launch_input()
-            if is_preset_file:
-                preset_path = self._recover_replaced_preset_path(preset_path)
             skip_stop = False
             previous_process_running = self._has_previous_process()
 
             if is_preset_file:
+                preset_path = self._recover_replaced_preset_path(preset_path)
                 ensure_required_files_fast(active_preset_path=preset_path)
 
             if previous_process_running:
