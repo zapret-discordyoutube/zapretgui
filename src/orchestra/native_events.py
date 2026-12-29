@@ -895,12 +895,33 @@ def direct_off_text(event: dict) -> str:
     return f"тяжёлые передачи без обхода остаются в движке: Windows не приняла правило (код {code}). На обход это не влияет"
 
 
+def _late_cause(late) -> str:
+    """На что ушла самая долгая задержка от 50 мс (движок с 2026-12-29). Своей строки «ENGINE LATE» она не получает (та с 200 мс),
+    и в журнале владельца 98 и 81 мс стояли без причины."""
+    if not isinstance(late, dict):
+        return ""
+    spent = [f"{name} {_count(late.get(key))} мс" for key, name in (
+        ("send", "отправка пакетов"), ("files", "проверка файлов списков"),
+        ("names", "поиск программы соединения"), ("net", "вопрос Windows о сетевых адаптерах"))
+             if _count(late.get(key)) >= 10]
+    own, cpu, fresh, faults = (_count(late.get(key)) for key in ("own", "cpu", "fresh", "faults"))
+    parts = [f"сам движок работал {max(own, 0)} мс"] + spent
+    if cpu > 0:
+        parts.append(f"процессор компьютера был занят на {cpu} %")
+    if fresh:
+        parts.append(f"новых соединений {fresh}")
+    if faults >= 64:
+        parts.append(f"памяти движка не было на месте {faults} {_plural(faults, 'раз', 'раза', 'раз')}")
+    return f" (в секунду перед этим: {', '.join(parts)})"
+
+
 def load_text(event: dict) -> str:
     """Движок под нагрузкой (движок, engine_load): скорость, задержка и работа потоков отправки. По этой строке видно, чем был
     занят компьютер, когда что-то тормозило (владелец 2026-12-25: «в логах писать будем всё»)."""
     secs, threads, waits, errors = (_count(event.get(key)) for key in ("sec", "threads", "waits", "errors"))
     text = (f"{secs} с под нагрузкой: {_count(event.get('mbit'))} Мбит/с через движок, {_count(event.get('packets'))} пакетов в секунду; "
             f"дольше всего пакет ждал {_count(event.get('ms'))} мс")
+    text += _late_cause(event.get("late"))
     text += f" | поток движка занят на {_count(event.get('engine'))} %, все потоки вместе на {_count(event.get('all'))} % одного ядра"
     if threads:
         text += f" · потоков отправки {threads}, через них {_count(event.get('by_threads'))} % пакетов, очередь до {_count(event.get('queue'))} пачек"

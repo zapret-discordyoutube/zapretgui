@@ -1310,6 +1310,9 @@ def test_the_journal_tells_what_held_the_processor():
     assert "не успел посмотреть: 3" in load and "НЕ ОТПРАВЛЕНО: 2 (код 1232)" in load
     # старый движок этих чисел не знает, спокойный компьютер ни в чём не виноват
     assert "ядро" not in format_event({"t": 0, "ev": "lag", "ms": 300, "busy": 2, "packets": 1}).split("|")[-1]
+    # задержка от 50 до 200 мс: своей строки у неё нет, причину говорит строка о нагрузке (журнал владельца 2026-12-29)
+    late = format_event({"t": 0, "ev": "load", "sec": 7, "ms": 98, "engine": 33, "late": {"ms": 98, "own": 12, "cpu": 100, "send": 61, "names": 3, "fresh": 9, "faults": 2}})
+    assert "ждал 98 мс (в секунду перед этим: сам движок работал 12 мс, отправка пакетов 61 мс, процессор компьютера был занят на 100 %, новых соединений 9)" in late
     calm = format_event({"t": 0, "ev": "load", "sec": 7, "drv": 3, "core": 1, "core_busy": 20, "full": 0, "rx": 10, "tx": 10, "again": 0, "top": ""})
     assert "драйверы" not in calm and "повторно" not in calm
 
