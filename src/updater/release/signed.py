@@ -2,7 +2,8 @@
 
 Сборка кладёт рядом с установщиком ``update-manifest.json`` и подпись
 (Forgejo — файлами выпуска, зеркала — рядом с установщиком). Программа
-скачивает оба файла с того же источника, что и данные выпуска, и проверяет
+скачивает оба файла с того же источника, что и данные выпуска (не вышло — с
+других: с зеркал и GitHub), и проверяет
 подпись открытыми ключами ниже. Контрольная сумма и размер установщика
 берутся только из проверенного списка: зеркало, отдавшее подменённый файл
 вместе с «подходящей» суммой, не пройдёт.
@@ -18,7 +19,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from zapret_update.manifest import MAX_MANIFEST_BYTES, Manifest, ManifestError, load_signed
+from log.log import log
+from zapret_update.manifest import MANIFEST_NAME, MAX_MANIFEST_BYTES, SIGNATURE_NAME, Manifest, ManifestError, load_signed
 
 from .http import FORGEJO_TIMEOUT, new_session, short_error
 
@@ -73,6 +75,61 @@ def fetch_verified_manifest(
     ).manifest
 
 
+def _spare_sources(release: Mapping[str, Any]) -> list[tuple[str, str, str, bool]]:
+    """Где ещё лежат тот же список и подпись: каждое зеркало и GitHub (имя, список, подпись, проверка сертификата)."""
+    from . import mirrors
+    from .forgejo import GITHUB_SOURCE, github_asset_url
+
+    file_name = str(release.get("file_name") or "")
+    update_url = str(release.get("update_url") or "")
+    if not file_name:
+        return []
+    spare = []
+    for mirror in mirrors.download_sources(file_name):
+        address = mirror.https_url
+        spare.append((mirror.name, f"{address}.{MANIFEST_NAME}", f"{address}.{SIGNATURE_NAME}", mirror.verify_ssl))
+    github = github_asset_url(update_url, file_name)
+    if github:
+        folder = github.rsplit("/", 1)[0]
+        spare.append((GITHUB_SOURCE, f"{folder}/{MANIFEST_NAME}", f"{folder}/{SIGNATURE_NAME}", True))
+    asked = str(release.get("manifest_url") or "")
+    return [item for item in spare if item[1] != asked]
+
+
+def _download_signed(release: Mapping[str, Any], session_factory) -> tuple[bytes, bytes]:
+    """Список выпуска и подпись: от того, кто назвал выпуск, а не скачалось — с GitHub и зеркал.
+
+    До 22.0.1.145 источник был один: Forgejo называл новую версию, а сам список (125 КБ) от него обрывался, и человек
+    оставался без обновления с текстом «не прошёл проверку подписи» (отчёты 28.12.2026, пять человек). Кому верить,
+    решает подпись, поэтому чужое зеркало здесь не опаснее своего."""
+    first = (
+        str(release.get("source") or "источник выпуска"),
+        str(release.get("manifest_url") or ""),
+        str(release.get("signature_url") or ""),
+        bool(release.get("verify_ssl", True)),
+    )
+    reasons: list[str] = []
+    session = session_factory()
+    try:
+        for number in range(2):
+            for name, manifest_url, signature_url, verify in [first] if number == 0 else _spare_sources(release):
+                try:
+                    raw = _download(session, manifest_url, verify=verify, limit=MAX_MANIFEST_BYTES)
+                    signature = _download(session, signature_url, verify=verify, limit=MAX_SIGNATURE_BYTES)
+                except ManifestError:
+                    raise
+                except Exception as exc:
+                    reasons.append(f"{name}: {short_error(exc)}")
+                    log(f"Список выпуска не скачался — {reasons[-1]}", "🔄 RELEASE")
+                    continue
+                if reasons:
+                    log(f"Список выпуска скачан из запасного источника: {name}", "🔄 RELEASE")
+                return raw, signature
+    finally:
+        session.close()
+    raise ManifestError(f"список выпуска не скачался ни из одного источника ({'; '.join(reasons)})", "nosig")
+
+
 def fetch_signed_release(
     release: Mapping[str, Any],
     *,
@@ -94,18 +151,7 @@ def fetch_signed_release(
         signature_url = str(release.get("signature_url") or "")
         if not manifest_url or not signature_url:
             raise ManifestError("источник не отдал подписанный список выпуска", "nosig")
-        verify = bool(release.get("verify_ssl", True))
-        session = session_factory()
-        try:
-            try:
-                raw = _download(session, manifest_url, verify=verify, limit=MAX_MANIFEST_BYTES)
-                signature = _download(session, signature_url, verify=verify, limit=MAX_SIGNATURE_BYTES)
-            except ManifestError:
-                raise
-            except Exception as exc:
-                raise ManifestError(f"список выпуска не скачался — {short_error(exc)}", "nosig") from exc
-        finally:
-            session.close()
+        raw, signature = _download_signed(release, session_factory)
     manifest = load_signed(
         raw,
         signature,

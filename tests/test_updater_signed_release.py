@@ -128,6 +128,37 @@ class SignedReleaseTests(unittest.TestCase):
         with self.assertRaises(UpdateSignatureError):
             self._resolve(_release(), session)
 
+    def test_a_list_that_did_not_download_is_taken_from_a_mirror(self) -> None:
+        """28.12.2026: Forgejo назвал выпуск, а список от него оборвался — пять человек остались без обновления."""
+        from updater.release.mirrors import MirrorDownload
+
+        raw = _manifest_bytes()
+        good = _served(raw)
+        asked = []
+
+        class _Broken(_Session):
+            def get(self, url, **kwargs):
+                asked.append(url)
+                if not url.startswith("https://mirror/"):
+                    raise ConnectionError("cut")
+                name = manifest.SIGNATURE_NAME if url.endswith(manifest.SIGNATURE_NAME) else manifest.MANIFEST_NAME
+                return _Response(good().files[name])
+
+        def mirror(file_name):
+            return [MirrorDownload("M", "mirror", f"https://mirror/download/{file_name}", "", False)]
+
+        with patch("updater.release.mirrors.download_sources", mirror):
+            artifact = self._resolve(_release(), lambda: _Broken({}))
+            self.assertEqual(artifact.expected_sha256, "a" * 64)
+            self.assertTrue(asked[1].endswith("_99_1_2_3.exe.update-manifest.json"), asked)
+
+        with patch("updater.release.mirrors.download_sources", return_value=[]):
+            with self.assertRaises(UpdateSignatureError) as caught:
+                self._resolve(_release(), lambda: _Broken({}))
+        self.assertEqual(caught.exception.code, "nosig")
+        self.assertIn("не скачался", str(caught.exception))
+        self.assertNotIn("подпис", str(caught.exception))
+
     def test_source_without_a_signed_list_is_not_installed(self) -> None:
         with self.assertRaises(UpdateSignatureError) as caught:
             self._resolve(_release(with_manifest=False), _served(_manifest_bytes()))

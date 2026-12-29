@@ -81,7 +81,9 @@ def resolve_artifact(*, requested_version: str = "", allow_same_version: bool = 
             allow_same=allow_same_version,
         )
     except ManifestError as exc:
-        raise UpdateSignatureError(f"Выпуск v{remote_version} не прошёл проверку подписи: {exc}", exc.code) from None
+        # сеть — не подпись: «не прошёл проверку подписи» читалось как подмена выпуска, а список просто не скачался
+        said = "не скачался" if exc.code == "nosig" else "не прошёл проверку подписи"
+        raise UpdateSignatureError(f"Выпуск v{remote_version} {said}: {exc}", exc.code) from None
     manifest = signed.manifest
     installer = manifest.installer
     if installer.sha256 != metadata.sha256 or installer.size != metadata.file_size:
