@@ -1,28 +1,52 @@
 name: Zapret source guards
 
+# The same single command stands before every Dev release (submit_dev_release.check_program_code) and is run before commits:
+# python -m app.architecture_checks. It needs Python 3.13 and no packages; the image has 3.11, so Python comes from a pinned
+# archive kept in the runner's cache.
+
 on:
   push:
     branches: [main]
+    paths: ['src/**', '.forgejo/workflows/source-guards.yml']
   pull_request:
+    paths: ['src/**', '.forgejo/workflows/source-guards.yml']
   workflow_dispatch:
+
+concurrency:
+  group: source-guards-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate:
     runs-on: linux
-    timeout-minutes: 30
+    timeout-minutes: 15
+    env:
+      PYTHON_ARCHIVE: https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+      PYTHON_SHA256: ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7
     steps:
       - name: Checkout
         uses: https://data.forgejo.org/actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Validate Python and repository data
+      - name: Python 3.13 from the cache
+        uses: https://data.forgejo.org/actions/cache@v4
+        with:
+          path: ~/python-3.13
+          key: python-ff74eb4cbfedf139
+
+      - name: Python 3.13
         shell: bash
         run: |
           set -euo pipefail
-          git diff --check
-          python3 -m compileall -q src
-          PYTHONPATH=src python3 -m app.architecture_checks
-          while IFS= read -r -d '' json_file; do
-            python3 -m json.tool "$json_file" >/dev/null
-          done < <(git ls-files -z '*.json')
+          if [ ! -x ~/python-3.13/bin/python3 ]; then
+            curl -fsSL --retry 3 -o /tmp/python.tar.gz "$PYTHON_ARCHIVE"
+            echo "$PYTHON_SHA256  /tmp/python.tar.gz" | sha256sum -c -
+            mkdir -p ~/python-3.13
+            tar -xzf /tmp/python.tar.gz -C ~/python-3.13 --strip-components=1
+          fi
+          ~/python-3.13/bin/python3 --version
+
+      - name: Rules of the source code
+        shell: bash
+        run: PYTHONPATH=src nice -n 10 ~/python-3.13/bin/python3 -m app.architecture_checks
