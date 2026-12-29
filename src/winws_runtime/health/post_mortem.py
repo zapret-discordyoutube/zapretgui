@@ -32,10 +32,16 @@ _STATUS_STACK_OVERFLOW = 0xC00000FD
 _CRASH_CODES = (_STATUS_ACCESS_VIOLATION, _STATUS_STACK_BUFFER_OVERRUN, _STATUS_STACK_OVERFLOW)
 # с этим кодом Windows закрывает программы при выходе из системы и выключении компьютера
 _DBG_TERMINATE_PROCESS = 0x40010004
-# с такими кодами процесс закрывают снаружи: диспетчер задач и команды Windows — 1, программы на .NET — -1
-_CLOSED_FROM_OUTSIDE_CODES = (1, 0xFFFFFFFF)
+# с такими кодами процесс закрывают снаружи: диспетчер задач и команды Windows — 1, программы на Python — 15, на .NET — -1
+_CLOSED_FROM_OUTSIDE_CODES = (1, 15, 0xFFFFFFFF)
 
 _CONSOLE_EVENT_RE = re.compile(r"stop asked by Windows: console event \d+ \(([^)]*)\)")
+
+
+def is_outside_exit_code(code) -> bool:
+    """С таким кодом движок закрывают снаружи; сам winws2 с 1 выходит только при ошибке, и о ней он пишет."""
+    return (int(code) & 0xFFFFFFFF) in _CLOSED_FROM_OUTSIDE_CODES
+
 
 KIND_SESSION_END = "session_end"
 KIND_CLOSED_FROM_OUTSIDE = "closed_from_outside"
@@ -78,7 +84,15 @@ def _closed_from_outside(code: int, output: str, prefix: str) -> PostMortemDiagn
     До 22.0.1.85 такие случаи назывались «Ошибка WinDivert (код 1). we have 0 user defined desync template(s)»
     (больше 30 человек в отчётах 2026-12-22): причиной показывалась первая строка обычного запуска.
     """
+    from winws_runtime.engine.process_control import ENGINE_KILL_EXIT_CODE
+
     value = code & 0xFFFFFFFF
+    if value == ENGINE_KILL_EXIT_CODE:
+        # этот код ставит только сам Zapret, а эта копия движок не закрывала
+        return PostMortemDiagnosis(
+            message=f"{prefix}: его закрыла другая копия Zapret, она открыта одновременно с этой (код {value}). Оставьте одну копию",
+            kind=KIND_CLOSED_FROM_OUTSIDE,
+        )
     if value != _DBG_TERMINATE_PROCESS and value not in _CLOSED_FROM_OUTSIDE_CODES:
         return None
     code_text = _format_exit_code(value)

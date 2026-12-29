@@ -88,6 +88,19 @@ class DiagnoseUnexpectedExitTests(unittest.TestCase):
             self.assertNotIn("WinDivert", result.message)
             self.assertNotIn("desync template", result.message)
 
+    def test_normal_work_of_the_engine_is_not_the_reason_of_the_exit(self) -> None:
+        """Отчёты 27–29.12.2026: «(код 15): loaded in 15 ms, 0 packets passed…», «(код 1): (nonfatal) cannot apply dupsid…»."""
+        from winws_runtime.engine.process_control import ENGINE_KILL_EXIT_CODE
+        from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
+
+        work = "loaded in 15 ms, 0 packets passed untouched meanwhile\n(nonfatal) cannot apply dupsid tls mod. payload is not valid tls.\n"
+        for code in (1, 15, ENGINE_KILL_EXIT_CODE):
+            result = diagnose_unexpected_winws_exit(code, self._NORMAL_START + work, exe_name="winws2.exe")
+            self.assertEqual(result.kind, "closed_from_outside", code)
+            self.assertNotIn("loaded in", result.message)
+            self.assertNotIn("nonfatal", result.message)
+        self.assertIn("другая копия Zapret", result.message)
+
     def test_an_error_of_one_strategy_is_not_the_reason_of_the_exit(self) -> None:
         """Отчёты 22.0.1.88: «завершился (код 1): desync ERROR. passing packet unmodified.»"""
         from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit

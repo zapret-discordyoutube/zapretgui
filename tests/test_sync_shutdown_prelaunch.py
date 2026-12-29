@@ -68,6 +68,22 @@ class SyncShutdownPrelaunchTests(unittest.TestCase):
         self.assertFalse(result.still_running)
         self.assertTrue(result.had_running_processes)
 
+    def test_the_orchestrator_hears_of_the_stop_before_the_preset_runner_closes_every_engine(self) -> None:
+        """29.12.2026, ZAP-02BE: «Стоп», а в журнале «Движок обхода закрылся сам» и отчёт о падении."""
+        from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
+
+        order = []
+        runtime_api = _RuntimeApi(residual=True)
+        runner = SimpleNamespace(stop=lambda **_kw: order.append("preset") or True)
+        feature = _runtime_feature(runtime_api)
+        feature.dependencies.orchestra_feature = SimpleNamespace(stop_runner=lambda: order.append("orchestra") or True)
+        with (
+            patch("winws_runtime.runners.runner_factory.get_current_runner", return_value=runner),
+            patch("winws_runtime.runners.runner_factory.invalidate_strategy_runner"),
+        ):
+            shutdown_runtime_sync(runtime_feature=feature, include_cleanup=False, update_runtime_state=False)
+        self.assertEqual(order, ["orchestra", "preset"])
+
     def test_full_stop_round_runs_when_processes_remain(self) -> None:
         runtime_api = _RuntimeApi(residual=True)
 

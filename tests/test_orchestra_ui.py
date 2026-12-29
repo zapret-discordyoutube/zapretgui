@@ -797,6 +797,21 @@ def test_a_duplicate_engine_is_named_as_such_not_as_a_lua_error():
     assert runner._guess_start_failure_reason(1) == "ошибка Lua-скрипта"
 
 
+def test_an_option_the_engine_does_not_know_is_named():
+    """29.12.2026: в шаблон вписали --wf-forward=1, а программа отвечала «ошибка WinDivert (драйвер/доступ/занято)»."""
+    from collections import deque
+
+    from orchestra.orchestra_runner import OrchestraRunner
+
+    runner = OrchestraRunner.__new__(OrchestraRunner)
+    runner._recent_output_lines = deque(maxlen=60)
+    runner._remember_output_line("C:/Zapret/Dev/exe/winws2.exe: unknown option -- wf-forward=1")
+    for number in range(130):
+        runner._remember_output_line(f"--option{number} ; help" if number % 20 else "WINDIVERT FILTER:")
+    reason = runner._guess_start_failure_reason(1)
+    assert "--wf-forward=1" in reason and "WinDivert" not in reason
+
+
 def test_the_reason_of_a_network_exception_to_a_lock_is_named():
     from orchestra.native_events import choose_reason
 
@@ -1331,6 +1346,17 @@ def test_a_slow_rule_of_windows_is_said_in_words():
     assert "отпустила мимо движка только через 1,4 с" in calm and "не стояла" in calm and "56 мс" in calm and "осторожнее" not in calm
     care = format_event({"t": 0, "ev": "direct_slow", "ip": "87.250.250.1", "ms": 2100, "back": 1, "stood": 1900, "care": 1})
     assert "вернула в движок только через 2,1 с" in care and "1900 мс" in care and "осторожнее" in care
+
+
+def test_slow_answer_of_windows_about_a_program_is_told():
+    from orchestra.native_events import format_event
+
+    text = format_event({"t": 0, "ev": "ask_slow", "n": 3, "ms": 3700, "ram": 92})
+    assert "WINDOWS SLOW" in text and "3,7 с" in text and "3 раза" in text and "92 %" in text
+    assert "1 раз)" in format_event({"t": 0, "ev": "ask_slow", "n": 1, "ms": 210})
+    late = {"t": 0, "ev": "lag", "ms": 700, "busy": 700, "own": 0, "ram": 93}
+    assert "возвращала движку его память: 240 страниц" in format_event({**late, "faults": 240})
+    assert "его память" not in format_event({**late, "faults": 3})
 
 
 def test_a_late_copy_of_a_download_is_not_called_a_stop_of_the_internet():

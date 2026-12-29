@@ -346,3 +346,38 @@ def test_fake_without_a_blob_stays_out_of_the_pool_and_is_reported():
     assert any("без blob=" in p.reason for p in cfg.problems())
     catalog = _build({"tcp": {"a": Entry("a", "--lua-desync=fake:repeats=6"), "b": Entry("b", "--lua-desync=multisplit")}})
     assert [s.strategy_id for s in catalog.pools["tls"]] == ["b"]
+
+
+def test_numbers_of_the_old_orchestrator_do_not_shift():
+    """The last Stable with the old orchestrator (22.0.0.1) remembers strategies by their place in the template.
+    A strategy put first into the UDP pool on 2026-12-20 moved every number below it by one, so a site locked by
+    the person went to the neighbour strategy. A line added to the template later belongs to
+    native_migration._ADDED_LATER. The digests are those of the template shipped with 22.0.0.1."""
+    import hashlib
+
+    from orchestra.native_migration import number_to_id_map, old_numbers
+
+    template = Path(__file__).resolve().parents[1].parent / "private_zapretgui" / "dist" / "lua" / "circular-config.txt"
+    if not template.exists():
+        pytest.skip("the private build tree is not next to this one")
+    text = template.read_text(encoding="utf-8")
+    numbers = old_numbers(text)
+    for key in ("quic", "unknown"):  # number 28 got its missing blob later, the strategy is the same
+        numbers[key].pop(28)
+    digests = {
+        key: (len(numbers[key]), hashlib.sha256(repr(sorted(numbers[key].items())).encode()).hexdigest()[:16])
+        for key in ("discord", "http", "quic", "tls", "unknown")
+    }
+    assert digests == {
+        "discord": (22, "325cdd9048ca9ddf"),
+        "http": (238, "db5aa170a637143b"),
+        "quic": (67, "9d62a987c29e330e"),
+        "tls": (267, "2bd808240619cd89"),
+        "unknown": (66, "7db260f910039365"),
+    }
+
+    catalogs = {path.stem: _parse_catalog_file(path, path.stem) for path in sorted(CATALOGS.glob("*.txt"))}
+    pools = build_native_config(text, catalogs, lambda: None, events="e", db="d").pools
+    ids = number_to_id_map(text, pools)
+    by_id = {s.strategy_id: s.desyncs for s in pools["unknown"]}
+    assert ids["unknown"] and all(by_id[sid] == old_numbers(text)["unknown"][n] for n, sid in ids["unknown"].items())

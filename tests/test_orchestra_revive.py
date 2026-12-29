@@ -45,7 +45,18 @@ def test_an_engine_that_closed_by_itself_is_started_again(monkeypatch):
     runner.running_process = process
     runner._engine_died(process)
     assert runner.started.wait(2)
-    assert any("закрылся сам" in line for line in runner.emitted)
+    assert any("закрыла другая программа" in line for line in runner.emitted)
+
+
+def test_an_engine_that_told_an_error_before_it_closed(monkeypatch):
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    runner = _runner()
+    runner._recent_output_lines = ["Loaded 14 hosts from x.txt", "(nonfatal) cannot apply dupsid tls mod.", "windivert: recv failed. errno 5"]
+    process = _Proc()
+    runner.running_process = process
+    runner._engine_died(process)
+    assert runner.started.wait(2)
+    assert any("закрылся сам" in line and "recv failed" in line for line in runner.emitted)
 
 
 def test_another_copy_of_the_program_is_named(monkeypatch):

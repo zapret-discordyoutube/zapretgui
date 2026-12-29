@@ -23,6 +23,12 @@ _NUM_RE = re.compile(r":strategy=(\d+)")
 _OLD_ORCHESTRATOR_RE = re.compile(r"^--lua-desync=(?:circular|circular_quality)(?::|$)")
 _SPLIT_RE = re.compile(r"(?<=\S)\s+(?=--)")
 _FLAG_KEY = "native_migrated"
+# Строки шаблона, появившиеся уже после старого оркестратора (последний его выпуск — Stable
+# 22.0.0.1). У него их не было, поэтому в счёт номеров они не идут: иначе всё, что стоит
+# ниже, сдвигается, и закрепление человека попадает на соседнюю стратегию.
+_ADDED_LATER = frozenset({
+    "--lua-desync=fake:blob=quic_google:ip_autottl=-2,3-20:ip6_autottl=-2,3-20:repeats=10:payload=all:out_range=-d8",
+})
 
 
 def _desyncs(line: str) -> tuple[str, ...]:
@@ -37,7 +43,8 @@ def old_numbers(template_text: str) -> dict[str, dict[int, tuple[str, ...]]]:
     """{askey: {номер: значения --lua-desync}} по нумерации старого оркестратора."""
     from utils.circular_strategy_numbering import renumber_circular_strategies
 
-    text = renumber_circular_strategies(template_text.replace("\r\n", "\n"))
+    kept = [line for line in template_text.replace("\r\n", "\n").split("\n") if _TAG_RE.sub("", line.strip()) not in _ADDED_LATER]
+    text = renumber_circular_strategies("\n".join(kept))
     result: dict[str, dict[int, tuple[str, ...]]] = {}
     lines_by_number: dict[int, list[tuple[str, ...]]] = {}
     key = None
@@ -146,5 +153,8 @@ def migrate_old_settings(runner) -> int:
     if statements:
         store._write(*statements)
     set_orchestra_settings({_FLAG_KEY: True})
-    log(f"Знания старого оркестратора перенесены: {moved} записей", "INFO")
+    known = sum(len(locked) + sum(len(n or []) for n in blocked.values()) for locked, _user, blocked in old.values())
+    known += sum(len(s) for s in history.values() if isinstance(s, dict))
+    log(f"Знания старого оркестратора перенесены: {moved} записей из {known}; у остальных стратегии в новом наборе нет, "
+        "для этих сайтов она подберётся заново", "INFO")
     return moved

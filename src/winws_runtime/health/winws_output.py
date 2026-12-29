@@ -52,6 +52,16 @@ def _drop_packet_errors(lines: list[str]) -> list[str]:
     return kept
 
 
+# Обычный ход работы: движок загрузился и что успел пропустить за это время; «(nonfatal)» он пишет сам, продолжая
+# работать. До 22.0.1.145 эти строки назывались причиной, когда движок закрывали снаружи («неожиданно завершился (код
+# 23120): loaded in 15 ms, 0 packets passed untouched meanwhile», отчёты 27–29.12.2026).
+_NORMAL_WORK_RE = re.compile(r"^loaded in \d+ ms\b|\(nonfatal\)", re.IGNORECASE)
+
+
+def _is_no_reason(line: str) -> bool:
+    return bool(_NORMAL_WORK_RE.search(line))
+
+
 # Маркеры настоящей диагностики. Строка с ними никогда не считается служебной,
 # даже если формально похожа на баннер.
 _WINDIVERT_MARKERS = ("windivert:", "error opening filter")
@@ -107,6 +117,10 @@ def relevant_error_line(output: str, *, fallback: FallbackLine = "first") -> str
     показать, когда содержательного текста нет.
     """
     lines = diagnostic_lines(output)
+    if not lines:
+        return ""
+
+    lines = [line for line in lines if not _is_no_reason(line)]
     if not lines:
         return ""
 

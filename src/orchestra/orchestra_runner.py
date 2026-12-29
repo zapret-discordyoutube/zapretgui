@@ -287,6 +287,8 @@ class OrchestraRunner:
         text = (line or "").strip()
         if not text:
             return
+        if self._recent_output_lines and "unknown option -- " in self._recent_output_lines[-1]:
+            return  # дальше идёт вся справка движка, больше сотни строк: она вытесняла саму причину
         self._recent_output_lines.append(text)
 
     def _get_recent_output_tail(self, max_lines: int = 8) -> list:
@@ -464,6 +466,13 @@ class OrchestraRunner:
             diagnosis = None
         if diagnosis is not None:
             return f"{diagnosis.cause.rstrip('.')}. Что сделать: {diagnosis.solution.rstrip('.')}"
+
+        # до проверки слов: при незнакомом параметре winws2 печатает всю справку, в ней есть и «WINDIVERT FILTER», и человек
+        # читал «ошибка WinDivert (драйвер/доступ/занято)» (отчёт 29.12.2026: в шаблон вписали --wf-forward=1)
+        unknown = re.search(r"unknown option -- (\S+)", "\n".join(self._recent_output_lines))
+        if unknown:
+            return (f"движок не знает параметр «--{unknown.group(1)}» из своих настроек. Если его вписали вручную в "
+                    "lua/circular-config.txt, уберите; если нет — установите программу заново")
 
         if exit_code == 87:
             return f"некорректный параметр запуска (проверьте конфиг и параметры {ENGINE_WINWS2})"
@@ -1343,7 +1352,14 @@ class OrchestraRunner:
             self._emit(f"[WARNING] {text}")
             self._schedule_revive(process)
             return
-        text = f"Движок обхода закрылся сам (код {code}) — обход не работал, запускаю его снова"
+        from winws_runtime.health.post_mortem import is_outside_exit_code
+
+        said = relevant_error_line("\n".join(getattr(self, "_recent_output_lines", ())), fallback="none")
+        if is_outside_exit_code(-1 if code is None else code) and not said:
+            who = "Движок обхода закрыла другая программа или диспетчер задач"
+        else:
+            who = "Движок обхода закрылся сам"
+        text = f"{who} (код {code}{', он сообщил: ' + said[:200] if said else ''}) — обход не работал, запускаю его снова"
         _send_engine_report(code, {"exit_code": code})
         log(text, "WARNING")
         self._emit(f"[WARNING] {text}")
@@ -1639,6 +1655,10 @@ class OrchestraRunner:
             from reports.public import submit_feature
 
             submit_feature("orchestra", kind, str(event.get("code") or event.get("why") or event.get("pool") or ""))
+        if kind == "ask_slow":
+            from reports.public import submit_feature
+
+            submit_feature("orchestra", kind, "", ms=float(event.get("ms") or 0))
         if kind in ("tunnel", "tunnel_over"):
             from reports.public import submit_feature
 

@@ -94,6 +94,19 @@ def shutdown_runtime_sync(
     if reason:
         log(f"Sync runtime shutdown requested: {reason}", "INFO")
 
+    # Оркестратор — первым: runner пресета (остаётся от прошлого режима) закрывает все движки подряд, и оркестратор
+    # узнавал о «Стоп» последним: писал «Движок обхода закрылся сам» и слал об этом отчёт (29.12.2026, ZAP-02BE)
+    try:
+        orchestra_feature = runtime_feature.dependencies.orchestra_feature
+        if orchestra_feature is not None:
+            try:
+                stop_ok = bool(orchestra_feature.stop_runner()) and stop_ok
+            except Exception as e:
+                stop_ok = False
+                log(f"Ошибка остановки оркестратора при синхронном завершении: {e}", "DEBUG")
+    except Exception:
+        pass
+
     try:
         from platforms import current as current_platform
 
@@ -114,17 +127,6 @@ def shutdown_runtime_sync(
     except Exception as e:
         stop_ok = False
         log(f"Ошибка доступа к runner в sync shutdown: {e}", "DEBUG")
-
-    try:
-        orchestra_feature = runtime_feature.dependencies.orchestra_feature
-        if orchestra_feature is not None:
-            try:
-                stop_ok = bool(orchestra_feature.stop_runner()) and stop_ok
-            except Exception as e:
-                stop_ok = False
-                log(f"Ошибка остановки оркестратора при синхронном завершении: {e}", "DEBUG")
-    except Exception:
-        pass
 
     try:
         # Runner обычно уже добил все winws; второй круг с паузами нужен,
