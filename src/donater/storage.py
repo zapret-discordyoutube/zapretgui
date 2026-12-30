@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import sqlite3
+import stat
 import sys
 import threading
 import time
@@ -19,6 +20,11 @@ from settings import store as settings_store
 
 SCHEMA_VERSION = 1
 _LOCK = threading.RLock()
+
+# База открывается заново на каждое действие. Если в этот миг её держит другая программа (антивирус, копирование),
+# SQLite на Windows молча открывает файл только для чтения и отказывает на первой записи. Через доли секунды файл свободен.
+_REOPEN_PAUSES_S = (0.3, 0.7, 1.5)
+_FILE_HELD_MARKS = ("readonly database", "disk i/o error", "unable to open database file")
 
 
 SCHEMA = """
@@ -124,17 +130,46 @@ class PremiumStorage:
 
     @classmethod
     def _connect(cls) -> sqlite3.Connection:
+        for number, pause in enumerate((*_REOPEN_PAUSES_S, None), start=1):
+            try:
+                conn = cls._open_for_writing()
+            except sqlite3.OperationalError as exc:
+                if pause is None or not any(mark in str(exc).lower() for mark in _FILE_HELD_MARKS):
+                    raise
+                log(f"База Premium не открылась для записи, попытка {number}: {exc}{cls._read_only_note()}", "INFO")
+                time.sleep(pause)
+                continue
+            if number > 1:
+                log(f"База Premium открылась с попытки {number}", "INFO")
+            return conn
+        raise AssertionError("unreachable")
+
+    @classmethod
+    def _read_only_note(cls) -> str:
+        """Стоит ли на файле отметка «только чтение»: тогда его держит не другая программа, и ждать нечего."""
+        try:
+            return "" if cls._path().stat().st_mode & stat.S_IWRITE else " (на файле стоит отметка «только чтение»)"
+        except OSError as exc:
+            return f" ({exc})"
+
+    @classmethod
+    def _open_for_writing(cls) -> sqlite3.Connection:
         path = cls._path()
         path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(path, timeout=10.0, factory=_ClosingConnection)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=FULL")
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.execute("PRAGMA busy_timeout=10000")
-        conn.executescript(SCHEMA)
-        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-        cls._retire_legacy_trust(conn)
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=FULL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("PRAGMA busy_timeout=10000")
+            conn.executescript(SCHEMA)
+            # Эта строка пишет в файл всегда: открытие «только для чтения» видно здесь, а не посреди привязки.
+            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            cls._retire_legacy_trust(conn)
+        except BaseException:
+            conn.close()
+            raise
         return conn
 
     @staticmethod
