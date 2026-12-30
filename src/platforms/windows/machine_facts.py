@@ -40,3 +40,12 @@ def service_image_path(service_name: str) -> str:
         return str(_read_machine_value(rf"SYSTEM\CurrentControlSet\Services\{service_name}", "ImagePath") or "")
     except Exception:
         return ""
+
+
+def processor_name() -> str:
+    """The processor model as Windows names it; "" when it cannot be read."""
+    try:
+        name = _read_machine_value(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
+    except (ImportError, OSError):
+        return ""
+    return " ".join(str(name).split())[:60]
