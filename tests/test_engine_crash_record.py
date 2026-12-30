@@ -39,4 +39,5 @@ def test_an_ordinary_exit_is_reported_at_once(monkeypatch):
     orchestra_runner._send_engine_report(1, {"exit_code": 1})
     assert seen == [("engine", {"exit_code": 1})]
     assert not engine_crash.is_crash_code(1) and not engine_crash.is_crash_code(2150760458)
-    assert engine_crash.is_crash_code(3221225477)
+    assert engine_crash.is_crash_code(3221225477) and engine_crash.is_crash_code(-1073741819)
+    assert not engine_crash.is_crash_code(4294967295) and not engine_crash.is_crash_code(-1)  # closed by another program

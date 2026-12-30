@@ -16,8 +16,9 @@ _PAUSE_S = 1.0
 
 
 def is_crash_code(code: int) -> bool:
-    """Код завершения — необработанное исключение Windows (0xC…), а не выход самой программы."""
-    return (int(code) & 0xFFFFFFFF) >= 0xC0000000
+    """Код завершения — необработанное исключение Windows (0xC…), а не выход самой программы. 0xFFFFFFFF — движок закрыла другая
+    программа или диспетчер задач: четыре таких отчёта 26–30.12.2026 были названы падением."""
+    return 0xC0000000 <= (int(code) & 0xFFFFFFFF) < 0xD0000000
 
 
 def crash_record(process_name: str, *, wait_s: float = _WAIT_S) -> str:

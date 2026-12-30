@@ -100,6 +100,17 @@ def _send_engine_report(code: int, summary: dict) -> None:
     request_log_upload("engine", summary)
 
 
+def _processor_name() -> str:
+    """Модель процессора из реестра Windows; пусто, если её не узнать."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            return " ".join(str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).split())[:60]
+    except (ImportError, OSError):
+        return ""
+
+
 def _check_driver_before_start() -> None:
     """То же, что перед обычным запуском: запись драйвера от удалённой копии программы убирается сама (WinDivert, код 2,
     2026-12-22), выгружающемуся драйверу даётся время. Оркестратор запускает движок сам и раньше это обходил.
@@ -1260,6 +1271,9 @@ class OrchestraRunner:
         except Exception:
             pass
         facts.append(f"{platform.system()} {platform.release()} ({platform.version()[:24]})")
+        # отчёт 6d0317 (30.12.2026): движок упал на команде, которая упасть не может — так ведёт себя сбоящий процессор, а какой он, в
+        # журнале не было
+        facts.extend(filter(None, [_processor_name()]))
         try:
             from reports.hints import engine_hints_path
 

@@ -992,6 +992,12 @@ def test_a_late_engine_says_who_took_the_time():
     really = format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": 490, "cpu": 40})
     assert "обработка заняла 500 мс, из них подбор стратегий 450 мс" in really and "занят на 40 %" in really
     assert "занят на" not in format_event({**base, "ms": 600, "busy": 500, "orch": 450, "own": -1, "cpu": -1})
+    # behind earlier packets: their cause is told, not "Windows gave no processor" (report fb35d7, 2026-12-30)
+    behind = format_event({**base, "ms": 258, "busy": 2, "before": 250, "orch": 0, "own": 5, "cpu": 20, "names": 249})
+    assert "ещё 250 мс занимался пакетами, которые пришли раньше" in behind and "поиск программы соединения 249 мс" in behind
+    assert "не давала" not in behind
+    handed = format_event({**base, "ms": 2357, "busy": 0, "before": 7, "orch": 0, "own": 0, "cpu": 2})
+    assert "Windows отдала их ему на 2350 мс позже" in handed and "не давала" not in handed
 
 
 def test_the_second_name_of_the_video_servers_has_a_spare_too():
