@@ -74,11 +74,11 @@ def test_the_lines_of_the_log():
 
 def test_the_watchdog_names_the_engine_that_stood_too(monkeypatch):
     from log import machine_pauses
-    from ui.ui_freeze_watchdog import _engine_words
+    from log.pause_facts import engine_words
 
     pauses, _state = _pauses()
     monkeypatch.setattr(machine_pauses, "PAUSES", pauses)
-    assert _engine_words(13.5) == ""
+    assert engine_words(13.5) == ""
     pauses.engine_stood(9.035)
-    words = _engine_words(13.5)
+    words = engine_words(13.5)
     assert "движок обхода" in words and "9,0 с" in words and pauses.program_near(1.0) == 13.5

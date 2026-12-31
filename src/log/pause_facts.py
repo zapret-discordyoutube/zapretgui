@@ -390,6 +390,16 @@ def note_event(name: str, result: str, seconds: float, **fields) -> None:
         pass
 
 
+def engine_words(gap: float) -> str:
+    """Стоял ли в те же секунды движок обхода: он отдельный процесс, вместе с программой его останавливает только Windows."""
+    from log import machine_pauses
+
+    machine_pauses.PAUSES.program_stood(gap)
+    late = machine_pauses.PAUSES.engine_near(gap)
+    return f". В те же секунды стоял и движок обхода ({late:.1f} с): Windows остановила не только программу".replace(
+        f"{late:.1f}", f"{late:.1f}".replace(".", ",")) if late else ""
+
+
 def busy_percents(before: Reading, after: Reading) -> tuple[float | None, float | None]:
     """(насколько был занят процессор всего компьютера, насколько — диск программы) между двумя замерами."""
     return _load(before, after)[2], _disk(before, after)[1]
@@ -405,5 +415,5 @@ def outside_cause(seconds: float, before: Reading | None, after: Reading | None)
     return _measured(busy, faults, _disk(before, after)[1], after.memory_percent, *_disk_work(before, after))[0]
 
 
-__all__ = ["HELD_FROM_OUTSIDE", "KASPERSKY", "OUTSIDE_CAUSES", "Reading", "antivirus_name", "on_held", "tell_held", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
+__all__ = ["HELD_FROM_OUTSIDE", "KASPERSKY", "OUTSIDE_CAUSES", "Reading", "antivirus_name", "on_held", "tell_held", "SNAPSHOT_EXPECTED_S", "WAITING_FUNCTIONS", "busiest_programs", "busy_percents", "engine_words", "disk_waits", "load_text", "note_event", "outside_cause", "program_table",
            "read", "thread_lines", "verdict", "window_place"]
