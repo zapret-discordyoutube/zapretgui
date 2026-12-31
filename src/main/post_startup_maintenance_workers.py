@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 def collect_deferred_maintenance_payload() -> dict:
@@ -27,6 +28,7 @@ def collect_deferred_maintenance_payload() -> dict:
                 if telega_notification is not None:
                     notifications.append(telega_notification)
         except Exception:
+            hidden_error()
             telega_found_path = None
     except Exception as exc:
         log(f"Ошибка поздних служебных проверок: {exc}", "❌ ERROR")
@@ -37,7 +39,7 @@ def collect_deferred_maintenance_payload() -> dict:
                 "⏱ STARTUP",
             )
         except Exception:
-            pass
+            hidden_error()
 
     return {
         "notifications": notifications,

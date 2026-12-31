@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .models import Preset, Profile
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,7 @@ def _profile_item_with_key(item: Any, key: str, row: int):
 
         return replace(item, **changes)
     except Exception:
+        hidden_error()
         from types import SimpleNamespace
 
         data = dict(getattr(item, "__dict__", {}) or {})

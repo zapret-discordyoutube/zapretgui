@@ -18,6 +18,7 @@ from blockcheck.ui.fun_state_lines_en import EN as _STATE_LINES_EN
 from blockcheck.ui.fun_state_lines_ru import RU as _STATE_LINES_RU
 from blockcheck.ui.fun_texts_en import EN as _EN
 from blockcheck.ui.fun_texts_ru import RU as _RU
+from utils.hidden_errors import hidden_error
 
 # Функции обхода → набор фраз. Первое совпадение по порядку выигрывает.
 _TECHNIQUE_KEYS: tuple[tuple[str, str], ...] = (
@@ -61,6 +62,7 @@ def _interface_language() -> str:
 
         return str(peek_warmed_ui_language() or "")
     except Exception:
+        hidden_error()
         return ""
 
 

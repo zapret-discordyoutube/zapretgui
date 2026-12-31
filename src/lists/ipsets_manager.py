@@ -21,6 +21,7 @@ from log.log import log
 from lists.core.files import write_text_file
 from lists.core.layered_files import rebuild_profile_list_file
 from lists.core.paths import get_list_base_path, get_list_final_path, get_list_user_path, get_lists_dir
+from utils.hidden_errors import hidden_error
 
 LISTS_FOLDER = get_lists_dir()
 
@@ -87,7 +88,7 @@ def _normalize_ip_entry(text: str) -> str | None:
             host = parsed.netloc or parsed.path.split("/")[0]
             line = host.split(":")[0]
         except Exception:
-            pass
+            hidden_error()
 
     if "-" in line:
         return None
@@ -96,11 +97,13 @@ def _normalize_ip_entry(text: str) -> str | None:
         try:
             return ipaddress.ip_network(line, strict=False).with_prefixlen
         except Exception:
+            hidden_error()
             return None
 
     try:
         return str(ipaddress.ip_address(line))
     except Exception:
+        hidden_error()
         return None
 
 
@@ -125,6 +128,7 @@ def _read_effective_ip_entries(path: str) -> list[str]:
                 seen.add(norm)
                 result.append(norm)
     except Exception:
+        hidden_error()
         return []
     return result
 
@@ -142,6 +146,7 @@ def _has_effective_ip_entry(path: str) -> bool:
         with open(path, "r", encoding="utf-8") as f:
             return any(_normalize_ip_entry(raw) for raw in f)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -172,7 +177,10 @@ def _count_list_lines(path: str) -> int:
                 line = raw.strip()
                 if line and not line.startswith("#"):
                     count += 1
+    except FileNotFoundError:
+        return 0  # своих адресов человек не добавлял
     except Exception:
+        hidden_error()
         return 0
     return count
 

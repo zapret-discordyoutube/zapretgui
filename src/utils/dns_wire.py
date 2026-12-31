@@ -50,6 +50,7 @@ from utils.net_failure import (
     classify,
 )
 from utils.socket_cancel import SocketCancel, close_quietly
+from utils.hidden_errors import hidden_error
 
 TYPE_A = 1
 TYPE_NS = 2
@@ -181,6 +182,8 @@ def failure_text(result: DnsQueryResult) -> str:
         return ""
     if result.failure == FAILURE_HTTP:
         return f"сервер ответил ошибкой ({result.detail})" if result.detail else "сервер ответил ошибкой"
+    if result.failure == FAILURE_TIMEOUT and result.detail:
+        return f"{_FAILURE_TEXT[FAILURE_TIMEOUT]}: {result.detail}"
     return _FAILURE_TEXT.get(result.failure) or result.detail or "запрос не выполнился"
 
 
@@ -319,6 +322,10 @@ class _Cancelled(Exception):
     pass
 
 
+class _StageTimeout(TimeoutError):
+    """На каком шаге молчит сервер шифрованного DNS: закрыт адрес или режут имя (1135 человек в отчётах 22.0.1.149–152, не видно)."""
+
+
 def _failure_for(exc: BaseException) -> str:
     """Вид сбоя по исключению: свои исключения разбора — здесь, остальное — общий словарь."""
     if isinstance(exc, _Cancelled):
@@ -335,7 +342,8 @@ def _failed(transport: str, exc: BaseException, cancel: SocketCancel | None) -> 
     # сетевой ошибкой: без этой проверки «Стоп» выглядел бы сбросом соединения.
     failure = FAILURE_CANCELLED if cancel is not None and cancel.cancelled else _failure_for(exc)
     if failure == FAILURE_TIMEOUT:
-        return DnsQueryResult(status=STATUS_TIMEOUT, transport=transport, failure=failure)
+        stage = str(exc) if isinstance(exc, _StageTimeout) else ""
+        return DnsQueryResult(status=STATUS_TIMEOUT, transport=transport, failure=failure, detail=stage)
     detail = "" if failure == FAILURE_CANCELLED else (str(exc) or type(exc).__name__)
     return DnsQueryResult(status=STATUS_ERROR, transport=transport, failure=failure, detail=detail)
 
@@ -527,7 +535,7 @@ def _client_tls_context(alpn: tuple[str, ...] = ()):
 
                 context.load_verify_locations(certifi.where())
             except Exception:
-                pass
+                hidden_error()
             if alpn:
                 context.set_alpn_protocols(list(alpn))
             _tls_contexts[alpn] = context
@@ -550,9 +558,15 @@ def _connect_tls(
     raw = _open(socket.SOCK_STREAM, server, cancel)
     try:
         raw.settimeout(deadline.remaining())
-        raw.connect((server, port))
+        try:
+            raw.connect((server, port))
+        except TimeoutError as exc:
+            raise _StageTimeout("соединение не открылось") from exc
         raw.settimeout(deadline.remaining())
-        wrapped = context.wrap_socket(raw, server_hostname=tls_host)
+        try:
+            wrapped = context.wrap_socket(raw, server_hostname=tls_host)
+        except TimeoutError as exc:
+            raise _StageTimeout("соединение есть, на приветствие с именем ответа нет") from exc
     except BaseException:
         _close(raw, cancel)
         raise

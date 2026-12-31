@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QLineEdit, QToolButton
 
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.theme import get_theme_tokens, get_cached_qta_pixmap
+from utils.hidden_errors import hidden_error
 
 
 def _find_clear_button(line_edit: QLineEdit) -> QToolButton | None:
@@ -54,7 +55,7 @@ class _ClearButtonUpdater(QObject):
             if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange):
                 QTimer.singleShot(0, lambda: (not self._cleanup_in_progress) and self.apply())
         except Exception:
-            pass
+            hidden_error()
         return False
 
     def apply(self) -> None:
@@ -100,6 +101,7 @@ class _ClearButtonUpdater(QObject):
                 }}
             """)
         except Exception:
+            hidden_error()
             return
 
     def cleanup(self) -> None:
@@ -113,12 +115,12 @@ class _ClearButtonUpdater(QObject):
         try:
             line_edit.removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         try:
             if getattr(line_edit, "_clear_button_updater", None) is self:
                 delattr(line_edit, "_clear_button_updater")
         except Exception:
-            pass
+            hidden_error()
 
 
 def set_line_edit_clear_button_icon(
@@ -146,11 +148,11 @@ def set_line_edit_clear_button_icon(
         try:
             line_edit.installEventFilter(updater)
         except Exception:
-            pass
+            hidden_error()
         try:
             line_edit.destroyed.connect(lambda *_args, u=updater: u.cleanup())
         except Exception:
-            pass
+            hidden_error()
     else:
         updater.update_params(icon_name=icon_name, color=color, size=size)
 

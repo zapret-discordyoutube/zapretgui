@@ -4,6 +4,7 @@ from __future__ import annotations
 from app_notifications import advisory_notification, notification_action
 from config.runtime_layout import APPLICATION_PATHS
 from utils.antivirus_probe import is_kaspersky_present
+from utils.hidden_errors import hidden_error
 
 
 def _resolve_kaspersky_paths() -> tuple[str, str]:
@@ -20,6 +21,7 @@ def _check_kaspersky_antivirus() -> bool:
     try:
         return bool(is_kaspersky_present())
     except Exception:
+        hidden_error()
         return False
 
 def _check_kaspersky_warning_disabled():
@@ -34,6 +36,7 @@ def _check_kaspersky_warning_disabled():
 
         return bool(get_kaspersky_warning_disabled())
     except Exception:
+        hidden_error()
         return False
 
 def _set_kaspersky_warning_disabled(disabled: bool) -> bool:
@@ -48,6 +51,7 @@ def _set_kaspersky_warning_disabled(disabled: bool) -> bool:
 
         return bool(set_kaspersky_warning_disabled(bool(disabled)))
     except Exception:
+        hidden_error()
         return False
 
 

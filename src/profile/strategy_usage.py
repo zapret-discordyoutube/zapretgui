@@ -28,6 +28,7 @@ from profile.derived_cache import (
 from profile.models import ENGINE_WINWS2, build_profile_logical_key
 from profile.strategy_shape import composite_identity, strategy_shape
 from profile.parser import parse_preset_text
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ def count_builtin_strategy_usage(preset_texts, *, engine: str, catalogs) -> Buil
         try:
             preset = parse_preset_text(text, engine=engine, source_name=source_name)
         except Exception:
+            hidden_error()
             continue
         # Один пресет — один голос за пару «сервис, стратегия».
         seen: set[tuple[str, tuple[str, str]]] = set()
@@ -197,6 +199,7 @@ def load_builtin_strategy_usage(app_paths, engine: str, catalogs, catalogs_signa
     try:
         directory = Path(app_paths.engine_paths(engine_key).builtin_presets_dir)
     except Exception:
+        hidden_error()
         return EMPTY_BUILTIN_USAGE
     cache_key = (str(directory), engine_key)
     signature = (_tree_signature(directory), catalogs_signature)

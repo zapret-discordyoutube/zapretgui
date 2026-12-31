@@ -43,6 +43,7 @@ from PyQt6.QtWidgets import QPushButton
 
 from log.log import log
 from ui.animation_policy import are_live_animations_enabled
+from utils.hidden_errors import hidden_error
 
 
 WOBBLE_DURATION_MS = 560
@@ -230,6 +231,7 @@ def _button_has_icon(button) -> bool:
     try:
         return not button.icon().isNull()
     except Exception:
+        hidden_error()
         return False
 
 
@@ -245,12 +247,13 @@ def _is_primary(button) -> bool:
         if isinstance(button, (PrimaryPushButton, PrimaryToolButton, PrimaryDropDownButtonBase, PrimarySplitDropButton)):
             return True
     except Exception:
-        pass
+        hidden_error()
     try:
         if button.objectName() == "primaryButton":
             return True
         return bool(button.isCheckable() and button.isChecked())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -260,6 +263,7 @@ def _ripple_color(button) -> QColor:
 
         dark = bool(isDarkTheme())
     except Exception:
+        hidden_error()
         dark = False
     # На акцентной кнопке фон контрастный теме, поэтому и волна наоборот.
     light_wave = dark != _is_primary(button)
@@ -273,7 +277,7 @@ def _corner_radius(button, rect: QRectF) -> float:
         if isinstance(button, PillButtonBase):
             return rect.height() / 2.0
     except Exception:
-        pass
+        hidden_error()
     return min(BUTTON_CORNER_RADIUS, rect.height() / 2.0)
 
 
@@ -326,6 +330,7 @@ class _ButtonMotionFilter(QObject):
                 if motion is not None:
                     motion.release()
         except Exception:
+            hidden_error()
             return False
         return False
 
@@ -349,7 +354,7 @@ def attach_button_motion(button) -> None:
     try:
         _ensure_paint_filter(button)
     except Exception:
-        pass
+        hidden_error()
 
 
 # ---- установка -------------------------------------------------------------
@@ -391,14 +396,14 @@ def _patch_fluent_events(base: type) -> None:
         try:
             button_motion(self).hover()
         except Exception:
-            pass
+            hidden_error()
 
     def mousePressEvent(self, e):  # noqa: N802
         try:
             if e.button() == Qt.MouseButton.LeftButton:
                 button_motion(self).press(e.position())
         except Exception:
-            pass
+            hidden_error()
         original_press(self, e)
 
     def mouseReleaseEvent(self, e):  # noqa: N802
@@ -408,7 +413,7 @@ def _patch_fluent_events(base: type) -> None:
             if motion is not None and e.button() == Qt.MouseButton.LeftButton:
                 motion.release()
         except Exception:
-            pass
+            hidden_error()
         original_release(self, e)
 
     base.enterEvent = enterEvent

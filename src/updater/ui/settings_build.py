@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ui.accessibility import enable_keyboard_click, set_control_accessibility, set_state_text
 from ui.theme import get_themed_qta_icon
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -30,6 +31,7 @@ def _label_text(label) -> str:
     try:
         value = label.text()
     except Exception:
+        hidden_error()
         value = getattr(label, "text", "")
     return " ".join(str(value or "").strip().split())
 
@@ -46,6 +48,7 @@ def set_auto_check_accessibility(
         try:
             checked = bool(widget.isChecked())
         except Exception:
+            hidden_error()
             checked = None
     if checked is None:
         name = title_value

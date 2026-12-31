@@ -69,6 +69,7 @@ from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from core.background.queued_worker_state import QueuedWorkerState
 from app.ui_texts import tr as tr_catalog
 from ui.theme import get_theme_tokens
+from utils.hidden_errors import hidden_error
 
 
 _PROFILE_SETUP_CLEANUP_RUNTIMES = (
@@ -94,7 +95,7 @@ def set_widget_text_if_changed(widget, text: str) -> bool:
         if str(widget.text()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setText(value)
     return True
 
@@ -105,7 +106,7 @@ def set_widget_checked_if_changed(widget, checked: bool) -> bool:
         if bool(widget.isChecked()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setChecked(value)
     return True
 
@@ -116,7 +117,7 @@ def set_widget_enabled_if_changed(widget, enabled: bool) -> bool:
         if bool(widget.isEnabled()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setEnabled(value)
     return True
 
@@ -127,7 +128,7 @@ def set_widget_visible_if_changed(widget, visible: bool) -> bool:
         if bool(widget.isVisible()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setVisible(value)
     return True
 
@@ -138,7 +139,7 @@ def set_widget_property_if_changed(widget, name: str, value) -> bool:
         if widget.property(key) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setProperty(key, value)
     return True
 
@@ -163,7 +164,7 @@ def set_widget_style_sheet_if_changed(widget, style: str) -> bool:
         if str(widget.styleSheet()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setStyleSheet(value)
     return True
 
@@ -174,7 +175,7 @@ def set_read_only_if_changed(widget, read_only: bool) -> bool:
         if bool(widget.isReadOnly()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setReadOnly(value)
     return True
 
@@ -185,7 +186,7 @@ def set_placeholder_text_if_changed(widget, text: str) -> bool:
         if str(widget.placeholderText()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setPlaceholderText(value)
     return True
 
@@ -196,7 +197,7 @@ def set_current_index_if_changed(widget, index: int) -> bool:
         if int(widget.currentIndex()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setCurrentIndex(value)
     return True
 
@@ -1078,6 +1079,7 @@ class ProfileSetupPageBase(BasePage):
         try:
             text = str(editor.toPlainText() or "")
         except Exception:
+            hidden_error()
             return ""
         self._raw_profile_text_cache = text
         return text
@@ -1576,6 +1578,7 @@ class ProfileSetupPageBase(BasePage):
         try:
             self._payload = replace(payload, item=updated_item)
         except Exception:
+            hidden_error()
             return False
         self._schedule_profile_setup_payload_apply(self._payload)
         return True
@@ -2189,6 +2192,7 @@ class ProfileSetupPageBase(BasePage):
         try:
             text = str(editor.toPlainText() or "")
         except Exception:
+            hidden_error()
             return snapshot
         self._list_file_text_snapshot = text
         self._list_file_text_dirty = False
@@ -2804,12 +2808,13 @@ class ProfileSetupPageBase(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         # Собираем несохранённое ДО сброса очередей: закрытие окна через
         # долю секунды после правки раньше молча теряло её.
         try:
             writes_to_save = self._save_controller_obj()._profile_writes_to_save_on_close()
         except Exception:
+            hidden_error()
             writes_to_save = []
         self._cleanup_in_progress = True
         geo_notice = self.__dict__.get("_geo_notice")
@@ -2826,13 +2831,13 @@ class ProfileSetupPageBase(BasePage):
             try:
                 timer.stop()
             except Exception:
-                pass
+                hidden_error()
         timer = self.__dict__.get("_list_file_validation_timer")
         if timer is not None:
             try:
                 timer.stop()
             except Exception:
-                pass
+                hidden_error()
         for attr in (
             "_pending_list_file_load",
             "_pending_list_file_state_apply",
@@ -2900,7 +2905,7 @@ class ProfileSetupPageBase(BasePage):
         try:
             super().cleanup()
         except Exception:
-            pass
+            hidden_error()
 
     def _apply_strategy_feedback_locally(self, strategy_id: str, state) -> bool:
         if self._payload is None or state is None:

@@ -9,6 +9,7 @@ from app_notifications import advisory_notification, notification_action
 from config.runtime_layout import APPLICATION_PATHS
 
 from platforms import current as current_platform
+from utils.hidden_errors import hidden_error
 
 
 def _application_root_path() -> str:
@@ -253,6 +254,7 @@ def check_windows_version() -> tuple[bool, str]:
             level="INFO",
         )
     except Exception:
+        hidden_error()
         return False, ""
 
     return False, ""
@@ -365,6 +367,7 @@ def _service_exists_winapi(name: str) -> bool:
         finally:
             win32service.CloseServiceHandle(scm)
     except Exception:
+        hidden_error()
         return False
 
 def _stop_and_delete_service(name: str) -> tuple[bool, str]:
@@ -411,6 +414,7 @@ def _stop_and_delete_service(name: str) -> tuple[bool, str]:
                 finally:
                     win32service.CloseServiceHandle(scm)
             except Exception:
+                hidden_error()
                 break
             __import__("time").sleep(0.5)
 

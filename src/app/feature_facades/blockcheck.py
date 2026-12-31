@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Callable
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +141,7 @@ class BlockcheckFeature:
 
             return str(self.presets_feature.get_selected_source_preset_display(get_current_launch_method(default=""))[0])
         except Exception:
+            hidden_error()
             return ""
 
     def read_strategy_preset_text(self) -> str:

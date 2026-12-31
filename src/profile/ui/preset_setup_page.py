@@ -42,6 +42,7 @@ from ui.message_box_accessibility import set_message_box_button_accessibility
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from app.performance_metrics import log_ui_timing_since
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 
 def preset_setup_title_for_payload(payload, default_title: str = "Настройка пресета") -> str:
@@ -59,7 +60,7 @@ def set_widget_text_if_changed(widget, text: str) -> bool:
         if str(widget.text()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setText(value)
     return True
 
@@ -70,7 +71,7 @@ def set_widget_enabled_if_changed(widget, enabled: bool) -> bool:
         if bool(widget.isEnabled()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setEnabled(value)
     return True
 
@@ -295,6 +296,7 @@ class PresetSetupPageBase(BasePage):
         try:
             QTimer.singleShot(0, self._show_profiles_list_after_page_switch)
         except Exception:
+            hidden_error()
             self._show_profiles_list_after_page_switch()
 
     def _show_profiles_list_after_page_switch(self) -> None:
@@ -323,7 +325,7 @@ class PresetSetupPageBase(BasePage):
         try:
             marker(stage=stage, extra=extra)
         except Exception:
-            pass
+            hidden_error()
 
     def _mark_content_paint_ready_safely(self, target, *, stage: str, extra: str = "") -> None:
         marker = getattr(self, "mark_content_ready_after_next_paint", None)
@@ -332,7 +334,7 @@ class PresetSetupPageBase(BasePage):
         try:
             marker(target, stage=stage, extra=extra)
         except Exception:
-            pass
+            hidden_error()
 
     def _profile_filter_state(self) -> ProfileListFilterState:
         """Канон фильтров; лениво создаётся для duck-typed стабов из тестов."""
@@ -539,7 +541,7 @@ class PresetSetupPageBase(BasePage):
         try:
             toolbar.refresh_for_viewport(self.viewport().width(), self.layout.contentsMargins())
         except Exception:
-            pass
+            hidden_error()
 
     def refresh_from_preset_switch(self) -> None:
         self._deferred_profile_payload_apply = None
@@ -561,7 +563,7 @@ class PresetSetupPageBase(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_store = store
         self._ui_state_unsubscribe = None
         if store is None:
@@ -751,7 +753,7 @@ class PresetSetupPageBase(BasePage):
                 search_input.setText(query)
                 return True
             except Exception:
-                pass
+                hidden_error()
         self._on_profile_search_text_changed(query)
         return True
 
@@ -1444,7 +1446,7 @@ class PresetSetupPageBase(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_unsubscribe = None
         self._ui_state_store = None
         self._profile_preset_write_state_obj().reset()
@@ -1573,6 +1575,7 @@ class PresetSetupPageBase(BasePage):
         try:
             QTimer.singleShot(0, lambda target=url: self._run_scheduled_profile_request_form_open_worker_start(target))
         except Exception:
+            hidden_error()
             self._run_scheduled_profile_request_form_open_worker_start(url)
 
     def _run_scheduled_profile_request_form_open_worker_start(self, url: str) -> None:

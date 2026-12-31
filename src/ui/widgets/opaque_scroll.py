@@ -29,6 +29,7 @@ from PyQt6 import sip
 from PyQt6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer
 from PyQt6.QtGui import QBrush, QImage, QPainter, QRegion
 from PyQt6.QtWidgets import QWidget
+from utils.hidden_errors import hidden_error
 
 
 # Сколько тишины считается концом прокрутки.
@@ -110,6 +111,7 @@ class OpaqueScroll(QObject):
         try:
             backdrop = self._measure_flat_backdrop(window, viewport)
         except Exception:
+            hidden_error()
             backdrop = None
         if backdrop is None:
             self._no_measure_until = time.monotonic() + REMEASURE_AFTER_S

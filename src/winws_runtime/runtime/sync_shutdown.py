@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,7 +23,7 @@ def _resolve_launch_method(runtime_feature) -> str:
         if method:
             return method
     except Exception:
-        pass
+        hidden_error()
 
     from settings.mode import DEFAULT_LAUNCH_METHOD
 
@@ -105,7 +106,7 @@ def shutdown_runtime_sync(
                 stop_ok = False
                 log(f"Ошибка остановки оркестратора при синхронном завершении: {e}", "DEBUG")
     except Exception:
-        pass
+        hidden_error()
 
     try:
         from platforms import current as current_platform
@@ -123,7 +124,7 @@ def shutdown_runtime_sync(
                     try:
                         engine.invalidate_runner()
                     except Exception:
-                        pass
+                        hidden_error()
     except Exception as e:
         stop_ok = False
         log(f"Ошибка доступа к runner в sync shutdown: {e}", "DEBUG")

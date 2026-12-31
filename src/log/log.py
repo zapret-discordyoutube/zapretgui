@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from config.config import MAX_LOG_FILES, MAX_DEBUG_LOG_FILES
 from log.log_kinds import WINWS_DEBUG_LOG_PATTERNS
 from config.runtime_layout import APPLICATION_PATHS
+from utils import hidden_errors
 from utils.exit_steps import register_exit_step
 
 # столько секунд после ошибки её пересказ («Не удалось запустить пресет: <та же причина>») не считается новой ошибкой
@@ -736,6 +737,9 @@ class Logger:
             self._process_stream_line(line)
 
     def log(self, message, level="INFO", component=None):
+        if sys.exc_info()[1] is not None and not self._is_trouble(str(level)):
+            # ошибка, о которой говорят вполголоса: DEBUG в обычный журнал не попадает, INFO не попадает в базу отчётов
+            hidden_errors.note(str(component or "") or _place_of_caller(), sys.exc_info()[1])
         if not self._should_emit_level(level):
             return
         place = "" if level in ("INFO", "DEBUG") else str(component or "") or _place_of_caller()
@@ -764,6 +768,10 @@ class Logger:
         if len(first) >= _ECHO_CHARS:
             self._said = [*self._said[-20:], (now, first, place)]
         return level
+
+    def tell_hidden_error(self, row: hidden_errors.HiddenError) -> None:
+        """Первый за запуск случай ошибки, которую программа обходит молча. Дальше только счёт: он уходит в базу отчётов."""
+        self._store.publish(f"[{datetime.now():%H:%M:%S}] [INFO] · обойдённая ошибка, {row.place}: {row.kind}: {row.text}\n")
 
     @staticmethod
     def _is_trouble(level: str) -> bool:
@@ -915,6 +923,8 @@ def is_verbose_logging_enabled() -> bool:
 
 
 _install_standard_logging_bridge()
+if hasattr(global_logger, "tell_hidden_error"):
+    hidden_errors.listen(global_logger.tell_hidden_error)
 register_exit_step("закрытие журнала программы", global_logger.shutdown)
 
 

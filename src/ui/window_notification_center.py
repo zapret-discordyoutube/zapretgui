@@ -14,6 +14,7 @@ from core.background.latest_value_worker_state import LatestValueWorkerState
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from core.background.queued_worker_state import QueuedWorkerState
 from ui.window_notification_actions import WindowNotificationActionHandler, WindowNotificationRuntimeActions
+from utils.hidden_errors import hidden_error
 
 
 GLOBAL_ERROR_DEDUPE_WINDOW_MS = 15000
@@ -153,6 +154,7 @@ class WindowNotificationCenter(QObject):
         except Exception:
             # Не удалось узнать поток — считаем его чужим: потерять уведомление
             # лучше, чем создать плашку не в том потоке.
+            hidden_error()
             return False
 
     def notify_threadsafe(self, payload: dict | None) -> None:
@@ -800,7 +802,7 @@ class WindowNotificationCenter(QObject):
             if bar is not None:
                 bar.close()
         except Exception:
-            pass
+            hidden_error()
 
     def notify(self, payload: dict | None) -> None:
         """Показывает уведомление. Вызывать можно из любого потока.
@@ -834,7 +836,7 @@ class WindowNotificationCenter(QObject):
                 "⏱ STARTUP",
             )
         except Exception:
-            pass
+            hidden_error()
 
         if self._should_skip_duplicate(normalized):
             try:
@@ -843,7 +845,7 @@ class WindowNotificationCenter(QObject):
                     "⏱ STARTUP",
                 )
             except Exception:
-                pass
+                hidden_error()
             return
 
         if self._show_tray_notification_if_needed(normalized):
@@ -853,7 +855,7 @@ class WindowNotificationCenter(QObject):
                     "⏱ STARTUP",
                 )
             except Exception:
-                pass
+                hidden_error()
             return
 
         if self._should_enqueue_for_startup(normalized):
@@ -866,7 +868,7 @@ class WindowNotificationCenter(QObject):
                     "⏱ STARTUP",
                 )
             except Exception:
-                pass
+                hidden_error()
             self.schedule_startup_notification_queue()
             return
 
@@ -883,6 +885,7 @@ class WindowNotificationCenter(QObject):
         try:
             return bool(self._is_window_visible())
         except Exception:
+            hidden_error()
             return False
 
     def schedule_startup_notification_queue(self, delay_ms: int = 0) -> None:
@@ -915,7 +918,7 @@ class WindowNotificationCenter(QObject):
                 "⏱ STARTUP",
             )
         except Exception:
-            pass
+            hidden_error()
         self._present_notification(payload)
 
         if self._startup_notification_queue:
@@ -925,6 +928,7 @@ class WindowNotificationCenter(QObject):
         try:
             return not self._is_window_visible()
         except Exception:
+            hidden_error()
             return False
 
     def _enqueue(self, payload: dict) -> None:
@@ -966,7 +970,7 @@ class WindowNotificationCenter(QObject):
                 "⏱ STARTUP",
             )
         except Exception:
-            pass
+            hidden_error()
 
         self._show_infobar_notification(payload)
 
@@ -1082,13 +1086,14 @@ class WindowNotificationCenter(QObject):
             if not self._is_window_visible():
                 return False
         except Exception:
+            hidden_error()
             return False
 
         try:
             if self._is_window_minimized():
                 return False
         except Exception:
-            pass
+            hidden_error()
 
         return True
 

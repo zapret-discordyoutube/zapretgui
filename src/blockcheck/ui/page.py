@@ -74,6 +74,7 @@ from ui.widgets.title_help_link import add_title_help_link
 from config.urls import BLOCKCHECK_INFO_URL
 from ui.fluent_widgets import SettingsCard, InfoBarHelper, set_tooltip
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,7 @@ def update_blockcheck_tabs_accessibility(pivot, *, current: object | None = None
         try:
             key = str(pivot.currentRouteKey() or "").strip()
         except Exception:
+            hidden_error()
             key = ""
     selected = labels.get(key, key or "BlockCheck")
     state = f"Раздел BlockCheck, выбрано: {selected}"
@@ -260,7 +262,7 @@ class BlockcheckPage(BasePage):
         try:
             self.set_ui_language(self._ui_language)
         except Exception:
-            pass
+            hidden_error()
 
     def create_initial_state_worker(self, request_id: int):
         return self._blockcheck.create_page_initial_state_worker(request_id, parent=self)
@@ -704,7 +706,7 @@ class BlockcheckPage(BasePage):
             try:
                 self._strategy_tab_page.set_ui_language(self._ui_language)
             except Exception:
-                pass
+                hidden_error()
         except Exception as e:
             logger.warning("Failed to create embedded strategy tab: %s", e)
         finally:
@@ -733,7 +735,7 @@ class BlockcheckPage(BasePage):
             try:
                 self._domain_lookup_tab_page.set_ui_language(self._ui_language)
             except Exception:
-                pass
+                hidden_error()
         except Exception as e:
             logger.warning("Failed to create domain lookup tab: %s", e)
         finally:
@@ -763,7 +765,7 @@ class BlockcheckPage(BasePage):
             try:
                 self._dns_servers_tab_page.set_ui_language(self._ui_language)
             except Exception:
-                pass
+                hidden_error()
         except Exception as e:
             logger.warning("Failed to create DNS servers tab: %s", e)
         finally:
@@ -793,7 +795,7 @@ class BlockcheckPage(BasePage):
             try:
                 self._dns_spoofing_tab_page.set_ui_language(self._ui_language)
             except Exception:
-                pass
+                hidden_error()
         except Exception as e:
             logger.warning("Failed to create DNS spoofing tab: %s", e)
         finally:
@@ -878,7 +880,7 @@ class BlockcheckPage(BasePage):
             try:
                 self._tabs_pivot.setCurrentItem(tab_key)
             except Exception:
-                pass
+                hidden_error()
             self._update_tabs_accessibility(tab_key)
 
         if tab_key == self.TAB_STRATEGY_SCAN:
@@ -1470,7 +1472,7 @@ class BlockcheckPage(BasePage):
         try:
             self.verticalScrollBar().setValue(0)
         except Exception:
-            pass
+            hidden_error()
 
     def _open_report(self) -> None:
         self._open_log_report(self.live_report())
@@ -1914,7 +1916,7 @@ class BlockcheckPage(BasePage):
                 feedback.info_text,
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _on_support_prepare_failed(self, request_id: int, error: str) -> None:
         if not self._support_prepare_runtime.is_current(
@@ -1933,7 +1935,7 @@ class BlockcheckPage(BasePage):
                 f"Не удалось подготовить обращение:\n{error}",
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _on_support_prepare_runtime_finished(self, _worker) -> None:
         if not self._is_current_worker_finish(self.__dict__.get("_support_prepare_runtime"), _worker):
@@ -2083,7 +2085,7 @@ class BlockcheckPage(BasePage):
                         duration=10000,
                     )
                 except Exception:
-                    pass
+                    hidden_error()
                 self._domain_input.clear()
                 return
             normalized = str(result or "").strip()
@@ -2097,7 +2099,7 @@ class BlockcheckPage(BasePage):
                         text,
                     )
                 except Exception:
-                    pass
+                    hidden_error()
             self._domain_input.clear()
             return
         if action == "remove":
@@ -2329,7 +2331,7 @@ class BlockcheckPage(BasePage):
                 try:
                     cleanup_handler()
                 except Exception:
-                    pass
+                    hidden_error()
 
     # ------------------------------------------------------------------
     # Language
@@ -2387,4 +2389,4 @@ class BlockcheckPage(BasePage):
             if self._dns_spoofing_tab_page is not None:
                 self._dns_spoofing_tab_page.set_ui_language(language)
         except Exception:
-            pass
+            hidden_error()

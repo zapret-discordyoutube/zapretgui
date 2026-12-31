@@ -19,6 +19,7 @@ import sys
 from ctypes import wintypes
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 WM_POWERBROADCAST = 0x0218
@@ -77,6 +78,7 @@ def native_message_id(message, *, platform: str | None = None) -> int | None:
     try:
         return int(wintypes.MSG.from_address(int(message)).message)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -102,6 +104,7 @@ def _read_display_state(lparam: int) -> int | None:
     try:
         setting = _POWERBROADCAST_SETTING.from_address(int(lparam))
     except Exception:
+        hidden_error()
         return None
     if bytes(setting.PowerSetting) != bytes(_GUID_CONSOLE_DISPLAY_STATE):
         return None
@@ -121,6 +124,7 @@ def handle_native_screen_presence(message, *, clock=None) -> None:
         wparam = int(msg.wParam)
         lparam = int(msg.lParam)
     except Exception:
+        hidden_error()
         return
 
     change = None

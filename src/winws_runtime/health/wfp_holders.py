@@ -14,6 +14,7 @@ import re
 import sys
 import tempfile
 from collections import Counter
+from utils.hidden_errors import hidden_error
 
 _NAME = re.compile(r"<name>(WinDivert[^<]*)</name>")
 _KINDS = (("Filter", "фильтров"), ("Callout", "обработчиков"), ("SubLayer", "подслоёв"))
@@ -77,6 +78,7 @@ def _process_name(pid: int) -> str:
     except psutil.NoSuchProcess:
         return "процесса уже нет"
     except Exception:
+        hidden_error()
         return "имя неизвестно"
 
 

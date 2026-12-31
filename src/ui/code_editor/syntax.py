@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from PyQt6.QtCore import QRegularExpression
 from PyQt6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
+from utils.hidden_errors import hidden_error
 
 # Насыщенность роли: (источник цвета, альфа, жирный, курсив).
 # «accent» — акцент темы, «text» — штатный цвет текста редактора.
@@ -73,7 +74,7 @@ class BaseSyntaxHighlighter(QSyntaxHighlighter):
         try:
             self.rehighlight()
         except Exception:
-            pass
+            hidden_error()
         return True
 
     def _rebuild_formats(self) -> None:

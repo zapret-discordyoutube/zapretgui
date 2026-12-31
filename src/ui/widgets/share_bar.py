@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import QSizePolicy, QWidget
 
 from ui.animation_policy import are_live_animations_enabled
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 REVEAL_MS = 760
 
@@ -31,6 +32,7 @@ def _is_light() -> bool:
 
         return bool(get_theme_tokens().is_light)
     except Exception:
+        hidden_error()
         return False
 
 

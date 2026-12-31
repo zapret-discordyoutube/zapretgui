@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from dns.state import CustomServerResult, DnsCommandResult, DnsState
+from utils.hidden_errors import hidden_error
 
 
 def migrate_outdated_dns_addresses():
@@ -143,6 +144,7 @@ def save_dns_check_results(*, file_path: str, plain_text: str):
             try:
                 os.startfile(folder)  # type: ignore[attr-defined]
             except Exception:
+                hidden_error()
                 folder = None
 
         return DNSSaveResultPlan(
@@ -279,6 +281,7 @@ def save_custom_server(server: dict, *, cancel=None) -> CustomServerResult:
         try:
             ipv6 = bool(system_dns.internet_route().has_ipv6)
         except Exception:
+            hidden_error()
             ipv6 = False
         found = find_doh_addresses(template, ipv6=ipv6, doh_supported=system_dns.is_doh_supported(), cancel=cancel)
         if not found.found:
@@ -334,7 +337,7 @@ def build_domain_lookup_servers():
             found = find_provider_by_address(address)
             servers.append(DnsServer(label=str(found[1]) if found else "", address=address, kind=SERVER_SYSTEM))
     except Exception:
-        pass
+        hidden_error()
     servers.extend(
         DnsServer(label=f"{resolver.label} (шифрованный)", address=resolver.address, kind=SERVER_DOH)
         for resolver in REFERENCE_RESOLVERS
@@ -410,6 +413,7 @@ def _save_past_check(prefix: str, document: dict) -> str:
                 pass
         return path
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -510,7 +514,7 @@ def _remember_check(key: str, entry: dict | None) -> None:
 
         add_tab_history_run(key, entry)
     except Exception:
-        pass
+        hidden_error()
 
 
 def build_server_check_targets():
@@ -525,6 +529,7 @@ def build_server_check_targets():
 
         ipv6 = bool(internet_route().has_ipv6)
     except Exception:
+        hidden_error()
         ipv6 = False
     return build_targets(build_dns_providers_with_custom(network_providers(), custom_servers), ipv6=ipv6)
 
@@ -558,6 +563,7 @@ def _running_bypass() -> tuple[str, ...]:
 
         names = [str(name or "").lower() for _pid, name in current_platform().processes.list_processes()]
     except Exception:
+        hidden_error()
         return ()
     zapret = ("Zapret",) if any(name in ALL_WINWS_EXE_NAME_SET for name in names) else ()
     return zapret + bypass_tools_among(names)

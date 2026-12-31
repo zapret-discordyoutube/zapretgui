@@ -34,6 +34,7 @@ from platforms.windows.process_probe import (
 )
 
 from . import winapi
+from utils.hidden_errors import hidden_error
 
 # Код завершения при жёсткой остановке (запасной путь). У TerminateProcess
 # по умолчанию код 1 — такой же, как у молчаливого падения winws, из-за чего
@@ -79,7 +80,7 @@ def normalize_image_path(path: str) -> str:
     try:
         text = os.path.abspath(text)
     except Exception:
-        pass
+        hidden_error()
     return os.path.normcase(text)
 
 
@@ -95,9 +96,11 @@ def wait_process_exit(process, timeout: float) -> bool:
     except subprocess.TimeoutExpired:
         return False
     except Exception:
+        hidden_error()
         try:
             return process.poll() is not None
         except Exception:
+            hidden_error()
             return False
 
 
@@ -229,7 +232,7 @@ class AdoptedProcess:
         try:
             self.close()
         except Exception:
-            pass
+            hidden_error()
 
 
 def adopt_engine_process(pid: int, expected_exe_path: str) -> AdoptedProcess | None:
@@ -269,7 +272,7 @@ def stop_process(process, *, timeout: float = 5.0) -> bool:
         if process.poll() is not None:
             return True
     except Exception:
-        pass
+        hidden_error()
 
     remaining = float(timeout)
     pid = getattr(process, "pid", None)

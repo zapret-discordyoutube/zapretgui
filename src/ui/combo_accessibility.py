@@ -7,6 +7,7 @@ from PyQt6.QtGui import QAction
 from qfluentwidgets import MenuAnimationType
 
 from ui.accessibility import set_accessible_description, set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 def _clean_text(text: object) -> str:
@@ -17,6 +18,7 @@ def _combo_accessible_name(combo) -> str:
     try:
         return _clean_text(combo.accessibleName())
     except Exception:
+        hidden_error()
         return _clean_text(getattr(combo, "accessible_name", ""))
 
 
@@ -24,6 +26,7 @@ def _combo_accessible_description(combo) -> str:
     try:
         return _clean_text(combo.accessibleDescription())
     except Exception:
+        hidden_error()
         return _clean_text(getattr(combo, "accessible_description", ""))
 
 
@@ -41,9 +44,11 @@ def _combo_count(combo) -> int:
     try:
         return int(combo.count())
     except Exception:
+        hidden_error()
         try:
             return len(getattr(combo, "items", []) or [])
         except Exception:
+            hidden_error()
             return 0
 
 
@@ -51,9 +56,11 @@ def _combo_item_text(combo, index: int) -> str:
     try:
         return _clean_text(combo.itemText(index))
     except Exception:
+        hidden_error()
         try:
             return _clean_text((getattr(combo, "items", []) or [])[index].text)
         except Exception:
+            hidden_error()
             return ""
 
 
@@ -68,7 +75,7 @@ def set_combo_item_accessible_text(combo, index: int, text: object) -> None:
         if 0 <= int(index) < len(items):
             setattr(items[int(index)], "accessibleText", value)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _sync_combo_items_accessibility(combo) -> None:
@@ -84,6 +91,7 @@ def _sync_combo_items_accessibility(combo) -> None:
     try:
         current_index = int(combo.currentIndex())
     except Exception:
+        hidden_error()
         current_index = -1
     current_label = ""
     for index in range(_combo_count(combo)):
@@ -92,6 +100,7 @@ def _sync_combo_items_accessibility(combo) -> None:
             try:
                 label = _clean_text(clean_label(label))
             except Exception:
+                hidden_error()
                 label = _clean_text(label)
         if not label:
             continue
@@ -108,7 +117,7 @@ def _sync_combo_items_accessibility(combo) -> None:
         try:
             setattr(combo, "_accessible_combo_widget_text", combo_text)
         except Exception:
-            pass
+            hidden_error()
     else:
         set_accessible_description(combo, _combo_description(combo))
 
@@ -120,7 +129,7 @@ def _ensure_combo_items_accessibility_signal(combo) -> None:
         combo.currentIndexChanged.connect(lambda _index=None: _sync_combo_items_accessibility(combo))
         setattr(combo, "_accessible_combo_items_signal_connected", True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def install_accessible_combo_menu(combo) -> None:
@@ -176,7 +185,7 @@ def install_accessible_combo_menu(combo) -> None:
         combo._showComboMenu = MethodType(_show_combo_menu, combo)
         setattr(combo, "_accessible_combo_menu_installed", True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_combo_items_accessibility(
@@ -202,7 +211,7 @@ def set_combo_items_accessibility(
             },
         )
     except Exception:
-        pass
+        hidden_error()
     _ensure_combo_items_accessibility_signal(combo)
     _sync_combo_items_accessibility(combo)
 

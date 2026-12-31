@@ -5,6 +5,7 @@ from collections import Counter
 from PyQt6.QtCore import QEvent, QObject, QTimer
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 class QtEventDiagnosticFilter(QObject):
@@ -50,11 +51,12 @@ class QtEventDiagnosticFilter(QObject):
                 try:
                     object_name = str(obj.objectName() or "")
                 except Exception:
+                    hidden_error()
                     object_name = ""
                 label = f"{cls_name}:{object_name}" if object_name else cls_name
                 self._events[(event_name, label)] += 1
         except Exception:
-            pass
+            hidden_error()
         return False
 
     def _flush(self) -> None:
@@ -83,16 +85,16 @@ class QtEventDiagnosticFilter(QObject):
         try:
             self._timer.stop()
         except Exception:
-            pass
+            hidden_error()
         try:
             self._app.removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         try:
             if getattr(self._app, "_zapret_qt_event_diagnostic", None) is self:
                 setattr(self._app, "_zapret_qt_event_diagnostic", None)
         except Exception:
-            pass
+            hidden_error()
 
 
 def install_qt_event_diagnostic(

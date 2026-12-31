@@ -3,6 +3,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QEvent, QObject, Qt
 
 from ui.accessibility import set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 _FILTER_ATTR = "_zapretgui_segmented_keyboard_filter"
@@ -22,6 +23,7 @@ def _segmented_description(widget) -> str:
     try:
         current = _clean_text(widget.accessibleDescription())
     except Exception:
+        hidden_error()
         current = ""
     if not current:
         return keyboard_hint
@@ -36,6 +38,7 @@ def _segmented_current_key(widget) -> str:
         try:
             key = _clean_text(current_route_key())
         except Exception:
+            hidden_error()
             key = ""
         if key:
             return key
@@ -45,6 +48,7 @@ def _segmented_current_key(widget) -> str:
     try:
         return str(widget.currentItem() or "").strip()
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -52,6 +56,7 @@ def _segmented_items(widget) -> dict[str, object]:
     try:
         return {str(key): item for key, item in dict(getattr(widget, "items", {}) or {}).items()}
     except Exception:
+        hidden_error()
         return {}
 
 
@@ -59,7 +64,7 @@ def _set_strong_focus(widget) -> None:
     try:
         widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _click_segmented_item(widget, key: str, items: dict[str, object]) -> bool:
@@ -75,6 +80,7 @@ def _click_segmented_item(widget, key: str, items: dict[str, object]) -> bool:
             set_current(str(key))
             return True
         except Exception:
+            hidden_error()
             return False
     return False
 
@@ -85,10 +91,11 @@ def _set_segmented_focus(item: object) -> None:
         try:
             set_focus(Qt.FocusReason.OtherFocusReason)
         except Exception:
+            hidden_error()
             try:
                 set_focus()
             except Exception:
-                pass
+                hidden_error()
 
 
 def _set_segmented_item_tab_focus(items: dict[str, object], *, enabled: bool) -> None:
@@ -96,7 +103,7 @@ def _set_segmented_item_tab_focus(items: dict[str, object], *, enabled: bool) ->
         try:
             item.setFocusPolicy(Qt.FocusPolicy.StrongFocus if enabled else Qt.FocusPolicy.NoFocus)
         except Exception:
-            pass
+            hidden_error()
 
 
 def _refresh_segmented_items_accessibility(
@@ -115,6 +122,7 @@ def _refresh_segmented_items_accessibility(
         try:
             label = _clean_text(accessible_labels.get(str(key), item.text()))
         except Exception:
+            hidden_error()
             label = ""
         if not label:
             continue
@@ -215,13 +223,13 @@ def _ensure_segmented_keyboard_access(widget, items: dict[str, object], *, item_
         try:
             widget.installEventFilter(keyboard_filter)
         except Exception:
-            pass
+            hidden_error()
     _set_segmented_item_tab_focus(items, enabled=item_tab_focus)
     for item in items.values():
         try:
             item.installEventFilter(keyboard_filter)
         except Exception:
-            pass
+            hidden_error()
 
 
 def set_segmented_items_accessibility(

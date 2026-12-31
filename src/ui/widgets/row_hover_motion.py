@@ -26,6 +26,7 @@ from PyQt6.QtGui import QCursor
 from ui.ui_activity import LiveTimer
 
 from ui.animation_policy import are_live_animations_enabled
+from utils.hidden_errors import hidden_error
 
 
 # За это время уровень проходит ~63% оставшегося пути; весь переход занимает
@@ -94,6 +95,7 @@ class RowHoverMotion(QObject):
                 if not self._row_filter(index):
                     return -1
             except Exception:
+                hidden_error()
                 return -1
         return index.row()
 
@@ -212,6 +214,7 @@ def row_hover_motion(view) -> RowHoverMotion | None:
     try:
         return view.__dict__.get(_MOTION_ATTR)
     except Exception:
+        hidden_error()
         return None
 
 

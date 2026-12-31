@@ -13,6 +13,7 @@ from platforms import MessageKind, current as current_platform
 
 from utils.exit_steps import register_exit_step
 from utils.subproc import run_hidden
+from utils.hidden_errors import hidden_error
 
 
 def handle_update_mode(argv: list[str] | None = None) -> None:
@@ -54,6 +55,7 @@ def _update_is_being_installed() -> bool:
 
         record = installation_in_progress()
     except Exception:
+        hidden_error()
         return False
     if record is None:
         return False

@@ -6,6 +6,8 @@ never left with a hidden window and no icon to click.
 
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 
 class NoTrayManager:
     def __init__(self, *, window_port=None, icon_path: str = "", app_version: str = "", tray_feature=None) -> None:
@@ -44,7 +46,7 @@ class NoTrayManager:
             try:
                 port.show()
             except Exception:
-                pass
+                hidden_error()
 
     def toggle_window_visibility(self) -> None:
         self.show_window()

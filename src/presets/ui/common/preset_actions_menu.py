@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QWidget
 from qfluentwidgets import RoundMenu
 
 from ui.popup_menu import exec_popup_menu
+from utils.hidden_errors import hidden_error
 
 
 def show_preset_actions_menu(
@@ -123,6 +124,7 @@ def _set_menu_item_accessibility(menu, *, text: str, disabled: bool) -> None:
     try:
         item = menu_view.item(menu_view.count() - 1)
     except Exception:
+        hidden_error()
         item = None
     if item is None:
         return

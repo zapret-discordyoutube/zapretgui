@@ -10,6 +10,7 @@ from utils.net_failure import FAILURE_RESET, FAILURE_TIMEOUT, FAILURE_UNREACHABL
 from blockcheck.models import SingleTestResult, TestStatus, TestType
 from utils.net_resolve import DEFAULT_DNS_TIMEOUT, resolve_addrinfo
 from utils.socket_cancel import SocketCancel
+from utils.hidden_errors import hidden_error
 
 
 def build_stun_request() -> bytes:
@@ -286,7 +287,7 @@ def test_stun(
                     try:
                         sock.close()
                     except Exception:
-                        pass
+                        hidden_error()
 
         if stop_scan or token.cancelled:
             break

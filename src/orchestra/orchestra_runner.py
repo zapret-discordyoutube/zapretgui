@@ -44,6 +44,7 @@ from orchestra.defaults import TORRENT_APPS
 from orchestra.disk_use import DiskUse
 from orchestra.ignored_targets import get_orchestra_ignored_exact_domains
 from orchestra.native_events import EventTail, format_event
+from utils.hidden_errors import hidden_error
 
 
 class _RestartBatch:
@@ -464,6 +465,7 @@ class OrchestraRunner:
         try:
             diagnosis = _driver_diagnosis(exit_code, self._recent_output_lines)
         except Exception:
+            hidden_error()
             diagnosis = None
         if diagnosis is not None:
             return f"{diagnosis.cause.rstrip('.')}. Что сделать: {diagnosis.solution.rstrip('.')}"
@@ -761,7 +763,7 @@ class OrchestraRunner:
                 os.remove(log_info['path'])
                 deleted += 1
             except Exception:
-                pass
+                hidden_error()
 
         if deleted:
             log(f"Удалено {deleted} лог-файлов оркестратора", "INFO")
@@ -1259,7 +1261,7 @@ class OrchestraRunner:
 
             facts.append(f"Zapret {APP_VERSION}")
         except Exception:
-            pass
+            hidden_error()
         facts.append(f"{platform.system()} {platform.release()} ({platform.version()[:24]})")
         # отчёт 6d0317 (30.12.2026): движок упал на команде, которая упасть не может — так ведёт себя сбоящий процессор, а какой он, в
         # журнале не было
@@ -1272,6 +1274,7 @@ class OrchestraRunner:
             with open(engine_hints_path(self.data_path), encoding="utf-8", errors="replace") as f:
                 facts.append(f"подсказок других людей: {sum(1 for line in f if line.strip())}")
         except Exception:
+            hidden_error()
             facts.append("подсказок других людей: нет")
         try:
             from orchestra.address_redirect import active as redirects
@@ -1279,7 +1282,7 @@ class OrchestraRunner:
 
             facts.append(f"закрытых адресов: {len(closed(self._closed_ips_path()))}, подмен адресов: {len(redirects(self._redirects_path()))}")
         except Exception:
-            pass
+            hidden_error()
         return "Запуск: " + " · ".join(facts)
 
     def _report_hosts_sinks(self) -> None:
@@ -1335,7 +1338,7 @@ class OrchestraRunner:
         try:
             process.wait(timeout=2)
         except Exception:
-            pass
+            hidden_error()
         code = process.poll()
         from utils.session_end import TERMINATED_BY_SYSTEM, is_ending
 
@@ -1936,6 +1939,7 @@ class OrchestraRunner:
             if host and any(str(domain).strip().casefold() == host.casefold() for domain, _ip in rows):
                 return
         except Exception:
+            hidden_error()
             return
         # сеть российского сервиса провайдер не закрывает: молчание там — не повод для запасного адреса (iv.okcdn.ru
         # получил его на ПК владельца 2026-12-19)
@@ -1943,7 +1947,7 @@ class OrchestraRunner:
             if self._home_networks()(bad):
                 return
         except Exception:
-            pass
+            hidden_error()
         now = time.monotonic()
         seen = getattr(self, "_fallback_tried", None)
         if seen is None:

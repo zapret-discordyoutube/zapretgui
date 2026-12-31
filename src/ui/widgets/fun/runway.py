@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import QApplication, QSizePolicy, QWidget
 from ui.accessibility import set_state_text
 from ui.animation_policy import are_live_animations_enabled
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 RUNWAY_TRACK_HEIGHT = 10
 RUNWAY_LOGO_SIZE = 34
@@ -270,6 +271,7 @@ class UpdateRunway(QWidget):
             track = QColor(0, 0, 0, 34) if tokens.is_light else QColor(255, 255, 255, 30)
             self._track = track
         except Exception:
+            hidden_error()
             self._accent = QColor("#60cdff")
         self.update()
 

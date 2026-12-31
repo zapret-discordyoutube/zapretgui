@@ -4,6 +4,7 @@ import ntpath
 from typing import Callable
 
 from platforms.base import GuiAutostartResult
+from utils.hidden_errors import hidden_error
 
 
 def _same_windows_path(left: str, right: str) -> bool:
@@ -59,6 +60,7 @@ class WindowsGuiAutostart:
             _status("Создание задачи автозапуска в Планировщике Windows...")
             ok = bool(create_or_update_autostart_task(executable))
         except Exception:
+            hidden_error()
             ok = False
         if ok:
             _status("Автозапуск программы включён")

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Занят ли человек делом, которое обновление оборвало бы.
 
 Обновление закрывает программу и на несколько секунд останавливает Zapret.
@@ -42,6 +44,7 @@ def game_protection_active() -> bool:
     try:
         return bool(refusing_protection())
     except Exception:
+        hidden_error()
         return False
 
 

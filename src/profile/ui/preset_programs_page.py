@@ -35,6 +35,7 @@ from settings.mode import ZAPRET2_MODE
 from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibility, set_state_text
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
+from utils.hidden_errors import hidden_error
 
 
 _MODES: tuple[tuple[str, str, str], ...] = (
@@ -291,7 +292,7 @@ class PresetProgramsPageBase(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_store = store
         self._ui_state_unsubscribe = None
         if store is None:
@@ -345,7 +346,7 @@ class PresetProgramsPageBase(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_unsubscribe = None
         for runtime, prefix in ((self._load_runtime, "Program rule load worker"), (self._save_runtime, "Program rule save worker")):
             runtime.stop(blocking=False, warning_prefix=prefix)
@@ -353,7 +354,7 @@ class PresetProgramsPageBase(BasePage):
         try:
             super().cleanup()
         except Exception:
-            pass
+            hidden_error()
 
 
 class Zapret2PresetProgramsPage(PresetProgramsPageBase):

@@ -19,6 +19,7 @@ import threading
 from dataclasses import dataclass
 
 from utils.net_failure import FAILURE_REFUSED, FAILURE_TIMEOUT
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "KIND_CANCELLED",
@@ -105,7 +106,7 @@ def client_context() -> ssl.SSLContext:
 
                 context.load_verify_locations(certifi.where())
             except Exception:
-                pass
+                hidden_error()
             try:
                 context.set_alpn_protocols(["http/1.1"])
             except (NotImplementedError, ssl.SSLError):

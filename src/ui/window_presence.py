@@ -62,6 +62,7 @@ from ui.gui_thread_priority import set_gui_gil_priority
 from platforms import Cap, current as current_platform
 from platforms.base import PrefetchResult, WorkingSetHold, WorkingSetSnapshot
 from platforms.hold_policy import hold_size_for
+from utils.hidden_errors import hidden_error
 
 
 # Сколько окно должно пробыть в фоне, прежде чем запомнить страницы: короткое
@@ -133,7 +134,7 @@ def _worker_loop() -> None:
         try:
             job()
         except Exception:
-            pass
+            hidden_error()
 
 
 def _run_in_thread(target: Callable[[], None]) -> None:
@@ -278,6 +279,7 @@ class WindowPresence(QObject):
             try:
                 self._held = self._hold()
             except Exception:
+                hidden_error()
                 self._held = None
         self._start_worker(lambda: self._store_snapshot(from_view=True))
         self._intent_timer.start()
@@ -292,6 +294,7 @@ class WindowPresence(QObject):
         try:
             current = current_working_set_bytes() or 0
         except Exception:
+            hidden_error()
             current = 0
         self._hot_bytes = max(self._hot_bytes, int(current))
 
@@ -300,6 +303,7 @@ class WindowPresence(QObject):
         try:
             current = current_working_set_bytes() or 0
         except Exception:
+            hidden_error()
             current = 0
         size = hold_size_for(max(int(current), self._hot_bytes), available_physical_bytes())
         return None if size is None else hold_working_set(size)
@@ -337,6 +341,7 @@ class WindowPresence(QObject):
         try:
             current = int(current_working_set_bytes() or 0)
         except Exception:
+            hidden_error()
             return
         held = self._held
         if held is not None and held.ok and current < held.bytes + HOLD_GROWTH_BYTES:
@@ -351,6 +356,7 @@ class WindowPresence(QObject):
             try:
                 self._held = self._hold()
             except Exception:
+                hidden_error()
                 self._held = None
 
     def _release_if_shown(self) -> None:
@@ -360,7 +366,7 @@ class WindowPresence(QObject):
             try:
                 self._release_hold()
             except Exception:
-                pass
+                hidden_error()
 
     def _store_snapshot(self, from_view: bool = False) -> None:
         """Запоминает страницы, нужные программе.
@@ -371,6 +377,7 @@ class WindowPresence(QObject):
         try:
             snapshot = self._take_snapshot()
         except Exception:
+            hidden_error()
             snapshot = None
         if snapshot is None:
             return
@@ -404,6 +411,7 @@ class WindowPresence(QObject):
         try:
             self._last_prefetch = self._prefetch(snapshot)
         except Exception:
+            hidden_error()
             self._last_prefetch = None
 
     def _report_return(self) -> None:
@@ -431,7 +439,7 @@ class WindowPresence(QObject):
         try:
             self._apply_priority(shown)
         except Exception:
-            pass
+            hidden_error()
 
 
 def install_window_presence(window) -> WindowPresence | None:

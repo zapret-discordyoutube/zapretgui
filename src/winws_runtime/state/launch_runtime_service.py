@@ -7,6 +7,7 @@ from typing import Any, Mapping
 from app.state_store import AppUiState, MainWindowStateStore
 from settings.mode import ALL_WINWS_EXE_NAMES, normalize_launch_method
 from winws_runtime.runtime.process_probe import is_winws_process_pid_alive, query_process_start_time
+from utils.hidden_errors import hidden_error
 
 _UNSET = object()
 
@@ -149,6 +150,7 @@ class LaunchRuntimeService:
                 pid=self._tracking_state.pid,
             )
         except Exception:
+            hidden_error()
             return LaunchRuntimeSnapshot()
 
     def current_phase(self) -> str:
@@ -370,6 +372,7 @@ class LaunchRuntimeService:
         try:
             return str(diagnoser() or "").strip()
         except Exception:
+            hidden_error()
             return ""
 
     def _apply(self, **changes) -> bool:
@@ -421,6 +424,7 @@ class LaunchRuntimeService:
         try:
             iterable = dict(details).items()
         except Exception:
+            hidden_error()
             return out
         for key, value in iterable:
             name = str(key or "").strip().lower()

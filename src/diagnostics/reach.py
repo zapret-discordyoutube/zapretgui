@@ -26,6 +26,7 @@ from diagnostics.run_context import Probe, Run
 from diagnostics.tls_probe import CONNECT_TIMEOUT, KIND_CANCELLED, KIND_CERT, KIND_CONNECT, ProbeResult
 from utils.dns_wire import TYPE_AAAA
 from platforms.netprobe_types import ERROR_CANCELLED
+from utils.hidden_errors import hidden_error
 
 __all__ = ["check_reach", "same_network"]
 
@@ -47,6 +48,7 @@ def _answers_ping(run: Run, ip: str) -> bool | None:
                 ip, count=PING_COUNT, timeout_ms=PING_TIMEOUT_MS, resolved_ip=ip, cancelled=run.dns_cancelled
             )
     except Exception:
+        hidden_error()
         return None
     if result.error_code in ("UNSUPPORTED", ERROR_CANCELLED):
         return None

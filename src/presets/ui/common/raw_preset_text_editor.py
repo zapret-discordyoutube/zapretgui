@@ -12,6 +12,7 @@ from ui.code_editor.find_bar import FindReplaceBar
 from ui.code_editor.find_controller import FindController
 from ui.code_editor.syntax import PresetSyntaxHighlighter
 from ui.fluent_widgets import set_tooltip
+from utils.hidden_errors import hidden_error
 
 
 def map_line_after_rewrite(old_text: str, new_text: str, line: int) -> int:
@@ -95,7 +96,7 @@ class RawPresetTextEditor(QObject):
         try:
             self.editor.viewport().installEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
 
         self.find_controller = FindController(self.editor, self.find_bar, parent=self)
         # Как и в остальных редакторах программы, строка поиска не занимает
@@ -126,7 +127,7 @@ class RawPresetTextEditor(QObject):
         try:
             app.removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
 
     def request_save(self, *, publish_content_changed: bool = False) -> bool:
         return bool(self._request_save(publish_content_changed=bool(publish_content_changed)))
@@ -168,7 +169,7 @@ class RawPresetTextEditor(QObject):
             if self.save_timer.isActive() or self.commit_timer.isActive():
                 return False
         except Exception:
-            pass
+            hidden_error()
 
         cursor = self.editor.textCursor()
         line = cursor.blockNumber()
@@ -211,7 +212,7 @@ class RawPresetTextEditor(QObject):
             if self.save_timer.isActive() or self.commit_timer.isActive():
                 return True
         except Exception:
-            pass
+            hidden_error()
         return False
 
     def resolve_save_text(self, source_text) -> str:
@@ -233,6 +234,7 @@ class RawPresetTextEditor(QObject):
         try:
             text = str(self.editor.toPlainText() or "")
         except Exception:
+            hidden_error()
             return ""
         self.text_snapshot = text
         return text
@@ -255,7 +257,7 @@ class RawPresetTextEditor(QObject):
         try:
             callback(build_cursor_status_text(status))
         except Exception:
-            pass
+            hidden_error()
 
     def on_text_changed(self) -> None:
         # Правка инвалидирует мемо: текст перечитывается из документа целиком
@@ -288,7 +290,7 @@ class RawPresetTextEditor(QObject):
         try:
             self.editor.setVisible(False)
         except Exception:
-            pass
+            hidden_error()
         self.show_scheduled = False
 
     def schedule_show_after_page_switch(self) -> None:
@@ -298,6 +300,7 @@ class RawPresetTextEditor(QObject):
         try:
             QTimer.singleShot(0, self.show_after_page_switch)
         except Exception:
+            hidden_error()
             self.show_after_page_switch()
 
     def show_after_page_switch(self) -> None:
@@ -307,7 +310,7 @@ class RawPresetTextEditor(QObject):
         try:
             self.editor.setVisible(True)
         except Exception:
-            pass
+            hidden_error()
 
     def is_editor_object(self, obj) -> bool:
         if obj is None:
@@ -319,6 +322,7 @@ class RawPresetTextEditor(QObject):
             try:
                 current = current.parent()
             except Exception:
+                hidden_error()
                 return False
         return False
 
@@ -343,19 +347,19 @@ class RawPresetTextEditor(QObject):
         try:
             self.commit_pending_content_change()
         except Exception:
-            pass
+            hidden_error()
         try:
             self.find_controller.cleanup()
         except Exception:
-            pass
+            hidden_error()
         try:
             self.editor.removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         try:
             self.editor.viewport().removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         self.save_timer.stop()
         self.commit_timer.stop()
         self.show_scheduled = False

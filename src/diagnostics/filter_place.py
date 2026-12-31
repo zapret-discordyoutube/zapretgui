@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from diagnostics import path_trace
 from diagnostics.path_trace import FILTER_AT_TARGET, FILTER_FOUND, FilterFacts, RouteTrace
 from utils.address_kinds import AddressKind, address_kind
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "CONFIDENCE_HIGH",
@@ -211,6 +212,7 @@ def collect(
         try:
             traced = trace(candidate.ip)
         except Exception:
+            hidden_error()
             traced = None
         found = tuple(
             (method, locate(method, candidate.host, candidate.ip, traced)) for method in candidate.methods

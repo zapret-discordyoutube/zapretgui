@@ -10,6 +10,7 @@ import threading
 import time
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 _WAIT_S = 8.0
 _PAUSE_S = 1.0
@@ -30,6 +31,7 @@ def crash_record(process_name: str, *, wait_s: float = _WAIT_S) -> str:
         try:
             messages = get_recent_application_error_messages(process_name=process_name, minutes_back=1, max_events=1)
         except Exception:
+            hidden_error()
             return ""
         if messages:
             return " ".join(str(messages[0]).split())[:450]

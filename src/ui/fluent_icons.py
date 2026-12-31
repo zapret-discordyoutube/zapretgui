@@ -11,6 +11,7 @@ from PyQt6.QtGui import (
     QPen, QBrush, QPainterPath, QRadialGradient
 )
 from ui.theme import get_themed_qta_icon
+from utils.hidden_errors import hidden_error
 
 
 class FluentIcon:
@@ -286,4 +287,5 @@ def safe_qta_icon(icon_name: str, color: str = '#f5f5f5', fallback: str = 'fa5s.
         try:
             return get_themed_qta_icon(fallback, color=color)
         except:
+            hidden_error()
             return QIcon()

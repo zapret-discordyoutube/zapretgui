@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from presets.list_metadata import build_preset_stat_metadata, read_preset_list_metadata, read_preset_stat_metadata
+from utils.hidden_errors import hidden_error
 
 
 def build_lightweight_preset_metadata(
@@ -35,6 +36,7 @@ def build_lightweight_preset_metadata(
             "can_reset_to_builtin": normalized_can_reset_to_builtin,
         }
     except Exception:
+        hidden_error()
         return {
             "description": "",
             "modified_display": "",

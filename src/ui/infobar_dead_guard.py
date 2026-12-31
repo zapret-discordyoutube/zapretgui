@@ -10,6 +10,7 @@ qfluentwidgets держит список плашек каждого окна, �
 from __future__ import annotations
 
 from PyQt6 import sip
+from utils.hidden_errors import hidden_error
 
 _PATCHED_ATTR = "_zapret_dead_bar_guard_installed"
 
@@ -28,7 +29,7 @@ def _drop_dead(manager) -> int:
 
             log(f"Плашек, удалённых до показа окна и убранных из списка: {dropped}", "DEBUG")
         except Exception:
-            pass
+            hidden_error()
     return dropped
 
 

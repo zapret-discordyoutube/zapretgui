@@ -23,17 +23,20 @@ from ui.tray_status import (  # noqa: F401  (shared with the other backends; nam
     render_status_icon_image,
     tray_icon_dot_color,
 )
+from utils.hidden_errors import hidden_error
 
 try:
     from log.log import log
 
 except Exception:
+    hidden_error()
     def log(*args, **kwargs):  # type: ignore[no-redef]
         return None
 
 try:
     from app.ui_texts import tr as tr_catalog
 except Exception:
+    hidden_error()
     def tr_catalog(_key, *, language=None, default=""):  # type: ignore[no-redef]
         return default
 
@@ -281,7 +284,7 @@ def _tray_icon_size() -> int:
             if size > 0:
                 return size
         except Exception:
-            pass
+            hidden_error()
     return 16
 
 
@@ -473,6 +476,7 @@ class SystemTrayManager:
                     LR_LOADFROMFILE | LR_DEFAULTSIZE,
                 )
             except Exception:
+                hidden_error()
                 handle = None
 
         if handle:
@@ -481,6 +485,7 @@ class SystemTrayManager:
         try:
             return user32.LoadIconW(None, _make_int_resource(IDI_APPLICATION))
         except Exception:
+            hidden_error()
             return None
 
     # ---- native иконка --------------------------------------------------
@@ -558,7 +563,7 @@ class SystemTrayManager:
                 try:
                     user32.DestroyIcon(handle)
                 except Exception:
-                    pass
+                    hidden_error()
 
     def _status_icon_handle_for(self, color: str | None):
         if not color:
@@ -661,12 +666,14 @@ class SystemTrayManager:
         try:
             return bool(self.window_port.is_visible())
         except Exception:
+            hidden_error()
             return False
 
     def _language(self) -> str | None:
         try:
             return self.window_port.ui_language() or None
         except Exception:
+            hidden_error()
             return None
 
     # ---- клики по иконке -----------------------------------------------
@@ -726,7 +733,7 @@ class SystemTrayManager:
         try:
             self._tray_feature.refresh_preset_snapshot()
         except Exception:
-            pass
+            hidden_error()
 
     def prewarm_menu(self) -> None:
         """Создаёт меню и один раз рисует его в картинку (на экран не выводит)."""
@@ -754,12 +761,14 @@ class SystemTrayManager:
         try:
             return normalize_launch_phase(self._tray_feature.launch_phase())
         except Exception:
+            hidden_error()
             return normalize_launch_phase(self._launch_phase)
 
     def _menu_snapshot(self):
         try:
             return self._tray_feature.preset_snapshot()
         except Exception:
+            hidden_error()
             return None
 
     def _menu_state(self) -> TrayMenuState:
@@ -770,6 +779,7 @@ class SystemTrayManager:
         try:
             telegram_label = str(self._tray_feature.telegram_proxy_label())
         except Exception:
+            hidden_error()
             telegram_label = "Telegram Proxy"
         return TrayMenuState(
             phase=self._menu_launch_phase(),
@@ -819,7 +829,7 @@ class SystemTrayManager:
             else:
                 self.show_window()
         except Exception:
-            pass
+            hidden_error()
 
     # ---- уведомления и действия ---------------------------------------
 
@@ -851,23 +861,23 @@ class SystemTrayManager:
             from ui.widgets.strategies_tooltip import strategies_tooltip_manager
             strategies_tooltip_manager.hide_immediately()
         except Exception:
-            pass
+            hidden_error()
 
     def hide_to_tray(self, show_hint: bool = True) -> bool:
         try:
             self._cleanup_transient_overlays()
         except Exception:
-            pass
+            hidden_error()
 
         try:
             self._save_window_geometry()
         except Exception:
-            pass
+            hidden_error()
 
         try:
             self.window_port.release_input_interaction_states()
         except Exception:
-            pass
+            hidden_error()
 
         try:
             self.window_port.hide()
@@ -886,7 +896,7 @@ class SystemTrayManager:
                 )
                 self._tray_hint_shown_this_session = True
             except Exception:
-                pass
+                hidden_error()
 
         return True
 
@@ -911,12 +921,12 @@ class SystemTrayManager:
         try:
             self._cleanup_transient_overlays()
         except Exception:
-            pass
+            hidden_error()
 
         try:
             self.window_port.show()
         except Exception:
-            pass
+            hidden_error()
 
     def _confirm_disable_discord_restart(self) -> bool:
         box = QMessageBox()
@@ -947,6 +957,7 @@ class SystemTrayManager:
         try:
             return sys.platform == "win32" and sys.getwindowsversion().build >= 22000
         except Exception:
+            hidden_error()
             return False
 
 
@@ -1014,7 +1025,7 @@ class _TrayMessageWindow:
         try:
             user32.DestroyWindow(hwnd)
         except Exception:
-            pass
+            hidden_error()
         self._unregister_class()
 
     def _unregister_class(self) -> None:
@@ -1025,6 +1036,7 @@ class _TrayMessageWindow:
             if not bool(user32.UnregisterClassW(self.owner._class_name, instance)):
                 return
         except Exception:
+            hidden_error()
             return
         self._class_registered = False
         self._wndproc = None

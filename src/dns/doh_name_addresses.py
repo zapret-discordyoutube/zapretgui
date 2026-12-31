@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import threading
 import time
+from utils.hidden_errors import hidden_error
 
 __all__ = ["MAX_NAME_ADDRESSES", "doh_host_addresses"]
 
@@ -46,6 +47,7 @@ def doh_host_addresses(tls_host: str) -> list[str]:
         answer = reference_ask(SocketCancel(), timeout_s=TIMEOUT_S)(tls_host, TYPE_A)
         found = [str(item) for item in answer.values(TYPE_A)] if answer is not None else []
     except Exception:
+        hidden_error()
         found = []
     # Неудачный вопрос не запоминается: после сбоя сети следующая попытка спросит заново.
     if found:

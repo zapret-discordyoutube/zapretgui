@@ -24,6 +24,7 @@ import time
 from collections.abc import Callable
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 __all__ = ["AddressGuard", "start"]
 
@@ -88,6 +89,7 @@ class AddressGuard:
         try:
             names = list(self._hosts_names(bad) or []) if self._hosts_names else []
         except Exception:
+            hidden_error()
             names = []
         if names:
             # посредник из hosts молчит: это дело hosts — его адреса перепроверяются
@@ -163,7 +165,7 @@ def _defaults(active: Callable[[], bool]) -> AddressGuard:
 
         home = load_home(APPLICATION_PATHS.shipped_lists_dir / "ipset-ru-white.txt").contains
     except Exception:
-        pass
+        hidden_error()
 
     def busy() -> bool:
         from utils.probe_gate import user_run_active
@@ -189,6 +191,7 @@ def start(*, alive: Callable[[], bool], launch_method: Callable[[], str] | None 
         try:
             return launch_method() != ORCHESTRA_MODE
         except Exception:
+            hidden_error()
             return False
 
     guard = _defaults(active)

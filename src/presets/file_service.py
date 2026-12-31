@@ -29,6 +29,7 @@ from settings.mode import (
     engine_for_launch_method_or_none,
     normalize_launch_method,
 )
+from utils.hidden_errors import hidden_error
 
 if TYPE_CHECKING:
     from core.paths import AppPaths
@@ -56,7 +57,7 @@ def _log_meta_failure(what: str, exc: Exception) -> None:
 
         log(f"Пресеты: не удалось обновить данные {what}: {exc}", "WARNING")
     except Exception:
-        pass
+        hidden_error()
 
 
 @dataclass(frozen=True)
@@ -195,7 +196,7 @@ class PresetFileService:
                 return
             update_remote_preset_binding(self.engine, file_name, synced_hash=comparison_hash(new_text))
         except Exception:
-            pass
+            hidden_error()
 
     def _refresh_selected_source_preset(self) -> None:
         selected_file_name = self.get_selected_file_name()

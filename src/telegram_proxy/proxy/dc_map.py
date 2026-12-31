@@ -5,6 +5,7 @@
 """
 
 from ipaddress import IPv4Network, IPv4Address, IPv6Network, IPv6Address
+from utils.hidden_errors import hidden_error
 
 
 # Mapping: IP -> (dc_id, is_media)
@@ -199,6 +200,7 @@ def parse_dc_endpoint_overrides(value: object) -> dict[int, str]:
             dc = int(dc_text.strip())
             ip = str(IPv4Address(ip_text.strip()))
         except Exception:
+            hidden_error()
             continue
         if dc not in {1, 2, 3, 4, 5, 203}:
             continue

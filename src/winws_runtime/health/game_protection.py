@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import sys
 import time
+from utils.hidden_errors import hidden_error
 
 # имя службы или драйвера -> как эту защиту знает человек
 _SERVICES = (
@@ -64,6 +65,7 @@ def running_game_protection() -> list[str]:
         try:
             info = winapi.query_service(service)
         except Exception:
+            hidden_error()
             continue
         if info is not None and info.state == winapi.SERVICE_RUNNING:
             found.append(title)

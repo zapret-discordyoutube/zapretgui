@@ -14,6 +14,7 @@ import threading
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 _IN_FLIGHT: set[tuple[str, str]] = set()
 _IN_FLIGHT_LOCK = threading.Lock()
@@ -80,7 +81,7 @@ def sync_remote_preset_by_file_name(presets_feature, launch_method: str, file_na
                 manifest = presets_feature.get_preset_manifest_by_file_name(launch_method, file_name)
                 local_name = str(getattr(manifest, "name", "") or "").strip() or file_name
             except Exception:
-                pass
+                hidden_error()
             text = _rewrite_preset_headers(text, local_name, preset_kind="imported")
             presets_feature.save_preset_source_by_file_name(
                 launch_method,
@@ -92,6 +93,7 @@ def sync_remote_preset_by_file_name(presets_feature, launch_method: str, file_na
             try:
                 return presets_feature.read_preset_source_by_file_name(launch_method, file_name)
             except Exception:
+                hidden_error()
                 return None
 
         outcome = sync_remote_preset(

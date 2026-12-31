@@ -21,6 +21,7 @@ from ui.accessibility import (
 )
 from ui.fluent_widgets import set_tooltip
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 # Сколько карточек в строке: две ровные строки по шесть.
 COLUMNS = 6
@@ -33,6 +34,7 @@ def _tokens():
 
         return get_theme_tokens()
     except Exception:
+        hidden_error()
         return None
 
 

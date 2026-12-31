@@ -10,6 +10,7 @@ from ui.segmented_accessibility import set_segmented_items_accessibility
 from app.ui_texts import tr as tr_catalog
 from qfluentwidgets import BodyLabel, CaptionLabel, LineEdit, SubtitleLabel
 from ui.fluent_dialog import MessageBoxBase
+from utils.hidden_errors import hidden_error
 
 
 def tr_presets_dialog(key: str, language: str, default: str, **kwargs) -> str:
@@ -18,6 +19,7 @@ def tr_presets_dialog(key: str, language: str, default: str, **kwargs) -> str:
         try:
             return text.format(**kwargs)
         except Exception:
+            hidden_error()
             return text
     return text
 
@@ -94,7 +96,7 @@ class CreatePresetDialog(PresetDialogTextMixin, MessageBoxBase):
             self._source_seg.currentItemChanged.connect(self._on_source_changed)
             source_row.addWidget(self._source_seg)
         except Exception:
-            pass
+            hidden_error()
 
         self.warningLabel = CaptionLabel("", self.widget)
         style_semantic_caption_label(self.warningLabel, tone="error")

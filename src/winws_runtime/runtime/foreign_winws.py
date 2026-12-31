@@ -21,6 +21,7 @@ import threading
 import time
 
 from app_notifications import advisory_notification, dismiss_notification, notification_action
+from utils.hidden_errors import hidden_error
 
 ACTION_CLOSE = "close_foreign_winws"
 # то же, но Zapret из-за этой копии не запустился: после закрытия запуск повторяется сам
@@ -265,6 +266,7 @@ def close(pids, *, scan=None, kill=None, services=None) -> tuple[bool, str, list
         try:
             (closed if kill(pid, wait_timeout_ms=5000) else failed).append(pid)
         except Exception:
+            hidden_error()
             failed.append(pid)
     if failed:
         # копия, которую запускают на секунду, успевает закрыться сама: отчёты 22.0.1.130–133 — пять человек из восьми видели
@@ -272,6 +274,7 @@ def close(pids, *, scan=None, kill=None, services=None) -> tuple[bool, str, list
         try:
             left = set(dict(scan().foreign_paths))
         except Exception:
+            hidden_error()
             left = set(failed)
         gone = [pid for pid in failed if pid not in left]
         failed = [pid for pid in failed if pid in left]

@@ -12,6 +12,7 @@ from settings.schema import (
     TRAY_CLOSE_MODE_NORMAL,
     VALID_TRAY_CLOSE_MODES,
 )
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +99,7 @@ class ProgramSettingsRuntimeService:
 
             settings = read_settings()
         except Exception:
+            hidden_error()
             settings = {}
         program = settings.get("program") if isinstance(settings, dict) else {}
         if not isinstance(program, dict):
@@ -182,6 +184,7 @@ class ProgramSettingsRuntimeService:
         try:
             return ref()
         except Exception:
+            hidden_error()
             return None
 
     def _notify(self, snapshot: ProgramSettingsSnapshot) -> None:
@@ -205,7 +208,7 @@ class ProgramSettingsRuntimeService:
             try:
                 callback(snapshot)
             except Exception:
-                pass
+                hidden_error()
 
     def load_snapshot(self, *, refresh: bool = False) -> ProgramSettingsSnapshot:
         _ = refresh
@@ -228,7 +231,7 @@ class ProgramSettingsRuntimeService:
             try:
                 callback(self.load_snapshot())
             except Exception:
-                pass
+                hidden_error()
 
         def _unsubscribe() -> None:
             with self._lock:

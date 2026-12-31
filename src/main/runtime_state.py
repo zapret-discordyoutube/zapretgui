@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import time as _startup_clock
+from utils.hidden_errors import hidden_error
 
 
 _STARTUP_T0 = _startup_clock.perf_counter()
@@ -46,6 +47,7 @@ def log_startup_metric(marker: str, details: str = "") -> None:
 
         memory_details = startup_audit.process_memory_details()
     except Exception:
+        hidden_error()
         memory_details = ""
     detail_parts = [part for part in (str(details or ""), memory_details) if part]
     suffix = f" | {'; '.join(detail_parts)}" if detail_parts else ""

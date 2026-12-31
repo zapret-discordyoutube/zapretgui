@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Чем кончилось обновление, которое программа поставила сама.
 
 Сервер раздаёт новую версию по ступеням: сначала малой доле программ, и
@@ -151,6 +153,7 @@ def pending_report(*, current_version: str = APP_VERSION, now: float | None = No
             report["dl"] = str(max(int(state.get("dl_kib") or 0), 0))
         return report
     except Exception:
+        hidden_error()
         return {}
 
 

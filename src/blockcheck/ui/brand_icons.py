@@ -20,6 +20,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QLabel
 
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +123,7 @@ def named_brand(name: str) -> Brand | None:
 
         spec = resolve_profile_icon(name)
     except Exception:
+        hidden_error()
         return None
     # Набор логотипов отвечает и буквами-заглушками: они здесь не нужны.
     if spec.icon_name.startswith(("simple:", "own:")):
@@ -179,7 +181,7 @@ class BrandIcon(QLabel):
                 color = str(tokens.icon_fg_muted)
             self.setPixmap(profile_icon_pixmap(self._icon, color=color, size=self._size))
         except Exception:
-            pass
+            hidden_error()
 
 
 __all__ = ["Brand", "BrandIcon", "brands_in_text", "named_brand", "readable_color", "site_brand"]

@@ -7,6 +7,7 @@ import json
 from typing import Dict, Optional
 
 from zapret_update.ed25519 import verify_ed25519_signature
+from utils.hidden_errors import hidden_error
 
 # kid -> base64(raw 32-byte Ed25519 public key)
 TRUSTED_PUBLIC_KEYS_B64: Dict[str, str] = {
@@ -82,4 +83,5 @@ def verify_signed_response(
 
         return signed
     except Exception:
+        hidden_error()
         return None

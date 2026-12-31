@@ -7,6 +7,7 @@ from ui.animation_policy import (
     apply_window_editor_smooth_scroll_policy,
     apply_window_smooth_scroll_policy,
 )
+from utils.hidden_errors import hidden_error
 
 
 def on_background_refresh_needed(window) -> None:
@@ -75,6 +76,7 @@ def _existing_holiday_effects_manager(window):
         visual_state = getattr(window, "visual_state", None)
         return None if visual_state is None else getattr(visual_state, "holiday_effects", None)
     except Exception:
+        hidden_error()
         return None
 
 

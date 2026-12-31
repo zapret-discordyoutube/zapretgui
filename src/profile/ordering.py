@@ -13,6 +13,7 @@ from folders.ordering import FolderOrderView, plan_item_move, resolve_folder_ord
 from folders.store import normalize_folder_state
 from profile.identity import is_profile_uid
 from profile.match_filters import filter_values
+from utils.hidden_errors import hidden_error
 
 
 def live_items_from_sources(sources: tuple[Any, ...]) -> list[dict[str, Any]]:
@@ -25,6 +26,7 @@ def live_items_from_sources(sources: tuple[Any, ...]) -> list[dict[str, Any]]:
         try:
             match_lines = tuple(str(line or "") for line in profile.match.all_lines())
         except Exception:
+            hidden_error()
             match_lines = ()
         name = str(
             getattr(source, "resolved_display_name", "")

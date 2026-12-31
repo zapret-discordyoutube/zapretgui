@@ -11,6 +11,7 @@ from ui.accessibility import set_state_text
 from ui.widgets.fluent_item_tooltip import FluentItemToolTipController
 from ui.widgets.tile_layout import TILE_ROW_HEADER, TILE_ROW_ITEM, TILE_ROW_WIDE
 from ui.widgets.tile_list_view import TileListViewMixin
+from utils.hidden_errors import hidden_error
 
 
 PROFILE_DROP_MARKER_PROPERTY = "profileDropMarker"
@@ -22,7 +23,7 @@ def set_current_index_if_changed(view, index) -> bool:
         if view.currentIndex() == index:
             return False
     except Exception:
-        pass
+        hidden_error()
     view.setCurrentIndex(index)
     return True
 
@@ -32,6 +33,7 @@ def profile_drop_marker_for_target(row: int, destination_kind: str) -> dict[str,
     try:
         row_index = int(row)
     except Exception:
+        hidden_error()
         row_index = -1
     if row_index < 0:
         return {"row": -1, "mode": ""}
@@ -56,6 +58,7 @@ def profile_drop_target_for_position(
     try:
         row_index = int(row)
     except Exception:
+        hidden_error()
         row_index = -1
     if row_index < 0:
         return {"marker": {"row": -1, "mode": ""}, "destination_kind": "end", "destination_row": -1}
@@ -65,6 +68,7 @@ def profile_drop_target_for_position(
         try:
             lower_half = int(y) >= int(row_top) + max(1, int(row_height)) / 2
         except Exception:
+            hidden_error()
             lower_half = False
         if lower_half:
             return {"marker": {"row": row_index, "mode": "after"}, "destination_kind": "profile_after", "destination_row": row_index}
@@ -85,6 +89,7 @@ def profile_canonical_drop_target_for_next_row(
     try:
         row_index = int(next_row)
     except Exception:
+        hidden_error()
         row_index = -1
     if row_index < 0:
         return dict(target or {})
@@ -155,6 +160,7 @@ class ProfileListView(TileListViewMixin, ListView):
             if index is not None and index.isValid():
                 row_text = str(index.data(Qt.ItemDataRole.AccessibleTextRole) or "").strip()
         except Exception:
+            hidden_error()
             row_text = ""
         if list_name and row_text:
             set_state_text(self, f"{list_name}: {row_text}")
@@ -183,6 +189,7 @@ class ProfileListView(TileListViewMixin, ListView):
             try:
                 row = int(marker.get("row", -1))
             except Exception:
+                hidden_error()
                 continue
             if row < 0 or row >= model.rowCount():
                 continue
@@ -522,6 +529,7 @@ def _profile_key_from_mime(mime) -> str:
     try:
         payload = json.loads(bytes(mime.data(ProfileListModel.MIME_TYPE)).decode("utf-8"))
     except Exception:
+        hidden_error()
         return ""
     return str(payload.get("profile_key") or "").strip()
 

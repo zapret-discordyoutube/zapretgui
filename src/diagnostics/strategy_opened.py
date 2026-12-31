@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 __all__ = ["annotate", "covers", "opened_targets"]
 
 
@@ -24,6 +26,7 @@ def opened_targets() -> frozenset[str]:
     try:
         history = (store.get_blockcheck_settings().get("strategy_history") or {})
     except Exception:
+        hidden_error()
         return frozenset()
     targets: set[str] = set()
     for key, entry in history.items():

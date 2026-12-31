@@ -17,6 +17,7 @@ from qfluentwidgets import (
 
 from ui.accessibility import set_control_accessibility, set_state_text
 from updater.ui.active_server_icon import ACTIVE_SERVER_ICON_SIZE, ActiveServerLegendIcon
+from utils.hidden_errors import hidden_error
 
 
 def set_active_server_legend_accessibility(label) -> None:
@@ -28,6 +29,7 @@ def _label_text(label) -> str:
     try:
         value = label.text()
     except Exception:
+        hidden_error()
         value = getattr(label, "text", "")
     return " ".join(str(value or "").strip().split())
 

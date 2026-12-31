@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Callable
+from utils.hidden_errors import hidden_error
 
 
 # Ширина "хрома" InfoBar: иконка (36) + кнопка закрытия (36) + отступы layout'ов.
@@ -46,6 +47,7 @@ def measure_infobar_text_px(text: str, *, semibold: bool = False) -> int:
             font.setWeight(QFont.Weight.DemiBold)
         return int(QFontMetrics(font).horizontalAdvance(line))
     except Exception:
+        hidden_error()
         return len(line) * FALLBACK_CHAR_WIDTH_PX
 
 
@@ -84,6 +86,7 @@ def _parent_width(parent: Any) -> int:
     try:
         return int(width_fn() or 0)
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -95,6 +98,7 @@ def _is_upgradeable_orientation(orient: Any) -> bool:
 
         return orient == Qt.Orientation.Horizontal
     except Exception:
+        hidden_error()
         return False
 
 

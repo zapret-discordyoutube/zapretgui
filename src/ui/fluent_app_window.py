@@ -20,6 +20,7 @@ from main.runtime_state import log_startup_metric as emit_startup_metric
 from ui.widgets.spinning_logo import SpinningLogo
 from ui.window_preset_file_drop import WindowPresetFileDropFilter
 from platforms import current as current_platform
+from utils.hidden_errors import hidden_error
 
 
 # Логотип рисуется на 18 px, как стандартный значок qfluentwidgets; коробка
@@ -180,7 +181,7 @@ class ZapretFluentWindow(FluentWindow):
             if self.isMicaEffectEnabled():
                 return self._mica_tint_color
         except Exception:
-            pass
+            hidden_error()
         return super()._normalBackgroundColor()
 
     def _updateBackgroundColor(self) -> None:  # noqa: N802
@@ -197,7 +198,7 @@ class ZapretFluentWindow(FluentWindow):
             if idle and QColor(self.backgroundColor) == QColor(self._normalBackgroundColor()):
                 return
         except Exception:
-            pass
+            hidden_error()
         super()._updateBackgroundColor()
 
     def set_tint_overlay(self, r: int, g: int, b: int, alpha: int) -> None:
@@ -210,7 +211,7 @@ class ZapretFluentWindow(FluentWindow):
         try:
             self._updateBackgroundColor()
         except Exception:
-            pass
+            hidden_error()
 
     def clear_tint_overlay(self) -> None:
         """Reset tint to fully transparent (pure Mica or default background)."""
@@ -218,7 +219,7 @@ class ZapretFluentWindow(FluentWindow):
         try:
             self._updateBackgroundColor()
         except Exception:
-            pass
+            hidden_error()
 
     def prepare_transparent_mica_background(self) -> None:
         """Готовит прозрачный фон перед отключением Mica на Windows 11."""

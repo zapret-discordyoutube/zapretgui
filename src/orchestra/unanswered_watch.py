@@ -19,6 +19,7 @@ import os
 import threading
 import time
 from typing import Callable, Iterable
+from utils.hidden_errors import hidden_error
 
 __all__ = ["UnansweredWatch", "SYN_SENT", "MIN_WAIT", "start_watch"]
 
@@ -85,10 +86,12 @@ class UnansweredWatch:
             try:
                 names = list(self._names_for(remote) or [])
             except Exception:
+                hidden_error()
                 names = []
             try:
                 app = str(self._process_name(pids.get(remote, 0)) or "")
             except Exception:
+                hidden_error()
                 app = ""
             event = {"t": self._wall(), "ev": "unreach", "pool": "tls", "host": names[0] if names else "",
                      "strategy": "", "ok": 0, "fail": 0, "n": count, "ip": remote, "port": port, "names": names,
@@ -110,7 +113,7 @@ def start_watch(*, emit: Callable[[dict], None], running: Callable[[], bool], kn
         try:
             names += [name for name in names_for_address(address) if name.casefold() not in {n.casefold() for n in names}]
         except Exception:
-            pass
+            hidden_error()
         return names
 
     def process_name(pid: int) -> str:
@@ -125,7 +128,7 @@ def start_watch(*, emit: Callable[[dict], None], running: Callable[[], bool], kn
             try:
                 watch.scan()
             except Exception:
-                pass
+                hidden_error()
             time.sleep(2.0)
 
     threading.Thread(target=_loop, name="unanswered-watch", daemon=True).start()

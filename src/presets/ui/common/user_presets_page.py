@@ -92,6 +92,7 @@ from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from core.background.queued_worker_state import QueuedWorkerState
 from config.urls import PRESET_INFO_URL
 from app_notifications import advisory_notification
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,7 +283,7 @@ class UserPresetsPageBase(BasePage):
             if self.subtitle_label is not None:
                 set_widget_text_if_changed(self.subtitle_label, "")
         except Exception:
-            pass
+            hidden_error()
 
     def _page_runtime_api(self):
         return self._page_api
@@ -303,7 +304,7 @@ class UserPresetsPageBase(BasePage):
                 if display_name:
                     return display_name
         except Exception:
-            pass
+            hidden_error()
 
         cached_metadata = self._runtime_service.cached_presets_metadata()
         metadata_key = candidate
@@ -344,6 +345,7 @@ class UserPresetsPageBase(BasePage):
             try:
                 state = self._ui_state_store.snapshot()
             except Exception:
+                hidden_error()
                 state = None
         launch_running = bool(getattr(state, "launch_running", False)) if state is not None else False
         plan = build_runtime_preset_status_plan(
@@ -369,7 +371,7 @@ class UserPresetsPageBase(BasePage):
                 if cached_builtin is not None:
                     return bool(cached_builtin)
         except Exception:
-            pass
+            hidden_error()
 
         cached_metadata = self._runtime_service.cached_presets_metadata()
         metadata = cached_metadata.get(candidate)
@@ -494,7 +496,7 @@ class UserPresetsPageBase(BasePage):
             elif hasattr(delegate, "smoothMode"):
                 delegate.smoothMode = mode
         except Exception:
-            pass
+            hidden_error()
 
     def _start_watching_presets(self):
         self._runtime_service.start_watching_presets()
@@ -620,7 +622,7 @@ class UserPresetsPageBase(BasePage):
             smooth_enabled = get_page_smooth_scroll_enabled()
             self.set_smooth_scroll_enabled(smooth_enabled)
         except Exception:
-            pass
+            hidden_error()
         self.add_widget(self.presets_list)
         self._refresh_preset_status_bar()
 
@@ -763,6 +765,7 @@ class UserPresetsPageBase(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(
@@ -865,7 +868,7 @@ class UserPresetsPageBase(BasePage):
                 self._apply_preset_search()
                 return True
             except Exception:
-                pass
+                hidden_error()
         self._apply_preset_search()
         return True
 
@@ -1384,6 +1387,7 @@ class UserPresetsPageBase(BasePage):
                 if str(index.data(folder_key_role) or "").strip() == key:
                     return bool(index.data(collapsed_role))
         except Exception:
+            hidden_error()
             return None
         return None
 
@@ -1571,6 +1575,7 @@ class UserPresetsPageBase(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(
@@ -2218,6 +2223,7 @@ class UserPresetsPageBase(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         cleanup_in_progress = lambda: bool(self.__dict__.get("_cleanup_in_progress", False))
@@ -2262,6 +2268,7 @@ class UserPresetsPageBase(BasePage):
         try:
             QTimer.singleShot(0, self._run_preset_write_action)
         except Exception:
+            hidden_error()
             self._run_preset_write_action()
 
     def _run_preset_write_action(self, pending: dict[str, object] | None = None) -> bool:
@@ -2631,6 +2638,7 @@ class UserPresetsPageBase(BasePage):
                 return None
             return binding
         except Exception:
+            hidden_error()
             return None
 
     def _is_remote_bound_preset_file(self, name: str) -> bool:
@@ -3127,6 +3135,7 @@ class UserPresetsPageBase(BasePage):
         try:
             QTimer.singleShot(0, lambda: self._run_scheduled_preset_link_action_start(clean_action))
         except Exception:
+            hidden_error()
             self._run_scheduled_preset_link_action_start(clean_action)
 
     def _run_scheduled_preset_link_action_start(self, action: str) -> None:

@@ -24,6 +24,7 @@ from winws_runtime.runners.spawn_failure import (
     classify_spawn_failure,
     is_silent_exit,
 )
+from utils.hidden_errors import hidden_error
 
 
 _STATUS_ACCESS_VIOLATION = 0xC0000005
@@ -184,6 +185,7 @@ def diagnose_unexpected_winws_exit(
     try:
         code = int(exit_code)
     except Exception:
+        hidden_error()
         code = -1
     output_text = str(output or "")
     exe = str(exe_name or "winws").strip() or "winws"
@@ -211,6 +213,7 @@ def diagnose_unexpected_winws_exit(
     try:
         diag = diagnose_winws_exit(code, output_text)
     except Exception:
+        hidden_error()
         diag = None
     if diag is not None:
         cause = str(getattr(diag, "cause", "") or "").strip()
@@ -284,6 +287,7 @@ def resolve_unexpected_exit() -> PostMortemResolution | None:
 
         runner = current_platform().engine.current_runner()
     except Exception:
+        hidden_error()
         runner = None
     if runner is None:
         return None
@@ -315,6 +319,7 @@ def resolve_unexpected_exit() -> PostMortemResolution | None:
     try:
         code = int(exit_code)
     except Exception:
+        hidden_error()
         code = -1
     transient = (
         diagnosis.kind not in (SpawnFailureKind.SILENT_EXIT.value, "crash")

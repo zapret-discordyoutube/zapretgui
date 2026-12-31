@@ -16,6 +16,7 @@ from typing import List, Optional
 from config.runtime_layout import APPLICATION_PATHS
 from log.log import log
 from settings.mode import ALL_WINWS_EXE_NAME_SET, EXE_NAME_WINWS2
+from utils.hidden_errors import hidden_error
 
 
 
@@ -82,6 +83,7 @@ def _decode_nssm_output(raw_text: str) -> str:
             if decoded:
                 return decoded
         except Exception:
+            hidden_error()
             continue
 
     return text.replace("\x00", "").strip()
@@ -92,6 +94,7 @@ def _wait_service_removed(service_name: str, timeout_seconds: float = 12.0) -> b
     try:
         from platforms.windows.service_api import service_exists, get_service_state
     except Exception:
+        hidden_error()
         return True
 
     deadline = time.time() + timeout_seconds
@@ -107,13 +110,14 @@ def _wait_service_removed(service_name: str, timeout_seconds: float = 12.0) -> b
                 log(f"⏳ Ожидание удаления службы '{service_name}' (state: {state})", "DEBUG")
                 last_state = state
         except Exception:
-            pass
+            hidden_error()
 
         time.sleep(0.25)
 
     try:
         return not service_exists(service_name)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -164,7 +168,7 @@ def create_service_with_nssm(
             if app_directory and not os.path.isdir(app_directory):
                 log(f"⚠️ AppDirectory не существует: {app_directory}", "WARNING")
         except Exception:
-            pass
+            hidden_error()
         
         # Проверяем длину командной строки
         # Используем windows-совместимое экранирование (важно для пробелов в путях)
@@ -181,6 +185,7 @@ def create_service_with_nssm(
             service_exists_fn = service_exists
             delete_service_fn = delete_service
         except Exception:
+            hidden_error()
             service_exists_fn = service_exists_nssm
             delete_service_fn = None
 
@@ -195,7 +200,7 @@ def create_service_with_nssm(
                 try:
                     delete_service_fn(service_name)
                 except Exception:
-                    pass
+                    hidden_error()
 
             if service_exists_fn(service_name) and not _wait_service_removed(service_name):
                 log(f"⚠️ Служба '{service_name}' ещё удаляется. Повторите попытку через пару секунд.", "WARNING")
@@ -296,7 +301,7 @@ def create_service_with_nssm(
                         log(f"  ⚠️ Служба '{service_name}' еще существует (state: {state})", "WARNING")
                         log("  💡 Служба не была полностью удалена перед созданием", "WARNING")
                 except Exception:
-                    pass
+                    hidden_error()
                 
                 # Проверяем реестр службы
                 try:
@@ -369,7 +374,7 @@ def create_service_with_nssm(
             if os.path.exists(log_file):
                 os.remove(log_file)
         except Exception:
-            pass
+            hidden_error()
         configs.extend([
             ("AppStdout", log_file),
             ("AppStderr", log_file),
@@ -432,7 +437,7 @@ def create_service_with_nssm(
             status_text = status_result.stdout.strip() if status_result.stdout else "Unknown"
             log(f"📊 Статус службы после создания: {status_text}", "DEBUG")
         except Exception:
-            pass
+            hidden_error()
         
         return True
         

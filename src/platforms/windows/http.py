@@ -29,6 +29,7 @@ import time
 from collections.abc import Callable, Sequence
 from ctypes import wintypes
 from dataclasses import dataclass
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "HttpCancel",
@@ -303,6 +304,7 @@ def is_tls13_supported() -> bool:
     try:
         return int(sys.getwindowsversion().build) >= 20348
     except Exception:
+        hidden_error()
         return False
 
 

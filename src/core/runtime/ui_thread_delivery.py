@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from utils.hidden_errors import hidden_error
 
 UiThreadMarshallerProvider = Callable[[], object | None]
 
@@ -26,12 +27,14 @@ def deliver_in_ui_thread(marshaller_provider: UiThreadMarshallerProvider | None,
         try:
             marshaller = marshaller_provider()
         except Exception:
+            hidden_error()
             marshaller = None
     if marshaller is not None:
         try:
             in_ui_thread = bool(marshaller.is_ui_thread())
         except Exception:
             # Не удалось узнать поток — считаем его чужим.
+            hidden_error()
             in_ui_thread = False
         if not in_ui_thread:
             marshaller.post(action)

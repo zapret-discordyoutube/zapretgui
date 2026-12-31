@@ -4,6 +4,7 @@ from PyQt6.QtCore import QCoreApplication, QEventLoop
 
 from app.page_names import PageName
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 def pump_startup_ui(window, force: bool = False) -> None:
@@ -23,7 +24,7 @@ def pump_startup_ui(window, force: bool = False) -> None:
 
         app.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 8)
     except Exception:
-        pass
+        hidden_error()
 
 
 def record_startup_page_init_metric(window, page_name: PageName, elapsed_ms: int) -> None:
@@ -40,7 +41,7 @@ def record_startup_page_init_metric(window, page_name: PageName, elapsed_ms: int
         level = "⏱ STARTUP" if elapsed_i >= 120 else "DEBUG"
         _log(f"⏱ Startup UI PageInit: {page_name.name} {elapsed_i}ms", level)
     except Exception:
-        pass
+        hidden_error()
 
 
 def log_startup_page_init_summary(window) -> None:
@@ -57,4 +58,4 @@ def log_startup_page_init_summary(window) -> None:
         summary = ", ".join(f"{name}={elapsed}ms" for name, elapsed in top)
         _log(f"⏱ Startup UI PageInit TOP: {summary}", "⏱ STARTUP")
     except Exception:
-        pass
+        hidden_error()

@@ -31,6 +31,7 @@ from ui.widgets.win11_controls import (
 )
 from log.log import log
 from qfluentwidgets import StrongBodyLabel, CaptionLabel as _CaptionLabel
+from utils.hidden_errors import hidden_error
 
 
 METHOD_OPTION_TEXT = {
@@ -114,6 +115,7 @@ class DpiSettingsPage(BasePage):
             try:
                 return text.format(**kwargs)
             except Exception:
+                hidden_error()
                 return text
         return text
 
@@ -146,7 +148,7 @@ class DpiSettingsPage(BasePage):
             if hasattr(self, "separator2") and self.separator2 is not None:
                 self.separator2.setStyleSheet(f"background-color: {theme_tokens.divider_strong}; margin: 8px 0;")
         except Exception:
-            pass
+            hidden_error()
 
     def _build_ui(self):
         """Строит UI страницы"""
@@ -470,7 +472,7 @@ class DpiSettingsPage(BasePage):
             self._apply_visibility(visibility)
 
         except Exception:
-            pass
+            hidden_error()
 
     def _apply_visibility(self, visibility) -> None:
         # Настройки оркестратора живут на его странице «Настройки оркестратора».

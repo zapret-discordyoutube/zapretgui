@@ -6,6 +6,7 @@ from settings.schema import (
     TRAY_CLOSE_MODE_MINIMIZE_ONLY,
     TRAY_CLOSE_MODE_NORMAL,
 )
+from utils.hidden_errors import hidden_error
 
 
 
@@ -73,7 +74,7 @@ class WindowCloseFlow:
         try:
             event.ignore()
         except Exception:
-            pass
+            hidden_error()
 
         try:
             if self.close_to_tray_enabled():

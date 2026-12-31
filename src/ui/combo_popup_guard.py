@@ -4,6 +4,7 @@ from PyQt6.QtCore import QObject, Qt
 from PyQt6.QtWidgets import QApplication, QComboBox
 
 from utils.qt_signal_links import disconnect_link
+from utils.hidden_errors import hidden_error
 
 
 class GlobalComboPopupCloser(QObject):
@@ -31,6 +32,7 @@ class GlobalComboPopupCloser(QObject):
         try:
             widgets = list(self._app.allWidgets())
         except Exception:
+            hidden_error()
             widgets = []
 
         for widget in widgets:
@@ -41,13 +43,13 @@ class GlobalComboPopupCloser(QObject):
                     widget._closeComboMenu()
                     continue
             except Exception:
-                pass
+                hidden_error()
 
             try:
                 if isinstance(widget, QComboBox):
                     widget.hidePopup()
             except Exception:
-                pass
+                hidden_error()
 
     def cleanup(self) -> None:
         if self._cleanup_in_progress:
@@ -63,13 +65,14 @@ class GlobalComboPopupCloser(QObject):
             if getattr(app, "_zapret_global_combo_popup_closer", None) is self:
                 setattr(app, "_zapret_global_combo_popup_closer", None)
         except Exception:
-            pass
+            hidden_error()
 
 
 def install_global_combo_popup_closer(app: QApplication | None = None) -> GlobalComboPopupCloser | None:
     try:
         qapp = app or QApplication.instance()
     except Exception:
+        hidden_error()
         qapp = None
     if qapp is None:
         return None

@@ -35,6 +35,7 @@ from ui.exit_screen_texts import (
 )
 from ui.widgets.fun.badger import DrawnBadger
 from ui.widgets.fun.mascot import MOOD_BUSY, MOOD_HAPPY, MOOD_SAD
+from utils.hidden_errors import hidden_error
 
 
 # Экран проступает и окно гаснет за это время.
@@ -244,7 +245,7 @@ class ExitScreenSession(QObject):
         try:
             self._window.setWindowOpacity(max(0.0, min(1.0, float(value))))
         except Exception:
-            pass
+            hidden_error()
 
     def _finish_now(self) -> None:
         if self._done:

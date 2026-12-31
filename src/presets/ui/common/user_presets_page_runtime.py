@@ -7,6 +7,7 @@ from typing import Any, Callable, Protocol
 from log.log import log
 from presets.user_presets_page_plans import UserPresetListPlan, build_preset_rows_plan
 from app.performance_metrics import log_ui_timing
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +56,7 @@ def schedule_preset_search(*, preset_search_timer, refresh_presets_view_from_cac
     try:
         preset_search_timer.start(180)
     except Exception:
+        hidden_error()
         refresh_presets_view_from_cache_fn()
 
 
@@ -131,6 +133,7 @@ def _layout_height_after_widget(layout, widget) -> int:
             reserved += spacing * visible_items
         return reserved
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -272,6 +275,7 @@ class UserPresetsPageRuntime:
                 or ""
             ).strip()
         except Exception:
+            hidden_error()
             return ""
 
     def get_presets_dir_light(self):
@@ -299,6 +303,7 @@ class UserPresetsPageRuntime:
             try:
                 refreshed = fast_reader(self._config.launch_method, candidate_file_name)
             except Exception:
+                hidden_error()
                 refreshed = None
             if refreshed is not None:
                 return refreshed
@@ -323,6 +328,7 @@ class UserPresetsPageRuntime:
             try:
                 can_reset = bool(checker(self._config.launch_method, candidate_file_name))
             except Exception:
+                hidden_error()
                 can_reset = False
 
         path = self._preset_actions().get_preset_source_path_by_file_name(

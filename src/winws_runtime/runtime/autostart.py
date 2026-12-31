@@ -1,5 +1,6 @@
 from log.log import log
 from settings.mode import ALL_LAUNCH_METHODS
+from utils.hidden_errors import hidden_error
 
 # Пока поток проверки жив, его приёмник должен жить тоже: ссылка не даёт сборщику мусора его убрать.
 _PENDING_PROBES: set = set()
@@ -126,6 +127,7 @@ def _own_engine_left_running() -> bool:
 
         return bool(is_any_canonical_winws_running())
     except Exception:
+        hidden_error()
         return False
 
 

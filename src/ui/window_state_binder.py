@@ -18,6 +18,7 @@ from ui.subscription_title_badge import SubscriptionTitleBadge
 from ui.version_title_badge import VersionTitleBadge, title_without_version
 from ui.window_adapter import show_page, sync_titlebar_search_width
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 SUBSCRIPTION_BADGE_FIELDS = frozenset(
@@ -143,7 +144,7 @@ def bind_subscription_title_badge(window, ui_state_store) -> SubscriptionTitleBa
         try:
             unsubscribe()
         except Exception:
-            pass
+            hidden_error()
 
     badge.destroyed.connect(_unsubscribe_on_destroy)
     return badge
@@ -246,7 +247,7 @@ def bind_launch_title_badge(window, ui_state_store, launch_control) -> LaunchTit
         try:
             unsubscribe()
         except Exception:
-            pass
+            hidden_error()
 
     badge.destroyed.connect(_unsubscribe_on_destroy)
     return badge

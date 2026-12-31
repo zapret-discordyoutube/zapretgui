@@ -14,6 +14,7 @@ from telegram_proxy import TelegramProxyRuntime
 from telegram_proxy.wss_proxy import CloudflareFallbackConfig, ProxyStats, UpstreamProxyConfig
 from telegram_proxy.proxy.upstream_controller import UpstreamRuntimeSnapshot
 from telegram_proxy.proxy_logger import get_proxy_logger
+from utils.hidden_errors import hidden_error
 
 _shared_proxy_manager: Optional["TelegramProxyManager"] = None
 _SHARED_PROXY_MANAGER_LOCK = threading.Lock()
@@ -195,7 +196,7 @@ class TelegramProxyManager(QThread):
             if self._runtime:
                 self._runtime.stop()
         except Exception:
-            pass
+            hidden_error()
         self._runtime = None
 
     def _on_log(self, msg: str) -> None:
@@ -227,6 +228,7 @@ def build_upstream_proxy_config_from_settings() -> Optional[UpstreamProxyConfig]
 
         return telegram_proxy_settings.build_upstream_config()
     except Exception:
+        hidden_error()
         return None
 
 
@@ -236,6 +238,7 @@ def build_cloudflare_proxy_config_from_settings() -> CloudflareFallbackConfig:
 
         return telegram_proxy_settings.build_cloudflare_config()
     except Exception:
+        hidden_error()
         return CloudflareFallbackConfig()
 
 
@@ -245,6 +248,7 @@ def build_dc_endpoint_overrides_from_settings() -> dict[int, str]:
 
         return telegram_proxy_settings.build_dc_endpoint_overrides()
     except Exception:
+        hidden_error()
         return {}
 
 
@@ -262,6 +266,7 @@ def start_proxy_if_enabled_async() -> bool:
             get_tg_proxy_proxy_protocol,
         )
     except Exception:
+        hidden_error()
         return False
 
     try:
@@ -283,6 +288,7 @@ def start_proxy_if_enabled_async() -> bool:
                 get_tg_proxy_mtproxy_secret(),
             )
         except Exception:
+            hidden_error()
             mode = "socks5"
             mtproxy_secret = get_tg_proxy_mtproxy_secret()
         upstream_config = build_upstream_proxy_config_from_settings()
@@ -296,6 +302,7 @@ def start_proxy_if_enabled_async() -> bool:
             fake_tls_domain = telegram_proxy_settings.normalize_fake_tls_domain(get_tg_proxy_fake_tls_domain())
             proxy_protocol = bool(get_tg_proxy_proxy_protocol())
         except Exception:
+            hidden_error()
             pool_size = 4
             buffer_kb = 256
             fake_tls_domain = ""
@@ -317,7 +324,7 @@ def start_proxy_if_enabled_async() -> bool:
                     proxy_protocol=proxy_protocol,
                 )
             except Exception:
-                pass
+                hidden_error()
 
         import threading
 
@@ -328,4 +335,5 @@ def start_proxy_if_enabled_async() -> bool:
         ).start()
         return True
     except Exception:
+        hidden_error()
         return False

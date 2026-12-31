@@ -23,6 +23,7 @@ import threading
 import traceback
 
 from app.ui_thread_marshaller import install_shared_ui_thread_marshaller
+from utils.hidden_errors import hidden_error
 
 _PATCHED_ATTR = "_zapret_window_thread_guard_installed"
 _ORIGINAL_NEW_ATTR = "_zapret_new_before_window_thread_guard"
@@ -39,7 +40,7 @@ def _log(message: str, level: str) -> None:
 
         log(message, level)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _report_foreign_thread_call() -> None:

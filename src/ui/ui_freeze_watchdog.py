@@ -32,6 +32,7 @@ from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from log import pause_facts
 from log.live_stack import all_thread_places, format_places, thread_places
 from log.pulse import Pulse
+from utils.hidden_errors import hidden_error
 
 HEARTBEAT_INTERVAL_MS = 500
 FREEZE_THRESHOLD_SECONDS = 2.0
@@ -97,6 +98,7 @@ def _windows_place(thread_id: int) -> str:
 
         waited = waits_for(thread_id)
     except Exception:
+        hidden_error()
         waited = ""
     return f"внутри Windows: {waited}" if waited else "внутри Qt или Windows"
 
@@ -112,6 +114,7 @@ def _gui_place() -> str:
         ident = gui_thread_id()
         top = thread_places(ident, 1) if ident is not None else []
     except Exception:
+        hidden_error()
         return ""
     if not top:
         return ""
@@ -140,6 +143,7 @@ def _sample_gui_stack() -> str:
         ident = gui_thread_id()
         places = thread_places(ident, _SAMPLE_DEPTH)
     except Exception:
+        hidden_error()
         return ""
     parts: list[str] = []
     for file_name, line, function in places:
@@ -173,6 +177,7 @@ def _format_busy_threads() -> str:
     try:
         tops = all_thread_places(1)
     except Exception:
+        hidden_error()
         return ""
     # Место в коде → потоки, которые там стоят. Проверки сети держат десятки
     # потоков в одной и той же строке: по строке на поток журнал бы утонул.
@@ -317,7 +322,7 @@ class UiFreezeWatchdog(QObject):
             try:
                 native_timer.close()
             except Exception:
-                pass
+                hidden_error()
 
     # ------------------------------------------------------------------
     # Измерение
@@ -396,6 +401,7 @@ class UiFreezeWatchdog(QObject):
         try:
             slept = self._slept_fn()
         except Exception:
+            hidden_error()
             slept = None
         last_tick, last_slept = self._last_tick, self._last_slept
         self._last_tick, self._last_slept = moment, slept
@@ -466,6 +472,7 @@ class UiFreezeWatchdog(QObject):
         try:
             return int(self._native_timer.written()) if self._native_timer is not None else 0
         except Exception:
+            hidden_error()
             return 0
 
     def _dump_since(self, offset: int) -> str:
@@ -473,6 +480,7 @@ class UiFreezeWatchdog(QObject):
         try:
             return str(self._native_timer.text_since(offset)) if self._native_timer is not None else ""
         except Exception:
+            hidden_error()
             return ""
 
     def _snapshot_due(self, gap: float) -> bool:
@@ -517,6 +525,7 @@ class UiFreezeWatchdog(QObject):
             before, self._programs = self._programs, pause_facts.program_table()
             return pause_facts.busiest_programs(before, self._programs)
         except Exception:
+            hidden_error()
             return ""
 
     @staticmethod
@@ -530,6 +539,7 @@ class UiFreezeWatchdog(QObject):
         try:
             place = str(self._sample_fn() or "")
         except Exception:
+            hidden_error()
             return
         if place:
             self._samples[place] = self._samples.get(place, 0) + 1
@@ -550,7 +560,7 @@ class UiFreezeWatchdog(QObject):
                 self.tick()
             except Exception:
                 # Наблюдатель не имеет права уронить приложение.
-                pass
+                hidden_error()
 
     # ------------------------------------------------------------------
     # Отчёты
@@ -562,11 +572,12 @@ class UiFreezeWatchdog(QObject):
             try:
                 from log.log import log as log_fn
             except Exception:
+                hidden_error()
                 return
         try:
             log_fn(message, level)
         except Exception:
-            pass
+            hidden_error()
 
     def _is_jitter_mode(self) -> bool:
         """Режим охоты за рывками включается явно, а не угадывается по порогу."""
@@ -614,6 +625,7 @@ class UiFreezeWatchdog(QObject):
 
             where = frames_of_text(self._stack_fn())
         except Exception:
+            hidden_error()
             where = []
         self._request_upload(stall, where)
 
@@ -624,7 +636,7 @@ class UiFreezeWatchdog(QObject):
 
             request_log_upload("freeze", {"stall_s": round(stall, 1), "where": where})
         except Exception:
-            pass
+            hidden_error()
 
     def _busy_threads_tail(self) -> str:
         """Хвост сообщения о рывке: какие фоновые потоки работали в этот момент."""
@@ -633,6 +645,7 @@ class UiFreezeWatchdog(QObject):
         try:
             busy = str(self._busy_threads_fn() or "")
         except Exception:
+            hidden_error()
             return ""
         return f"\nЗанятые фоновые потоки:\n{busy}" if busy else ""
 
@@ -709,6 +722,7 @@ class UiFreezeWatchdog(QObject):
             )
             path = save_thread_dump(report, folder=self._dump_dir)
         except Exception:
+            hidden_error()
             return ""
         return f"\nСтеки всех потоков: {path}" if path else ""
 
@@ -764,6 +778,7 @@ class UiFreezeWatchdog(QObject):
                 folder = self._dump_dir if self._dump_dir is not None else dump_reports_dir()
                 timer = FaulthandlerHangTimer(Path(folder) / FAULTHANDLER_DUMP_NAME)
             except Exception:
+                hidden_error()
                 self._native_timer_failed = True
                 return
             self._native_timer = timer
@@ -773,6 +788,7 @@ class UiFreezeWatchdog(QObject):
             self._note_own_wait(timer)
         except Exception:
             # Без файла или без faulthandler остаются два верхних уровня.
+            hidden_error()
             self._native_timer = None
             self._native_timer_failed = True
 
@@ -836,7 +852,7 @@ def install_ui_freeze_watchdog(window_shown_fn=None) -> UiFreezeWatchdog:
                     "INFO",
                 )
             except Exception:
-                pass
+                hidden_error()
     return _WATCHDOG
 
 

@@ -8,6 +8,7 @@ from PyQt6.QtCore import QTimer
 
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -61,6 +62,7 @@ class TelegramProxyFeature:
         try:
             return bool(self.get_proxy_manager().is_running)
         except Exception:
+            hidden_error()
             return False
 
     def status_label(self) -> str:
@@ -69,7 +71,7 @@ class TelegramProxyFeature:
             if manager.is_running:
                 return f"Telegram Proxy: вкл ({manager.port})"
         except Exception:
-            pass
+            hidden_error()
         return "Telegram Proxy: выкл"
 
     def connect_status_changed(self, callback) -> None:
@@ -84,7 +86,7 @@ class TelegramProxyFeature:
             try:
                 self.get_proxy_manager().status_changed.connect(callback)
             except Exception:
-                pass
+                hidden_error()
 
         from app.ui_thread_marshaller import shared_ui_thread_marshaller
 
@@ -97,6 +99,7 @@ class TelegramProxyFeature:
             try:
                 self.get_proxy_manager()
             except Exception:
+                hidden_error()
                 return
             marshaller.post(connect)
 
@@ -142,7 +145,7 @@ class TelegramProxyFeature:
         try:
             self.get_proxy_manager().cleanup()
         except Exception:
-            pass
+            hidden_error()
 
     def create_upstream_apply_worker(self, *, manager, parent=None):
         from telegram_proxy.runtime.workers import TelegramProxyUpstreamApplyWorker

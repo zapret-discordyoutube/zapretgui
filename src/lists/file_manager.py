@@ -6,6 +6,7 @@ from pathlib import Path
 
 from lists.core.paths import get_lists_dir
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 LISTS_FOLDER = get_lists_dir()
 
@@ -113,6 +114,7 @@ def _user_profile_list_file_names() -> set[str]:
 
         settings = get_user_profiles_settings()
     except Exception:
+        hidden_error()
         return set()
 
     profiles = settings.get("profiles") if isinstance(settings, dict) else {}
@@ -136,6 +138,7 @@ def _preset_list_file_names(active_preset_path: str) -> set[str]:
 
         text = read_preset_file_text(active_preset_path)
     except Exception:
+        hidden_error()
         return set()
 
     names: set[str] = set()

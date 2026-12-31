@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -51,7 +52,7 @@ def resolve_runtime_state(*, snapshot_state=None, last_known_dpi_running: bool =
                 last_error=str(snapshot_state.launch_last_error or "").strip(),
             )
         except Exception:
-            pass
+            hidden_error()
 
     return ControlRuntimeState(
         phase="running" if bool(last_known_dpi_running) else "stopped",

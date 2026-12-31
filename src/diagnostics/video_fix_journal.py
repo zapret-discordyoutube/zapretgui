@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "VERDICT_HELPED",
@@ -104,6 +105,7 @@ def load() -> list[dict]:
 
         return list(get_video_fix_journal())
     except Exception:
+        hidden_error()
         return []
 
 

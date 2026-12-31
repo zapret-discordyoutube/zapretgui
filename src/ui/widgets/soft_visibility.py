@@ -12,6 +12,7 @@ from PyQt6.QtCore import QTimer, QVariantAnimation
 from PyQt6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from ui.animation_policy import are_live_animations_enabled
+from utils.hidden_errors import hidden_error
 
 
 FADE_OUT_MS = 160
@@ -114,6 +115,7 @@ def set_visible_softly(widget, visible: bool) -> bool:
                 current = probe()
                 break
             except Exception:
+                hidden_error()
                 continue
         if current is not None and current == target:
             return False

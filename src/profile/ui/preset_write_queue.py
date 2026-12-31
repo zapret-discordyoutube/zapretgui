@@ -6,6 +6,7 @@ from qfluentwidgets import InfoBar
 
 from log.log import log
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 
 class PresetWriteQueue:
@@ -119,6 +120,7 @@ class PresetWriteQueue:
                 if runtime.is_running():
                     return True
             except Exception:
+                hidden_error()
                 return True
         return False
 
@@ -229,6 +231,7 @@ class PresetWriteQueue:
         try:
             state = store.snapshot()
         except Exception:
+            hidden_error()
             return ""
         # Имя другого режима (store общий для zapret1 и zapret2) к этому
         # списку не относится; без режима — не знаем, не сравниваем.
@@ -295,6 +298,7 @@ class PresetWriteQueue:
         try:
             QTimer.singleShot(0, self._run_scheduled_profile_preset_write_operation_start)
         except Exception:
+            hidden_error()
             self._run_scheduled_profile_preset_write_operation_start()
         return True
 
@@ -340,6 +344,7 @@ class PresetWriteQueue:
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         operation = page._profile_preset_write_state_obj().schedule_next_after_finish(

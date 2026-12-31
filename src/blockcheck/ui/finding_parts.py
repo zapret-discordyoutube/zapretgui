@@ -27,6 +27,7 @@ from ui.fluent_widgets import set_tooltip
 from ui.theme_refresh import ThemeRefreshBinding
 from ui.widgets.elided_label import ElidedLabel
 from ui.widgets.tone_group import ToneDot, mute
+from utils.hidden_errors import hidden_error
 
 _SERVER = re.compile(r"\s*([^,()]+?) \(([^()]+)\)")
 _MORE = re.compile(r"\s*и ещё (\d+)")
@@ -131,6 +132,7 @@ def theme_color(token: str, fallback: QColor) -> QColor:
 
         return to_qcolor(getattr(get_theme_tokens(), token), fallback)
     except Exception:
+        hidden_error()
         return QColor(fallback)
 
 

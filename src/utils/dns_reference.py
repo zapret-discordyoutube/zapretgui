@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from utils.dns_wire import FAILURE_CANCELLED, DnsQueryResult, query_doh
 from utils.socket_cancel import SocketCancel
+from utils.hidden_errors import hidden_error
 
 __all__ = ["REFERENCE_RESOLVERS", "ReferenceResolver", "reference_addresses", "reference_ask"]
 
@@ -66,7 +67,7 @@ def reference_addresses(host: str, *, timeout_s: float = 3.0, ipv6: bool = False
                 answer = query_doh(resolver.address, host, rtype, timeout_s=timeout_s)
                 values += answer.values(rtype) if answer is not None else []
             except Exception:
-                pass
+                hidden_error()
         for value in values:
             if str(value) not in found:
                 found.append(str(value))

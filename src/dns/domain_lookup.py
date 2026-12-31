@@ -54,6 +54,7 @@ from utils.dns_wire import (
 )
 from utils.ip_owner import lookup_ip_owner
 from utils.socket_cancel import SocketCancel
+from utils.hidden_errors import hidden_error
 
 KIND_DOMAIN = "domain"
 KIND_IP = "ip"
@@ -423,6 +424,7 @@ def _ask_windows(domain: str) -> ResolverAnswer:
         missing = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME), 11001, 11004}
         status = STATUS_NXDOMAIN if exc.errno in missing else STATUS_ERROR
     except Exception:
+        hidden_error()
         status = STATUS_ERROR
     elapsed = (time.perf_counter() - started) * 1000.0
     ipv4 = tuple(dict.fromkeys(info[4][0] for info in infos if info[0] == socket.AF_INET and info[4]))
@@ -562,6 +564,7 @@ def _hosts_help(domain: str) -> HostsHelp:
     try:
         service, offered, rows, managed = _hosts_facts(domain)
     except Exception:
+        hidden_error()
         return HostsHelp()
     return HostsHelp(service=service, offered=offered, rows=rows, managed=managed)
 
@@ -870,6 +873,7 @@ def _lookup_ripestat(ip: str) -> NetworkInfo | None:
     try:
         status_code, text = _http("GET", _RIPESTAT_URL.format(ip=ip))
     except Exception:
+        hidden_error()
         return None
     return parse_ripestat_answer(status_code, text)
 
@@ -1060,6 +1064,7 @@ class _Run:
         try:
             return bool(self._should_stop and self._should_stop())
         except Exception:
+            hidden_error()
             return False
 
     def expired(self) -> bool:
@@ -1081,6 +1086,7 @@ class _Run:
                 try:
                     yield futures[future], future.result()
                 except Exception:
+                    hidden_error()
                     yield futures[future], None
 
     def close(self) -> None:
@@ -1123,7 +1129,7 @@ def run_domain_lookup(
             try:
                 on_stage(updated)
             except Exception:
-                pass
+                hidden_error()
         return updated
 
     quick = tuple(server for server in server_list if server.kind in QUICK_SERVER_KINDS)

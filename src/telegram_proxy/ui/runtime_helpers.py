@@ -8,6 +8,7 @@ from ui.accessibility import set_control_accessibility, set_state_text
 from ui.fluent_widgets import set_tooltip
 from telegram_proxy.ui.build import update_telegram_proxy_pivot_accessibility
 from telegram_proxy.ui.text_plan import TELEGRAM_PROXY_SETTINGS_TEXT
+from utils.hidden_errors import hidden_error
 
 
 def refresh_pivot_texts(pivot) -> None:
@@ -17,7 +18,7 @@ def refresh_pivot_texts(pivot) -> None:
         pivot.setItemText("diag", "Диагностика")
         update_telegram_proxy_pivot_accessibility(pivot)
     except Exception:
-        pass
+        hidden_error()
 
 
 def refresh_status_texts(*, manager, status_label, btn_toggle, restarting: bool, starting: bool) -> None:
@@ -253,4 +254,4 @@ def apply_ui_texts(
                 text.proxy_protocol_description,
             )
     except Exception:
-        pass
+        hidden_error()

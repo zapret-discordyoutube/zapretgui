@@ -15,6 +15,7 @@ from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Callable, Optional
 
 from utils.tls_context import client_context
+from utils.hidden_errors import hidden_error
 
 log = logging.getLogger("tg_proxy.socks5")
 
@@ -270,7 +271,7 @@ def _abort_writer(writer: asyncio.StreamWriter) -> None:
         else:
             writer.close()
     except Exception:
-        pass
+        hidden_error()
 
 
 async def _open_socks5_control_connection(

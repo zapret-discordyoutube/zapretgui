@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 
 class WindowsSystemSettings:
     """The Windows registry questions. ``winreg`` is imported inside the methods (it does not exist elsewhere)."""
@@ -20,6 +22,7 @@ class WindowsSystemSettings:
                 b = (value >> 16) & 0xFF
                 return f"#{r:02x}{g:02x}{b:02x}"
         except Exception:
+            hidden_error()
             return None
 
     def url_scheme_handler_registered(self, scheme: str) -> bool:
@@ -30,6 +33,7 @@ class WindowsSystemSettings:
             with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{scheme}\shell\open\command"):
                 return True
         except Exception:
+            hidden_error()
             return False
 
     def default_browser_id(self) -> str:

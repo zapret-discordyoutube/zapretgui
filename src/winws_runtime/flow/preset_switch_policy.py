@@ -3,6 +3,7 @@ from __future__ import annotations
 from log.log import log
 from settings.mode import is_preset_launch_method, normalize_launch_method
 from winws_runtime.flow.apply_policy import launch_accepts_preset_apply
+from utils.hidden_errors import hidden_error
 
 
 SELECTED_SOURCE_PRESET_APPLY_DEBOUNCE_MS = 700
@@ -33,6 +34,7 @@ def request_selected_source_preset_apply(
                 phase = str(getattr(snapshot, "phase", "") or "").strip().lower()
                 running = bool(getattr(snapshot, "running", False))
             except Exception:
+                hidden_error()
                 phase = ""
                 running = False
             log(

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import threading
 from typing import Any
+from utils.hidden_errors import hidden_error
 
 # Сервисы пресетов собираются один раз: два потока, пришедшие одновременно,
 # иначе получили бы две разные шины сигналов.
@@ -79,6 +80,7 @@ class PresetsFeature:
         try:
             signature = self._build_preset_list_metadata_signature(launch_method)
         except Exception:
+            hidden_error()
             return None
         if signature != cached_signature:
             return None
@@ -206,6 +208,7 @@ class PresetsFeature:
                         key=lambda item: item.name.lower(),
                     )
             except Exception:
+                hidden_error()
                 dir_entries = ()
             for dir_entry in dir_entries:
                 file_name = str(getattr(dir_entry, "name", "") or "").strip()
@@ -220,6 +223,7 @@ class PresetsFeature:
                     stat_result = dir_entry.stat()
                     path_stat_key = self._preset_file_stat_key_from_result(stat_result)
                 except Exception:
+                    hidden_error()
                     stat_result = None
                     path_stat_key = self._preset_file_stat_key(path)
                 if is_builtin:
@@ -264,7 +268,7 @@ class PresetsFeature:
             if direct.is_file():
                 return direct
         except Exception:
-            pass
+            hidden_error()
         lowered = candidate.lower()
         try:
             with os.scandir(presets_dir) as scanner:
@@ -275,8 +279,10 @@ class PresetsFeature:
                         if entry.is_file():
                             return Path(entry.path)
                     except Exception:
+                        hidden_error()
                         return None
         except Exception:
+            hidden_error()
             return None
         return None
 
@@ -292,6 +298,7 @@ class PresetsFeature:
         try:
             manifest = self.get_preset_manifest_by_file_name(launch_method, candidate)
         except Exception:
+            hidden_error()
             manifest = None
         if manifest is None:
             return False
@@ -310,6 +317,7 @@ class PresetsFeature:
         try:
             return PresetsFeature._preset_file_stat_key_from_result(path.stat())
         except Exception:
+            hidden_error()
             return (0, 0)
 
     @staticmethod
@@ -330,9 +338,10 @@ class PresetsFeature:
                 if user.stat().st_size != builtin.stat().st_size:
                     return True
             except Exception:
-                pass
+                hidden_error()
             return cls._file_sha256(user) != cls._file_sha256(builtin)
         except Exception:
+            hidden_error()
             return False
 
     @staticmethod
@@ -384,6 +393,7 @@ class PresetsFeature:
             # должен закрепить его, а не считаться «уже выбран».
             stored = str(self.get_stored_source_preset_file_name(launch_method) or "")
         except Exception:
+            hidden_error()
             stored = ""
         if stored and stored.casefold() == wanted.casefold():
             return stored, True
@@ -960,7 +970,7 @@ class PresetsFeature:
             if manifest is not None:
                 return str(getattr(manifest, "kind", "") or "").strip().lower() == "builtin"
         except Exception:
-            pass
+            hidden_error()
         return False
 
     def load_preset_folder_state(self, scope_key: str):
@@ -1107,6 +1117,7 @@ class PresetsFeature:
                     include_pinned_folder=True,
                 )
             except Exception:
+                hidden_error()
                 return {}
             ordered = [
                 (
@@ -1336,6 +1347,7 @@ class PresetsFeature:
         try:
             current_text = self.read_preset_source_by_file_name(launch_method, file_name)
         except Exception:
+            hidden_error()
             return False
         binding = make_remote_preset_binding(
             url,
@@ -1430,6 +1442,7 @@ class PresetsFeature:
             current_text = self.read_preset_source_by_file_name(launch_method, bound_file_name)
         except Exception:
             # Привязка осталась от удалённого файла — обычный импорт пересоздаст пресет.
+            hidden_error()
             return None
 
         from utils.atomic_text import read_preset_file_text

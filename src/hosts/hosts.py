@@ -1,4 +1,5 @@
 import os
+import time
 from collections.abc import Collection
 from pathlib import Path
 from .proxy_domains import (
@@ -13,6 +14,7 @@ from .adobe_domains import ADOBE_DOMAINS
 from .relay_check import internet_reachable, unreachable_relays
 from log.log import log
 from utils.unbroken import ProgramCloses, unbroken
+from utils.hidden_errors import hidden_error
 
 
 def _platform_hosts():
@@ -254,6 +256,7 @@ def _get_hosts_sig(path: Path) -> tuple[int, int] | None:
             mtime_ns = int(st.st_mtime * 1_000_000_000)
         return (int(mtime_ns), int(st.st_size))
     except Exception:
+        hidden_error()
         return None
 
 
@@ -300,7 +303,7 @@ def safe_read_hosts_file():
             if sig is not None and _HOSTS_SIG_CACHE == sig and _HOSTS_TEXT_CACHE is not None:
                 return _HOSTS_TEXT_CACHE
     except Exception:
-        pass
+        hidden_error()
     
     # Чтение никогда не создаёт файл: создать hosts может только явная запись.
     if not hosts_path.exists():
@@ -344,13 +347,52 @@ def safe_read_hosts_file():
         log(f"Критическая ошибка при чтении файла hosts: {e}", "❌ ERROR")
         return None
 
+# Об одном и том же отказе — одно предупреждение: файл с чужим запретом пробуют записать каждый час и при каждом щелчке, и в
+# отчётах у 58 человек стояло 466 одинаковых строк.
+_refusals_said: set[str] = set()
+_HELD_PAUSES_S = (0.2, 0.5, 1.0)
+
+
+def _say_refusal(text: str) -> None:
+    log(text, "INFO" if text in _refusals_said else "WARNING")
+    _refusals_said.add(text)
+
+
+def _is_held(error: OSError) -> bool:
+    """ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION: файл открыт другой программой, чаще всего его проверяет антивирус."""
+    return getattr(error, "winerror", None) in (32, 33)
+
+
+def _holders_words() -> str:
+    try:
+        from zapret_update.processes import lock_holders
+
+        names = [text.split(" (", 1)[0] for text in lock_holders(str(HOSTS_PATH))]
+    except Exception:
+        hidden_error()
+        return ""
+    return f" ({', '.join(dict.fromkeys(names))})" if names else ""
+
+
+def _write_patiently(platform_hosts, data: bytes) -> None:
+    for pause in (*_HELD_PAUSES_S, None):
+        try:
+            platform_hosts.write(HOSTS_PATH, data)
+            return
+        except PermissionError as error:
+            if pause is None or not _is_held(error):
+                raise
+            log(f"Файл hosts занят другой программой, пробую записать ещё раз через {pause} с", "INFO")
+            time.sleep(pause)
+
+
 def safe_write_hosts_file(content):
     """Безопасно записывает файл hosts с правильной кодировкой"""
     try:
         # Защиту «только для чтения» сами не снимаем: это решает пользователь
         # кнопкой «Восстановить права доступа».
         if HOSTS_PATH.exists() and is_file_readonly(HOSTS_PATH):
-            log("Файл hosts защищён от записи (только чтение). Используйте кнопку «Восстановить права доступа».", "WARNING")
+            _say_refusal("Файл hosts защищён от записи (только чтение). Используйте кнопку «Восстановить права доступа».")
             return False
 
         # Текст кодируется целиком ДО записи: ошибка кодировки не должна оставить hosts обрезанным.
@@ -358,17 +400,23 @@ def safe_write_hosts_file(content):
         platform_hosts = _platform_hosts()
         data = str(content or "").replace("\r\n", "\n").encode(platform_hosts.encoding)
         with unbroken("запись hosts"):  # выход из программы не должен оставить файл обрезанным
-            platform_hosts.write(HOSTS_PATH, data)
+            _write_patiently(platform_hosts, data)
         _set_hosts_cache(content, _get_hosts_sig(HOSTS_PATH))
+        if _refusals_said:
+            _refusals_said.clear()
+            log("Файл hosts снова записывается", "INFO")
         return True
     except ProgramCloses as e:
         log(f"Файл hosts не записан: {e}", "INFO")
         return False
-    except PermissionError:
-        log("Нет прав на запись в файл hosts. Используйте кнопку «Восстановить права доступа».", "WARNING")
+    except PermissionError as e:
+        if _is_held(e):
+            _say_refusal(f"Файл hosts держит открытым другая программа{_holders_words()}, записать его не вышло: права тут ни при чём.")
+        else:
+            _say_refusal(f"Нет прав на запись в файл hosts. Используйте кнопку «Восстановить права доступа». Ответ Windows: {e.strerror or e}")
         return False
     except Exception as e:
-        log(f"Файл hosts не записан: {type(e).__name__}: {e}", "WARNING")
+        _say_refusal(f"Файл hosts не записан: {type(e).__name__}: {e}")
         return False
     
 def _filter_desired_hosts_rows(domain_ip_rows, *, allow_ipv6: bool) -> tuple[list[tuple[str, str]], bool]:

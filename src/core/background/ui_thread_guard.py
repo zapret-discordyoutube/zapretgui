@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import threading
+from utils.hidden_errors import hidden_error
 
 _gui_thread_id: int | None = None
 _reported_contexts: set[str] = set()
@@ -70,7 +71,7 @@ def ensure_background_thread(context: str) -> bool:
             "❌ ERROR",
         )
     except Exception:
-        pass
+        hidden_error()
     return False
 
 
@@ -88,6 +89,7 @@ def build_background_worker_launcher(
     try:
         label = f"{type(worker).__name__}.{run_method_name}"
     except Exception:
+        hidden_error()
         label = str(run_method_name or "worker.run")
 
     def _launch() -> None:

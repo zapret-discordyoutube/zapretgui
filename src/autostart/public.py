@@ -4,6 +4,7 @@ from typing import Callable
 
 from platforms import current as current_platform
 from platforms.base import GuiAutostartResult
+from utils.hidden_errors import hidden_error
 
 
 def _gui_autostart_executable() -> str:
@@ -50,7 +51,7 @@ def ensure_gui_autostart_migrated() -> bool:
 
             log(f"GUI autostart migration failed: {exc}", "WARNING")
         except Exception:
-            pass
+            hidden_error()
         return False
 
 

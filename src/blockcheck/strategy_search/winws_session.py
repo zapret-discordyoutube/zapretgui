@@ -24,6 +24,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from utils.hidden_errors import hidden_error
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +215,7 @@ def _bind_kill_on_close_job(process: subprocess.Popen):
         winapi.assign_process_to_job(job, int(handle))
         return job
     except Exception:
+        hidden_error()
         logger.debug("probe winws2 job object failed", exc_info=True)
         winapi.close_handle(job)
         return None

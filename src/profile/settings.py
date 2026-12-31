@@ -15,6 +15,7 @@ from settings.mode import (
 from .models import ProfileSegment
 from .parser import parse_preset_text
 from .serializer import serialize_preset
+from utils.hidden_errors import hidden_error
 
 
 # Малое окно приёма: окно 1 с множителем 2¹ — сервер видит «принимаю 2 байта». С октября 2026 ТСПУ режет TLS
@@ -36,7 +37,7 @@ def get_additional_settings_state(profile_services, launch_method: str = DEFAULT
 
         discord_restart = bool(get_discord_restart_setting(default=True))
     except Exception:
-        pass
+        hidden_error()
 
     return {
         "discord_restart": discord_restart,
@@ -270,6 +271,7 @@ def _ports_include_443(value: str) -> bool:
                 start = int(start_s.strip())
                 end = int(end_s.strip())
             except Exception:
+                hidden_error()
                 continue
             if start <= 443 <= end:
                 return True
@@ -278,6 +280,7 @@ def _ports_include_443(value: str) -> bool:
             if int(part) == 443:
                 return True
         except Exception:
+            hidden_error()
             continue
     return False
 

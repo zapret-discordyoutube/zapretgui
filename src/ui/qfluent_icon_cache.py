@@ -19,6 +19,7 @@ SVG: они не меняются, пока программа работает.
 from __future__ import annotations
 
 from collections import OrderedDict
+from utils.hidden_errors import hidden_error
 
 
 _PATCH_MARK = "_zapretgui_icon_cache_installed"
@@ -56,6 +57,7 @@ def install_qfluent_icon_cache(app=None) -> None:
         from PyQt6.QtGui import QIcon
         from PyQt6.QtSvg import QSvgRenderer
     except Exception:
+        hidden_error()
         return
 
     if bool(getattr(fluent_icon.drawSvgIcon, _PATCH_MARK, False)):
@@ -122,7 +124,7 @@ def install_qfluent_icon_cache(app=None) -> None:
             # Разобранные значки — объекты Qt: отпускаем их до разрушения QApplication.
             app.aboutToQuit.connect(clear_qfluent_icon_cache)
         except Exception:
-            pass
+            hidden_error()
 
 
 __all__ = ["clear_qfluent_icon_cache", "install_qfluent_icon_cache"]

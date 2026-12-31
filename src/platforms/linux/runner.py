@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 from platforms.linux import capture_rules
 from platforms.linux.helper.client import HelperClient, HelperUnavailable
+from utils.hidden_errors import hidden_error
 
 # Where the first folder of a relative preset path really is, per layout (``ApplicationPaths`` attribute names).
 _AT_PATH = re.compile(r"@([^:,\s]+)")
@@ -100,7 +101,7 @@ class LinuxStrategyRunner:
 
             log(message, "❌ ERROR")  # теми же словами, что увидит человек: повтор не станет второй ошибкой
         except Exception:
-            pass
+            hidden_error()
         for key in ("launch_error", "runner_failure"):
             callback = self._callbacks.get(key)
             if callable(callback):
@@ -109,7 +110,7 @@ class LinuxStrategyRunner:
                 except TypeError:
                     pass
                 except Exception:
-                    pass
+                    hidden_error()
                 break
         return False
 

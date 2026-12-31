@@ -19,6 +19,7 @@ from ui.accessibility import set_state_text
 from ui.animation_policy import are_live_animations_enabled
 from ui.theme import get_cached_qta_pixmap
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 TRAVEL_MS = 1100
 
@@ -164,7 +165,7 @@ class SiteRoad(QWidget):
 
             light = bool(get_theme_tokens().is_light)
         except Exception:
-            pass
+            hidden_error()
         text = QColor(0, 0, 0, 228) if light else QColor(255, 255, 255, 235)
         back = QColor(0, 0, 0, 12) if light else QColor(255, 255, 255, 11)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -209,7 +210,7 @@ class SiteRoad(QWidget):
                 icon = get_cached_qta_pixmap(stage.icon, color=tone.name(), size=14)
                 painter.drawPixmap(int(center.x() - 7), int(center.y() - 7), 14, 14, icon)
             except Exception:
-                pass
+                hidden_error()
             if index == self.broken and arrived:
                 # Место обрыва — крестик на кружке.
                 badge = QPointF(center.x() + 11, center.y() - 11)

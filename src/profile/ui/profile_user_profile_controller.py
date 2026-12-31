@@ -14,6 +14,7 @@ request_id живут на странице — поведенческие те�
 from __future__ import annotations
 
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 
 def _page_module():
@@ -119,6 +120,7 @@ class ProfileUserProfileController:
         try:
             _page_module().QTimer.singleShot(0, page._run_scheduled_user_profile_write_operation_start)
         except Exception:
+            hidden_error()
             page._run_scheduled_user_profile_write_operation_start()
         return True
 
@@ -253,6 +255,7 @@ class ProfileUserProfileController:
             try:
                 _page_module().QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         operation = page._user_profile_write_state_obj().schedule_next_after_finish(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from qfluentwidgets import FluentIcon
+from utils.hidden_errors import hidden_error
 
 
 def _tr_key(tr_prefix: str, suffix: str) -> str:
@@ -17,7 +18,7 @@ def _set_button_text_if_changed(button, text: str) -> bool:
         if current_value == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     button.setText(value)
     return True
 
@@ -58,7 +59,7 @@ def show_reset_all_result(
         _set_button_text_if_changed(reset_all_btn, text)
         _set_button_icon_if_changed(reset_all_btn, icon)
     except Exception:
-        pass
+        hidden_error()
     single_shot_fn(3000, restore_label_fn)
 
 
@@ -78,4 +79,4 @@ def restore_reset_all_button_label(
         )
         _set_button_icon_if_changed(reset_all_btn, FluentIcon.RETURN)
     except Exception:
-        pass
+        hidden_error()

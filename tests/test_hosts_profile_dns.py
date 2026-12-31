@@ -9,8 +9,8 @@ from hosts import profile_dns
 from utils.dns_wire import TYPE_A
 
 
-def _answer(values=(), answered=True):
-    return SimpleNamespace(answered=answered, values=lambda _rtype: list(values))
+def _answer(values=(), answered=True, rcode=0):
+    return SimpleNamespace(answered=answered, rcode=rcode if answered else None, values=lambda _rtype: list(values))
 
 
 class ProfileDnsTests(unittest.TestCase):
@@ -51,6 +51,15 @@ class ProfileDnsTests(unittest.TestCase):
         found = profile_dns.ask_profile("geohide", "gemini.google.com", query=query, host_addresses=lambda _name: ["10.0.0.1"])
 
         self.assertEqual(found, ["7.7.7.1"])
+
+    def test_an_error_of_the_server_is_no_news_about_the_name(self) -> None:
+        """SERVFAIL читался как «у имени больше нет адресов»: рабочие посредники уходили из hosts (22.0.1.149–152)."""
+        for rcode, expected in ((2, None), (5, None), (0, []), (3, [])):
+            def query(_address, host, *_args, rcode=rcode, **_kwargs):
+                return _answer(["1.2.3.4"]) if host == "first.example" else _answer(rcode=rcode)
+
+            self.assertEqual(profile_dns.ask_profile("dns_ai", "first.example", query=query, host_addresses=lambda _name: []), ["1.2.3.4"])
+            self.assertEqual(profile_dns.ask_profile("dns_ai", "chatgpt.com", query=query, host_addresses=lambda _name: []), expected, rcode)
 
     def test_silent_server_gives_no_answer_rather_than_an_empty_one(self) -> None:
         found = profile_dns.ask_profile(

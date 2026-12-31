@@ -24,6 +24,7 @@ import sys
 from collections.abc import Callable
 
 from PyQt6.QtCore import QEvent, QObject, QTimer
+from utils.hidden_errors import hidden_error
 
 
 # DwmSetWindowAttribute: «скрыть окно от экрана, продолжая его рисовать».
@@ -47,7 +48,7 @@ def wait_for_composition() -> None:
 
         ctypes.windll.dwmapi.DwmFlush()
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_window_cloaked(hwnd: int, cloaked: bool) -> bool:
@@ -67,6 +68,7 @@ def set_window_cloaked(hwnd: int, cloaked: bool) -> bool:
         )
         return int(result) == 0
     except Exception:
+        hidden_error()
         return False
 
 
@@ -99,6 +101,7 @@ class FrameReveal(QObject):
         try:
             hwnd = int(self._window.winId())
         except Exception:
+            hidden_error()
             return False
         if not self._cloak(hwnd, True):
             return False
@@ -128,7 +131,7 @@ class FrameReveal(QObject):
         try:
             self._window.removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         self._wait_composed()
         self._cloak(self._hwnd, False)
 

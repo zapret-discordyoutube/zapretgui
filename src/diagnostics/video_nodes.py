@@ -25,6 +25,7 @@ from diagnostics import net_access, transfer_probe, volume_probe
 from diagnostics.limits import DISCOVERY_READ_BUDGET_S, DISCOVERY_TIMEOUT, VIDEO_SERVERS
 from diagnostics.services import YOUTUBE_HOST
 from diagnostics.verdict import ReachState
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "SOURCE_PLAYER",
@@ -206,6 +207,7 @@ def _player_hosts(run) -> tuple[tuple[str, ...], str, tuple[str, str]]:
                 try:
                     hosts, probe, late, result = future.result()
                 except Exception:
+                    hidden_error()
                     continue
                 if hosts:
                     return hosts, "", probe
@@ -290,6 +292,7 @@ def node_owner(run, ip: str):
     try:
         owner = lookup_ip_owner(ip, lambda name, rtype: net_access.doh_ask(run, name, rtype))
     except Exception:
+        hidden_error()
         return None
     return owner if owner is not None and owner.asn else None
 

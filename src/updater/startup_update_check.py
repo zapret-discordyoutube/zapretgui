@@ -21,6 +21,7 @@ from __future__ import annotations
 import time
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 AUTO_CHECK_PAUSE_SECONDS = 10 * 60
@@ -37,6 +38,7 @@ def _last_successful_check_at() -> float:
         auto_check = settings_store.get_updater_settings().get("auto_check") or {}
         return max(float(auto_check.get("last_success_at") or 0.0), 0.0)
     except Exception:
+        hidden_error()
         return 0.0
 
 
@@ -55,6 +57,7 @@ def _is_skipped_by_user(version: str) -> bool:
     try:
         return str(settings_store.get_update_skipped_version() or "") == str(version or "")
     except Exception:
+        hidden_error()
         return False
 
 
@@ -65,6 +68,7 @@ def _auto_install_allowed(version: str) -> bool:
         attempts = int(settings_store.get_auto_install_attempts(version))
     except Exception:
         # Счёт попыток недоступен: без него петлю не остановить, спрашиваем.
+        hidden_error()
         return False
     if attempts >= AUTO_INSTALL_MAX_ATTEMPTS:
         log(

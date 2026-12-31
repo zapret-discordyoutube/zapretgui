@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QApplication
 from log.log import log
 from core.background.latest_value_worker_state import LatestValueWorkerState
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from utils.hidden_errors import hidden_error
 
 
 
@@ -189,7 +190,7 @@ class WindowGeometryRuntime:
                 self.request_zoom_state(self.remembered_zoom_state())
                 return
         except Exception:
-            pass
+            hidden_error()
 
         target_zoomed = bool(self._last_non_minimized_zoomed)
 
@@ -246,13 +247,14 @@ class WindowGeometryRuntime:
         try:
             state = self.host.windowState()
         except Exception:
+            hidden_error()
             state = None
 
         try:
             if self.host.isMaximized() or self.host.isFullScreen():
                 return True
         except Exception:
-            pass
+            hidden_error()
 
         if state is not None:
             try:
@@ -261,7 +263,7 @@ class WindowGeometryRuntime:
                 if state & Qt.WindowState.WindowFullScreen:
                     return True
             except Exception:
-                pass
+                hidden_error()
 
         if state is None:
             return bool(self._last_non_minimized_zoomed)
@@ -291,6 +293,7 @@ class WindowGeometryRuntime:
         try:
             host_visible = bool(self.host.isVisible())
         except Exception:
+            hidden_error()
             host_visible = True
 
         if not host_visible or self.detect_mode() != target_mode:
@@ -314,6 +317,7 @@ class WindowGeometryRuntime:
             if self.host.isMinimized() or self.is_zoomed():
                 return
         except Exception:
+            hidden_error()
             return
 
         self._last_normal_geometry = (
@@ -346,7 +350,7 @@ class WindowGeometryRuntime:
                     self._restore_in_progress = True
                     self.request_zoom_state(True)
             except Exception:
-                pass
+                hidden_error()
             finally:
                 self._restore_in_progress = False
 
@@ -370,11 +374,12 @@ class WindowGeometryRuntime:
                 return False
             return True
         except Exception:
-            pass
+            hidden_error()
 
         try:
             state = self.host.windowState()
         except Exception:
+            hidden_error()
             state = Qt.WindowState.WindowNoState
 
         try:
@@ -388,6 +393,7 @@ class WindowGeometryRuntime:
             self.host.setWindowState(state)
             return True
         except Exception:
+            hidden_error()
             return False
 
     def _is_window_minimized_state(self) -> bool:
@@ -395,11 +401,12 @@ class WindowGeometryRuntime:
             if self.host.isMinimized():
                 return True
         except Exception:
-            pass
+            hidden_error()
 
         try:
             return bool(self.host.windowState() & Qt.WindowState.WindowMinimized)
         except Exception:
+            hidden_error()
             return False
 
     def _schedule_geometry_save(self) -> None:
@@ -413,12 +420,13 @@ class WindowGeometryRuntime:
             if self.host.isMinimized():
                 return
         except Exception:
+            hidden_error()
             return
 
         try:
             self._geometry_save_timer.start()
         except Exception:
-            pass
+            hidden_error()
 
     def _snapshot_for_persist(self) -> tuple[tuple[int, int, int, int] | None, bool]:
         """(normal_geometry, maximized) для записи в store.
@@ -431,6 +439,7 @@ class WindowGeometryRuntime:
         try:
             visible = bool(self.host.isVisible())
         except Exception:
+            hidden_error()
             visible = False
         if not visible or self._is_window_minimized_state():
             return self._last_normal_geometry, bool(self._last_non_minimized_zoomed)
@@ -448,7 +457,7 @@ class WindowGeometryRuntime:
             if width > 0 and height > 0:
                 return (int(normal_geo.x()), int(normal_geo.y()), width, height)
         except Exception:
-            pass
+            hidden_error()
 
         return self._last_normal_geometry
 

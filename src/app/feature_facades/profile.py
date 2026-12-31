@@ -8,6 +8,7 @@ from typing import Any
 from profile.key_resolution import PresetProfileMoveResult
 from profile.state import StrategyApplyResult
 from app.performance_metrics import log_ui_timing_since
+from utils.hidden_errors import hidden_error
 
 
 def _reload_engine_lists_after_list_save() -> None:
@@ -17,7 +18,7 @@ def _reload_engine_lists_after_list_save() -> None:
 
         reload_own_engine_lists_runtime()
     except Exception:
-        pass
+        hidden_error()
 
 
 @dataclass(frozen=True, slots=True)
@@ -976,6 +977,7 @@ class ProfileFeature:
                     service = self._commands()._profile_preset_service(self, launch_method)
                     assignments = service.profile_folder_reset_assignments()
                 except Exception:
+                    hidden_error()
                     assignments = {}
             return folders.reset_profile_folders(assignments)
         return {

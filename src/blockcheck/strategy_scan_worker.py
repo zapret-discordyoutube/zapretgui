@@ -13,6 +13,7 @@ import threading
 from collections.abc import Callable
 
 from PyQt6.QtCore import QObject, pyqtSignal
+from utils.hidden_errors import hidden_error
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +146,7 @@ class StrategyScanWorker(QObject):
             try:
                 self._close_run_log_action(self._run_log_file)
             except Exception:
-                pass
+                hidden_error()
             end_long_task(long_task)
             end_user_run(probe_run)
             self._running = False
@@ -368,7 +369,7 @@ def _send_scan_report(report) -> None:
                     working[0].strategy_id if working else "", int(report.total_tested or 0),
                     float(report.elapsed_seconds or 0))
     except Exception:
-        pass
+        hidden_error()
 
 
 class _WorkerEvents:

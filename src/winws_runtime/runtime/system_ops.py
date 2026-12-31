@@ -35,6 +35,7 @@ from winws_runtime.engine.process_control import (
 from winws_runtime.health.windivert_diagnostics import (  # noqa: E402
     _ERROR_SERVICE_DOES_NOT_EXIST,
 )
+from utils.hidden_errors import hidden_error
 
 # Имена службы драйвера — единственный список, остальные модули берут его отсюда.
 _KNOWN_WINDIVERT_SERVICES = DRIVER_SERVICE_NAMES
@@ -62,7 +63,7 @@ def own_engine_exe_paths() -> list[str]:
     try:
         paths.extend(path for path in moved_engine_paths() if path not in paths)
     except Exception:
-        pass
+        hidden_error()
     return paths
 
 
@@ -323,6 +324,7 @@ def _probe_windivert_open_runtime(
         open_fn = dll.WinDivertOpen
         close_fn = dll.WinDivertClose
     except Exception:
+        hidden_error()
         return True, None
 
     open_fn.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_short, ctypes.c_uint64]
@@ -341,7 +343,7 @@ def _probe_windivert_open_runtime(
     try:
         close_fn(handle)
     except Exception:
-        pass
+        hidden_error()
     return True, None
 
 

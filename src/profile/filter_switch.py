@@ -6,6 +6,7 @@ from typing import Any, Sequence
 
 from .editable_settings import EditableProfileSettings, normalize_filter_value, with_editable_profile
 from .list_file_editor import profile_list_file_exists
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +165,7 @@ def filter_kind_switch_creates_preset_duplicate(
         )
         target_signature = str(switched.match_signature or "")
     except Exception:
+        hidden_error()
         return False
     if not target_signature:
         return False

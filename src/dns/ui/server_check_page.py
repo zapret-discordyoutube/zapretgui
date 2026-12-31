@@ -26,6 +26,7 @@ from ui.latest_worker_lane import LatestWorkerLane
 from ui.pages.base_page import BasePage
 from ui.widgets.log_report_view import LogReport
 from ui.widgets.stagger_float_in import float_in
+from utils.hidden_errors import hidden_error
 
 # Промежуточные результаты приходят пачками по несколько в секунду: показываем не чаще.
 _STAGE_INTERVAL_MS = 120
@@ -373,7 +374,7 @@ class ServerCheckPage(BasePage):
         try:
             self._apply_texts()
         except Exception:
-            pass
+            hidden_error()
 
     def cleanup(self) -> None:
         self._closed = True

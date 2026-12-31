@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 _FALLBACK_TELEGRAM_PROXY_DOMAINS = [
     "zws4.web.telegram.org",
     "vesta.web.telegram.org",
@@ -49,6 +51,7 @@ def _load_telegram_proxy_domains() -> list[str]:
 
         return list(TELEGRAM_DOMAINS)
     except Exception:
+        hidden_error()
         return _FALLBACK_TELEGRAM_PROXY_DOMAINS
 
 

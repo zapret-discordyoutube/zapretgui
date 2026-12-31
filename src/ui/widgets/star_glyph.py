@@ -11,6 +11,7 @@ import math
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication
+from utils.hidden_errors import hidden_error
 
 
 STAR_LIGHT_GOLD = "#fde68a"
@@ -82,6 +83,7 @@ def render_star_pixmap(size: int, *, outlined: bool = False) -> QPixmap:
         if screen is not None:
             dpr = float(screen.devicePixelRatio() or 1.0)
     except Exception:
+        hidden_error()
         dpr = 1.0
     side = max(4, int(size))
     physical = max(4, round(side * dpr))

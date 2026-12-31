@@ -8,6 +8,7 @@ from typing import Callable
 from PyQt6.QtCore import QAbstractNativeEventFilter, QTimer
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 WM_SETTINGCHANGE = 0x001A
@@ -42,6 +43,7 @@ def _read_registry_dword(root, key_path: str, value_name: str) -> int | None:
             value, _ = winreg.QueryValueEx(key, value_name)
             return int(value)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -66,6 +68,7 @@ def _native_message_id_and_lparam(message) -> tuple[int | None, int | None]:
     try:
         address = int(message)
     except Exception:
+        hidden_error()
         return None, None
     if not address:
         return None, None
@@ -73,6 +76,7 @@ def _native_message_id_and_lparam(message) -> tuple[int | None, int | None]:
         msg = _MSG.from_address(address)
         return int(msg.message), int(msg.lParam)
     except Exception:
+        hidden_error()
         return None, None
 
 
@@ -82,6 +86,7 @@ def _read_lparam_text(lparam: int | None) -> str:
     try:
         return ctypes.wstring_at(int(lparam))
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -137,6 +142,7 @@ def apply_windows_system_theme_if_auto(
         try:
             already_correct = bool(is_dark_theme_func()) == target_is_dark
         except Exception:
+            hidden_error()
             already_correct = False
         if already_correct:
             return False
@@ -163,7 +169,7 @@ def apply_windows_system_theme_if_auto(
             try:
                 window.update()
             except Exception:
-                pass
+                hidden_error()
 
         return True
     except Exception as exc:
@@ -205,14 +211,14 @@ class WindowsSystemThemeWatcher(QAbstractNativeEventFilter):
         try:
             self._timer.stop()
         except Exception:
-            pass
+            hidden_error()
         app = self._installed_app
         self._installed_app = None
         if app is not None:
             try:
                 app.removeNativeEventFilter(self)
             except Exception:
-                pass
+                hidden_error()
 
     def refresh_now(self) -> None:
         self._apply_theme(self._window)

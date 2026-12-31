@@ -174,6 +174,30 @@ class DnsRuntimeTests(unittest.TestCase):
         self.assertEqual((result.affected_count, result.total_count), (1, 2))
         self.assertIn("«Беспроводная сеть»: SetInterfaceDnsSettings: ошибка Windows 5", result.message)
 
+    def test_a_write_cut_in_the_middle_puts_the_old_dns_back(self) -> None:
+        """«Не применено» — значит, на адаптере прежний DNS, а не новый IPv4 со старым IPv6 (ошибка 1021 в отчётах)."""
+        fake, real = _FakeWinApi(), _FakeWinApi.write_dns
+
+        def write(guid, servers, *, ipv6, doh_templates=None):
+            if ipv6 and list(servers) == ["2620:fe::fe"]:
+                raise system_dns.DnsBackendError("SetInterfaceDnsSettings: ошибка Windows 1021")
+            real(fake, guid, servers, ipv6=ipv6, doh_templates=doh_templates)
+
+        fake.write_dns = write
+        before = DnsState(adapters=(DnsAdapter(ETH, "Ethernet", "", "ethernet", True, True, static_ipv4=("8.8.8.8",)),))
+        with patch(f"{__name__}.KNOWN", before):
+            result = self._run(fake, runtime.apply_dns, [ETH], ["9.9.9.9"], ["2620:fe::fe"])
+        self.assertFalse(result.success)
+        self.assertIn("прежний DNS возвращён", result.message)
+        self.assertEqual([row[:3] for row in fake.writes], [(ETH, ("9.9.9.9",), False), (ETH, ("8.8.8.8",), False), (ETH, (), True)])
+
+    def test_the_engine_stays_for_an_adapter_that_cannot_be_read(self) -> None:
+        """Windows не отдала настройки (1722, 1053): адаптер выглядел автоматическим, и движок убирали из-под него."""
+        unread = DnsState(adapters=(DnsAdapter(ETH, "Ethernet", "", "ethernet", True, True, auto_ipv4=("127.0.0.1",)),))
+        with patch.object(runtime, "load_state", return_value=unread), patch("dns.local_proxy.stop_if_unused") as stop:
+            runtime.stop_local_proxy_if_unused()
+        self.assertEqual(stop.call_args.args[0], ["127.0.0.1"])
+
     def test_unknown_adapter_is_never_written(self) -> None:
         # Windows молча принимает любой GUID и заводит под него ветку реестра.
         fake = _FakeWinApi()
@@ -237,6 +261,14 @@ class DnsRuntimeTests(unittest.TestCase):
             changes = self._run(fake, migrate_outdated_dns_addresses)
 
         self.assertEqual((fake.writes, changes, fake.flushes), ([], [], 0))
+
+    def test_migration_respects_the_switch_of_encryption(self) -> None:
+        """Переключатель «Шифровать DNS» выключен: сервер, который отвечает только шифрованно, оставил бы человека без DNS."""
+        fake = _FakeWinApi(doh=True)
+        adapters = (DnsAdapter(ETH, "Ethernet", "", "ethernet", True, True, static_ipv4=("111.88.96.54",)),)
+        with patch.object(runtime, "adapters_with_static_dns", return_value=adapters), patch("dns.doh_switch.is_enabled", return_value=False):
+            changes = self._run(fake, migrate_outdated_dns_addresses)
+        self.assertEqual((fake.writes, changes), ([], []))
 
 
 class DnsProviderCatalogTests(unittest.TestCase):

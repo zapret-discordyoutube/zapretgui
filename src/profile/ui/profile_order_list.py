@@ -19,6 +19,7 @@ from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.smooth_scroll import apply_page_smooth_scroll_preference
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.widgets.fluent_scrollbar import install_fluent_scrollbars
+from utils.hidden_errors import hidden_error
 
 
 class ProfileOrderListViewStateWorker(QThread):
@@ -480,6 +481,7 @@ class ProfileOrderList(QWidget):
         try:
             options = self._model.view_state_options()
         except Exception:
+            hidden_error()
             options = {}
         return tuple(options.get("items") or ())
 

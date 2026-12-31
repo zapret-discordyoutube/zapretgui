@@ -6,6 +6,7 @@ import os
 import socket
 import threading
 import time
+from utils.hidden_errors import hidden_error
 
 
 _IPV6_PROBE_TARGETS: tuple[tuple[str, int], ...] = (
@@ -179,6 +180,7 @@ def _is_ipv6_available_winapi() -> bool:
     try:
         get_adapters_addresses = ctypes.windll.iphlpapi.GetAdaptersAddresses
     except Exception:
+        hidden_error()
         return False
 
     size = ctypes.c_ulong(15 * 1024)

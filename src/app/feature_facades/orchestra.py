@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True, init=False)
@@ -37,6 +38,7 @@ class OrchestraFeature:
         try:
             return bool(runner.is_running())
         except Exception:
+            hidden_error()
             return False
 
     def stop_runner(self) -> bool:
@@ -48,6 +50,7 @@ class OrchestraFeature:
             # заменять на «успех».
             return bool(runner.stop())
         except Exception:
+            hidden_error()
             return False
 
 

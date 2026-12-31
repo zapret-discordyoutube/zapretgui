@@ -14,6 +14,7 @@ from ui.animation_policy import are_live_animations_enabled
 from ui.widgets.icon_loop import icon_loop_conductor
 from ui.widgets.motion_icon import MotionIcon
 from ui.widgets.tile_grid import CHEVRON_ROOM, SoftTile, TileGrid
+from utils.hidden_errors import hidden_error
 
 
 # Число профилей не перескакивает, а быстро «докручивается» до нового значения.
@@ -46,9 +47,11 @@ def set_visible_if_changed(widget, visible: bool) -> bool:
     try:
         current = not bool(widget.isHidden())
     except Exception:
+        hidden_error()
         try:
             current = bool(widget.isVisible())
         except Exception:
+            hidden_error()
             current = not value
     if current == value:
         return False
@@ -62,7 +65,7 @@ def set_text_if_changed(widget, text: str) -> bool:
         if str(widget.text()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setText(value)
     return True
 

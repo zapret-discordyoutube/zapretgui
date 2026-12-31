@@ -76,6 +76,7 @@ from hosts.address_scan import neighbours
 from hosts.catalog_overlay import LEFT_OUT, clean_overlay
 from hosts.catalog_repository import HOSTS_PROFILE_ID, HostsCatalog
 from utils.probe_gate import Why, may_search
+from utils.hidden_errors import hidden_error
 
 __all__ = ["PASSPORTS", "EngineReport", "Passport", "check_selection"]
 
@@ -393,6 +394,7 @@ def check_selection(
         try:
             return [str(item).strip().lower() for item in resolve(host, ipv6)]
         except Exception:
+            hidden_error()
             return []
 
     answered: dict[str, list[str]] = {}
@@ -421,6 +423,7 @@ def check_selection(
         try:
             accepted = sweep(list(dict.fromkeys(address for group in nearby.values() for address in group)))
         except Exception:
+            hidden_error()
             accepted = {}
         for (index, host), group in nearby.items():
             for family in (False, True):
@@ -510,7 +513,9 @@ def check_selection(
             if not full and (plan.profile_id, host) in released:
                 # Сервер профиля больше не ведёт это имя через посредника: его посредники уходят из hosts.
                 doomed.extend(address for address in addresses if address in relay_set and address not in doomed)
-                released_names.setdefault(plan.service_name, set()).add(host)
+                was = [address for row_host, address in remembered.get((plan.service_id, plan.profile_id), ()) if row_host == host]
+                if was != [LEFT_OUT]:  # уже отпущенное имя — не новость: одно и то же считалось в каждой проверке
+                    released_names.setdefault(plan.service_name, set()).add(host)
             if not full:
                 # Профиль DNS: посредник, который не соединяется, когда сеть работает (до этого места
                 # доходит только проверка, где сеть есть), не открывает сайт, а ломает его — Chrome
@@ -685,6 +690,7 @@ def _ask_profile_servers(
         try:
             answer = profile_resolve(profile_id, host, ipv6)
         except Exception:
+            hidden_error()
             answer = None
         if answer is None:
             silence[profile_id] = silence.get(profile_id, 0) + 1
@@ -762,6 +768,7 @@ def _probe_all(
             try:
                 verdicts[key] = future.result()
             except Exception:
+                hidden_error()
                 verdicts[key] = Probe(UNKNOWN, reason="проба не выполнилась")
     return verdicts
 

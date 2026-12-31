@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from utils.hidden_errors import hidden_error
 
 
 _SIMPLE_RANGE_RE = re.compile(r"^-?(?P<mode>[nd])(?P<value>\d+)$", re.IGNORECASE)
@@ -16,7 +17,7 @@ def set_combo_by_data(combo, value: str) -> None:
                 if int(combo.currentIndex()) == index:
                     return
             except Exception:
-                pass
+                hidden_error()
             combo.setCurrentIndex(index)
             return
 
@@ -27,7 +28,7 @@ def _set_enabled_if_changed(widget, enabled: bool) -> None:
         if bool(widget.isEnabled()) == value:
             return
     except Exception:
-        pass
+        hidden_error()
     widget.setEnabled(value)
 
 
@@ -37,7 +38,7 @@ def _set_text_if_changed(widget, text: str) -> None:
         if str(widget.text()) == value:
             return
     except Exception:
-        pass
+        hidden_error()
     widget.setText(value)
 
 
@@ -46,7 +47,7 @@ def _clear_text_if_needed(widget) -> None:
         if str(widget.text()) == "":
             return
     except Exception:
-        pass
+        hidden_error()
     widget.clear()
 
 
@@ -56,7 +57,7 @@ def _set_placeholder_if_changed(widget, text: str) -> None:
         if str(widget.placeholderText()) == value:
             return
     except Exception:
-        pass
+        hidden_error()
     widget.setPlaceholderText(value)
 
 

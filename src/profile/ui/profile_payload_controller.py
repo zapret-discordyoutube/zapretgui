@@ -6,6 +6,7 @@ from PyQt6.QtCore import QTimer
 
 from log.log import log
 from core.background.latest_value_worker_state import LatestValueWorkerState
+from utils.hidden_errors import hidden_error
 
 
 PROFILE_PAYLOAD_PRESET_SWITCH_RELOAD_DELAY_MS = 180
@@ -81,7 +82,7 @@ class ProfilePayloadController:
             try:
                 return dict(getter() or {})
             except Exception:
-                pass
+                hidden_error()
         return {
             "active_profile_types": {"all"},
             "search_query": page._profile_search_query,
@@ -108,6 +109,7 @@ class ProfilePayloadController:
         try:
             QTimer.singleShot(0, page._run_scheduled_profiles_payload_request)
         except Exception:
+            hidden_error()
             page._run_scheduled_profiles_payload_request()
 
     def _run_scheduled_profiles_payload_request(self) -> None:
@@ -129,6 +131,7 @@ class ProfilePayloadController:
                 self._run_scheduled_profiles_payload_reload_after_preset_switch,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_profiles_payload_reload_after_preset_switch()
 
     def _run_scheduled_profiles_payload_reload_after_preset_switch(self) -> None:
@@ -207,6 +210,7 @@ class ProfilePayloadController:
         try:
             QTimer.singleShot(0, page._run_scheduled_profile_payload_apply)
         except Exception:
+            hidden_error()
             page._run_scheduled_profile_payload_apply()
 
     def _run_scheduled_profile_payload_apply(self) -> None:

@@ -27,6 +27,7 @@ from .common import (
     tr_text,
 )
 from .model import PresetListModel, TileValues
+from utils.hidden_errors import hidden_error
 
 
 # Флаги выравнивания собираются один раз: на каждой плитке их «или» заново
@@ -143,6 +144,7 @@ class PresetListDelegate(QStyledItemDelegate):
                     continue
                 rows.add(int(row_value))
         except Exception:
+            hidden_error()
             rows = set()
 
         self._selected_rows = rows
@@ -156,6 +158,7 @@ class PresetListDelegate(QStyledItemDelegate):
         try:
             return int(self._view.viewport().width())
         except Exception:
+            hidden_error()
             return 0
 
     def _bind_model(self, model) -> None:
@@ -389,6 +392,7 @@ class PresetListDelegate(QStyledItemDelegate):
         try:
             row = int(finder(file_name))
         except Exception:
+            hidden_error()
             return
         if row >= 0:
             self._update_preset_row_view(model.index(row, 0))
@@ -470,6 +474,7 @@ class PresetListDelegate(QStyledItemDelegate):
         try:
             row = int(finder(file_name))
         except Exception:
+            hidden_error()
             return
         if row < 0:
             return
@@ -555,6 +560,7 @@ class PresetListDelegate(QStyledItemDelegate):
         try:
             marker_row = int(marker.get("row", -1))
         except Exception:
+            hidden_error()
             marker_row = -1
         if marker_row != index.row():
             return
@@ -609,6 +615,7 @@ class PresetListDelegate(QStyledItemDelegate):
         try:
             drag_marker_row = int(marker.get("row", -1)) if isinstance(marker, dict) else -1
         except Exception:
+            hidden_error()
             drag_marker_row = -1
         drag_marker_visible = drag_marker_row >= 0
 
@@ -723,6 +730,7 @@ class PresetListDelegate(QStyledItemDelegate):
 
                         cloud_color = get_semantic_palette(tokens.theme_name).warning_soft
                     except Exception:
+                        hidden_error()
                         cloud_color = "#ff9800"
                 cloud_rect = QRect(cloud_left, stable_center_y(name_rect) - 6, 13, 13)
                 cached_icon("fa5s.cloud", cloud_color).paint(painter, cloud_rect)

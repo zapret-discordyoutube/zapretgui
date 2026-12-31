@@ -51,6 +51,7 @@ from winws_runtime.engine.startup import (
     wait_engine_ready,
 )
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 
 class Winws1StrategyRunner(StrategyRunnerBase):
@@ -80,6 +81,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
         try:
             text = str(message or "").strip()
         except Exception:
+            hidden_error()
             text = ""
         self.last_error = text or None
         if text and notify:
@@ -279,7 +281,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
         except FileNotFoundError:
             pass
         except Exception:
-            pass
+            hidden_error()
 
         with open(config_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(config_text)
@@ -314,7 +316,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
         except FileNotFoundError:
             pass
         except Exception:
-            pass
+            hidden_error()
 
         with open(config_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(config_text)
@@ -400,7 +402,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
             tail = [line.strip() for line in str(output or "").splitlines() if line.strip()][-8:]
             request_log_upload("engine", {"preset_check": "winws1", "exit_code": code, "tail": tail})
         except Exception:
-            pass
+            hidden_error()
 
     @staticmethod
     def _decode_dry_run_output(stdout_data, stderr_data) -> str:
@@ -483,7 +485,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
                     try:
                         startup_output_file.close()
                     except Exception:
-                        pass
+                        hidden_error()
 
             self.current_launch_label = strategy_name
             self.current_strategy_args = list(artifact.launch_args)
@@ -581,6 +583,7 @@ class Winws1StrategyRunner(StrategyRunnerBase):
             try:
                 self._set_last_error(diagnosis_sentence(diagnosis), notify=False)
             except Exception:
+                hidden_error()
                 self._set_last_error(None, notify=False)
             self._set_runner_state_locked(
                 PresetRunnerState.FAILED,

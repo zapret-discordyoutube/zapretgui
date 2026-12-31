@@ -26,6 +26,7 @@ from qfluentwidgets import (
 )
 
 from dns.ui.dns_check_widgets import DnsDomainsView, DnsSummaryPanel
+from utils.hidden_errors import hidden_error
 
 
 class DNSCheckPage(BasePage):
@@ -307,7 +308,7 @@ class DNSCheckPage(BasePage):
         try:
             self._set_status(self.status_label.text(), tone=self._status_tone, bold=self._status_bold)
         except Exception:
-            pass
+            hidden_error()
 
     def start_check(self):
         """Начинает полную проверку DNS."""

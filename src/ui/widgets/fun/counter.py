@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import QWidget
 from ui.accessibility import set_state_text
 from ui.animation_policy import are_live_animations_enabled
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 BUMP_MS = 480
 
@@ -89,6 +90,7 @@ class CounterBadge(QWidget):
 
                 color = (tokens or get_theme_tokens()).fg_muted
         except Exception:
+            hidden_error()
             color = "#9aa0a6"
         from ui.theme import to_qcolor
 

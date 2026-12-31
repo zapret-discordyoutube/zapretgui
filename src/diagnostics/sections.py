@@ -50,6 +50,7 @@ from diagnostics.verdict import Level, ReachState
 from utils.dns_wire import TYPE_AAAA
 from utils.ip_owner import lookup_ip_owner
 from utils.socket_cancel import SocketCancel
+from utils.hidden_errors import hidden_error
 
 Emit = Callable[[str], None]
 
@@ -76,7 +77,7 @@ def start_registry() -> Callable[[float, SocketCancel], registry.Index]:
         try:
             result.append(registry.refresh(folder, _fetch))
         except Exception:
-            pass
+            hidden_error()
         finally:
             done.set()
 
@@ -98,6 +99,7 @@ def _dns_provider(ip: str) -> tuple[str, str, str]:
     try:
         from dns.dns_providers import OUTDATED_DNS_ADDRESS_REPLACEMENTS, find_provider_by_address
     except Exception:
+        hidden_error()
         return "", "", ""
     if ip in ("127.0.0.1", "::1"):
         # Адрес этого компьютера: отвечает встроенный шифрованный DNS, если он запущен.
@@ -106,6 +108,7 @@ def _dns_provider(ip: str) -> tuple[str, str, str]:
 
             mode, server = active_mode(), active_server()
         except Exception:
+            hidden_error()
             mode, server = "", ""
         if server:
             # Обычная плитка, поставленная через встроенный шифрованный DNS (Windows сама шифровать не умеет).
@@ -178,6 +181,7 @@ def routed_adapters() -> tuple[str, ...] | None:
     try:
         return tuple(system_state._read_tunnels_routed())
     except Exception:
+        hidden_error()
         return None
 
 
@@ -477,6 +481,7 @@ def _dns_place(run: Run, trace: Callable):
     try:
         traced = route.result()
     except Exception:
+        hidden_error()
         traced = None
     reached = traced is not None and traced.supported and traced.reached
     return dns_place.judge(replace(facts, distance=len(traced.hops) if reached else 0))
@@ -669,6 +674,7 @@ def recheck_quic(run: Run, probes: list[Probe]) -> None:
         except Stopped:
             raise
         except Exception:
+            hidden_error()
             continue
         if run.probe_cancel.cancelled:
             # Снятый пакет ничего не говорит: остаётся первый вывод.

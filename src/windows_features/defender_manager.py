@@ -17,6 +17,7 @@ import subprocess
 import winreg
 from typing import Callable, Optional, List, Tuple
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 def set_defender_disabled(enabled: bool):
@@ -85,7 +86,7 @@ class WindowsDefenderManager:
                         if value == 1:
                             disabled_count += 1
                 except:
-                    pass
+                    hidden_error()
                     
             # Считаем отключенным, если хотя бы один ключ установлен
             return disabled_count > 0

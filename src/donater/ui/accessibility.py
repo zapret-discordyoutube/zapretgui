@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ui.accessibility import set_accessible_description, set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 def apply_premium_instructions_accessibility(*, tr_fn, instructions_label) -> None:
@@ -13,6 +14,7 @@ def apply_premium_instructions_accessibility(*, tr_fn, instructions_label) -> No
     try:
         text = str(instructions_label.text() or "").strip()
     except Exception:
+        hidden_error()
         text = ""
     if not text:
         return
@@ -34,12 +36,14 @@ def apply_premium_pair_code_accessibility(*, tr_fn, key_input) -> None:
     try:
         code = str(key_input.text() or "").strip()
     except Exception:
+        hidden_error()
         code = ""
     if code:
         template = tr_fn("page.premium.pair_code.accessible_name_ready", "Код привязки Premium: {code}")
         try:
             name = template.format(code=code)
         except Exception:
+            hidden_error()
             name = f"Код привязки Premium: {code}"
     else:
         name = tr_fn("page.premium.pair_code.accessible_name_empty", "Код привязки Premium: пока не создан")
@@ -73,7 +77,7 @@ def apply_premium_button_accessibility(
         try:
             is_enabled = bool(widget.isEnabled())
         except Exception:
-            pass
+            hidden_error()
         if mark_unavailable and not is_enabled:
             name = f"{name}, недоступно"
             description = f"{description} Сейчас недоступно: дождитесь завершения текущего действия."

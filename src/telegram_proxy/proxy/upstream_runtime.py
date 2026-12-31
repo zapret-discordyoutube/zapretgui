@@ -14,6 +14,7 @@ from telegram_proxy.proxy.upstream_controller import (
     UpstreamTransition,
     endpoint_display_name,
 )
+from utils.hidden_errors import hidden_error
 
 
 MAX_QUEUED_CONNECTIONS = 64
@@ -302,7 +303,7 @@ class UpstreamConnectionExecutor:
             writer.close()
             await writer.wait_closed()
         except Exception:
-            pass
+            hidden_error()
 
 
 __all__ = [

@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from utils.hidden_errors import hidden_error
 
 WORKERS = 3
 SLOW_S = 0.5
@@ -154,6 +155,7 @@ def _work() -> None:
 
         submit_feature("startup", "library_check", "slow" if check.slow else "quick", ms=seconds * 1000)
     except Exception:  # помощь запуску не должна мешать запуску
+        hidden_error()
         return
 
 

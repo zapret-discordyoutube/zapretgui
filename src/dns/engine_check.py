@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 from utils.dns_wire import STATUS_NXDOMAIN, STATUS_TIMEOUT, STATUS_ERROR, TYPE_NS, query_doh
+from utils.hidden_errors import hidden_error
 
 # Сколько адресов спрашиваем: у плитки их не больше четырёх.
 MAX_ADDRESSES = 4
@@ -67,6 +68,7 @@ def engine_rejects(
                 timeout_s=TIMEOUT_S,
             )
         except Exception:
+            hidden_error()
             return None
 
     with ThreadPoolExecutor(max_workers=len(found)) as pool:

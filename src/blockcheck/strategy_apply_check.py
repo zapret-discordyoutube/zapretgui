@@ -27,6 +27,7 @@ from dataclasses import dataclass, replace
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 # Сколько ждать, пока Zapret запустится после «Применить».
 START_WAIT_SECONDS = 25.0
@@ -140,6 +141,7 @@ def wait_until_running(is_running: Callable[[], bool], *, restarting: bool, slee
                 sleep(READY_SETTLE_SECONDS)
                 return not cancelled()
         except Exception:
+            hidden_error()
             return False
         sleep(POLL_SECONDS)
     return False

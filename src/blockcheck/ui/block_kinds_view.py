@@ -51,6 +51,7 @@ from ui.fluent_widgets import set_tooltip
 from ui.theme_refresh import ThemeRefreshBinding
 from ui.widgets.share_bar import REVEAL_MS, ShareBar
 from ui.widgets.tone_group import paint_dot
+from utils.hidden_errors import hidden_error
 
 # Сайт открывается — не вид блокировки, но своя доля в полосе и своя плитка.
 GROUP_OPEN = "open"
@@ -101,6 +102,7 @@ def _is_light(tokens=None) -> bool:
 
             tokens = get_theme_tokens()
         except Exception:
+            hidden_error()
             return False
     return bool(getattr(tokens, "is_light", False))
 
@@ -263,7 +265,7 @@ class KindTile(QWidget):
             self._surface = to_qcolor(tokens.surface_bg, "#0affffff")
             self._surface_hover = to_qcolor(tokens.surface_bg_hover, "#12ffffff")
         except Exception:
-            pass
+            hidden_error()
         self._color = QColor(kind_color(self._group.key, tokens))
         self.update()
 

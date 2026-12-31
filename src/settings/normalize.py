@@ -9,6 +9,7 @@ from settings.mode import (
     SELECTED_SOURCE_PRESET_FILE_NAME_KEY_WINWS1,
     SELECTED_SOURCE_PRESET_FILE_NAME_KEY_WINWS2,
 )
+from utils.hidden_errors import hidden_error
 
 
 def as_dict(value: object) -> dict[str, Any]:
@@ -33,6 +34,7 @@ def as_int(value: object, default: int, *, minimum: int | None = None, maximum: 
     try:
         result = int(value)  # type: ignore[arg-type]
     except Exception:
+        hidden_error()
         result = int(default)
     if minimum is not None:
         result = max(minimum, result)
@@ -42,9 +44,12 @@ def as_int(value: object, default: int, *, minimum: int | None = None, maximum: 
 
 
 def as_nullable_int(value: object) -> int | None:
+    if value is None:
+        return None
     try:
         return int(value)  # type: ignore[arg-type]
     except Exception:
+        hidden_error()
         return None
 
 
@@ -173,6 +178,7 @@ def unique_dc_ip_list(value: object) -> list[str]:
             dc = int(dc_text.strip())
             ip = str(IPv4Address(ip_text.strip()))
         except Exception:
+            hidden_error()
             continue
         if dc not in {1, 2, 3, 4, 5, 203}:
             continue
@@ -191,6 +197,7 @@ def unique_int_list(value: object) -> list[int]:
         try:
             number = int(item)  # type: ignore[arg-type]
         except Exception:
+            hidden_error()
             continue
         if number in seen:
             continue
@@ -218,6 +225,7 @@ def unique_ip_list(value: object) -> list[str]:
         try:
             normalized = str(ip_address(str(item).strip()))
         except Exception:
+            hidden_error()
             continue
         if normalized in seen:
             continue

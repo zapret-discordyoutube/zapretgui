@@ -17,6 +17,7 @@ from telegram_proxy.runtime.plans import (
     build_diagnostics_start_plan,
 )
 from utils import site_links
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +107,7 @@ def copy_text(
     try:
         clipboard_writer(payload)
     except Exception:
+        hidden_error()
         return TelegramProxyActionResult(False, "", "", "")
     return TelegramProxyActionResult(
         ok=True,
@@ -198,7 +200,7 @@ def save_settings_action(
                 detail = f"enabled={enabled}"
             log(f"Telegram Proxy: сохранение настройки {action_name} ({detail})", "INFO")
         except Exception:
-            pass
+            hidden_error()
     if action_name == "host":
         return telegram_proxy_settings.set_host(host)
     if action_name == "port":
@@ -285,6 +287,7 @@ def check_relay_http(relay_ip: str = "149.154.167.220", timeout: float = 5.0) ->
         sock.close()
         return True
     except Exception:
+        hidden_error()
         return False
 
 

@@ -20,6 +20,7 @@ from profile.ui.profile_setup_controls import range_expression_from_controls
 from settings.mode import is_preset_launch_method
 from core.background.latest_value_worker_state import LatestValueWorkerState
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 
 def _page_module():
@@ -183,6 +184,7 @@ class ProfileSetupSaveController:
             try:
                 _page_module().QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         operation = page._profile_setup_write_state_obj().schedule_next_after_finish(
@@ -209,6 +211,7 @@ class ProfileSetupSaveController:
         try:
             _page_module().QTimer.singleShot(0, page._run_profile_setup_write_operation)
         except Exception:
+            hidden_error()
             page._run_profile_setup_write_operation()
 
     def _run_profile_setup_write_operation(self, operation: dict[str, object] | None = None) -> bool:
@@ -307,6 +310,7 @@ class ProfileSetupSaveController:
                 return
             timer.stop()
         except Exception:
+            hidden_error()
             return
         self._autosave_editable_settings()
 
@@ -371,13 +375,13 @@ class ProfileSetupSaveController:
             for operation in page._profile_setup_write_state_obj().pending:
                 _add(dict(operation or {}))
         except Exception:
-            pass
+            hidden_error()
         try:
             settings_pending = page._settings_save_state_obj().pending
             if isinstance(settings_pending, dict):
                 _add({"kind": "settings_save", "request": dict(settings_pending)}, only_if_absent=True)
         except Exception:
-            pass
+            hidden_error()
         try:
             raw_pending = page._raw_profile_save_state_obj().pending
             if raw_pending:
@@ -387,14 +391,14 @@ class ProfileSetupSaveController:
                     only_if_absent=True,
                 )
         except Exception:
-            pass
+            hidden_error()
         try:
             enabled_pending = page._enabled_save_state_obj().pending
             target = dict(page.__dict__.get("_enabled_save_pending_target") or {})
             if enabled_pending is not None and target:
                 _add({"kind": "enabled_save", "enabled": bool(enabled_pending), **target}, only_if_absent=True)
         except Exception:
-            pass
+            hidden_error()
         try:
             strategy_pending = str(page._strategy_apply_state_obj().pending or "").strip()
             strategy_key = str(page.__dict__.get("_strategy_apply_pending_profile_key") or "").strip()
@@ -404,7 +408,7 @@ class ProfileSetupSaveController:
                     only_if_absent=True,
                 )
         except Exception:
-            pass
+            hidden_error()
         timer = page.__dict__.get("_settings_save_timer")
         try:
             if timer is not None and timer.isActive():
@@ -412,7 +416,7 @@ class ProfileSetupSaveController:
                 if request is not None:
                     _add({"kind": "settings_save", "request": request})
         except Exception:
-            pass
+            hidden_error()
         try:
             if not bool(page.__dict__.get("_list_file_validation_has_error", False)) and page._profile_key:
                 snapshot = page._unsaved_list_file_text()
@@ -428,7 +432,7 @@ class ProfileSetupSaveController:
                         }
                     )
         except Exception:
-            pass
+            hidden_error()
         return operations
 
     def _save_profile_write_on_close(self, operation: dict[str, object]) -> None:
@@ -752,6 +756,7 @@ class ProfileSetupSaveController:
         except Exception:
             # Виджеты фильтра ещё не построены или уже удалены — берём
             # значения из payload открытого профиля.
+            hidden_error()
             payload = page.__dict__.get("_payload")
             filter_kind = str(getattr(payload, "editable_filter_kind", "") or "")
             filter_value = str(getattr(payload, "editable_filter_value", "") or "")
@@ -883,6 +888,7 @@ class ProfileSetupSaveController:
             try:
                 _page_module().QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(_single_shot, page._run_scheduled_enabled_save_worker_start)

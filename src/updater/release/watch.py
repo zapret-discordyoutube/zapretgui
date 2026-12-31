@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Сигнал о новом выпуске: «длинный запрос» к Forgejo и зеркалам.
 
 Программа спрашивает сервер: «я знаю версию X — есть новее?». Сервер не
@@ -291,12 +293,14 @@ class ReleaseWatcher:
         try:
             return bool(self._is_enabled())
         except Exception:
+            hidden_error()
             return False
 
     def _call(self, callback: Callable, default):
         try:
             return callback()
         except Exception:
+            hidden_error()
             return default
 
     def _ask(self, session, endpoint: WaitEndpoint, *, probe: bool) -> dict:

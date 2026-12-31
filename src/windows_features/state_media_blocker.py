@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 _BLOCK_BEGIN = "# >>> zapretgui:russian-state-media-block begin >>>"
@@ -137,6 +138,7 @@ class RussianStateMediaBlockerManager:
 
             return bool(get_russian_state_media_blocked())
         except Exception:
+            hidden_error()
             return False
 
     def set_blocked_memory(self, blocked: bool) -> bool:

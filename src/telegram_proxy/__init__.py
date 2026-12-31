@@ -25,6 +25,7 @@ from log.log import log as app_log
 from telegram_proxy.loop_wakeup import is_wakeup_lost, revive_wakeup
 from telegram_proxy.wss_proxy import CloudflareFallbackConfig, TelegramWSProxy, ProxyStats, UpstreamProxyConfig, _is_address_in_use_error
 from telegram_proxy.proxy.upstream_controller import UpstreamRuntimeSnapshot
+from utils.hidden_errors import hidden_error
 
 log = logging.getLogger("tg_proxy")
 
@@ -95,7 +96,7 @@ def _install_loop_exception_handler(
                 return
             on_log(f"{prefix}: {message}")
         except Exception:
-            pass
+            hidden_error()
 
     def _handler(current_loop: asyncio.AbstractEventLoop, context: dict) -> None:
         if is_wakeup_lost(context):
@@ -106,7 +107,7 @@ def _install_loop_exception_handler(
                     on_log(f"Telegram Proxy: Windows оборвала внутреннюю связь прокси ({type(exception).__name__}: {exception}), "
                            + ("связь заведена заново" if revived else "заново она пока не заводится, пробуем через секунду"))
                 except Exception:
-                    pass
+                    hidden_error()
             return
         if _is_failed_accept(context) and on_failed_accept is not None:
             # клиент ушёл, пока его принимали ([WinError 64]); asyncio после этого закрывает слушающий сокет,
@@ -117,7 +118,7 @@ def _install_loop_exception_handler(
                     on_log(f"Telegram Proxy: приём соединения сорвался ({type(exception).__name__}: {exception}), "
                            "порт открывается заново")
                 except Exception:
-                    pass
+                    hidden_error()
             on_failed_accept()
             return
         if _is_ignorable_asyncio_loop_exception(context):
@@ -129,7 +130,7 @@ def _install_loop_exception_handler(
                         "это скрыто как сетевой сброс"
                     )
                 except Exception:
-                    pass
+                    hidden_error()
             return
         _emit_proxy_loop_context("Proxy loop exception", context)
         current_loop.default_exception_handler(context)
@@ -144,6 +145,7 @@ def _route_health_path():
 
         return APPLICATION_PATHS.tmp_dir / "tg_proxy_route_health.json"
     except Exception:
+        hidden_error()
         return None
 
 
@@ -154,6 +156,7 @@ def _where(thread: Optional[threading.Thread]) -> str:
     try:
         places = thread_places(thread.ident, 6) if thread is not None else []
     except Exception:
+        hidden_error()
         places = []
     if not places:
         return ""
@@ -182,7 +185,7 @@ def _port_holder(port: int) -> tuple[int, str]:
             if item.status == psutil.CONN_LISTEN and item.laddr and item.laddr.port == port and item.pid:
                 return item.pid, psutil.Process(item.pid).name()
     except Exception:
-        pass
+        hidden_error()
     return 0, ""
 
 
@@ -313,7 +316,7 @@ class TelegramProxyRuntime:
                 try:
                     future.result(timeout=2.0)
                 except Exception:
-                    pass
+                    hidden_error()
                 loop.call_soon_threadsafe(loop.stop)
         except RuntimeError:
             # Loop already closed
@@ -407,7 +410,7 @@ class TelegramProxyRuntime:
                 try:
                     self._on_log(f"Proxy start failed: {type(e).__name__}: {e}")
                 except Exception:
-                    pass
+                    hidden_error()
             # _started.set() is called in finally block below
         finally:
             # All cleanup in individual try/except to never crash
@@ -421,13 +424,13 @@ class TelegramProxyRuntime:
                             asyncio.gather(*pending, return_exceptions=True)
                         )
                 except Exception:
-                    pass
+                    hidden_error()
                 try:
                     loop.run_until_complete(loop.shutdown_asyncgens())
                 except Exception:
-                    pass
+                    hidden_error()
                 try:
                     loop.close()
                 except Exception:
-                    pass
+                    hidden_error()
             self._started.set()

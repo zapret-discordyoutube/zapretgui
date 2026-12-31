@@ -8,6 +8,7 @@ from PyQt6.QtCore import QEvent, QObject, QTimer
 
 from ui.theme import get_theme_tokens
 from qfluentwidgets import qconfig
+from utils.hidden_errors import hidden_error
 
 
 def build_theme_refresh_key(tokens) -> tuple[str, str, str, str, str]:
@@ -95,7 +96,7 @@ class ThemeRefreshBinding(QObject):
         try:
             target.installEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
 
         # Сигналы темы привязка получает через общую рассылку: своих
         # подключений у неё нет (см. _ThemeSignalHub). Привязка удаляется
@@ -116,7 +117,7 @@ class ThemeRefreshBinding(QObject):
                 elif event_type == QEvent.Type.Show:
                     QTimer.singleShot(0, self.flush_pending)
         except Exception:
-            pass
+            hidden_error()
         return super().eventFilter(watched, event)
 
     def invalidate(self) -> None:
@@ -136,7 +137,7 @@ class ThemeRefreshBinding(QObject):
                     self._pending_force = self._pending_force or bool(force)
                     return
             except Exception:
-                pass
+                hidden_error()
 
         try:
             if not self._target.isVisible():
@@ -144,7 +145,7 @@ class ThemeRefreshBinding(QObject):
                 self._pending_force = self._pending_force or bool(force)
                 return
         except Exception:
-            pass
+            hidden_error()
 
         self._pending_force = self._pending_force or bool(force)
         if self._refresh_scheduled:
@@ -168,6 +169,7 @@ class ThemeRefreshBinding(QObject):
         try:
             return bool(sip.isdeleted(self._target))
         except Exception:
+            hidden_error()
             return False
 
     def _on_theme_signal(self, *_args) -> None:
@@ -197,7 +199,7 @@ class ThemeRefreshBinding(QObject):
                     self._pending_force = self._pending_force or force
                     return
             except Exception:
-                pass
+                hidden_error()
 
         try:
             if not self._target.isVisible():
@@ -205,7 +207,7 @@ class ThemeRefreshBinding(QObject):
                 self._pending_force = self._pending_force or force
                 return
         except Exception:
-            pass
+            hidden_error()
 
         tokens = get_theme_tokens()
         theme_key = self._key_builder(tokens)
@@ -254,7 +256,7 @@ class ThemeRefreshBinding(QObject):
             try:
                 target.removeEventFilter(self)
             except Exception:
-                pass
+                hidden_error()
 
         _theme_signal_hub.discard(self)
         self._target = None
@@ -268,6 +270,7 @@ def flush_pending_theme_refreshes(root) -> int:
     try:
         bindings = list(root.findChildren(ThemeRefreshBinding))
     except Exception:
+        hidden_error()
         bindings = []
 
     flushed = 0
@@ -276,5 +279,5 @@ def flush_pending_theme_refreshes(root) -> int:
             binding.flush_pending()
             flushed += 1
         except Exception:
-            pass
+            hidden_error()
     return flushed

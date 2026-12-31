@@ -18,6 +18,7 @@ from config.runtime_layout import APPLICATION_PATHS
 
 from config.urls import SUPPORT_ISSUES_URL
 from utils import site_links
+from utils.hidden_errors import hidden_error
 
 
 GITHUB_ATTACHMENT_LIMIT_BYTES = 25 * 1024 * 1024
@@ -55,6 +56,7 @@ def _unique_existing_paths(paths: Iterable[str | os.PathLike[str] | None]) -> li
         try:
             path = Path(raw_path).expanduser()
         except Exception:
+            hidden_error()
             continue
 
         if not path.exists() or not path.is_file():
@@ -81,6 +83,7 @@ def find_recent_logs(
     try:
         base = Path(logs_folder)
     except Exception:
+        hidden_error()
         return recent_paths
 
     for pattern in patterns:
@@ -91,6 +94,7 @@ def find_recent_logs(
                 if Path(item).is_file()
             ]
         except Exception:
+            hidden_error()
             continue
 
         matches.sort(key=lambda item: item.stat().st_mtime, reverse=True)
@@ -302,6 +306,7 @@ def _copy_to_clipboard_command(command: list[str], text: str) -> bool:
         )
         return completed.returncode == 0
     except Exception:
+        hidden_error()
         return False
 
 
@@ -356,6 +361,7 @@ def _copy_to_clipboard_windows(text: str) -> bool:
             if not handed_to_windows:
                 kernel32.GlobalFree(handle)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -367,6 +373,7 @@ def _open_path(path: str) -> bool:
         subprocess.Popen(["xdg-open", path])  # noqa: S603 - user-triggered opener
         return True
     except Exception:
+        hidden_error()
         return False
 
 

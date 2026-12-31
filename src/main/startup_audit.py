@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 
 from main.runtime_state import startup_elapsed_ms
+from utils.hidden_errors import hidden_error
 
 
 _AUDIT_LOCK = threading.RLock()
@@ -118,6 +119,7 @@ def install_startup_audit(*, watchdog_interval_ms: int = 100, lag_threshold_ms: 
         from PyQt6.QtCore import QTimer
         from PyQt6.QtWidgets import QApplication
     except Exception:
+        hidden_error()
         return
 
     app = QApplication.instance()
@@ -215,6 +217,7 @@ def _process_rss_mb() -> float:
 
         return float(psutil.Process().memory_info().rss) / (1024.0 * 1024.0)
     except Exception:
+        hidden_error()
         return 0.0
 
 
@@ -254,7 +257,7 @@ def _log_audit(
             fields.append(str(details))
         log("[STARTUP_AUDIT] " + " ".join(fields), "⏱ STARTUP")
     except Exception:
-        pass
+        hidden_error()
 
 
 __all__ = [

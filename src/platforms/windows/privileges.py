@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import subprocess
 from typing import Sequence
+from utils.hidden_errors import hidden_error
 
 
 class WindowsPrivileges:
@@ -12,6 +13,7 @@ class WindowsPrivileges:
         try:
             return bool(ctypes.windll.shell32.IsUserAnAdmin())
         except Exception:
+            hidden_error()
             return False
 
     def relaunch_elevated(self, executable: str, args: Sequence[str]) -> bool:

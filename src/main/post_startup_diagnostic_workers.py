@@ -5,6 +5,7 @@ from typing import Callable
 
 from log.live_stack import all_thread_places, format_places
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 def run_cpu_diagnostic() -> None:
@@ -41,7 +42,7 @@ def run_cpu_diagnostic() -> None:
                     if proc_name in ALL_WINWS_EXE_NAME_SET:
                         winws_parts.append(f"{proc_name}={proc.cpu_percent():.1f}%")
                 except Exception:
-                    pass
+                    hidden_error()
             winws_str = ", ".join(winws_parts) if winws_parts else "не запущен"
             log(f"[CPU {idx + 1}/5] Python GUI: {cpu_gui:.1f}%  |  winws: {winws_str}", "INFO")
 
@@ -82,6 +83,7 @@ def build_global_exception_handler() -> Callable[[type[BaseException], BaseExcep
             try:
                 base_error = "".join(tb.format_exception_only(exctype, value)).strip()
             except Exception:
+                hidden_error()
                 base_error = f"{getattr(exctype, '__name__', exctype)}: {value!r}"
             error_msg = f"{base_error}\n[traceback formatting failed: {format_error!r}]"
         log(f"UNCAUGHT EXCEPTION: {error_msg}", level="❌ CRITICAL")

@@ -15,6 +15,7 @@ from ui.code_editor.find_engine import (
     match_index_at,
     replace_all,
 )
+from utils.hidden_errors import hidden_error
 
 REFRESH_DEBOUNCE_MS = 120
 
@@ -202,6 +203,7 @@ class FindController(QObject):
                 pattern, self._editor.toPlainText(), match, self._bar.replacement(), options
             )
         except Exception:
+            hidden_error()
             return False
 
         edit = self._editor.textCursor()
@@ -318,6 +320,7 @@ class FindController(QObject):
                 current_line=status.line,
             )
         except Exception:
+            hidden_error()
             return False
         if line is None:
             return False
@@ -327,4 +330,4 @@ class FindController(QObject):
         try:
             self._refresh_timer.stop()
         except Exception:
-            pass
+            hidden_error()

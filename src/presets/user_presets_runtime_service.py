@@ -14,6 +14,7 @@ from core.background.latest_value_worker_state import LatestValueWorkerState
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from app.performance_metrics import log_ui_timing_since
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 
 def _log_user_presets_timing(label: str, started_at: float, *, extra: str = "") -> None:
@@ -194,6 +195,7 @@ class UserPresetsDirDiffWorker(QThread):
                                 int(getattr(stat_result, "st_size", 0) or 0),
                             )
                         except Exception:
+                            hidden_error()
                             snapshot[entry.name] = (0, 0)
             except FileNotFoundError:
                 snapshot = {}
@@ -282,7 +284,7 @@ class UserPresetsRuntimeService:
                 if resolved is not None:
                     return resolved
         except Exception:
-            pass
+            hidden_error()
         raise RuntimeError("user presets page is not attached")
 
     def _resolve_adapter(self, adapter: UserPresetsRuntimeAdapter | None = None) -> UserPresetsRuntimeAdapter:
@@ -299,6 +301,7 @@ class UserPresetsRuntimeService:
             if self._attached_page_ref is not None:
                 current_page = self._attached_page_ref()
         except Exception:
+            hidden_error()
             current_page = None
 
         self._attached_adapter = adapter
@@ -313,6 +316,7 @@ class UserPresetsRuntimeService:
             timer.timeout.connect(lambda p=page: self.reload_presets_from_watcher(p))
             self._watcher_reload_timer = timer
         except Exception:
+            hidden_error()
             self._watcher_reload_timer = None
         try:
             from PyQt6.QtCore import QTimer
@@ -322,6 +326,7 @@ class UserPresetsRuntimeService:
             flush_timer.timeout.connect(lambda p=page: self._flush_pending_watch_events(p))
             self._watch_flush_timer = flush_timer
         except Exception:
+            hidden_error()
             self._watch_flush_timer = None
 
     def on_store_changed(self, page=None) -> None:
@@ -477,6 +482,7 @@ class UserPresetsRuntimeService:
         try:
             QTimer.singleShot(0, lambda p=page: self._run_scheduled_single_metadata_refresh(p))
         except Exception:
+            hidden_error()
             self._run_scheduled_single_metadata_refresh(page)
 
     def _run_scheduled_single_metadata_refresh(self, page=None) -> None:
@@ -520,7 +526,7 @@ class UserPresetsRuntimeService:
             if page._preset_search_input is not None:
                 return str(page._preset_search_input.text() or "").strip().lower()
         except Exception:
-            pass
+            hidden_error()
         return ""
 
     def capture_presets_view_state(self, page=None) -> dict[str, object]:
@@ -536,13 +542,13 @@ class UserPresetsRuntimeService:
                 if file_role is not None:
                     state["current_file_name"] = str(current_index.data(file_role) or "")
         except Exception:
-            pass
+            hidden_error()
         try:
             scrollbar = page.presets_list.verticalScrollBar()
             if scrollbar is not None:
                 state["scroll_value"] = int(scrollbar.value())
         except Exception:
-            pass
+            hidden_error()
         return state
 
     def restore_presets_view_state(self, state: dict[str, object], page=None) -> None:
@@ -557,7 +563,7 @@ class UserPresetsRuntimeService:
                 if int(scrollbar.value()) != scroll_value:
                     scrollbar.setValue(scroll_value)
         except Exception:
-            pass
+            hidden_error()
 
     def set_current_preset_index(
         self,
@@ -582,7 +588,7 @@ class UserPresetsRuntimeService:
                 if page.presets_list.currentIndex() == index:
                     return
             except Exception:
-                pass
+                hidden_error()
             page.presets_list.setCurrentIndex(index)
 
     def schedule_current_preset_index(
@@ -599,6 +605,7 @@ class UserPresetsRuntimeService:
         try:
             QTimer.singleShot(0, self._run_scheduled_current_preset_index)
         except Exception:
+            hidden_error()
             self._run_scheduled_current_preset_index()
 
     def _run_scheduled_current_preset_index(self) -> None:
@@ -638,6 +645,7 @@ class UserPresetsRuntimeService:
         try:
             return str(getter() or "").strip()
         except Exception:
+            hidden_error()
             return ""
 
     def ensure_preset_list_current_index(self, page=None) -> None:
@@ -736,6 +744,7 @@ class UserPresetsRuntimeService:
         try:
             from presets.native_dir_watcher import NativePresetsDirWatcher
         except Exception:
+            hidden_error()
             return False
         try:
             watcher = NativePresetsDirWatcher(presets_dir, page)
@@ -750,6 +759,7 @@ class UserPresetsRuntimeService:
                 watcher.deleteLater()
                 return False
         except Exception:
+            hidden_error()
             return False
         self._native_watcher = watcher
         return True
@@ -801,7 +811,7 @@ class UserPresetsRuntimeService:
                     native_watcher.stop_watching()
                     native_watcher.deleteLater()
                 except Exception:
-                    pass
+                    hidden_error()
             if not self._watcher_active:
                 timer = self._watcher_reload_timer
                 if timer is not None:
@@ -853,7 +863,7 @@ class UserPresetsRuntimeService:
             try:
                 watcher.deleteLater()
             except Exception:
-                pass
+                hidden_error()
         self._watcher_active = False
         self._watcher_mode = ""
         try:
@@ -1177,6 +1187,7 @@ class UserPresetsRuntimeService:
         try:
             cached = adapter.cached_metadata()
         except Exception:
+            hidden_error()
             cached = None
         if cached:
             self._cached_presets_metadata = dict(cached)
@@ -1249,6 +1260,7 @@ class UserPresetsRuntimeService:
         try:
             QTimer.singleShot(0, self._run_scheduled_rows_plan_apply)
         except Exception:
+            hidden_error()
             self._run_scheduled_rows_plan_apply()
 
     def _run_scheduled_rows_plan_apply(self) -> None:
@@ -1327,6 +1339,7 @@ class UserPresetsRuntimeService:
         try:
             QTimer.singleShot(0, callback)
         except Exception:
+            hidden_error()
             callback()
 
     def remove_deleted_preset_locally(self, name: str, page=None) -> bool:
@@ -1380,6 +1393,7 @@ class UserPresetsRuntimeService:
 
             folder_key = classify_preset_folder(normalized_display_name or normalized_file_name, self._scope_key)
         except Exception:
+            hidden_error()
             folder_key = "common"
 
         if self._cached_folder_state is not None:

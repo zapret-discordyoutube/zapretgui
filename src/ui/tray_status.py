@@ -8,10 +8,12 @@ from PyQt6.QtGui import QColor, QImage, QPainter
 from ui.launch_colors import phase_color
 from winws_runtime.launch_control import mode_label_for_launch_method, normalize_launch_phase
 from ui.tray_menu.model import tray_status_text
+from utils.hidden_errors import hidden_error
 
 try:
     from app.ui_texts import tr as tr_catalog
 except Exception:
+    hidden_error()
     def tr_catalog(_key, *, language=None, default=""):  # type: ignore[no-redef]
         return default
 

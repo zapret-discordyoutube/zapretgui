@@ -8,6 +8,7 @@ from settings.mode import DEFAULT_PRESET_FILE_NAME_BY_ENGINE
 
 from .models import PresetManifest
 from .file_store import PresetFileStore
+from utils.hidden_errors import hidden_error
 
 # Причины события смены выбора (слушатель получает одну из них).
 SELECTION_REASON_USER = "user"
@@ -52,7 +53,7 @@ class PresetSelectionService:
 
                     log(f"PresetSelectionService: слушатель смены выбора упал: {exc}", "WARNING")
                 except Exception:
-                    pass
+                    hidden_error()
 
     def get_selected_file_name(self, engine: str) -> str | None:
         """Только чтение: сохранённый выбор, приведённый к имени файла на диске.
@@ -101,6 +102,7 @@ class PresetSelectionService:
         try:
             preset_path = self._preset_file_store.get_source_path(engine, candidate)
         except Exception:
+            hidden_error()
             preset_path = None
         if preset_path is None or not preset_path.exists():
             raise ValueError(f"Preset not found: {file_name}")
@@ -201,7 +203,7 @@ class PresetSelectionService:
                 "WARNING",
             )
         except Exception:
-            pass
+            hidden_error()
         self._notify(key, entry[1], SELECTION_REASON_FALLBACK, missing_file_name)
 
     def _report_restored_if_needed(self, engine: str, current: PresetManifest) -> None:

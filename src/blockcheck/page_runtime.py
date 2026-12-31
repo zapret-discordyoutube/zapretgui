@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from support_request_actions import prepare_blockcheck_support_request
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +52,7 @@ def load_page_initial_state() -> BlockcheckPageInitialStatePlan:
             servers_history=_runs("servers_history"),
         )
     except Exception:
+        hidden_error()
         return BlockcheckPageInitialStatePlan(user_domains=())
 
 

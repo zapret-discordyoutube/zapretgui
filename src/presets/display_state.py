@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from log.log import log
 from settings.mode import is_orchestra_launch_method, is_preset_launch_method
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +37,7 @@ def resolve_profile_strategy_display_state(
     try:
         return profile_feature.get_profile_strategy_display_state(method, max_items=max_items)
     except Exception:
+        hidden_error()
         return ProfileStrategyDisplayState(summary="Профили", active_count=0)
 
 

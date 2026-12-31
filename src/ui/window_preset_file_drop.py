@@ -20,6 +20,7 @@ from qfluentwidgets import FluentIcon, InfoBar, InfoBarPosition, isDarkTheme
 from app.ui_texts import tr as tr_catalog
 from log.log import log
 from platforms import current as current_platform
+from utils.hidden_errors import hidden_error
 
 
 # Сколько держать плашку «файл принят» после броска, пока идёт импорт.
@@ -51,6 +52,7 @@ def dropped_preset_file_paths(mime_data) -> list[str]:
             return []
         urls = mime_data.urls()
     except Exception:
+        hidden_error()
         return []
 
     local_paths: list[str] = []
@@ -60,6 +62,7 @@ def dropped_preset_file_paths(mime_data) -> list[str]:
                 continue
             path = str(url.toLocalFile() or "").strip()
         except Exception:
+            hidden_error()
             continue
         local_paths.append(path)
     return valid_preset_file_paths(local_paths)
@@ -169,6 +172,7 @@ class PresetFileDropOverlay(QWidget):
         try:
             return self._language_resolver()
         except Exception:
+            hidden_error()
             return "ru"
 
     def _show_for_paths(self, paths: list[str], title_key: str, default_title: str) -> bool:
@@ -305,6 +309,7 @@ class WindowPresetFileDropFilter(QObject):
         try:
             return watched.window() is self._window
         except Exception:
+            hidden_error()
             return False
 
     def set_drop_delegate(self, delegate) -> None:
@@ -334,6 +339,7 @@ class WindowPresetFileDropFilter(QObject):
         try:
             target = self._target_resolver()
         except Exception:
+            hidden_error()
             return None
         action = getattr(target, "import_dropped_preset_files", None)
         return action if callable(action) else None

@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QApplication, QWidget
 
 from platforms import current as current_platform
 from utils.qt_signal_links import disconnect_link
+from utils.hidden_errors import hidden_error
 
 
 def _widget_contains_global_pos(widget: QWidget | None, global_pos: QPoint | None) -> bool:
@@ -25,6 +26,7 @@ def _widget_contains_global_pos(widget: QWidget | None, global_pos: QPoint | Non
             and top_left.y() <= global_pos.y() <= bottom_right.y()
         )
     except Exception:
+        hidden_error()
         return False
 
 
@@ -43,12 +45,13 @@ class PopupMenuLifecycleFilter(QObject):
             global_pos = event.globalPosition()
             return global_pos.toPoint()
         except Exception:
-            pass
+            hidden_error()
 
         try:
             global_pos = event.globalPos()
             return QPoint(int(global_pos.x()), int(global_pos.y()))
         except Exception:
+            hidden_error()
             return None
 
     def _menu_contains_global_pos(self, global_pos: QPoint | None) -> bool:
@@ -108,7 +111,7 @@ def exec_popup_menu(
         try:
             menu.hide()
         except Exception:
-            pass
+            hidden_error()
         if loop.isRunning():
             loop.quit()
 
@@ -167,7 +170,7 @@ def exec_popup_menu(
             else:
                 action.triggered.connect(lambda _checked=False: _finish())
         except Exception:
-            pass
+            hidden_error()
 
     final_pos = pos or QCursor.pos()
 
@@ -179,23 +182,23 @@ def exec_popup_menu(
         try:
             menu.removeEventFilter(lifecycle_filter)
         except Exception:
-            pass
+            hidden_error()
         if owner_window is not None and owner_window is not menu:
             try:
                 owner_window.removeEventFilter(lifecycle_filter)
             except Exception:
-                pass
+                hidden_error()
         if app is not None:
             try:
                 app.removeEventFilter(lifecycle_filter)
             except Exception:
-                pass
+                hidden_error()
         disconnect_link(state_link)
         if mouse_watch_timer is not None:
             try:
                 mouse_watch_timer.stop()
             except Exception:
-                pass
+                hidden_error()
         # Меню создаётся на каждый показ с родителем-страницей или окном, а
         # RoundMenu сам себя не удаляет: без этого каждое открытие оставляло бы
         # в памяти меню со всеми пунктами до закрытия программы.

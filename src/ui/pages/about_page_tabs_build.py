@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 from qfluentwidgets import SegmentedWidget
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.segmented_accessibility import set_segmented_items_accessibility
+from utils.hidden_errors import hidden_error
 
 
 _TAB_ACCESSIBLE_LABELS = {
@@ -32,6 +33,7 @@ def update_about_tabs_accessibility(tabs_pivot: SegmentedWidget, *, current: obj
         try:
             key = str(tabs_pivot.currentRouteKey() or "").strip()
         except Exception:
+            hidden_error()
             key = ""
     label = _TAB_ACCESSIBLE_LABELS.get(key) or _TAB_ACCESSIBLE_LABELS["about"]
     state = f"Вкладки страницы о программе, выбрано: {label}"

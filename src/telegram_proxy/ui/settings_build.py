@@ -22,6 +22,7 @@ from ui.accessibility import remove_line_edit_buttons_from_tab_order, set_contro
 from ui.fluent_widgets import SettingsCard, enable_setting_card_group_auto_height, set_tooltip
 from ui.widgets.win11_controls import Win11ComboRow, Win11ControlRow, Win11ToggleRow
 from telegram_proxy.ui.text_plan import TELEGRAM_PROXY_SETTINGS_TEXT
+from utils.hidden_errors import hidden_error
 
 
 # Вкладка «Настройки» состоит из трёх частей, и каждая собирается отдельно:
@@ -77,6 +78,7 @@ def set_spinbox_value_accessibility(spinbox, *, name: str, description: str) -> 
             try:
                 value = spinbox.value()
             except Exception:
+                hidden_error()
                 value = ""
         state = f"{name}, значение: {value}"
         set_control_accessibility(spinbox, name=state, description=description)
@@ -89,7 +91,7 @@ def set_spinbox_value_accessibility(spinbox, *, name: str, description: str) -> 
         spinbox.valueChanged.connect(_sync)
         setattr(spinbox, "_telegram_proxy_accessibility_value_connected", True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def build_settings_row(icon_name: str, title: str, description: str) -> Win11ControlRow:

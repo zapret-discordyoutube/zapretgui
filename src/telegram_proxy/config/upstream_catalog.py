@@ -9,6 +9,7 @@ Final contract:
 from __future__ import annotations
 
 import hashlib
+from utils.hidden_errors import hidden_error
 
 MANUAL_PRESET_ID = "manual"
 _BUNDLED_TLS_SNI_DERIVATION_PREFIX = b"zapret-socks-sni-v1\0"
@@ -128,7 +129,7 @@ def _load_build_upstream_presets() -> list[dict]:
                 if preset is not None:
                     presets.append(preset)
     except Exception:
-        pass
+        hidden_error()
 
     try:
         from config._build_secrets import MTPROXY_LINK
@@ -148,7 +149,7 @@ def _load_build_upstream_presets() -> list[dict]:
             if preset is not None:
                 presets.append(preset)
     except Exception:
-        pass
+        hidden_error()
 
     return presets
 

@@ -15,6 +15,7 @@ from utils.windows_event_log import get_recent_application_error_messages
 from platforms import current as current_platform
 
 from winws_runtime.health.antivirus_detection import _detect_active_antivirus
+from utils.hidden_errors import hidden_error
 
 
 def _find_process_pid_by_name_winapi(process_name: str) -> Optional[int]:
@@ -194,7 +195,7 @@ def check_common_crash_causes(process_name: str = EXE_NAME_WINWS1) -> Optional[s
                 suggestions.append(f"     Решение: {conflict['solution']}")
             suggestions.append("")
     except Exception:
-        pass
+        hidden_error()
 
     # ✅ ПРОВЕРКА 1: Права администратора
     try:
@@ -204,7 +205,7 @@ def check_common_crash_causes(process_name: str = EXE_NAME_WINWS1) -> Optional[s
             suggestions.append("  ⚠ Программа запущена БЕЗ прав администратора")
             suggestions.append("     Запустите программу от имени администратора")
     except:
-        pass
+        hidden_error()
 
     # ✅ ПРОВЕРКА 2: WinDivert драйвер
     try:
@@ -223,7 +224,7 @@ def check_common_crash_causes(process_name: str = EXE_NAME_WINWS1) -> Optional[s
             suggestions.append("  Драйвер WinDivert остановлен")
             suggestions.append("     Перезагрузите компьютер или переустановите программу")
     except:
-        pass
+        hidden_error()
 
     # ✅ ПРОВЕРКА 3: Целостность файлов WinDivert
     try:
@@ -240,7 +241,7 @@ def check_common_crash_causes(process_name: str = EXE_NAME_WINWS1) -> Optional[s
                 suggestions.append(f"     - {file}")
             suggestions.append("     Переустановите программу полностью")
     except:
-        pass
+        hidden_error()
 
     # ✅ ПРОВЕРКА 4: Антивирус
     try:
@@ -249,7 +250,7 @@ def check_common_crash_causes(process_name: str = EXE_NAME_WINWS1) -> Optional[s
             suggestions.append(f"  Обнаружен антивирус: {active_av}")
             suggestions.append(f"     Добавьте {EXE_NAME_WINWS1} и WinDivert в исключения антивируса")
     except Exception:
-        pass
+        hidden_error()
 
     if suggestions:
         return "\n".join(suggestions)

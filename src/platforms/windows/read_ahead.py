@@ -19,6 +19,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
+from utils.hidden_errors import hidden_error
 
 _MB = 1 << 20
 # читается около 150 МБ: на компьютере, где свободной памяти почти нет, это вытеснило бы чужие страницы
@@ -190,6 +191,7 @@ def _work() -> None:
             _watching = False
         _report(reader)
     except Exception:  # помощь запуску не должна мешать запуску
+        hidden_error()
         return
 
 

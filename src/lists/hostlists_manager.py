@@ -15,6 +15,7 @@ from pathlib import Path
 from log.log import log
 from lists.core.layered_files import rebuild_profile_list_file
 from lists.core.paths import get_list_final_path, get_list_user_path
+from utils.hidden_errors import hidden_error
 
 OTHER_PATH = get_list_final_path("other")
 OTHER_USER_PATH = get_list_user_path("other")
@@ -35,6 +36,7 @@ def _read_effective_entries(path: str) -> list[str]:
                     continue
                 result.append(line)
     except Exception:
+        hidden_error()
         return []
     return result
 

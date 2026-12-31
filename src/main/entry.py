@@ -16,6 +16,7 @@ from main.runtime_state import (
     log_startup_metric as emit_startup_metric,
 )
 from main.shell import shell_bootstrap
+from utils.hidden_errors import hidden_error
 
 
 QT_SCROLL_STYLE_AFTER_INTERACTIVE_MS = 2_000
@@ -131,7 +132,7 @@ def _install_qt_scroll_style(app) -> None:
             f" | {'style replaced' if replaced else 'skipped: scrollbars already permanent'}",
         )
     except Exception:
-        pass
+        hidden_error()
 
 
 def _install_qt_scroll_style_after_interactive(window, app) -> None:
@@ -149,12 +150,14 @@ def _install_qt_scroll_style_after_interactive(window, app) -> None:
             _install_once()
             return
     except Exception:
+        hidden_error()
         _install_once()
         return
 
     try:
         window.startup_interactive_ready.connect(_install_once)
     except Exception:
+        hidden_error()
         _install_once()
 
 
@@ -174,12 +177,14 @@ def _install_post_startup_tasks_after_interactive(window, deps_or_factory) -> No
             _install_once()
             return
     except Exception:
+        hidden_error()
         _install_once()
         return
 
     try:
         window.startup_interactive_ready.connect(_install_once)
     except Exception:
+        hidden_error()
         _install_once()
 
 
@@ -195,7 +200,7 @@ def _configure_window_appearance(window, appearance_actions) -> None:
 
         qconfig.themeChanged.connect(lambda _: apply_window_background(window))
     except Exception:
-        pass
+        hidden_error()
 
     try:
         from settings.appearance import peek_warmed_window_opacity
@@ -204,7 +209,7 @@ def _configure_window_appearance(window, appearance_actions) -> None:
         if opacity is not None and opacity != 100:
             appearance_actions.set_window_opacity(opacity)
     except Exception:
-        pass
+        hidden_error()
 
     try:
         from PyQt6.QtWidgets import QApplication
@@ -215,7 +220,7 @@ def _configure_window_appearance(window, appearance_actions) -> None:
             window,
         )
     except Exception:
-        pass
+        hidden_error()
 
 
 def _finish_event_loop_bootstrap(*, app, window, application_controller, start_in_tray: bool) -> None:
@@ -304,7 +309,7 @@ def main() -> None:
         if exe_gap_ms is not None:
             emit_startup_metric("StartupExeToPython", f"{exe_gap_ms}ms")
     except Exception:
-        pass
+        hidden_error()
 
     try:
         # Установка с XDG-папками (Linux): создать папки пользователя и заполнить встроенные пресеты.

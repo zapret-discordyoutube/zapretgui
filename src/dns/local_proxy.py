@@ -150,6 +150,11 @@ def active_mode(system=None) -> str:
     return read_mode(_read(_config_path(system)))
 
 
+def is_ours(system=None) -> bool:
+    """Ставила ли движок эта программа. На 127.0.0.1 бывает и DNS самого человека (AdGuard Home, Acrylic): его не трогаем."""
+    return available(system) and bool(read_mode(_read(_config_path(_system(system)))))
+
+
 def active_server(system=None) -> str:
     """Название плитки, чей сервер работает в режиме DoH; у остальных режимов и без службы — пусто."""
     if not available(system):
@@ -238,6 +243,21 @@ def _roll_back(system, exe: Path, config: Path, previous_config: str) -> None:
         system.start_service(SERVICE_NAME)
 
 
+def _busy_port_text(system) -> str:
+    try:
+        holder = str(system.port_53_holder() or "")
+    except Exception as exc:
+        log(f"DNS: не удалось узнать, кто держит порт 53: {exc}", "INFO")
+        holder = ""
+    if holder:
+        return f"Порт 53 на этом компьютере занят: {holder}. Закройте эту программу и выберите шифрованный DNS снова."
+    return (
+        "Порт 53 на этом компьютере занят другой программой. Обычно это служба Windows "
+        "«Общий доступ к подключению к Интернету» (раздача интернета, Hyper-V, WSL) "
+        "или другой DNS-посредник. Закройте её и выберите шифрованный DNS снова."
+    )
+
+
 def start(
     mode: str,
     *,
@@ -275,12 +295,7 @@ def start(
         port_free = system.port_53_free(ipv6=listen_ipv6)
     if not port_free:
         _roll_back(system, exe, config, previous_config)
-        return LocalProxyResult(
-            False,
-            "Порт 53 на этом компьютере занят другой программой. Обычно это служба Windows "
-            "«Общий доступ к подключению к Интернету» (раздача интернета, Hyper-V, WSL) "
-            "или другой DNS-посредник. Закройте её и выберите шифрованный DNS снова.",
-        )
+        return LocalProxyResult(False, _busy_port_text(system))
 
     try:
         work.mkdir(parents=True, exist_ok=True)
@@ -402,6 +417,7 @@ __all__ = [
     "SERVICE_NAME",
     "active_mode",
     "active_server",
+    "is_ours",
     "repair",
     "start",
     "stop",

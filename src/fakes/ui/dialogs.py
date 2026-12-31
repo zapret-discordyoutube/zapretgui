@@ -7,6 +7,7 @@ from qfluentwidgets import BodyLabel, CaptionLabel, LineEdit, SubtitleLabel
 from ui.accessibility import remove_line_edit_buttons_from_tab_order, set_control_accessibility
 from ui.fluent_dialog import MessageBoxBase
 from ui.fluent_widgets import style_semantic_caption_label
+from utils.hidden_errors import hidden_error
 
 
 class AddUserFakeDialog(MessageBoxBase):
@@ -71,6 +72,7 @@ class AddUserFakeDialog(MessageBoxBase):
         try:
             suggested = str(rules.suggest(file_name) or "")
         except Exception:
+            hidden_error()
             suggested = ""
         self.nameEdit.setText(suggested)
         self._refresh_validation(self.nameEdit.text())

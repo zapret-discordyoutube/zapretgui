@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from blockcheck.strategy_search import verdict
 from blockcheck.strategy_search.verdict import ProbeOutcome, UdpProbeSpec
 from utils.net_failure import FAILURE_REFUSED, FAILURE_RESET, FAILURE_TIMEOUT, classify
+from utils.hidden_errors import hidden_error
 
 # Бюджет HTTPS-запроса: подключение + шифрование + первый ответ.
 HTTPS_TIMEOUT = 4.0
@@ -331,6 +332,7 @@ def control_alive(*, cancel=None) -> bool:
                 if future.result():
                     return True
             except Exception:
+                hidden_error()
                 continue
         return False
     finally:

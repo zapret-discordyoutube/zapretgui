@@ -16,6 +16,7 @@ import functools
 from ctypes import wintypes
 
 from platforms.windows.loaded import library
+from utils.hidden_errors import hidden_error
 
 _NODES = 16  # столько звеньев цепочки Windows отдаёт за один раз
 _ALL_KINDS = 0x1 | 0x2 | 0x4  # и чужие процессы, и вызовы COM в них, и критические секции
@@ -204,13 +205,13 @@ def waits_for(thread_id: int) -> str:
         state = _state(thread_id)
         parts.append(state_words(state))
     except Exception:
-        pass
+        hidden_error()
     if state is not None and state[0] != _WAITING:
         return parts[0] if parts else ""  # не ждёт: ни цепочки, ни вызова, который бы его держал, нет
     try:
         parts.append(waited_program(_chain(thread_id), os.getpid()))
     except Exception:
-        pass
+        hidden_error()
     try:
         number = _call_number(thread_id)
         name = "" if number is None else call_name(number)
@@ -218,7 +219,7 @@ def waits_for(thread_id: int) -> str:
             return "ждёт сообщений"  # обычный покой окна: в чужой программе оно не застряло
         parts.append(name)
     except Exception:
-        pass
+        hidden_error()
     return ", ".join(part for part in parts if part)
 
 

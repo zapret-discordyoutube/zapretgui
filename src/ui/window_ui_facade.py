@@ -5,6 +5,9 @@
 Все страницы добавляются через addSubInterface() вместо ручного SideNavBar + QStackedWidget.
 Бизнес-логика (сигналы, обработчики) сохранена без изменений.
 """
+
+from utils.hidden_errors import hidden_error
+
 _SIDEBAR_SEARCH_NAV_WIDGET_CLS = None
 
 
@@ -101,7 +104,7 @@ def _get_sidebar_search_nav_widget_cls():
             try:
                 self._search.setClearButtonEnabled(True)
             except Exception:
-                pass
+                hidden_error()
             remove_line_edit_buttons_from_tab_order(self._search)
             self._search.textChanged.connect(self.textChanged.emit)
             self._search.installEventFilter(self)
@@ -166,7 +169,7 @@ def _get_sidebar_search_nav_widget_cls():
                 if completion_model is not None and completion_model.rowCount() <= 0:
                     return
             except Exception:
-                pass
+                hidden_error()
 
             completer.setCompletionPrefix(self._search.text())
             # Avoid direct popup forcing here: on some Windows/Qt stacks it can

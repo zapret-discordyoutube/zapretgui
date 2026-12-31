@@ -19,6 +19,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "LEVEL_FAIL",
@@ -145,6 +146,7 @@ def _safe(read: Callable[[], object]):
     try:
         return read()
     except Exception:
+        hidden_error()
         return None
 
 

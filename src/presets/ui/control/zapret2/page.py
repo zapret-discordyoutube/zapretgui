@@ -50,6 +50,7 @@ from qfluentwidgets import (
     IndeterminateProgressBar,
     SettingCardGroup, PushSettingCard, TransparentPushButton,
 )
+from utils.hidden_errors import hidden_error
 
 if TYPE_CHECKING:
     from app.state_store import AppUiState, MainWindowStateStore
@@ -73,6 +74,7 @@ def _accent_fg_for_tokens(tokens) -> str:
         yiq = (r * 299 + g * 587 + b * 114) / 1000
         return "rgba(0, 0, 0, 0.90)" if yiq >= 160 else "rgba(245, 245, 245, 0.92)"
     except Exception:
+        hidden_error()
         return "rgba(0, 0, 0, 0.90)"
 
 
@@ -80,6 +82,7 @@ def _log_startup_winws2_control_metric(section: str, elapsed_ms: float) -> None:
     try:
         rounded = int(round(float(elapsed_ms)))
     except Exception:
+        hidden_error()
         rounded = 0
     from log.log import log as _log
 
@@ -196,7 +199,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
         try:
             self._apply_selected_preset_name_fast()
         except Exception:
-            pass
+            hidden_error()
         self.run_when_page_ready(self._apply_pending_mode_refresh_if_ready)
 
     def _apply_pending_mode_refresh_if_ready(self) -> None:
@@ -228,6 +231,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 callback=self._run_scheduled_top_summary_reload_after_preset_switch,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_top_summary_reload_after_preset_switch()
 
     def _run_scheduled_top_summary_reload_after_preset_switch(self) -> None:
@@ -267,6 +271,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 pending_when_already_scheduled=True,
             )
         except Exception:
+            hidden_error()
             self._retry_top_summary_profile_count()
 
     def _retry_top_summary_profile_count(self) -> None:
@@ -378,6 +383,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
             try:
                 snapshot = self._ui_state_store.snapshot()
             except Exception:
+                hidden_error()
                 snapshot = None
         self._apply_top_summary_premium(snapshot)
         self._request_top_summary_worker()
@@ -656,6 +662,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
         try:
             state.schedule_start(QTimer.singleShot, self._run_scheduled_additional_settings_reload_start)
         except Exception:
+            hidden_error()
             self._run_scheduled_additional_settings_reload_start()
 
     def _run_scheduled_additional_settings_reload_start(self) -> None:
@@ -679,6 +686,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 callback=self._run_scheduled_additional_settings_reload_after_preset_switch,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_additional_settings_reload_after_preset_switch()
 
     def _run_scheduled_additional_settings_reload_after_preset_switch(self) -> None:
@@ -790,6 +798,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 is_cleanup_in_progress=lambda: bool(getattr(self, "_cleanup_in_progress", False)),
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_additional_settings_save_start(
                 str(setting or ""),
                 bool(enabled),
@@ -928,7 +937,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 try:
                     self._schedule_top_summary_reload_after_preset_switch()
                 except Exception:
-                    pass
+                    hidden_error()
             runtime.additional_settings_dirty = True
             if not self.isVisible():
                 self.run_when_page_ready(self._apply_pending_mode_refresh_if_ready)
@@ -950,7 +959,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                     try:
                         self._schedule_top_summary_reload_after_preset_switch()
                     except Exception:
-                        pass
+                        hidden_error()
                 if runtime.take_additional_settings_preset_apply_reload():
                     self._schedule_additional_settings_reload_after_preset_switch()
         if strategy_changed:
@@ -964,6 +973,7 @@ class Zapret2ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
             try:
                 state = store.snapshot() if store is not None else None
             except Exception:
+                hidden_error()
                 state = None
         message = getattr(state, "last_status_message", "") if state is not None else ""
         apply_last_status_message(

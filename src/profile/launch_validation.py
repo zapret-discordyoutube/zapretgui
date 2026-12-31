@@ -3,6 +3,7 @@ from __future__ import annotations
 from settings.mode import ZAPRET1_MODE, engine_for_launch_method, normalize_launch_method
 
 from .parser import parse_preset_text
+from utils.hidden_errors import hidden_error
 
 NO_ENABLED_PROFILES = (
     "В выбранном пресете нет ни одного включённого профиля, обходить нечего. "
@@ -43,6 +44,7 @@ def preset_has_enabled_profiles(launch_method: str, text: str) -> bool:
         engine = engine_for_launch_method(normalize_launch_method(launch_method, default=""))
         preset = parse_preset_text(str(text or ""), engine=engine)
     except Exception:
+        hidden_error()
         return False
     return any(bool(getattr(profile, "enabled", False)) for profile in tuple(preset.profiles or ()))
 

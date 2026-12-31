@@ -6,6 +6,7 @@ import hashlib
 import os
 import re
 import threading
+from utils.hidden_errors import hidden_error
 
 
 _INLINE_ARG_SPLIT_RE = re.compile(r"(?<=\S)\s+(?=--)")
@@ -24,6 +25,7 @@ def dry_run_timeout_text(engine: str) -> str:
 
         load = f"процессор занят на {psutil.cpu_percent(interval=0.3):.0f} %, память на {psutil.virtual_memory().percent:.0f} %"
     except Exception:
+        hidden_error()
         load = "занятость компьютера неизвестна"
     return f"Проверка пресета через {engine} не успела за {DRY_RUN_TIMEOUT_S:.0f} с ({load}) — запускаем без неё"
 
@@ -163,6 +165,7 @@ def preset_cache_key(path: str) -> tuple[object, ...] | None:
     try:
         stat = os.stat(p)
     except Exception:
+        hidden_error()
         return None
 
     digest = ""
@@ -173,6 +176,7 @@ def preset_cache_key(path: str) -> tuple[object, ...] | None:
                 h.update(chunk)
         digest = h.hexdigest()
     except Exception:
+        hidden_error()
         digest = ""
 
     return (os.path.normcase(p), int(stat.st_mtime_ns), int(stat.st_size), digest)
@@ -188,7 +192,7 @@ def remember_cache_entry(cache: dict, key, value, max_entries: int = 128) -> Non
         oldest_key = next(iter(cache))
         cache.pop(oldest_key, None)
     except Exception:
-        pass
+        hidden_error()
 
 
 AT_CONFIG_MAX_FILES = 64
@@ -222,6 +226,7 @@ def prune_at_config_cache(
     try:
         limit = max(1, int(max_files))
     except Exception:
+        hidden_error()
         limit = AT_CONFIG_MAX_FILES
 
     keep_norm = os.path.normcase(os.path.abspath(str(keep_path or "")))

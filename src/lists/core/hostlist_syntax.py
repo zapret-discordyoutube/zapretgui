@@ -57,6 +57,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import ipaddress
 import re
+from utils.hidden_errors import hidden_error
 
 COMMENT_PREFIXES = ("#", ";", "/")
 EXACT_PREFIX = "^"
@@ -177,6 +178,7 @@ def hostlist_line_problem(line: str) -> str:
     try:
         ascii_domain = value.encode("idna").decode("ascii")
     except Exception:
+        hidden_error()
         return "Это не похоже на домен."
     if len(ascii_domain) > 253:
         return "Слишком длинный домен."

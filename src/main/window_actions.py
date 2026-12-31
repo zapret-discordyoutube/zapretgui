@@ -3,6 +3,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QTimer
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 class WindowActionsMixin:
@@ -29,7 +30,7 @@ class WindowActionsMixin:
             try:
                 sink(normalized_text)
             except Exception:
-                pass
+                hidden_error()
 
     def open_folder(self) -> None:
         """Opens the DPI folder."""
@@ -88,6 +89,7 @@ class WindowActionsMixin:
         try:
             QTimer.singleShot(0, self._run_scheduled_open_folder_worker_start)
         except Exception:
+            hidden_error()
             self._run_scheduled_open_folder_worker_start()
 
     def _run_scheduled_open_folder_worker_start(self) -> None:

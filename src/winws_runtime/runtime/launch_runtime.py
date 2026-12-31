@@ -24,6 +24,7 @@ from .status_flow import is_running as is_running_impl
 from .status_flow import transition_pipeline_in_progress as transition_pipeline_in_progress_impl
 from .stop_flow import stop_and_exit_async as stop_and_exit_async_impl
 from .stop_flow import stop_dpi_async as stop_dpi_async_impl
+from utils.hidden_errors import hidden_error
 
 class PresetLaunchRuntime:
     """Координатор запуска, остановки и переключения DPI."""
@@ -102,6 +103,7 @@ class PresetLaunchRuntime:
 
             return exe_name_for_launch_method(method).strip().lower()
         except Exception:
+            hidden_error()
             return ""
 
     def _begin_runtime_start(self, launch_method: str, selected_mode) -> None:

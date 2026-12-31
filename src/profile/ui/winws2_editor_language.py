@@ -31,6 +31,7 @@ from profile.winws2_language import (
 )
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from utils.qt_signal_links import disconnect_link
+from utils.hidden_errors import hidden_error
 
 FILE_FACTS_DELAY_MS = 1000
 LANGUAGE_SHORTCUTS_HINT = (
@@ -71,6 +72,7 @@ class Winws2EditorLanguage:
             try:
                 preset_text = self._preset_text()
             except Exception:
+                hidden_error()
                 preset_text = None
         return LanguageContext(fake_values=self.fake_values, file_facts=self.file_facts, preset_text=preset_text)
 
@@ -118,11 +120,13 @@ class Winws2LanguageFactsWorker(QThread):
             try:
                 facts = collect_winws2_file_facts(self._text, self._root, fragment=self._fragment)
             except Exception:
+                hidden_error()
                 facts = None
         if self._load_fake_values is not None:
             try:
                 fake_values = dict(self._load_fake_values() or {})
             except Exception:
+                hidden_error()
                 fake_values = None
         self.loaded.emit(self._request_id, (facts, fake_values))
 
@@ -174,6 +178,7 @@ class Winws2EditorLanguageController(QObject):
         try:
             return str(self._application_root() or "")
         except Exception:
+            hidden_error()
             return ""
 
     def _start_scan(self) -> None:

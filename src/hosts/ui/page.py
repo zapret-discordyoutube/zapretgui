@@ -55,6 +55,7 @@ from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 from ui.theme import get_cached_qta_pixmap, get_theme_tokens
 from ui.theme_semantic import get_semantic_palette
+from utils.hidden_errors import hidden_error
 
 
 ADOBE_TILE_KEY = "__adobe__"
@@ -222,6 +223,7 @@ class HostsPage(BasePage):
             try:
                 return text.format(**kwargs)
             except Exception:
+                hidden_error()
                 return text
         return text
 
@@ -387,7 +389,7 @@ class HostsPage(BasePage):
                 runtime.stop(blocking=False, warning_prefix="Hosts worker")
                 runtime.cancel()
             except Exception:
-                pass
+                hidden_error()
         super().cleanup()
 
     # ── чтение файла ─────────────────────────────────────────

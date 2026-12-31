@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 
 from dns.doh_name_addresses import doh_host_addresses as _doh_host_addresses
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 __all__ = ["PROFILE_SERVERS", "ask_profile", "has_server"]
 
@@ -47,6 +48,7 @@ NAME_TRIES = 2  # сколько раз спросить живой сервер
 # 35 имён ChatGPT ждали молчащий AstraCat 25 с (22.0.1.129 на win10).
 SERVER_KEPT_S = 60.0
 _found: dict[str, tuple[float, str]] = {}  # профиль → (когда узнали, ответивший адрес)
+_errors_told: set[tuple[str, int]] = set()
 _finding: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
@@ -86,6 +88,7 @@ def _first_to_answer(question, listed: list[str], own_addresses) -> str:
                 try:
                     result = item.result()
                 except Exception:
+                    hidden_error()
                     continue
                 if item is not own:
                     if result:
@@ -110,7 +113,7 @@ def ask_profile(
     Не ответил никакой — остальные имена не ждут. Пустой список — сервер ответил, но адресов у
     имени нет. ``query`` и ``host_addresses`` — подмена сети для тестов.
     """
-    from utils.dns_wire import TYPE_A, TYPE_AAAA, query_doh
+    from utils.dns_wire import RCODE_NXDOMAIN, RCODE_OK, TYPE_A, TYPE_AAAA, query_doh
 
     server = _server(profile_id)
     if server is None:
@@ -122,8 +125,16 @@ def ask_profile(
         try:
             result = ask(address, host, rtype, tls_host=tls_host, port=port, path=path, timeout_s=TIMEOUT_S)
         except Exception:
+            hidden_error()
             return None
-        return result if result.answered else None
+        if not result.answered or result.rcode not in (RCODE_OK, RCODE_NXDOMAIN):
+            # «Ошибка сервера» (SERVFAIL, REFUSED) — не «у имени больше нет адресов». Она считалась ответом, и рабочие
+            # посредники уходили из hosts до следующей проверки: ChatGPT у 201 человека по 4 раза за два дня (22.0.1.149–152)
+            if result.answered and (profile_id, result.rcode) not in _errors_told:
+                _errors_told.add((profile_id, result.rcode))  # имён десятки: строка на каждое журналу не нужна
+                log(f"Hosts: DNS профиля {profile_id} на {host} ответил ошибкой (код {result.rcode}), адреса имени не меняются", "INFO")
+            return None
+        return result
 
     with _finding[profile_id]:
         found_at, address = _found.get(profile_id, (0.0, ""))

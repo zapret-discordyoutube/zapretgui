@@ -4,6 +4,7 @@ from typing import Any
 
 from app.navigation_icon_resources import resolve_windows11_sidebar_icon_path
 from app.page_names import PageName
+from utils.hidden_errors import hidden_error
 
 
 _WINDOWS11_SIDEBAR_ICON_FILES: dict[PageName, str] = {
@@ -44,6 +45,7 @@ def normalize_sidebar_icon_style(style: str | None) -> str:
 
         return _normalize(style)
     except Exception:
+        hidden_error()
         return "standard"
 
 
@@ -55,7 +57,7 @@ def current_sidebar_icon_style() -> str:
         if warmed is not None:
             return normalize_sidebar_icon_style(warmed)
     except Exception:
-        pass
+        hidden_error()
     return "standard"
 
 

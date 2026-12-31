@@ -12,6 +12,7 @@ from app.ui_texts import LANGUAGE_OPTIONS, tr as tr_catalog
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.combo_accessibility import set_combo_items_accessibility
 from ui.segmented_accessibility import set_segmented_items_accessibility
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -94,6 +95,7 @@ def build_display_mode_section(
         )
         display_layout.addWidget(display_mode_seg)
     except Exception:
+        hidden_error()
         display_mode_seg = None
 
     display_card.add_layout(display_layout)
@@ -275,6 +277,7 @@ def update_display_mode_accessibility(widget, *, mode: object | None = None) -> 
         try:
             key = str(widget.currentItem() or "").strip()
         except Exception:
+            hidden_error()
             key = ""
     selected = labels.get(key, key or "Тёмный")
     state = f"Режим отображения интерфейса, выбрано: {selected}"
@@ -301,6 +304,7 @@ def update_sidebar_icon_style_accessibility(widget, *, style: object | None = No
         try:
             key = str(widget.currentItem() or "").strip()
         except Exception:
+            hidden_error()
             key = ""
     selected = labels.get(key, key or "Стандартные")
     state = f"Стиль иконок бокового меню, выбрано: {selected}"
@@ -352,6 +356,7 @@ def update_rkn_background_combo_accessibility(combo) -> None:
     try:
         count = int(combo.count())
     except Exception:
+        hidden_error()
         count = 0
     if count <= 0:
         state = "Фон РКН Тян, вариантов пока нет"

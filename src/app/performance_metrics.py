@@ -4,6 +4,7 @@ import time
 
 from app.page_names import PageName
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 UI_PERFORMANCE_LOG_LEVEL = "⏱ UI"
@@ -26,6 +27,7 @@ def _rounded_ms(elapsed_ms: float) -> int:
     try:
         return int(round(float(elapsed_ms)))
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -87,7 +89,7 @@ def log_ui_timing(
             _metric_level(rounded, budget_ms=budget_ms, important=bool(important)),
         )
     except Exception:
-        pass
+        hidden_error()
 
 
 def log_ui_timing_since(
@@ -104,6 +106,7 @@ def log_ui_timing_since(
     try:
         elapsed_ms = (time.perf_counter() - float(started_at)) * 1000.0
     except Exception:
+        hidden_error()
         elapsed_ms = 0.0
     log_ui_timing(
         scope,

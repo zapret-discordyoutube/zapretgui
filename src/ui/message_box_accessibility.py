@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ui.accessibility import set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 def _clean_text(text: object) -> str:
@@ -15,6 +16,7 @@ def _object_text(obj) -> str:
         try:
             return _clean_text(text_fn())
         except Exception:
+            hidden_error()
             return ""
     return ""
 
@@ -31,6 +33,7 @@ def _message_box_title(box) -> str:
         try:
             return _clean_text(window_title())
         except Exception:
+            hidden_error()
             return ""
     return ""
 
@@ -47,6 +50,7 @@ def _message_box_body(box) -> str:
         try:
             return _clean_text(text_fn())
         except Exception:
+            hidden_error()
             return ""
     return ""
 

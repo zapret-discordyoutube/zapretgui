@@ -21,6 +21,7 @@ from ui.accessibility import (
 )
 from ui.code_editor.find_engine import SearchOptions
 from ui.fluent_widgets import set_tooltip
+from utils.hidden_errors import hidden_error
 
 
 def _configure_toggle(button, *, name: str, description: str) -> None:
@@ -223,7 +224,7 @@ class FindReplaceBar(QWidget):
             self.search_input.style().unpolish(self.search_input)
             self.search_input.style().polish(self.search_input)
         except Exception:
-            pass
+            hidden_error()
 
     def focus_search(self, *, select_all: bool = True) -> None:
         self.search_input.setFocus(Qt.FocusReason.ShortcutFocusReason)

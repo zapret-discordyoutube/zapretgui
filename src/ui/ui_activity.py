@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
+from utils.hidden_errors import hidden_error
 
 ACTIVE = "active"
 BACKGROUND = "background"
@@ -74,7 +75,7 @@ class UiActivity(QObject):
             # анимации живут, только пока на окно смотрят
             frame_clock().set_paused(_FRAME_PAUSE_REASON, state != ACTIVE)
         except Exception:
-            pass
+            hidden_error()
         self.changed.emit(state)
 
 

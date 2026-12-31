@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 def default_hosts_path() -> Path:
@@ -49,6 +50,7 @@ def _get_current_username():
         import getpass
         return getpass.getuser()
     except:
+        hidden_error()
         return None
 
 
@@ -93,7 +95,9 @@ def restore_hosts_permissions(hosts_file: Path):
 
         # Проверяем результат
         try:
-            hosts_file.read_text(encoding='utf-8')
+            # байты, а не текст: у файла с русскими комментариями в старой кодировке чтение как UTF-8 падало, и человеку
+            # говорили «права не восстановлены», хотя они уже были исправлены
+            hosts_file.read_bytes()
             log("Права восстановлены, файл hosts доступен для чтения")
 
             try:

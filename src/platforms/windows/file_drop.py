@@ -7,6 +7,7 @@ import sys
 from ctypes import wintypes
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 WM_COPYGLOBALDATA = 0x0049
@@ -93,7 +94,7 @@ def _remember_qt_drop_target(window, hwnd_value: int, user32) -> None:
         get_property.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
         get_property.restype = ctypes.c_void_p
     except Exception:
-        pass
+        hidden_error()
     pointer = int(get_property(wintypes.HWND(hwnd_value), QT_DROP_TARGET_PROPERTY) or 0)
     if not pointer:
         return
@@ -194,7 +195,7 @@ def restore_windows_qt_file_drop(
             try:
                 resolved_shell32.DragAcceptFiles(hwnd, wintypes.BOOL(True))
             except Exception:
-                pass
+                hidden_error()
         log(f"Не удалось временно включить внутреннее перетаскивание: {exc}", "ERROR")
         return False
 
@@ -212,6 +213,7 @@ def windows_dropped_file_paths(
     try:
         native_message = wintypes.MSG.from_address(int(message))
     except Exception:
+        hidden_error()
         return None
     if int(native_message.message) != WM_DROPFILES:
         return None

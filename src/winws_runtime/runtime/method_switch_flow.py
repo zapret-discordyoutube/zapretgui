@@ -13,6 +13,7 @@ from settings.mode import (
     is_preset_launch_method,
     normalize_launch_method,
 )
+from utils.hidden_errors import hidden_error
 
 
 
@@ -42,12 +43,12 @@ def handle_launch_method_changed_runtime(
         if launch_runtime is not None:
             launch_runtime._pending_launch_warnings = []
     except Exception:
-        pass
+        hidden_error()
 
     try:
         ui_state.bump_mode_revision()
     except Exception:
-        pass
+        hidden_error()
 
     plan = build_method_switch_runtime_plan(
         method,
@@ -60,7 +61,7 @@ def handle_launch_method_changed_runtime(
     try:
         ui_state.bump_mode_revision()
     except Exception:
-        pass
+        hidden_error()
 
     return plan
 
@@ -89,14 +90,14 @@ def build_method_switch_runtime_plan(
             or phase in {"starting", "running", "stopping"}
         )
     except Exception:
-        pass
+        hidden_error()
 
     try:
         launch_runtime = runtime_feature.objects.launch_runtime
         if launch_runtime is not None and launch_runtime.transition_pipeline_in_progress():
             active_runtime_detected = True
     except Exception:
-        pass
+        hidden_error()
 
     can_autostart = bool(
         is_orchestra_launch_method(normalized_method)
@@ -135,7 +136,7 @@ def apply_method_switch_runtime_plan(runtime_feature, plan: MethodSwitchRuntimeP
         try:
             runtime_api.set_expected_exe_path(plan.expected_exe_path)
         except Exception:
-            pass
+            hidden_error()
 
     runtime_service = runtime_feature.objects.runtime_service
 
@@ -158,7 +159,7 @@ def apply_method_switch_runtime_plan(runtime_feature, plan: MethodSwitchRuntimeP
                 expected_process="",
             )
     except Exception:
-        pass
+        hidden_error()
 
     try:
         if plan.dispatch_action in {"restart", "stop"}:
@@ -166,7 +167,7 @@ def apply_method_switch_runtime_plan(runtime_feature, plan: MethodSwitchRuntimeP
         else:
             runtime_service.set_busy(False)
     except Exception:
-        pass
+        hidden_error()
 
     launch_runtime = runtime_feature.objects.launch_runtime
     if launch_runtime is None:

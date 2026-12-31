@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from log.log import log
 from settings.mode import is_preset_launch_method, normalize_launch_method
+from utils.hidden_errors import hidden_error
 
 
 PRESET_CONTENT_APPLY_DEBOUNCE_MS = 900
@@ -14,6 +15,7 @@ def _runtime_phase(runtime_feature) -> str:
         snapshot = runtime_feature.objects.snapshot()
         return str(getattr(snapshot, "phase", "") or "").strip().lower()
     except Exception:
+        hidden_error()
         return ""
 
 

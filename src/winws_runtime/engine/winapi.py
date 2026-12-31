@@ -25,6 +25,7 @@ from __future__ import annotations
 import ctypes
 from dataclasses import dataclass
 from typing import Iterable, Optional, Sequence
+from utils.hidden_errors import hidden_error
 
 DWORD = ctypes.c_uint32
 BOOL = ctypes.c_int32
@@ -248,7 +249,7 @@ def close_handle(handle: Optional[int]) -> None:
     try:
         _kernel32.CloseHandle(int(handle))
     except Exception:
-        pass
+        hidden_error()
 
 
 def create_kill_on_close_job() -> int:
@@ -382,7 +383,7 @@ def _close_service_handle(handle: Optional[int]) -> None:
     try:
         _advapi32.CloseServiceHandle(int(handle))
     except Exception:
-        pass
+        hidden_error()
 
 
 def _open_scm() -> int:

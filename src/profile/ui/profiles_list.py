@@ -18,6 +18,7 @@ from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.smooth_scroll import apply_page_smooth_scroll_preference, apply_smooth_scroll_mode
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.widgets.fluent_scrollbar import install_fluent_scrollbars
+from utils.hidden_errors import hidden_error
 
 
 # Что видит человек у курсора, пока тащит профиль по списку.
@@ -373,7 +374,7 @@ class ProfilesList(QWidget):
         try:
             self._profile_type_selector.set_active_profile_types(set(filters.active_profile_types))
         except Exception:
-            pass
+            hidden_error()
         self._scroll_to_top_on_reset = scroll_to_top
         try:
             self._model.apply_view_state(view_state)
@@ -406,6 +407,7 @@ class ProfilesList(QWidget):
         try:
             options = self._model.view_state_options()
         except Exception:
+            hidden_error()
             return True
         return (
             set(options.get("active_profile_types") or {"all"})
@@ -423,6 +425,7 @@ class ProfilesList(QWidget):
         try:
             options = self._model.view_state_options()
         except Exception:
+            hidden_error()
             return False
         filters = self._filter_state()
         return (
@@ -819,6 +822,7 @@ class ProfilesList(QWidget):
         try:
             options = self._model.view_state_options()
         except Exception:
+            hidden_error()
             options = {}
         return {
             str(group_key): bool(expanded)
@@ -905,6 +909,7 @@ class ProfilesList(QWidget):
         try:
             options = self._model.view_state_options()
         except Exception:
+            hidden_error()
             options = {}
         return tuple(options.get("items") or ())
 

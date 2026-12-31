@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import QWidget
 from ui.animation_policy import are_live_animations_enabled
 from ui.widgets.stable_center import center_y as stable_center_y
 from utils.qt_signal_links import SignalLinks
+from utils.hidden_errors import hidden_error
 
 
 SLIDE_DURATION_MS = 380
@@ -456,6 +457,7 @@ def active_row_motion(view) -> ActiveRowMotion | None:
     try:
         return view.__dict__.get(_MOTION_ATTR)
     except Exception:
+        hidden_error()
         return None
 
 

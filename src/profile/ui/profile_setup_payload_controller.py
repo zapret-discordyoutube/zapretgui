@@ -13,6 +13,7 @@ request_id живут на странице — поведенческие те�
 from __future__ import annotations
 
 from core.background.latest_value_worker_state import LatestValueWorkerState
+from utils.hidden_errors import hidden_error
 
 
 def _page_module():
@@ -103,6 +104,7 @@ class ProfileSetupPayloadController:
         try:
             _page_module().QTimer.singleShot(0, page._run_scheduled_profile_setup_payload_apply)
         except Exception:
+            hidden_error()
             page._run_scheduled_profile_setup_payload_apply()
 
     def _run_scheduled_profile_setup_payload_apply(self) -> None:
@@ -184,6 +186,7 @@ class ProfileSetupPayloadController:
             try:
                 _page_module().QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(

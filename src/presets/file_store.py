@@ -9,6 +9,7 @@ from core.paths import AppPaths
 from utils.atomic_text import atomic_write_text, decode_preset_bytes, read_preset_file_text
 
 from .models import PresetManifest
+from utils.hidden_errors import hidden_error
 
 
 _PRESET_HEADER_RE = re.compile(r"^\s*#\s*Preset:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
@@ -61,7 +62,7 @@ def _log_unreadable_preset(path: Path, exc: Exception) -> None:
 
         log(f"Не удалось прочитать шапку пресета {path.name}: {exc}", "WARNING")
     except Exception:
-        pass
+        hidden_error()
 
 
 def _normalize_preset_file_name_candidate(value: str) -> str:
@@ -216,6 +217,7 @@ class PresetFileStore:
         try:
             current_text = _read_text(self._manifest_path(engine, current))
         except Exception:
+            hidden_error()
             current_text = ""
         if normalized_source_text == self._normalize_source_for_write(current_text):
             return current
@@ -262,7 +264,7 @@ class PresetFileStore:
                 mark_own_preset_write(str(src_path))
                 mark_own_preset_write(str(destination_path))
             except Exception:
-                pass
+                hidden_error()
             src_path.rename(destination_path)
 
         source_text = _read_text(destination_path) if destination_path.exists() else ""
@@ -401,6 +403,7 @@ class PresetFileStore:
         try:
             engine_paths = self._engine_paths(engine)
         except Exception:
+            hidden_error()
             return None
         return (
             *self._path_signature(engine_paths.user_presets_dir),
@@ -420,6 +423,7 @@ class PresetFileStore:
                 int(getattr(stat, "st_size", 0) or 0),
             )
         except Exception:
+            hidden_error()
             return (False, 0, 0)
 
     def _find_index(self, manifests: list[PresetManifest], file_name: str) -> int:
@@ -434,6 +438,7 @@ class PresetFileStore:
         try:
             value = float(path.stat().st_mtime)
         except Exception:
+            hidden_error()
             value = 0.0
         if value <= 0:
             return ""
@@ -458,7 +463,7 @@ class PresetFileStore:
 
             mark_own_preset_write(str(path))
         except Exception:
-            pass
+            hidden_error()
         atomic_write_text(path, text)
 
     def _manifest_path(self, engine: str, manifest: PresetManifest) -> Path:

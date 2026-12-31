@@ -40,6 +40,7 @@ from platforms.hold_policy import (  # noqa: F401  (re-exported: the policy is s
     HOLD_SPARE_BYTES,
     hold_size_for,
 )
+from utils.hidden_errors import hidden_error
 
 PAGE_SIZE = 4096
 # Сколько кусков отдаём Windows за один вызов: система принимает массивом, но
@@ -127,6 +128,7 @@ def snapshot_working_set() -> WorkingSetSnapshot | None:
         pages = sorted({(int(buffer[index + 1]) >> 12) << 12 for index in range(min(count, capacity))})
         ranges = _merge_pages(pages)
     except Exception:
+        hidden_error()
         return None
     return WorkingSetSnapshot(
         ranges=tuple(ranges),
@@ -158,6 +160,7 @@ def prefetch_working_set(snapshot: WorkingSetSnapshot | None) -> PrefetchResult 
                 entries[index].NumberOfBytes = length
             ok = bool(prefetch(process, len(chunk), entries, 0)) and ok
     except Exception:
+        hidden_error()
         return None
     return PrefetchResult(
         ranges=len(snapshot.ranges),
@@ -195,6 +198,7 @@ def _process_memory_counters() -> _ProcessMemoryCounters | None:
             return None
         return counters
     except Exception:
+        hidden_error()
         return None
 
 
@@ -210,6 +214,7 @@ def available_physical_bytes() -> int | None:
             return None
         return int(status.ullAvailPhys)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -250,6 +255,7 @@ def _enable_increase_working_set_privilege() -> bool:
         finally:
             kernel32.CloseHandle(token)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -279,6 +285,7 @@ def hold_working_set(size_bytes: int) -> WorkingSetHold | None:
         if not ok and error == _ERROR_PRIVILEGE_NOT_HELD and _enable_increase_working_set_privilege():
             ok, error = _set_working_set_limits(size_bytes, maximum, flags)
     except Exception:
+        hidden_error()
         return None
     return WorkingSetHold(bytes=size_bytes, ok=ok, error=0 if ok else error)
 
@@ -295,6 +302,7 @@ def release_working_set_hold() -> bool:
     try:
         ok, _error = _set_working_set_limits(RELEASED_MIN_BYTES, 1024 * _MB, flags)
     except Exception:
+        hidden_error()
         return False
     return ok
 

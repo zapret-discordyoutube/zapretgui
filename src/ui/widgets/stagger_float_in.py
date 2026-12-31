@@ -50,6 +50,7 @@ from PyQt6.QtWidgets import QWidget
 
 from ui.animation_policy import are_live_animations_enabled
 from ui.frame_clock import BASE_FRAME_MS, frame_clock
+from utils.hidden_errors import hidden_error
 
 
 FLOAT_IN_DURATION_MS = 460
@@ -605,6 +606,7 @@ def stagger_float_in(container: QWidget) -> StaggeredFloatIn | None:
     try:
         return container.__dict__.get(_CONTROLLER_ATTR)
     except Exception:
+        hidden_error()
         return None
 
 

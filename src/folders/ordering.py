@@ -6,6 +6,7 @@ from typing import Any
 
 from .defaults import COMMON_FOLDER_KEY, PINNED_FOLDER_KEY
 from .store import normalize_folder_state
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -219,6 +220,7 @@ def _as_nullable_int(value: object) -> int | None:
     try:
         return int(value)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -328,6 +330,7 @@ def _item_rating(meta: dict[str, Any], live_item: dict[str, Any]) -> int:
         try:
             return max(0, min(10, int(source.get("rating", 0) or 0)))
         except Exception:
+            hidden_error()
             continue
     return 0
 

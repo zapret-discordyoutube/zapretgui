@@ -9,6 +9,7 @@ from app_notifications import advisory_notification
 from log.log import log
 from main.post_startup_gate import bind_startup_gate, is_startup_host_alive
 from main.post_startup_threading import enqueue_subsystem_task, schedule_after
+from utils.hidden_errors import hidden_error
 
 
 class _UpdateCheckBridge(QObject):
@@ -104,7 +105,7 @@ def install_update_check(
             try:
                 set_status(f"Доступно обновление v{version}")
             except Exception:
-                pass
+                hidden_error()
             if user_skipped:
                 log(f"Обновление v{version} пропущено пользователем: не ставится и не предлагается", "🔁 UPDATE")
                 return
@@ -155,7 +156,7 @@ def install_update_check(
             try:
                 set_status(f"Обновлений нет, установлена версия {current_version}")
             except Exception:
-                pass
+                hidden_error()
             notify(
                 advisory_notification(
                     level="success",
@@ -177,7 +178,7 @@ def install_update_check(
         try:
             set_status("Не удалось проверить обновления")
         except Exception:
-            pass
+            hidden_error()
         log(f"Не удалось проверить обновления при запуске: {error}", "⚠️ UPDATE")
 
     def _on_background_check_finished(payload: dict, *, signalled: bool) -> None:
@@ -206,7 +207,7 @@ def install_update_check(
         try:
             set_status(str(reason or "Проверка обновлений сейчас не требуется"))
         except Exception:
-            pass
+            hidden_error()
 
     def _on_update_check_finished(result: object) -> None:
         nonlocal check_token
@@ -274,6 +275,7 @@ def install_update_check(
         try:
             return bool(watcher.wait_until_probed(SIGNAL_PROBE_WAIT_SECONDS))
         except Exception:
+            hidden_error()
             return False
 
     def _update_check_worker() -> None:
@@ -329,7 +331,7 @@ def install_update_check(
             try:
                 set_status("Проверка обновлений...")
             except Exception:
-                pass
+                hidden_error()
 
         enqueue_subsystem_task(
             "update",
@@ -344,6 +346,7 @@ def install_update_check(
         try:
             allowed = updater_feature.auto_install_allowed(version)
         except Exception:
+            hidden_error()
             allowed = False
         if not allowed:
             return
@@ -394,6 +397,7 @@ def install_update_check(
         try:
             return str(updater_feature.update_busy_reason() or "")
         except Exception:
+            hidden_error()
             return ""
 
     def _on_update_deferred(version: str, busy: str) -> None:
@@ -402,7 +406,7 @@ def install_update_check(
         try:
             set_status(f"Обновление v{version} поставится, когда программа освободится")
         except Exception:
-            pass
+            hidden_error()
         try:
             notify(
                 advisory_notification(
@@ -429,7 +433,7 @@ def install_update_check(
         try:
             set_status(f"Обновление v{version} ждёт очереди на скачивание")
         except Exception:
-            pass
+            hidden_error()
         try:
             notify(
                 advisory_notification(
@@ -461,7 +465,7 @@ def install_update_check(
             if presence.window_shown() is None:
                 presence.note_window_shown(bool(startup_host.is_window_shown()))
         except Exception:
-            pass
+            hidden_error()
 
     def _start_release_watcher() -> None:
         nonlocal release_watcher

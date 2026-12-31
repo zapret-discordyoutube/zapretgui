@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Окно-продолжение: обновление видно на экране от загрузки до новой версии.
 
 Цепочка:
@@ -244,6 +246,7 @@ def _install_root() -> Path | None:
 
         return Path(APPLICATION_PATHS.root)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -275,7 +278,7 @@ def _allow_splash_foreground() -> None:
 
         ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
     except Exception:
-        pass
+        hidden_error()
 
 
 def show_restart_splash(

@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import MethodType
 
 from PyQt6.QtCore import QEvent, QObject, Qt
+from utils.hidden_errors import hidden_error
 
 
 _TOGGLE_ACCESSIBLE_BASE_PROPERTY = "_keyboardToggleAccessibleBaseName"
@@ -16,9 +17,14 @@ def _clean_text(text: object) -> str:
 
 
 def _widget_text(widget) -> str:
+    """Подпись элемента. Плитка, которая рисует себя сама, метода text() не имеет или держит под этим именем строку."""
+    text = getattr(widget, "text", "")
+    if not callable(text):
+        return _clean_text(text)
     try:
-        return _clean_text(widget.text())
+        return _clean_text(text())
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -26,6 +32,7 @@ def _iter_widget_children(widget) -> tuple[object, ...]:
     try:
         children = widget.findChildren(object)
     except Exception:
+        hidden_error()
         return ()
     if isinstance(children, (str, bytes)):
         return ()
@@ -47,11 +54,12 @@ def set_accessible_name(widget, text: object | None = None) -> bool:
         if _clean_text(widget.accessibleName()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     try:
         widget.setAccessibleName(value)
         return True
     except Exception:
+        hidden_error()
         return False
 
 
@@ -67,11 +75,12 @@ def set_accessible_description(widget, text: object) -> bool:
         if _clean_text(widget.accessibleDescription()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     try:
         widget.setAccessibleDescription(value)
         return True
     except Exception:
+        hidden_error()
         return False
 
 
@@ -96,7 +105,7 @@ def set_state_text(widget, text: object) -> None:
     """Записывает текстовое состояние, чтобы смысл не зависел от цвета/иконки."""
 
     value = _clean_text(text)
-    if not value:
+    if not value or widget is None:
         return
     set_accessible_name(widget, value)
     _tidy_service_children(widget, name=value, description=None)
@@ -104,11 +113,11 @@ def set_state_text(widget, text: object) -> None:
         if _clean_text(widget.property("screenReaderStateText")) == value:
             return
     except Exception:
-        pass
+        hidden_error()
     try:
         widget.setProperty("screenReaderStateText", value)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _tidy_service_children(widget, *, name: object | None, description: object | None) -> None:
@@ -126,6 +135,7 @@ def _tidy_service_children(widget, *, name: object | None, description: object |
         try:
             object_name = str(child.objectName() or "")
         except Exception:
+            hidden_error()
             object_name = ""
         child_type = type(child).__name__
         if value and object_name == "qt_spinbox_lineedit":
@@ -141,7 +151,7 @@ def _tidy_service_children(widget, *, name: object | None, description: object |
             try:
                 child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             except Exception:
-                pass
+                hidden_error()
 
 
 def _sync_spinbox_children_accessibility(
@@ -157,6 +167,7 @@ def _sync_spinbox_children_accessibility(
         try:
             object_name = str(child.objectName() or "")
         except Exception:
+            hidden_error()
             object_name = ""
         child_type = type(child).__name__
         if object_name == "qt_spinbox_lineedit":
@@ -169,7 +180,7 @@ def _sync_spinbox_children_accessibility(
         try:
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         except Exception:
-            pass
+            hidden_error()
 
 
 def set_item_accessible_text(item, text: object, *, description: object | None = None) -> None:
@@ -182,14 +193,14 @@ def set_item_accessible_text(item, text: object, *, description: object | None =
         try:
             item.setData(Qt.ItemDataRole.AccessibleTextRole, value)
         except Exception:
-            pass
+            hidden_error()
     if description is not None:
         description_value = _clean_text(description)
         if description_value:
             try:
                 item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, description_value)
             except Exception:
-                pass
+                hidden_error()
 
 
 def remove_line_edit_buttons_from_tab_order(line_edit) -> None:
@@ -201,13 +212,14 @@ def remove_line_edit_buttons_from_tab_order(line_edit) -> None:
         try:
             object_name = str(child.objectName() or "")
         except Exception:
+            hidden_error()
             continue
         if object_name != "lineEditButton":
             continue
         try:
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         except Exception:
-            pass
+            hidden_error()
 
 
 def remove_scrollbar_arrow_buttons_from_tab_order(widget) -> None:
@@ -221,7 +233,7 @@ def remove_scrollbar_arrow_buttons_from_tab_order(widget) -> None:
         try:
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         except Exception:
-            pass
+            hidden_error()
 
 
 def remove_switch_indicators_from_tab_order(widget) -> None:
@@ -235,7 +247,7 @@ def remove_switch_indicators_from_tab_order(widget) -> None:
         try:
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         except Exception:
-            pass
+            hidden_error()
 
 
 def set_breadcrumb_accessibility(widget, parts: object) -> None:
@@ -265,13 +277,14 @@ def enable_keyboard_click(widget) -> None:
         if widget.focusPolicy() != Qt.FocusPolicy.StrongFocus:
             widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     except Exception:
+        hidden_error()
         return
     try:
         if widget.property("_keyboardClickEnabled"):
             return
         widget.setProperty("_keyboardClickEnabled", True)
     except Exception:
-        pass
+        hidden_error()
     _install_keyboard_activation_filter(
         widget,
         property_name=_KEYBOARD_CLICK_FILTER_PROPERTY,
@@ -284,13 +297,14 @@ def enable_keyboard_click(widget) -> None:
         try:
             key = event.key()
         except Exception:
+            hidden_error()
             key = None
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
             if _activate_keyboard_click_target(self):
                 try:
                     event.accept()
                 except Exception:
-                    pass
+                    hidden_error()
                 return
         if original_key_press is not None:
             return original_key_press(event)
@@ -299,7 +313,7 @@ def enable_keyboard_click(widget) -> None:
     try:
         widget.keyPressEvent = MethodType(_keyboard_click_key_press, widget)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _activate_keyboard_click_target(widget) -> bool:
@@ -329,6 +343,7 @@ def _safe_getattr(obj, name: str):
     try:
         return getattr(obj, name, None)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -366,6 +381,7 @@ def _ensure_keyboard_activation_description(widget) -> None:
         if _clean_text(widget.accessibleDescription()):
             return
     except Exception:
+        hidden_error()
         return
     if _is_checkable_widget(widget):
         set_accessible_description(widget, "Нажмите Enter или Пробел, чтобы переключить.")
@@ -381,6 +397,7 @@ def _is_checkable_widget(widget) -> bool:
         is_checked = getattr(widget, "isChecked", None)
         set_checked = getattr(widget, "setChecked", None)
     except Exception:
+        hidden_error()
         return False
     if not (callable(is_checked) and callable(set_checked)):
         return False
@@ -389,11 +406,13 @@ def _is_checkable_widget(widget) -> bool:
     try:
         is_checkable = getattr(widget, "isCheckable", None)
     except Exception:
+        hidden_error()
         return False
     if callable(is_checkable):
         try:
             return bool(is_checkable())
         except Exception:
+            hidden_error()
             return False
     return False
 
@@ -413,7 +432,7 @@ def _remember_keyboard_toggle_accessibility(widget, *, name: object | None) -> N
             widget.setProperty(_TOGGLE_ACCESSIBLE_BASE_PROPERTY, base)
             widget.setProperty(_TOGGLE_ACCESSIBLE_TEXT_PROPERTY, value)
         except Exception:
-            pass
+            hidden_error()
         return
 
 
@@ -423,12 +442,14 @@ def _refresh_keyboard_toggle_accessibility(widget) -> None:
     try:
         base = _clean_text(widget.property(_TOGGLE_ACCESSIBLE_BASE_PROPERTY))
     except Exception:
+        hidden_error()
         base = ""
     if not base:
         return
     try:
         state = "включено" if bool(widget.isChecked()) else "выключено"
     except Exception:
+        hidden_error()
         return
     text = f"{base}, {state}"
     set_accessible_name(widget, text)
@@ -436,7 +457,7 @@ def _refresh_keyboard_toggle_accessibility(widget) -> None:
         widget.setProperty("screenReaderStateText", text)
         widget.setProperty(_TOGGLE_ACCESSIBLE_TEXT_PROPERTY, text)
     except Exception:
-        pass
+        hidden_error()
 
 
 _KEYBOARD_TOGGLE_ENABLED_PROPERTY = "_keyboardToggleEnabled"
@@ -455,7 +476,7 @@ def mark_keyboard_toggle_handled(widget) -> None:
     try:
         widget.setProperty(_KEYBOARD_TOGGLE_ENABLED_PROPERTY, True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def enable_keyboard_toggle(widget) -> None:
@@ -466,13 +487,14 @@ def enable_keyboard_toggle(widget) -> None:
     try:
         widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     except Exception:
+        hidden_error()
         return
     try:
         if widget.property(_KEYBOARD_TOGGLE_ENABLED_PROPERTY):
             return
         widget.setProperty(_KEYBOARD_TOGGLE_ENABLED_PROPERTY, True)
     except Exception:
-        pass
+        hidden_error()
     _install_keyboard_activation_filter(
         widget,
         property_name=_KEYBOARD_TOGGLE_FILTER_PROPERTY,
@@ -485,6 +507,7 @@ def enable_keyboard_toggle(widget) -> None:
         try:
             key = event.key()
         except Exception:
+            hidden_error()
             key = None
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
             try:
@@ -493,7 +516,7 @@ def enable_keyboard_toggle(widget) -> None:
                 event.accept()
                 return
             except Exception:
-                pass
+                hidden_error()
         if original_key_press is not None:
             return original_key_press(event)
         return None
@@ -501,7 +524,7 @@ def enable_keyboard_toggle(widget) -> None:
     try:
         widget.keyPressEvent = MethodType(_keyboard_toggle_key_press, widget)
     except Exception:
-        pass
+        hidden_error()
 
 
 class _KeyboardActivationFilter(QObject):
@@ -516,7 +539,7 @@ class _KeyboardActivationFilter(QObject):
                 try:
                     event.accept()
                 except Exception:
-                    pass
+                    hidden_error()
                 return True
         return False
 
@@ -527,6 +550,7 @@ def _is_keyboard_activation_event(event) -> bool:
             return False
         return event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -535,14 +559,14 @@ def _install_keyboard_activation_filter(widget, *, property_name: str, activate)
         if widget.property(property_name):
             return
     except Exception:
-        pass
+        hidden_error()
     try:
         activation_filter = _KeyboardActivationFilter(widget, activate)
         widget.installEventFilter(activation_filter)
         setattr(widget, property_name, activation_filter)
         widget.setProperty(property_name, True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _toggle_keyboard_target(widget) -> bool:
@@ -551,6 +575,7 @@ def _toggle_keyboard_target(widget) -> bool:
         _refresh_keyboard_toggle_accessibility(widget)
         return True
     except Exception:
+        hidden_error()
         return False
 
 

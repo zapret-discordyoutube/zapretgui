@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
+from utils.hidden_errors import hidden_error
 
 
 WIDTH = 292
@@ -60,6 +61,7 @@ def menu_palette() -> MenuPalette:
         dark = bool(isDarkTheme())
         accent = QColor(themeColor())
     except Exception:
+        hidden_error()
         dark = True
         accent = QColor("#60cdff")
     if dark:

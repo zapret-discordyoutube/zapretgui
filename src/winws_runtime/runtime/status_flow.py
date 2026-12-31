@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from settings.mode import is_preset_launch_method, normalize_launch_method
+from utils.hidden_errors import hidden_error
 
 
 def transition_pipeline_in_progress(runtime_owner, launch_method: str | None = None) -> bool:
@@ -45,4 +46,5 @@ def is_running(runtime_owner) -> bool:
         phase = str(snapshot.phase or "").strip().lower()
         return bool(snapshot.running) and phase == "running"
     except Exception:
+        hidden_error()
         return False

@@ -14,6 +14,7 @@ from ui.runtime_ui_bridge import RuntimeUiBridge
 from ui.window_appearance_bindings import initialize_window_appearance_bindings
 from ui.window_ui_session import WindowUiSession, get_window_ui_session
 from presets.ui_bindings import bind_preset_stores_to_runtime
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +148,7 @@ def load_sidebar_search_profile_items(profile_feature, launch_method: str) -> tu
     try:
         payload = profile_feature.peek_cached_profile_list(launch_method)
     except Exception:
+        hidden_error()
         payload = None
     return tuple(getattr(payload, "items", ()) or ())
 
@@ -155,6 +157,7 @@ def load_sidebar_search_preset_manifests(presets_feature, launch_method: str) ->
     try:
         metadata = presets_feature.peek_cached_preset_list_metadata(launch_method)
     except Exception:
+        hidden_error()
         return ()
     if not isinstance(metadata, dict):
         return ()

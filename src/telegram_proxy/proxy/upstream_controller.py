@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Literal
 
 from telegram_proxy.proxy.routing import UpstreamProxyConfig, UpstreamProxyEndpoint
+from utils.hidden_errors import hidden_error
 
 
 UpstreamState = Literal["primary", "fallback", "checking_primary", "unavailable"]
@@ -210,7 +211,7 @@ class UpstreamStateController:
                 try:
                     self._on_snapshot(snapshot)
                 except Exception:
-                    pass
+                    hidden_error()
         return snapshot
 
     def set_queue_state(self, queued: int, rejected: int) -> None:

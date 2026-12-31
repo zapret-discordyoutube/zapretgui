@@ -4,6 +4,7 @@ import time
 
 from app_notifications import advisory_notification
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 def collect_startup_checks_payload(*, verbose_logging_enabled: bool) -> dict:
@@ -79,7 +80,7 @@ def collect_startup_checks_payload(*, verbose_logging_enabled: bool) -> dict:
                 log("Обнаружен антивирус Kaspersky", "⚠️ KASPERSKY")
                 notifications.append(kaspersky_notification)
     except Exception:
-        pass
+        hidden_error()
 
     try:
         # чужие строки «0.0.0.0 сайт» в hosts закрывают заблокированные сайты раньше любого обхода (2026-12-19)

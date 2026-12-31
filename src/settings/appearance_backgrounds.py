@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 from config.runtime_layout import APPLICATION_PATHS
+from utils.hidden_errors import hidden_error
 
 
 THEME_FOLDER = str(APPLICATION_PATHS.themes_dir)
@@ -80,6 +81,7 @@ def get_rkn_background_options() -> list[tuple[str, str]]:
         try:
             file_names = sorted(os.listdir(folder_path), key=lambda x: x.casefold())
         except Exception:
+            hidden_error()
             continue
         for file_name in file_names:
             lower = file_name.lower()

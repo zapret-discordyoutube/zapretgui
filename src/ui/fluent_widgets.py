@@ -16,6 +16,7 @@ from ui.theme import get_cached_qta_pixmap, get_themed_qta_icon, get_theme_token
 from ui.theme_refresh import ThemeRefreshBinding
 from ui.pulsing_dot import PulsingDot
 from ui.accessibility import (
+    _widget_text,
     set_accessible_description,
     set_control_accessibility,
     set_state_text,
@@ -28,6 +29,7 @@ from qfluentwidgets import (
     SubtitleLabel, TitleLabel, ToolTipFilter, ToolTipPosition,
     TransparentPushButton, isDarkTheme, themeColor,
 )
+from utils.hidden_errors import hidden_error
 
 
 class _OwnedToolTipFilter(ToolTipFilter):
@@ -66,14 +68,13 @@ def set_tooltip(widget, text: str, *, position=None, delay: int = 300) -> None:
         if str(widget.toolTip()) != value:
             widget.setToolTip(value)
     except Exception:
+        hidden_error()
         widget.setToolTip(value)
-    try:
-        widget_text = str(widget.text() or "").strip()
-    except Exception:
-        widget_text = ""
+    widget_text = _widget_text(widget)
     try:
         accessible_name = str(widget.accessibleName() or "").strip()
     except Exception:
+        hidden_error()
         accessible_name = ""
     if accessible_name:
         screen_reader_name = accessible_name
@@ -136,7 +137,7 @@ class SettingsCard(QWidget):
             try:
                 card_root.viewLayout.addWidget(content_host)
             except Exception:
-                pass
+                hidden_error()
             self._header_label = getattr(card_root, "headerLabel", None)
             self._title_label = self._header_label
             self.main_layout = content_layout
@@ -168,7 +169,7 @@ class SettingsCard(QWidget):
                 self._title_label.setText(text)
             self._sync_title_accessibility(text)
         except Exception:
-            pass
+            hidden_error()
 
     def _sync_title_accessibility(self, text: str) -> None:
         value = str(text or "").strip()
@@ -192,6 +193,7 @@ class SettingsCard(QWidget):
             try:
                 return self._card_root.styleSheet()
             except Exception:
+                hidden_error()
                 return ""
         return super().styleSheet()
 
@@ -246,7 +248,7 @@ def refresh_setting_card_group_height(group):
         layout.invalidate()
         layout.activate()
     except Exception:
-        pass
+        hidden_error()
 
     height = _setting_card_group_layout_height(group, layout)
     if height <= 0:
@@ -256,13 +258,13 @@ def refresh_setting_card_group_height(group):
         if int(group.minimumHeight()) == height and int(group.maximumHeight()) == height:
             return group
     except Exception:
-        pass
+        hidden_error()
 
     try:
         group.setFixedHeight(height)
         group.updateGeometry()
     except Exception:
-        pass
+        hidden_error()
     return group
 
 
@@ -286,7 +288,7 @@ def _setting_card_group_layout_height(group, layout) -> int:
         try:
             total += max(0, int(item.sizeHint().height()))
         except Exception:
-            pass
+            hidden_error()
 
     return total
 
@@ -296,16 +298,16 @@ def _preferred_visible_widget_height(widget) -> int:
     try:
         height_candidates.append(int(widget.minimumSizeHint().height()))
     except Exception:
-        pass
+        hidden_error()
     try:
         height_candidates.append(int(widget.minimumHeight()))
     except Exception:
-        pass
+        hidden_error()
     try:
         if int(widget.minimumHeight()) == int(widget.maximumHeight()):
             height_candidates.append(int(widget.height()))
     except Exception:
-        pass
+        hidden_error()
     return max((item for item in height_candidates if item > 0), default=0)
 
 
@@ -322,7 +324,7 @@ def _setting_card_group_cards_height(group) -> int:
     try:
         spacing = int(card_layout.spacing())
     except Exception:
-        pass
+        hidden_error()
 
     total = 0
     visible_count = 0
@@ -333,7 +335,7 @@ def _setting_card_group_cards_height(group) -> int:
             if widget.isHidden():
                 continue
         except Exception:
-            pass
+            hidden_error()
 
         if visible_count:
             total += spacing
@@ -359,26 +361,26 @@ def _refresh_setting_card_group_card_heights(group) -> None:
             if widget.isHidden():
                 continue
         except Exception:
-            pass
+            hidden_error()
 
         height_candidates: list[int] = []
         try:
             height_candidates.append(int(widget.minimumHeight()))
         except Exception:
-            pass
+            hidden_error()
         try:
             if int(widget.minimumHeight()) == int(widget.maximumHeight()):
                 height_candidates.append(int(widget.height()))
         except Exception:
-            pass
+            hidden_error()
         try:
             height_candidates.append(int(widget.sizeHint().height()))
         except Exception:
-            pass
+            hidden_error()
         try:
             height_candidates.append(int(widget.minimumSizeHint().height()))
         except Exception:
-            pass
+            hidden_error()
 
         height = max((item for item in height_candidates if item > 0), default=0)
         if height <= 0:
@@ -388,13 +390,13 @@ def _refresh_setting_card_group_card_heights(group) -> None:
             if int(widget.minimumHeight()) == height and int(widget.maximumHeight()) == height:
                 continue
         except Exception:
-            pass
+            hidden_error()
 
         try:
             widget.setFixedHeight(height)
             widget.updateGeometry()
         except Exception:
-            pass
+            hidden_error()
 
 
 def enable_setting_card_group_auto_height(group):
@@ -448,11 +450,11 @@ class QuickActionsBar(SimpleCardWidget):
         try:
             button.setFixedHeight(32)
         except Exception:
-            pass
+            hidden_error()
         try:
             button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         except Exception:
-            pass
+            hidden_error()
         self.actions_layout.addWidget(button)
         self._refresh_minimum_height()
         return button
@@ -475,6 +477,7 @@ class QuickActionsBar(SimpleCardWidget):
             height = max(int(fallback.height()), int(layout_hint.height()), int(layout_minimum.height()))
             return QSize(width, height)
         except Exception:
+            hidden_error()
             return fallback
 
     def _refresh_minimum_height(self) -> None:
@@ -483,7 +486,7 @@ class QuickActionsBar(SimpleCardWidget):
             if minimum > 0:
                 self.setMinimumHeight(minimum)
         except Exception:
-            pass
+            hidden_error()
 
 
 class _NoticeMarker(QWidget):
@@ -586,6 +589,7 @@ class SemanticNotice(QWidget):
                 bg = "rgba(95, 205, 254, 0.08)"
                 icon_color = palette.info
         except Exception:
+            hidden_error()
             fg = "#ff9800"
             bg = "rgba(255, 152, 0, 0.08)"
             icon_color = "#ff9800"
@@ -622,6 +626,7 @@ def style_semantic_caption_label(label, *, tone: str = "error") -> None:
             else:
                 color = palette.error
         except Exception:
+            hidden_error()
             if resolved_tone == "warning":
                 color = "#ff9800"
             elif resolved_tone == "info":
@@ -632,13 +637,13 @@ def style_semantic_caption_label(label, *, tone: str = "error") -> None:
         try:
             label.setStyleSheet(f"color: {color}; background: transparent;")
         except Exception:
-            pass
+            hidden_error()
 
     _apply()
     try:
         label._semantic_caption_theme_refresh = ThemeRefreshBinding(label, _apply)  # type: ignore[attr-defined]
     except Exception:
-        pass
+        hidden_error()
 
 
 def build_premium_badge(text: str, parent=None) -> QLabel:
@@ -777,6 +782,7 @@ class RefreshButton(PushButton):
 
             self.setIcon(QIcon(canvas))
         except Exception:
+            hidden_error()
             timer = getattr(self, "_spin_timer", None)
             if timer is not None:
                 timer.stop()
@@ -799,6 +805,7 @@ class SettingsRow(FluentSettingCard):
         try:
             icon = get_themed_qta_icon(icon_name, color=themeColor().name())
         except Exception:
+            hidden_error()
             icon = QIcon()
         super().__init__(icon, title, description or None, parent)
         self._icon_label = getattr(self, "iconLabel", None)
@@ -807,7 +814,7 @@ class SettingsRow(FluentSettingCard):
         try:
             self.setIconSize(20, 20)
         except Exception:
-            pass
+            hidden_error()
         self.control_container = QHBoxLayout()
         self.control_container.setSpacing(8)
         try:
@@ -815,6 +822,7 @@ class SettingsRow(FluentSettingCard):
             self.hBoxLayout.insertSpacing(stretch_index, 16)
             self.hBoxLayout.insertLayout(stretch_index, self.control_container)
         except Exception:
+            hidden_error()
             self.hBoxLayout.addLayout(self.control_container)
         self._sync_text_accessibility()
 
@@ -825,7 +833,7 @@ class SettingsRow(FluentSettingCard):
             color = themeColor().name()
             self._icon_label.setPixmap(get_cached_qta_pixmap(self._icon_name, color=color, size=20))
         except Exception:
-            pass
+            hidden_error()
 
     def set_control(self, widget: QWidget):
         """Adds a control widget on the right side."""
@@ -837,7 +845,7 @@ class SettingsRow(FluentSettingCard):
             self._accessible_title = str(text or "")
             self._sync_text_accessibility()
         except Exception:
-            pass
+            hidden_error()
 
     def set_description(self, text: str) -> None:
         try:
@@ -845,7 +853,7 @@ class SettingsRow(FluentSettingCard):
             self._accessible_description = str(text or "")
             self._sync_text_accessibility()
         except Exception:
-            pass
+            hidden_error()
 
     def _sync_text_accessibility(self) -> None:
         title = str(self._accessible_title or "").strip()

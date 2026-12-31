@@ -201,7 +201,7 @@ def server(monkeypatch):
 
     def query(address, host, _rtype, **_options):
         state.asked.append((address, host))
-        return SimpleNamespace(answered=address in state.alive and host != state.deaf_to, values=lambda _rtype: ["7.7.7.7"])
+        return SimpleNamespace(answered=address in state.alive and host != state.deaf_to, rcode=0, values=lambda _rtype: ["7.7.7.7"])
 
     state.ask = lambda host: profile_dns.ask_profile("geohide", host, query=query, host_addresses=lambda _name: state.own)
     return state

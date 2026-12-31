@@ -15,6 +15,7 @@ from telegram_proxy.proxy.route_catalog import RELAY_INGRESS
 from platforms import current as current_platform
 from utils.net_resolve import connect_tcp
 from utils.tls_context import client_context
+from utils.hidden_errors import hidden_error
 
 DC_TARGETS = [
     ("149.154.167.220", "WSS relay", "—"),
@@ -65,7 +66,7 @@ def run_all(
             try:
                 progress_callback("\n".join(results))
             except Exception:
-                pass
+                hidden_error()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=25) as executor:
         dc_futures = {
@@ -113,6 +114,7 @@ def run_all(
             try:
                 zapret_running = winws_future.result(timeout=0.1)
             except Exception:
+                hidden_error()
                 zapret_running = None
             if zapret_running is not None:
                 results.append(f"  Zapret запущен: {'ДА' if zapret_running else 'НЕТ'}")
@@ -136,7 +138,7 @@ def run_all(
                 try:
                     progress_callback("\n".join(results + dc_lines))
                 except Exception:
-                    pass
+                    hidden_error()
 
         results.extend(dc_lines)
         results.append("")
@@ -334,7 +336,7 @@ def _test_wss_relay(ip: str, domain: str, dc: int) -> dict:
         try:
             secure_sock.close()
         except Exception:
-            pass
+            hidden_error()
         result["status"] = "WS_FAIL"
         result["error"] = str(exc)
         return result
@@ -473,6 +475,7 @@ def _test_single_ip(ip: str, dc: str, wss: str) -> str:
         sock.connect((ip, 443))
         tcp_ms = (time.time() - t0) * 1000
     except Exception:
+        hidden_error()
         sock.close()
         return f"{ip:<20} {dc:<12} {'FAIL':>8}  {'—':>8}  TCP не подключается"
 
@@ -545,6 +548,7 @@ def _check_winws2_running() -> bool:
                 return True
         return bool(current_platform().engine.running_pids())  # Linux: the engine of the root helper
     except Exception:
+        hidden_error()
         return False
 
 def _build_summary(

@@ -15,6 +15,7 @@ from ui.accessibility import (
     set_state_text,
 )
 from ui.fluent_widgets import set_tooltip
+from utils.hidden_errors import hidden_error
 
 
 def set_button_checked_if_changed(button, checked: bool) -> bool:
@@ -23,7 +24,7 @@ def set_button_checked_if_changed(button, checked: bool) -> bool:
         if bool(button.isChecked()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     button.setChecked(value)
     return True
 

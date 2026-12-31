@@ -8,6 +8,7 @@ from PyQt6.QtGui import QColor
 from app.ui_texts import tr as tr_catalog
 from ui.theme import get_theme_tokens, get_themed_qta_icon
 from qfluentwidgets import Action, FluentIcon
+from utils.hidden_errors import hidden_error
 
 
 _icon_cache: dict[str, object] = {}
@@ -35,6 +36,7 @@ def preset_full_row_width(view_width: int) -> int:
     try:
         return max(0, int(view_width) - 1)
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -49,6 +51,7 @@ def preset_columns_for_width(view_width: int, wanted_width: int = PRESET_TILE_MA
     try:
         wanted = int(wanted_width)
     except Exception:
+        hidden_error()
         wanted = PRESET_TILE_MAX_WIDTH
     wanted = max(PRESET_TILE_MIN_WIDTH, min(PRESET_TILE_MAX_WIDTH, wanted))
     count = max(1, min(PRESET_COLUMN_MAX_COUNT, total // wanted))
@@ -60,7 +63,7 @@ def set_current_index_if_changed(view, index) -> bool:
         if view.currentIndex() == index:
             return False
     except Exception:
-        pass
+        hidden_error()
     view.setCurrentIndex(index)
     return True
 
@@ -70,6 +73,7 @@ def preset_drop_marker_for_target(row: int, destination_kind: str) -> dict[str, 
     try:
         row_index = int(row)
     except Exception:
+        hidden_error()
         row_index = -1
 
     if row_index < 0:
@@ -101,6 +105,7 @@ def preset_drop_target_for_position(
     try:
         row_index = int(row)
     except Exception:
+        hidden_error()
         row_index = -1
     if row_index < 0:
         return {"marker": {"row": -1, "mode": ""}, "destination_kind": "end", "destination_row": -1}
@@ -110,6 +115,7 @@ def preset_drop_target_for_position(
         try:
             lower_half = int(y) >= int(row_top) + max(1, int(row_height)) / 2
         except Exception:
+            hidden_error()
             lower_half = False
         if lower_half:
             return {"marker": {"row": row_index, "mode": "after"}, "destination_kind": "preset_after", "destination_row": row_index}
@@ -130,6 +136,7 @@ def preset_canonical_drop_target_for_next_row(
     try:
         row_index = int(next_row)
     except Exception:
+        hidden_error()
         row_index = -1
     if row_index < 0:
         return dict(target or {})
@@ -142,6 +149,7 @@ def tr_text(key: str, language: str, default: str, **kwargs) -> str:
         try:
             return text.format(**kwargs)
         except Exception:
+            hidden_error()
             return text
     return text
 
@@ -164,7 +172,7 @@ def make_menu_action(text: str, *, icon=None, parent=None):
         if icon is not None:
             action.setIcon(icon)
     except Exception:
-        pass
+        hidden_error()
     return action
 
 
@@ -178,6 +186,7 @@ def normalize_preset_icon_color(value: Optional[str]) -> str:
     try:
         return get_theme_tokens().accent_hex
     except Exception:
+        hidden_error()
         return _DEFAULT_PRESET_ICON_COLOR
 
 
@@ -303,7 +312,7 @@ def to_qcolor(value, fallback_hex: str = "#000000") -> QColor:
 
                 return QColor(r, g, b, a)
             except Exception:
-                pass
+                hidden_error()
 
         color = QColor(text)
         if color.isValid():

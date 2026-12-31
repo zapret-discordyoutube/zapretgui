@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Временная остановка DPI на время проверки или скачивания обновления.
 
 Единственное место, которое останавливает DPI ради обновления и запускает
@@ -54,6 +56,7 @@ class DpiGuard:
         try:
             return bool(self._is_any_running())
         except Exception:
+            hidden_error()
             return False
 
     def stop(self, *, reason: str, update_runtime_state: bool = True) -> bool:

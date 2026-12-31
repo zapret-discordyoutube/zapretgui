@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
+from utils.hidden_errors import hidden_error
 
 FILE_ACTION_ADDED = 1
 FILE_ACTION_REMOVED = 2
@@ -66,6 +67,7 @@ def parse_file_notify_information(buffer: bytes) -> list[tuple[int, str]]:
         try:
             name = data[name_start:name_end].decode("utf-16-le", errors="replace")
         except Exception:
+            hidden_error()
             name = ""
         if name:
             events.append((int(action), name))
@@ -164,6 +166,7 @@ class NativePresetsDirWatcher(QThread):
                     kernel32.CloseHandle(io_event)
                 return False
         except Exception:
+            hidden_error()
             return False
 
         self._kernel32 = kernel32
@@ -180,14 +183,14 @@ class NativePresetsDirWatcher(QThread):
             try:
                 kernel32.SetEvent(stop_event)
             except Exception:
-                pass
+                hidden_error()
 
     def stop_watching(self, wait_ms: int = 2000) -> None:
         self._signal_stop()
         try:
             self.wait(int(wait_ms))
         except Exception:
-            pass
+            hidden_error()
 
     def requestInterruption(self) -> None:
         """Выход из программы просит остановиться все потоки Qt этим вызовом. Поток спит в ожидании Windows и сам просьбу
@@ -268,7 +271,7 @@ class NativePresetsDirWatcher(QThread):
                 kernel32.CloseHandle(stop_event)
                 kernel32.CloseHandle(io_event)
             except Exception:
-                pass
+                hidden_error()
             self._dir_handle = None
             self._stop_event = None
             self._io_event = None

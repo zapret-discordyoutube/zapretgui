@@ -38,6 +38,7 @@ from ui.widgets.profile_row_style import (
 
 from .profile_list_model import ProfileListModel
 from .profile_list_view import PROFILE_DROP_MARKER_PROPERTY
+from utils.hidden_errors import hidden_error
 
 
 class ProfileListDelegate(QStyledItemDelegate):
@@ -79,6 +80,7 @@ class ProfileListDelegate(QStyledItemDelegate):
                     continue
                 rows.add(int(row_value))
         except Exception:
+            hidden_error()
             rows = set()
 
         self._selected_rows = rows
@@ -412,6 +414,7 @@ class ProfileListDelegate(QStyledItemDelegate):
         try:
             marker_row = int(marker.get("row", -1))
         except Exception:
+            hidden_error()
             marker_row = -1
         if marker_row != index.row():
             return
@@ -928,6 +931,7 @@ def _tinted_background_enabled() -> bool:
         plan = peek_warmed_tinted_settings()
         return bool(getattr(plan, "tinted_background", False))
     except Exception:
+        hidden_error()
         return False
 
 

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from app_notifications import advisory_notification, notification_action
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "ACTION_KEEP",
@@ -261,7 +262,7 @@ def unblock(names: Iterable[str], *, read=None, write=None, flush=None) -> tuple
             from dns.runtime import flush_dns_cache as flush
         flush()
     except Exception:
-        pass
+        hidden_error()
     from log.log import log
 
     log(f"hosts: по кнопке убраны чужие строки ({len(removed)}): {', '.join(removed[:NAMES_SHOWN])}", "INFO")

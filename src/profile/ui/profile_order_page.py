@@ -16,6 +16,7 @@ from ui.pages.base_page import BasePage
 from core.background.queued_worker_state import QueuedWorkerState
 from app.ui_texts import tr as tr_catalog
 from ui.accessibility import set_breadcrumb_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 ORDER_PAYLOAD_PRESET_SWITCH_RELOAD_DELAY_MS = 180
@@ -89,7 +90,7 @@ class ProfileOrderPageBase(BasePage):
         try:
             order_list.setVisible(False)
         except Exception:
-            pass
+            hidden_error()
         self._order_list_show_scheduled = False
 
     def _schedule_order_list_show_after_page_switch(self) -> None:
@@ -103,6 +104,7 @@ class ProfileOrderPageBase(BasePage):
         try:
             QTimer.singleShot(0, self._show_order_list_after_page_switch)
         except Exception:
+            hidden_error()
             self._show_order_list_after_page_switch()
 
     def _show_order_list_after_page_switch(self) -> None:
@@ -115,7 +117,7 @@ class ProfileOrderPageBase(BasePage):
         try:
             order_list.setVisible(True)
         except Exception:
-            pass
+            hidden_error()
 
     def bind_ui_state_store(self, store) -> None:
         if self.__dict__.get("_ui_state_store") is store:
@@ -125,7 +127,7 @@ class ProfileOrderPageBase(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_store = store
         self._ui_state_unsubscribe = None
         if store is None:
@@ -159,6 +161,7 @@ class ProfileOrderPageBase(BasePage):
                 self._run_scheduled_order_reload_after_preset_switch,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_order_reload_after_preset_switch()
 
     def _run_scheduled_order_reload_after_preset_switch(self) -> None:
@@ -263,6 +266,7 @@ class ProfileOrderPageBase(BasePage):
         try:
             QTimer.singleShot(0, self._run_scheduled_order_payload_apply)
         except Exception:
+            hidden_error()
             self._run_scheduled_order_payload_apply()
 
     def _run_scheduled_order_payload_apply(self) -> None:
@@ -311,6 +315,7 @@ class ProfileOrderPageBase(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(
@@ -524,7 +529,7 @@ class ProfileOrderPageBase(BasePage):
             try:
                 order_list.remap_profile_keys(clean_map)
             except Exception:
-                pass
+                hidden_error()
         state = self._order_move_state_obj()
         state.pending[:] = [
             remap_profile_operation_keys(dict(operation or {}), clean_map)
@@ -553,6 +558,7 @@ class ProfileOrderPageBase(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         operation = self._order_move_state_obj().schedule_next_after_finish(
@@ -573,6 +579,7 @@ class ProfileOrderPageBase(BasePage):
         try:
             QTimer.singleShot(0, self._run_scheduled_profile_order_move_start)
         except Exception:
+            hidden_error()
             self._run_scheduled_profile_order_move_start()
 
     def _run_scheduled_profile_order_move_start(self) -> None:
@@ -652,7 +659,7 @@ class ProfileOrderPageBase(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_unsubscribe = None
         self._ui_state_store = None
         self._order_load_state_obj().reset()
@@ -675,7 +682,7 @@ class ProfileOrderPageBase(BasePage):
         try:
             super().cleanup()
         except Exception:
-            pass
+            hidden_error()
 
     def _rebuild_breadcrumb(self) -> None:
         if self._breadcrumb is None:

@@ -7,6 +7,7 @@ from qfluentwidgets import FluentIcon
 
 from ui.accessibility import set_control_accessibility, set_state_text
 import telegram_proxy.ui.page_runtime as telegram_proxy_page_runtime
+from utils.hidden_errors import hidden_error
 
 
 def _page_runtime(page, attr: str):
@@ -17,7 +18,7 @@ def _mark_worker_request_id(worker, request_id: int):
     try:
         worker._request_id = int(request_id)
     except Exception:
-        pass
+        hidden_error()
     return worker
 
 
@@ -83,7 +84,7 @@ def restart_proxy_if_running(
 
         log("Telegram Proxy: перезапуск для применения настроек", "INFO")
     except Exception:
-        pass
+        hidden_error()
     runtime.start_qthread_worker(
         worker_factory=lambda request_id: _mark_worker_request_id(
             create_stop_runtime_worker(manager=manager, parent=page),

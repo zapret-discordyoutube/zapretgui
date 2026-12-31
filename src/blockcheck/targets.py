@@ -22,6 +22,7 @@ from blockcheck.googlevideo_discovery import (
 from blockcheck.hosts import host_of, is_pseudo_target
 from config.runtime_layout import APPLICATION_PATHS
 from settings import store as settings_store
+from utils.hidden_errors import hidden_error
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,7 @@ def load_user_domains() -> list[str]:
             return []
         return [str(item).strip().lower() for item in domains if str(item).strip()]
     except Exception:
+        hidden_error()
         return []
 
 

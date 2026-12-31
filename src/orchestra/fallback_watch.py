@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 __all__ = ["CHECK_EVERY_S", "RENEW_BEFORE", "WatchReport", "check", "decide", "remember_original", "run", "stored_originals"]
 
@@ -205,6 +206,7 @@ def _redirected_now() -> frozenset[str]:
 
         return frozenset(bad for bad, _good in active(os.path.join(str(APPLICATION_PATHS.user_dir), "orchestra", "redirects.json")))
     except Exception:
+        hidden_error()
         return frozenset()
 
 
@@ -215,6 +217,7 @@ def _home_test():
 
         return load_home(APPLICATION_PATHS.shipped_lists_dir / "ipset-ru-white.txt").contains
     except Exception:
+        hidden_error()
         return None
 
 
@@ -246,5 +249,5 @@ def run(reason: str = "") -> WatchReport | None:
 
             flush_dns_cache()
         except Exception:
-            pass
+            hidden_error()
     return report

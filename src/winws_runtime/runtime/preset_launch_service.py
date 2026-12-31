@@ -18,6 +18,7 @@ from winws_runtime.health.startup_error_diagnosis import refused_by_antivirus
 from winws_runtime.runners.engine_spawn import starts_forbidden
 from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 
 STARTUP_AUTOSTART_STABLE_WINDOW_SECONDS = 0.35
@@ -30,6 +31,7 @@ def _log_game_protection() -> None:
 
         protection = running_game_protection()
     except Exception:
+        hidden_error()
         return
     if protection:
         log(f"Обход запустился при работающей защите игр: {', '.join(protection)}", "INFO")
@@ -124,12 +126,14 @@ class PresetLaunchService:
                     error=error,
                 )
             except Exception:
+                hidden_error()
                 return
 
         def _notify_launch_error(message: str) -> None:
             try:
                 self._runtime_feature.events.publish_launch_error(str(message or ""))
             except Exception:
+                hidden_error()
                 return
 
         def _publish_active_preset_content_changed(path: str) -> None:
@@ -139,6 +143,7 @@ class PresetLaunchService:
             try:
                 self._runtime_feature.events.publish_active_preset_content_changed(normalized_path)
             except Exception:
+                hidden_error()
                 return
 
         def _publish_unexpected_process_exit() -> None:
@@ -150,6 +155,7 @@ class PresetLaunchService:
                 resolution = resolve_unexpected_exit()
                 self._runtime_feature.events.publish_unexpected_process_exit(resolution)
             except Exception:
+                hidden_error()
                 return
 
         configurator(
@@ -344,6 +350,7 @@ class PresetLaunchService:
             pid = getattr(snapshot, "pid", None)
             self.started_pid = pid if isinstance(pid, int) else None
         except Exception:
+            hidden_error()
             self.started_pid = None
         log(f"Пресет '{strategy_name}' принят без разрыва обхода", "✅ SUCCESS")
         return self._result(True, "")
@@ -392,6 +399,7 @@ class PresetLaunchService:
                 pid = getattr(snapshot, "pid", None)
                 self.started_pid = pid if isinstance(pid, int) else None
             except Exception:
+                hidden_error()
                 self.started_pid = None
             log(f"Пресет '{strategy_name}' успешно запущен", "✅ SUCCESS")
             return True
@@ -576,7 +584,7 @@ class PresetLaunchService:
         try:
             self._runtime_feature.events.publish_installation_damaged(preflight.report)
         except Exception:
-            pass
+            hidden_error()
 
         log(preflight.message, "❌ ERROR")
         return self._fail(preflight.message)

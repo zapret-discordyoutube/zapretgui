@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.state_store import AppUiState
+from utils.hidden_errors import hidden_error
 
 
 def build_initial_ui_state() -> AppUiState:
@@ -72,4 +73,5 @@ def build_initial_ui_state() -> AppUiState:
             launch_supported=launch_method in ALL_LAUNCH_METHODS,
         )
     except Exception:
+        hidden_error()
         return AppUiState()

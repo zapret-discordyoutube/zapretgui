@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QEvent, QObject, QTimer
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 GA_ROOT = 2
@@ -153,6 +154,7 @@ class WindowsDragHoverDetector(QObject):
         try:
             return bool(self._window.isVisible()) and not bool(self._window.isMinimized())
         except Exception:
+            hidden_error()
             return True
 
     def _sync_timer(self) -> None:

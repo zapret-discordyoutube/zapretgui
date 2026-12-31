@@ -62,6 +62,7 @@ from ui.onboarding.steps import (
 )
 from ui.widgets.fluent_item_tooltip import FluentItemToolTipController
 from ui.widgets.site_link_button import SiteLinkButton
+from utils.hidden_errors import hidden_error
 
 
 OVERLAY_OBJECT_NAME = "onboardingTourOverlay"
@@ -712,6 +713,7 @@ class OnboardingOverlay(QWidget):
         try:
             return bool(step.target(self._ctx))
         except Exception:
+            hidden_error()
             return False
 
     def _resolve_targets(self, step: TourStep) -> list[TourTarget]:

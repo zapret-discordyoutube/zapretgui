@@ -5,6 +5,7 @@ from PyQt6.QtGui import QColor
 from qfluentwidgets import IndeterminateProgressRing
 
 from ui.theme import get_theme_tokens
+from utils.hidden_errors import hidden_error
 
 
 class Win11Spinner(IndeterminateProgressRing):
@@ -23,6 +24,7 @@ class Win11Spinner(IndeterminateProgressRing):
             try:
                 color = get_theme_tokens().accent_hex
             except Exception:
+                hidden_error()
                 color = "#5caee8"
         self._color = QColor(color)
         self.setCustomBarColor(self._color, self._color)

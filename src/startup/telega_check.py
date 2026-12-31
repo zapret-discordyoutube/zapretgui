@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from app_notifications import advisory_notification, notification_action
 from platforms.windows.process_probe import iter_process_names_winapi, iter_uninstall_display_names
+from utils.hidden_errors import hidden_error
 
 
 _TELEGA_PROCESS_NAMES = frozenset({"telega.exe"})
@@ -29,6 +30,7 @@ def _detect_telega_evidence() -> str | None:
             if any(marker in normalized for marker in _TELEGA_DISPLAY_NAME_MARKERS):
                 return f"Установленное приложение: {display_name}"
     except Exception:
+        hidden_error()
         return None
 
     return None
@@ -44,6 +46,7 @@ def _check_telega_installed() -> str | None:
     try:
         return _detect_telega_evidence()
     except Exception:
+        hidden_error()
         return None
 
 
@@ -54,6 +57,7 @@ def _check_telega_warning_disabled() -> bool:
 
         return bool(get_telega_warning_disabled())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -64,6 +68,7 @@ def _set_telega_warning_disabled(disabled: bool) -> bool:
 
         return bool(set_telega_warning_disabled(bool(disabled)))
     except Exception:
+        hidden_error()
         return False
 
 

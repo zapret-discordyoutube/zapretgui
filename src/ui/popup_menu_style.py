@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from utils.hidden_errors import hidden_error
 
 
 _ROUND_MENU_HAIRLINE_BEGIN = "/* zapretgui-round-menu-hairline-begin */"
@@ -16,6 +17,7 @@ def _is_windows_11_or_newer() -> bool:
     try:
         return sys.platform == "win32" and sys.getwindowsversion().build >= 22000
     except Exception:
+        hidden_error()
         return False
 
 
@@ -25,6 +27,7 @@ def _round_menu_hairline_border_qss() -> str:
 
         is_light = not isDarkTheme()
     except Exception:
+        hidden_error()
         is_light = False
 
     if is_light:
@@ -79,7 +82,7 @@ def _apply_round_menu_hairline_qss(menu) -> None:
         if updated != current:
             menu.setStyleSheet(updated)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _remove_native_menu_border(window) -> None:
@@ -108,14 +111,14 @@ def _install_native_border_removal(widget) -> None:
                     try:
                         _remove_native_menu_border(watched.window())
                     except Exception:
-                        pass
+                        hidden_error()
                 return False
 
         border_filter = _MenuBorderFilter(widget)
         widget.installEventFilter(border_filter)
         widget._zapretgui_menu_border_filter_installed = True
     except Exception:
-        pass
+        hidden_error()
 
 
 def _source_contains_round_menu_style(source) -> bool:
@@ -125,7 +128,7 @@ def _source_contains_round_menu_style(source) -> bool:
         if source is FluentStyleSheet.MENU:
             return True
     except Exception:
-        pass
+        hidden_error()
 
     for child in getattr(source, "sources", []) or ():
         if _source_contains_round_menu_style(child):
@@ -142,6 +145,7 @@ def install_global_round_menu_hairline_fix(app=None) -> None:
     try:
         import qfluentwidgets.common.style_sheet as fluent_style_sheet
     except Exception:
+        hidden_error()
         return
     _ = app
 

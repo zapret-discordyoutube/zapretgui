@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 
 from blockcheck.strategy_search.winws_session import LUA_SETTLE_SECONDS, SessionStart
+from utils.hidden_errors import hidden_error
 
 
 class HelperSession:
@@ -63,4 +64,5 @@ class HelperSession:
         try:
             return bool(self._runner().stop())
         except Exception:
+            hidden_error()
             return False

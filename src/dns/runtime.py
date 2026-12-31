@@ -169,7 +169,8 @@ def apply_dns(guids: list[str], ipv4: list[str], ipv6: list[str]) -> DnsCommandR
     """
     guids = list(dict.fromkeys(str(item or "").strip() for item in guids if str(item or "").strip()))
     with timed_step("чтение адаптеров"):
-        names = {adapter.guid: adapter.name for adapter in load_state().adapters}
+        adapters = {adapter.guid: adapter for adapter in load_state().adapters}
+        names = {guid: adapter.name for guid, adapter in adapters.items()}
     with timed_step("шаблоны шифрования Windows"):
         templates = write_doh_templates()
     with timed_step(f"проверка сервера {', '.join(ipv4 or ipv6 or []) or 'автоматический'}"):
@@ -190,7 +191,7 @@ def apply_dns(guids: list[str], ipv4: list[str], ipv6: list[str]) -> DnsCommandR
                         system_dns.write_dns(guid, ipv4, ipv6=False, doh_templates=templates)
                         system_dns.write_dns(guid, ipv6, ipv6=True, doh_templates=templates)
                 except (system_dns.DnsBackendError, ValueError) as exc:
-                    errors.append(f"«{names[guid]}»: {exc}")
+                    errors.append(f"«{names[guid]}»: {exc}{_put_back(adapters[guid], templates)}")
     except ProgramCloses as exc:
         log(f"DNS: {exc}", "INFO")
         return DnsCommandResult(success=False, message="Программа закрывается: DNS не изменён.", affected_count=0, total_count=len(guids))
@@ -212,6 +213,16 @@ def apply_dns(guids: list[str], ipv4: list[str], ipv6: list[str]) -> DnsCommandR
     )
 
 
+def _put_back(adapter: DnsAdapter, templates) -> str:
+    """Запись сорвалась посередине: человеку скажут «не применено», значит, и на адаптере должен остаться прежний DNS."""
+    try:
+        system_dns.write_dns(adapter.guid, list(adapter.static_ipv4), ipv6=False, doh_templates=templates)
+        system_dns.write_dns(adapter.guid, list(adapter.static_ipv6), ipv6=True, doh_templates=templates)
+    except (system_dns.DnsBackendError, ValueError) as exc:
+        return f" (прежний DNS вернуть тоже не вышло: {exc})"
+    return " (прежний DNS возвращён)"
+
+
 def reset_to_auto(guids: list[str]) -> DnsCommandResult:
     return apply_dns(guids, [], [])
 
@@ -225,13 +236,26 @@ def flush_dns_cache() -> DnsCommandResult:
 # ── шифрованный DNS (встроенный dnscrypt-proxy) ───────────────────────────
 
 
-def _static_addresses() -> list[str]:
-    """Все адреса DNS, прописанные вручную на адаптерах страницы."""
+def _addresses_in_use() -> list[str]:
+    """Все адреса DNS на адаптерах страницы: по ним решается, нужен ли ещё встроенный движок.
+
+    И «автоматические» тоже: так выглядит адаптер, чьи настройки Windows не отдала (ошибки 1722 и 1053 в отчётах). 127.0.0.1
+    роутер не выдаёт никогда, а без этого движок убирали из-под адаптера, который им пользуется.
+    """
     return [
         address
         for adapter in load_state().adapters
-        for address in (*adapter.static_ipv4, *adapter.static_ipv6)
+        for address in (*adapter.static_ipv4, *adapter.static_ipv6, *adapter.auto_ipv4, *adapter.auto_ipv6)
     ]
+
+
+def adapters_on_engine() -> tuple[DnsAdapter, ...]:
+    """Адаптеры, которые спрашивают имена у встроенного движка (127.0.0.1 или ::1)."""
+    from dns.local_proxy import is_ours, uses_local_proxy
+
+    if not is_ours():
+        return ()
+    return tuple(item for item in load_state().adapters if uses_local_proxy((*item.static_ipv4, *item.static_ipv6)))
 
 
 def start_local_proxy(mode: str, *, upstreams=(), server_name: str = "") -> DnsCommandResult:
@@ -256,14 +280,14 @@ def stop_local_proxy_if_unused() -> bool:
     """После смены DNS: движок убирается, если на 127.0.0.1 больше никто не смотрит."""
     from dns import local_proxy
 
-    return local_proxy.stop_if_unused(_static_addresses())
+    return local_proxy.stop_if_unused(_addresses_in_use())
 
 
 def repair_local_proxy() -> str:
     """Проверка шифрованного DNS при запуске программы (см. local_proxy.repair)."""
     from dns import local_proxy
 
-    summary = local_proxy.repair(_static_addresses())
+    summary = local_proxy.repair(_addresses_in_use())
     if summary:
         log(f"DNS: {summary}", "INFO")
         system_dns.flush_resolver_cache()

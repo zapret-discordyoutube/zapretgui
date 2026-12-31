@@ -9,6 +9,7 @@ from folders.state_lock import FOLDERS_SETTINGS_LOCK
 from folders.store import FolderLibraryStore, normalize_folder_state
 from settings import store as settings_store
 from settings.mode import ENGINE_WINWS1, ENGINE_WINWS2
+from utils.hidden_errors import hidden_error
 
 
 # Сериализует read-modify-write состояния папок пресетов: действия страницы,
@@ -528,6 +529,7 @@ def set_preset_rating(scope_key: str, file_name: str, rating: int, *, display_na
     try:
         normalized = int(rating)
     except Exception:
+        hidden_error()
         normalized = 0
     next_rating = max(0, min(10, normalized))
     items = state.setdefault("items", {})
@@ -647,6 +649,7 @@ def build_preset_folder_rows(
 
         remote_bindings = load_remote_preset_bindings(scope)
     except Exception:
+        hidden_error()
         remote_bindings = {}
     live_items: list[dict[str, Any]] = []
     for entry in visible_entries:

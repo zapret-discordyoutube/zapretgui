@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QApplication
 
 from app_notifications import advisory_notification
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,4 +232,4 @@ class WindowNotificationActionHandler:
             if bar is not None:
                 bar.close()
         except Exception:
-            pass
+            hidden_error()

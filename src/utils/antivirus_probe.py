@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 
 from platforms.windows.process_probe import iter_process_names_winapi, iter_uninstall_display_names
+from utils.hidden_errors import hidden_error
 
 _KASPERSKY_PROCESS_NAMES = frozenset(
     {
@@ -73,6 +74,7 @@ def is_kaspersky_present(*, force_refresh: bool = False) -> bool:
     try:
         result = _probe_kaspersky_present()
     except Exception:
+        hidden_error()
         result = False
 
     _cached_result = result

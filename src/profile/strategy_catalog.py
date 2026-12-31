@@ -8,6 +8,7 @@ from core.paths import AppPaths
 from log.log import log
 from .strategy_shape import is_filter_line, is_lua_desync_line, is_range_line, strategy_shape
 from .strategy_visuals import StrategyVisual, describe_strategy_visual
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ def _tree_signature(root: Path, pattern: str = "*.txt") -> tuple[tuple[str, int,
             rel = path.relative_to(root).as_posix()
             rows.append((rel, int(getattr(stat, "st_mtime_ns", 0) or 0), int(getattr(stat, "st_size", 0) or 0)))
         except Exception:
+            hidden_error()
             continue
     return tuple(rows)
 

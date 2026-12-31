@@ -6,6 +6,7 @@ import os
 
 from log.log import global_logger
 from log.run_log_sessions import run_log_sessions
+from utils.hidden_errors import hidden_error
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,7 @@ def make_blockcheck_report_path(mode: str) -> str:
             if resolved_dir:
                 log_dir = resolved_dir
     except Exception:
-        pass
+        hidden_error()
 
     ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     raw_mode = str(mode or "full").strip().lower()
@@ -71,6 +72,7 @@ def save_blockcheck_report(report: dict, path: str | None, *, entry: dict | None
     try:
         from config.build_info import APP_VERSION
     except Exception:
+        hidden_error()
         APP_VERSION = ""
     entry = entry or {"time": datetime.now().isoformat(timespec="seconds"), "title": "", "level": "unknown"}
     temp_path = f"{path}.tmp"

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Проверка поставки перед запуском DPI.
 
 Раньше отсутствие движка обнаруживалось в конструкторе runner-а — в самом
@@ -35,11 +37,13 @@ def check_installation_before_launch(launch_method: object) -> InstallationPrefl
     try:
         from install_integrity import describe_report, verify_fast
     except Exception:
+        hidden_error()
         return _OK
 
     try:
         report = verify_fast()
     except Exception:
+        hidden_error()
         return _OK
 
     if not report.checked:

@@ -6,6 +6,7 @@ from typing import Any
 
 from app_notifications import advisory_notification
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 def get_discord_restart_enabled(default: bool = True) -> bool:
@@ -20,7 +21,7 @@ def apply_window_opacity(*, set_window_opacity, value: int) -> None:
     try:
         set_window_opacity(normalized_value)
     except Exception:
-        pass
+        hidden_error()
 
 
 def resolve_tray_icon_path() -> str:
@@ -91,7 +92,7 @@ def hide_tray_icon_for_exit(tray_manager) -> None:
         if tray_manager is not None:
             tray_manager.hide_icon()
     except Exception:
-        pass
+        hidden_error()
 
 
 def cleanup_tray_for_close(tray_manager) -> None:

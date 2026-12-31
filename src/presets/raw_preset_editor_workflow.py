@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -169,6 +170,7 @@ def preset_differs_from_builtin(*, presets_feature, launch_method: str | None, f
     try:
         return bool(checker(launch_method, file_name))
     except Exception:
+        hidden_error()
         return False
 
 

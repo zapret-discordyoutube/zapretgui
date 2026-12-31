@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "BYPASS_TOOLS",
@@ -117,4 +118,5 @@ def running_bypass_tools() -> tuple[str, ...]:
 
         return bypass_tools_among(name for _pid, name in current_platform().processes.list_processes())
     except Exception:
+        hidden_error()
         return ()

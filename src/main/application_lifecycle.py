@@ -6,6 +6,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 # После подбора Zapret запускается в фоне: выход ждёт его не дольше этого.
@@ -128,6 +129,7 @@ class ApplicationLifecycle:
             snapshot = self._runtime_feature.snapshot()
             return bool(getattr(snapshot, "running", getattr(snapshot, "launch_running", False)))
         except Exception:
+            hidden_error()
             return False
 
     def exit_for_windows_session_end(self) -> None:
@@ -167,7 +169,7 @@ class ApplicationLifecycle:
 
             shutdown_ui_freeze_watchdog()
         except Exception:
-            pass
+            hidden_error()
         self._window_port.persist_geometry(context="закрытии", level="❌ ERROR")
         self._window_port.persist_sidebar_state(context="закрытии", level="❌ ERROR")
 

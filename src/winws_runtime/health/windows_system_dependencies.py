@@ -6,6 +6,7 @@ import subprocess
 from typing import Iterable
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 WINDOWS_SERVER_WLANAPI_MARKER = "[WINDOWS_SERVER_WLANAPI]"
@@ -20,7 +21,7 @@ def is_windows_server() -> bool:
         if "server" in edition:
             return True
     except Exception:
-        pass
+        hidden_error()
 
     try:
         import winreg
@@ -34,7 +35,7 @@ def is_windows_server() -> bool:
                 if "server" in str(value or "").strip().lower():
                     return True
     except Exception:
-        pass
+        hidden_error()
 
     return False
 

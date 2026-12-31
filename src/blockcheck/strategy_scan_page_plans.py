@@ -31,6 +31,7 @@ from blockcheck.strategy_scan_targeting import (
     resolve_games_ipset_paths,
     scan_protocol_from_value,
 )
+from utils.hidden_errors import hidden_error
 
 
 def tr_catalog(key: str, *, language: str | None = None, default: str = "", **kwargs) -> str:
@@ -438,6 +439,7 @@ def count_resumable_strategies(*, target: str, scan_protocol: str, udp_games_sco
     try:
         return count_recent_failures(key, now=time.time() if now is None else float(now))
     except Exception:
+        hidden_error()
         return 0
 
 

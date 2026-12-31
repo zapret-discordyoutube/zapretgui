@@ -28,6 +28,7 @@ from ui.smooth_scroll import (
     apply_smooth_scroll_mode,
 )
 from ui.widgets.stagger_float_in import attach_stagger_float_in, float_in_group
+from utils.hidden_errors import hidden_error
 
 
 class _PageSubtitleLabel(BodyLabel):
@@ -195,6 +196,7 @@ class BasePage(_FluentScrollArea):
         try:
             return bool(go_back())
         except Exception:
+            hidden_error()
             return False
 
     def _typing_in_text_field(self) -> bool:
@@ -344,6 +346,7 @@ class BasePage(_FluentScrollArea):
 
             return int(getattr(get_page_performance_profile(page_name), budget_attr))
         except Exception:
+            hidden_error()
             return None
 
     def navigation_screen(self) -> ScreenState:
@@ -399,6 +402,7 @@ class BasePage(_FluentScrollArea):
         try:
             self._page_open_metric_started_at = float(started_at)
         except Exception:
+            hidden_error()
             self._page_open_metric_started_at = _time.perf_counter()
         self._page_open_metric_first_show = bool(first_show)
         self._page_open_metric_stages = set()
@@ -433,6 +437,7 @@ class BasePage(_FluentScrollArea):
             if not self.isVisible():
                 return
         except Exception:
+            hidden_error()
             return
         # Один замер на открытие: обновление списка на уже открытой странице — не её открытие («profiles_list.visible 125051ms»)
         stages = self.__dict__.setdefault("_page_open_metric_stages", set())
@@ -486,13 +491,14 @@ class BasePage(_FluentScrollArea):
         try:
             paint_target.installEventFilter(self)
         except Exception:
+            hidden_error()
             pending.pop(id(paint_target), None)
             self.mark_content_ready(stage=stage, extra=f"{extra}; paint_filter=failed" if extra else "paint_filter=failed")
             return
         try:
             paint_target.update()
         except Exception:
-            pass
+            hidden_error()
 
         def _timeout() -> None:
             self._finish_content_paint_metric(paint_target, token, timeout=True)
@@ -500,7 +506,7 @@ class BasePage(_FluentScrollArea):
         try:
             QTimer.singleShot(max(1, int(timeout_ms)), _timeout)
         except Exception:
-            pass
+            hidden_error()
 
     @staticmethod
     def _resolve_content_paint_target(target):
@@ -514,7 +520,7 @@ class BasePage(_FluentScrollArea):
                 if resolved is not None:
                     return resolved
             except Exception:
-                pass
+                hidden_error()
         viewport = getattr(target, "viewport", None)
         if callable(viewport):
             try:
@@ -522,7 +528,7 @@ class BasePage(_FluentScrollArea):
                 if resolved is not None:
                     return resolved
             except Exception:
-                pass
+                hidden_error()
         return target
 
     def _finish_content_paint_metric(self, target, token: int, *, timeout: bool = False) -> None:
@@ -534,7 +540,7 @@ class BasePage(_FluentScrollArea):
         try:
             target.removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         extra = str(data.get("extra") or "")
         if timeout:
             extra = f"{extra}; paint=timeout" if extra else "paint=timeout"
@@ -548,6 +554,7 @@ class BasePage(_FluentScrollArea):
         try:
             event_type = event.type()
         except Exception:
+            hidden_error()
             event_type = None
         if event_type == QEvent.Type.Paint:
             pending = self.__dict__.get("_content_paint_metric_targets") or {}
@@ -557,6 +564,7 @@ class BasePage(_FluentScrollArea):
         try:
             return bool(super().eventFilter(watched, event))
         except Exception:
+            hidden_error()
             return False
 
     def run_when_page_ready(self, callback) -> bool:
@@ -576,6 +584,7 @@ class BasePage(_FluentScrollArea):
 
             return normalize_language(peek_warmed_ui_language())
         except Exception:
+            hidden_error()
             return normalize_language(None)
 
     # ------------------------------------------------------------------
@@ -707,6 +716,7 @@ class BasePage(_FluentScrollArea):
                 return None
             return int(block.height())
         except Exception:
+            hidden_error()
             return None
 
     def _keep_view_in_place(self, block: LazyBlock, old_height: int) -> None:
@@ -720,7 +730,7 @@ class BasePage(_FluentScrollArea):
                 bar = self.verticalScrollBar()
                 bar.setValue(bar.value() + delta)
         except Exception:
-            pass
+            hidden_error()
 
     def lazy_block(self, name: str) -> LazyBlock | None:
         return self._lazy_blocks.get(name)
@@ -801,7 +811,7 @@ class BasePage(_FluentScrollArea):
             if viewport.width() >= 200 and viewport.height() >= 200:
                 return int(viewport.width()), int(viewport.height())
         except Exception:
-            pass
+            hidden_error()
         return 900, 700
 
     def _estimated_block_top(self, block: LazyBlock, page_width: int = 0) -> int:
@@ -936,7 +946,7 @@ class BasePage(_FluentScrollArea):
                 return
             self._page_theme_refresh.flush_pending()
         except Exception:
-            pass
+            hidden_error()
         finally:
             self._log_show_step_timing("qt_show.theme_flush", started_at)
 
@@ -952,7 +962,7 @@ class BasePage(_FluentScrollArea):
                 self.content.setMaximumWidth(width)
                 self.content.updateGeometry()
         except Exception:
-            pass
+            hidden_error()
 
     def _log_show_step_timing(self, stage: str, started_at: float, *, threshold_ms: int = 15) -> None:
         elapsed_ms = (_time.perf_counter() - started_at) * 1000
@@ -1011,7 +1021,7 @@ class BasePage(_FluentScrollArea):
         try:
             target.setFocus(Qt.FocusReason.OtherFocusReason)
         except Exception:
-            pass
+            hidden_error()
 
     def _has_focus_inside_page(self) -> bool:
         focus_widget = QApplication.focusWidget()
@@ -1022,6 +1032,7 @@ class BasePage(_FluentScrollArea):
         try:
             return bool(self.isAncestorOf(focus_widget))
         except Exception:
+            hidden_error()
             return False
 
     def _first_keyboard_focus_control(self):
@@ -1047,6 +1058,7 @@ class BasePage(_FluentScrollArea):
                     yield child
                 stack.append(iter(child.children()))
         except Exception:
+            hidden_error()
             return
 
     @staticmethod
@@ -1055,10 +1067,12 @@ class BasePage(_FluentScrollArea):
             if not widget.isEnabled() or not widget.isVisible():
                 return False
         except Exception:
+            hidden_error()
             return False
         try:
             object_name = str(widget.objectName() or "")
         except Exception:
+            hidden_error()
             object_name = ""
         if object_name in {"lineEditButton"}:
             return False
@@ -1067,6 +1081,7 @@ class BasePage(_FluentScrollArea):
         try:
             policy = widget.focusPolicy()
         except Exception:
+            hidden_error()
             return False
         return policy in (
             Qt.FocusPolicy.TabFocus,
@@ -1174,7 +1189,7 @@ class BasePage(_FluentScrollArea):
         try:
             self._page_theme_refresh.cleanup()
         except Exception:
-            pass
+            hidden_error()
 
     def _retranslate_base_texts(self) -> None:
         if self._title_key and hasattr(self, "title_label") and self.title_label is not None:
@@ -1187,7 +1202,7 @@ class BasePage(_FluentScrollArea):
                 self.title_label.setText(title_text)
                 set_state_text(self.title_label, f"Заголовок страницы: {title_text}")
             except Exception:
-                pass
+                hidden_error()
 
         subtitle_text = ""
         if self._subtitle_key:
@@ -1207,7 +1222,7 @@ class BasePage(_FluentScrollArea):
                 if self.subtitle_label.text().strip():
                     set_state_text(self.subtitle_label, f"Описание страницы: {self.subtitle_label.text()}")
             except Exception:
-                pass
+                hidden_error()
 
         for label, text_key, fallback_text in list(self._section_title_bindings):
             if label is None:
@@ -1223,4 +1238,4 @@ class BasePage(_FluentScrollArea):
                     text_setter(section_text)
                     set_state_text(label, f"Раздел страницы: {section_text}")
             except Exception:
-                pass
+                hidden_error()

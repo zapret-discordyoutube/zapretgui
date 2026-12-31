@@ -17,6 +17,7 @@ from log.log import log
 from ui.animation_policy import register_managed_animation, start_managed_animation
 from ui.theme import get_cached_qta_pixmap, get_theme_tokens
 from utils.qt_signal_links import disconnect_link
+from utils.hidden_errors import hidden_error
 
 
 class StrategiesListTooltip(QWidget):
@@ -133,6 +134,7 @@ class StrategiesListTooltip(QWidget):
             icon_label.setPixmap(pixmap)
         except:
             # Fallback на простую иконку
+            hidden_error()
             pixmap = get_cached_qta_pixmap('fa5s.globe', color=self._tokens.accent_hex, size=14)
             icon_label.setPixmap(pixmap)
         icon_label.setFixedSize(16, 16)
@@ -186,7 +188,7 @@ class StrategiesListTooltip(QWidget):
                 f"color: {self._tokens.accent_hex}; font-size: 11px; font-weight: 600;"
             )
         except Exception:
-            pass
+            hidden_error()
 
         # Пересчитываем размер
         self.strategies_layout.invalidate()
@@ -269,7 +271,7 @@ class StrategiesListTooltip(QWidget):
         try:
             self._fade_animation.finished.disconnect()
         except:
-            pass
+            hidden_error()
         self._hide_finished_link = self._fade_animation.finished.connect(self._on_hide_finished)
         start_managed_animation(self._fade_animation)
     
@@ -304,15 +306,15 @@ class StrategiesListTooltip(QWidget):
         try:
             self._mouse_timer.stop()
         except Exception:
-            pass
+            hidden_error()
         try:
             self._fade_animation.stop()
         except Exception:
-            pass
+            hidden_error()
         try:
             self.hide()
         except Exception:
-            pass
+            hidden_error()
     
     def paintEvent(self, event):
         """Рисуем Fluent фон с градиентом"""
@@ -372,7 +374,7 @@ class StrategiesTooltipManager:
                 self.hide_immediately()
                 return
         except Exception:
-            pass
+            hidden_error()
         self._hide_timer.stop()
         
         if not self._tooltip:
@@ -397,6 +399,7 @@ class StrategiesTooltipManager:
             try:
                 self._tooltip.cleanup()
             except Exception:
+                hidden_error()
                 self._tooltip.hide_immediately()
 
 

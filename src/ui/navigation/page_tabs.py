@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from ui.navigation.history import ScreenState
+from utils.hidden_errors import hidden_error
 
 
 TAB_PREFIX = "tab:"
@@ -52,6 +53,7 @@ class NavigationTabs:
         try:
             return str(self._title(self.keys.index(key)) or "")
         except Exception:
+            hidden_error()
             return ""
 
     def screen_title(self, screen: ScreenState) -> str:

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from config.runtime_layout import APPLICATION_PATHS
 from blockcheck.strategy_scan_state import StrategyScanSelectionState
+from utils.hidden_errors import hidden_error
 
 _quick_domains_cache: list[str] | None = None
 _quick_stun_targets_cache: list[str] | None = None
@@ -120,6 +121,7 @@ def normalize_target_domain(value: str) -> str:
 
         return host_of(raw)
     except Exception:
+        hidden_error()
         return raw.lower()
 
 
@@ -218,6 +220,7 @@ def load_quick_domains() -> list[str]:
 
         raw_domains = load_domains()
     except Exception:
+        hidden_error()
         raw_domains = []
 
     normalized_domains: list[str] = []
@@ -244,6 +247,7 @@ def load_quick_stun_targets() -> list[str]:
 
         raw_targets = get_default_stun_targets()
     except Exception:
+        hidden_error()
         raw_targets = []
 
     targets: list[str] = []

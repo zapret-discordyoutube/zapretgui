@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from presets.ui.control.control_page_runtime_shared import set_toggle_checked
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 if TYPE_CHECKING:
     from app.state_store import MainWindowStateStore
@@ -48,7 +49,7 @@ class ControlPageActionMixin:
         try:
             signal.connect(self._on_launch_preparing_changed)
         except Exception:
-            pass
+            hidden_error()
         if bool(getattr(control, "is_preparing", lambda: False)()):
             self._on_launch_preparing_changed(True, control.preparing_text())
 
@@ -215,6 +216,7 @@ class ControlPageActionMixin:
         try:
             QTimer.singleShot(0, lambda: self._run_scheduled_external_open_url_worker_start(pending))
         except Exception:
+            hidden_error()
             self._run_scheduled_external_open_url_worker_start(pending)
 
     def _run_scheduled_external_open_url_worker_start(self, request: tuple[str, str, str]) -> None:
@@ -276,7 +278,7 @@ class ControlPageActionMixin:
             if callable(status_setter):
                 status_setter(msg)
         except Exception:
-            pass
+            hidden_error()
 
     def create_program_settings_save_worker(self, request_id: int, *, action: str, value: object):
         return self._create_program_settings_save_worker(
@@ -318,7 +320,7 @@ class ControlPageActionMixin:
         try:
             self._publish_program_settings_snapshot(snapshot)
         except Exception:
-            pass
+            hidden_error()
         apply_snapshot = getattr(self, "_apply_program_settings_snapshot", None)
         if callable(apply_snapshot):
             apply_snapshot(snapshot)
@@ -337,7 +339,7 @@ class ControlPageActionMixin:
 
             log(f"Не удалось загрузить настройки программы: {error}", "WARNING")
         except Exception:
-            pass
+            hidden_error()
 
     def _on_program_settings_load_worker_finished(self, _worker) -> None:
         runtime = self._refresh_runtime
@@ -365,6 +367,7 @@ class ControlPageActionMixin:
         try:
             state.schedule_start(QTimer.singleShot, self._run_scheduled_program_settings_load_start)
         except Exception:
+            hidden_error()
             self._run_scheduled_program_settings_load_start()
 
     def _run_scheduled_program_settings_load_start(self) -> None:
@@ -511,6 +514,7 @@ class ControlPageActionMixin:
                 is_cleanup_in_progress=lambda: bool(getattr(self, "_cleanup_in_progress", False)),
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_program_settings_save_start(str(action or ""), value)
 
     def _run_scheduled_program_settings_save_start(self, action: str, value: object) -> None:
@@ -550,7 +554,7 @@ def bind_control_ui_state_store(
         try:
             unsubscribe()
         except Exception:
-            pass
+            hidden_error()
 
     owner._ui_state_store = store
     owner._ui_state_unsubscribe = store.subscribe(
@@ -566,7 +570,7 @@ def cleanup_control_page_subscriptions(owner) -> None:
         try:
             unsubscribe()
         except Exception:
-            pass
+            hidden_error()
     owner._ui_state_unsubscribe = None
     owner._ui_state_store = None
 
@@ -575,7 +579,7 @@ def cleanup_control_page_subscriptions(owner) -> None:
         try:
             unsubscribe_runtime()
         except Exception:
-            pass
+            hidden_error()
     owner._program_settings_runtime_unsubscribe = None
 
     runtime = getattr(owner, "_refresh_runtime", None)

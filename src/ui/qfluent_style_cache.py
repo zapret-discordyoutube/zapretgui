@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from utils.hidden_errors import hidden_error
 
 
 _PATCH_MARK = "_zapretgui_style_cache_installed"
@@ -47,6 +48,7 @@ def install_qfluent_style_cache() -> None:
         import qfluentwidgets.common.style_sheet as fluent_style
         from qfluentwidgets.common.config import qconfig
     except Exception:
+        hidden_error()
         return
 
     if bool(getattr(fluent_style.renderQss, _PATCH_MARK, False)):

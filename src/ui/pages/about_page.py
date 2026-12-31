@@ -36,6 +36,7 @@ from qfluentwidgets import (
     PushSettingCard,
     SettingCardGroup,
 )
+from utils.hidden_errors import hidden_error
 
 PREMIUM_STAR_TWINKLE_MS = 7000
 
@@ -99,7 +100,7 @@ class AboutPage(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
 
         self._ui_state_store = store
         self._ui_state_unsubscribe = store.subscribe(
@@ -187,7 +188,7 @@ class AboutPage(BasePage):
         try:
             self.tabs_pivot.setCurrentItem(plan.route_key)
         except Exception:
-            pass
+            hidden_error()
 
     def onboarding_target(self, name: str):
         if name == "version":
@@ -240,7 +241,7 @@ class AboutPage(BasePage):
             self.tabs_pivot.setItemText("help", " " + tr_catalog("page.about.tab.help", language=language, default="СПРАВКА"))
             self.tabs_pivot.setItemText("kvn", " ZAPRET KVN")
         except Exception:
-            pass
+            hidden_error()
 
         self._rebuild_about_tab()
         if self._help_tab_initialized:
@@ -261,12 +262,12 @@ class AboutPage(BasePage):
                 try:
                     widget.deleteLater()
                 except Exception:
-                    pass
+                    hidden_error()
             elif child_layout is not None:
                 try:
                     self._clear_layout(child_layout)
                 except Exception:
-                    pass
+                    hidden_error()
 
     def _retranslate_about_tab(self) -> None:
         try:
@@ -329,12 +330,12 @@ class AboutPage(BasePage):
                 kvn_btn=self.kvn_btn,
             )
         except Exception:
-            pass
+            hidden_error()
 
         try:
             self.update_subscription_status(self._current_subscription_display())
         except Exception:
-            pass
+            hidden_error()
 
     def _rebuild_about_tab(self) -> None:
         self._clear_layout(self._about_layout)
@@ -342,7 +343,7 @@ class AboutPage(BasePage):
         try:
             self.update_subscription_status(self._current_subscription_display())
         except Exception:
-            pass
+            hidden_error()
 
     def _rebuild_help_tab(self) -> None:
         self._clear_layout(self._help_layout)
@@ -647,7 +648,7 @@ class AboutPage(BasePage):
                 try:
                     card.iconLabel.setIcon(get_themed_qta_icon(link.icon, color=tokens.accent_hex))
                 except Exception:
-                    pass
+                    hidden_error()
 
     def cleanup(self) -> None:
         self._cleanup_in_progress = True
@@ -661,6 +662,6 @@ class AboutPage(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_unsubscribe = None
         self._ui_state_store = None

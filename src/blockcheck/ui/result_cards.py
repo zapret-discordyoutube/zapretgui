@@ -68,6 +68,7 @@ from ui.widgets.share_bar import ShareBar
 from ui.block_build import DeferredFill
 from ui.widgets.stagger_float_in import float_in
 from ui.widgets.tone_group import ToneDot, mute, paint_dot
+from utils.hidden_errors import hidden_error
 
 CARD_RADIUS = 8
 GRID_GAP = 10
@@ -97,6 +98,7 @@ def _is_light(tokens=None) -> bool:
 
             tokens = get_theme_tokens()
         except Exception:
+            hidden_error()
             return False
     return bool(getattr(tokens, "is_light", False))
 
@@ -169,7 +171,7 @@ class _StateIcon(QLabel):
                 get_cached_qta_pixmap(self._icon or _STATE_ICONS.get(self._state, _STATE_ICONS["unknown"]), color=color, size=self._size)
             )
         except Exception:
-            pass
+            hidden_error()
 
 
 def _escape(text: str) -> str:
@@ -501,7 +503,7 @@ class ResultCard(QWidget):
                 color = str(tokens.icon_fg_muted)
             self._icon = profile_icon_pixmap(self._icon_name, color=color, size=self.ICON)
         except Exception:
-            pass
+            hidden_error()
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -575,7 +577,7 @@ class ResultCard(QWidget):
                 icon = get_cached_qta_pixmap(mark.icon, color=color.name(), size=12)
                 painter.drawPixmap(int(rect.left()), int(rect.top() + (self.MARK_ROW - 12) / 2), 12, 12, icon)
             except Exception:
-                pass
+                hidden_error()
             # Название дороги — приглушённо, чем кончилось — в цвете состояния.
             label_width = min(rect.width() - 18, metrics.horizontalAdvance(mark.label) + 2)
             painter.setPen(muted)
@@ -1386,7 +1388,7 @@ class RowsTable(QWidget):
                 try:
                     painter.drawPixmap(0, int(y + 3), 13, 13, get_cached_qta_pixmap(icon, color=color.name(), size=13))
                 except Exception:
-                    pass
+                    hidden_error()
             else:
                 paint_dot(painter, QRectF(4, y + 6, 7, 7), color, hollow=line.state in _HOLLOW_STATES)
             left = self.MARK + self.GAP
@@ -1733,7 +1735,7 @@ class TilesGrid(QWidget):
                     icon = get_cached_qta_pixmap(name, color=state_color("unknown") if tile.icon else color, size=15)
                     painter.drawPixmap(icon_left, icon_top, 15, 15, icon)
             except Exception:
-                pass
+                hidden_error()
             left = rect.left() + 36
             right = rect.right() - 10
             second = " · ".join(part for part in (tile.tag, tile.result) if part)

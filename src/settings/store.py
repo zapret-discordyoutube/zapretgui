@@ -44,6 +44,7 @@ from settings.schema import (
     VALID_TRAY_CLOSE_MODES as _VALID_TRAY_CLOSE_MODES,
     build_default_settings as _build_default_settings,
 )
+from utils.hidden_errors import hidden_error
 
 _SETTINGS_LOCK = RLock()
 _SETTINGS_CACHE: dict[str, Any] | None = None
@@ -213,7 +214,7 @@ def _backup_corrupt_database_locked(path: Path, error: Exception) -> None:
             "ERROR",
         )
     except Exception:
-        pass
+        hidden_error()
 
 
 def _is_corruption_error(error: Exception) -> bool:
@@ -307,7 +308,7 @@ def _create_connection_with_recovery_locked(path: Path) -> tuple[sqlite3.Connect
             if connection is not None:
                 connection.close()
         except Exception:
-            pass
+            hidden_error()
         if not _is_corruption_error(error):
             raise
         _backup_corrupt_database_locked(path, error)

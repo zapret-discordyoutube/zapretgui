@@ -4,6 +4,7 @@
 from typing import Optional
 
 from platforms.windows.process_probe import iter_process_names_winapi, iter_uninstall_display_names
+from utils.hidden_errors import hidden_error
 
 _ANTIVIRUS_PRODUCT_MARKERS = (
     ("kaspersky", "Kaspersky"),
@@ -55,7 +56,7 @@ def _find_known_antivirus_name() -> Optional[str]:
                 if marker in normalized:
                     return title
     except Exception:
-        pass
+        hidden_error()
 
     try:
         for process_name in iter_process_names_winapi():
@@ -64,7 +65,7 @@ def _find_known_antivirus_name() -> Optional[str]:
             if match:
                 return match
     except Exception:
-        pass
+        hidden_error()
 
     return None
 
@@ -77,7 +78,7 @@ def _is_windows_defender_active() -> bool:
         if current_platform().services.is_running("WinDefend"):
             return True
     except Exception:
-        pass
+        hidden_error()
 
     try:
         for process_name in iter_process_names_winapi():
@@ -85,13 +86,14 @@ def _is_windows_defender_active() -> bool:
             if normalized in {"msmpeng.exe", "nisserv.exe", "securityhealthservice.exe"}:
                 return True
     except Exception:
-        pass
+        hidden_error()
 
     try:
         from windows_features.defender_manager import WindowsDefenderManager
 
         return not bool(WindowsDefenderManager().is_defender_disabled())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -104,5 +106,5 @@ def _detect_active_antivirus() -> Optional[str]:
         if _is_windows_defender_active():
             return "Windows Defender"
     except Exception:
-        pass
+        hidden_error()
     return None

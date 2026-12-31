@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QThread, pyqtSignal
+from utils.hidden_errors import hidden_error
 
 
 class AdditionalSettingsLoadWorker(QThread):
@@ -16,5 +17,6 @@ class AdditionalSettingsLoadWorker(QThread):
         try:
             state = self._state_loader() or {}
         except Exception:
+            hidden_error()
             state = {}
         self.loaded.emit(self._request_id, state)

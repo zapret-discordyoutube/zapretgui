@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from .defaults import COMMON_FOLDER_KEY
+from utils.hidden_errors import hidden_error
 
 
 def normalize_folder_state(data: object, default_state: dict[str, Any]) -> dict[str, Any]:
@@ -307,6 +308,7 @@ def _as_nullable_int(value: object) -> int | None:
     try:
         return max(0, int(value))  # type: ignore[arg-type]
     except Exception:
+        hidden_error()
         return None
 
 
@@ -314,6 +316,7 @@ def _as_int(value: object, default: int, *, minimum: int | None = None, maximum:
     try:
         result = int(value)  # type: ignore[arg-type]
     except Exception:
+        hidden_error()
         result = int(default)
     if minimum is not None:
         result = max(minimum, result)

@@ -9,6 +9,7 @@ from .lifecycle_feedback import show_launch_error_top
 from .status_feedback import runtime_owner_status_callback, set_runtime_owner_status
 from .start_workers import PresetLaunchStartWorker
 from .thread_runtime import start_worker_thread
+from utils.hidden_errors import hidden_error
 
 
 def fail_start_preparation(runtime_owner, message: str) -> None:
@@ -25,6 +26,7 @@ def _strategy_scan_owns_winws() -> bool:
 
         return bool(is_external_winws_scan_active())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -72,6 +74,7 @@ def chosen_launch_method() -> str:
 
         return normalize_launch_method(get_current_launch_method(), default="")
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -88,6 +91,7 @@ def _requested_launch_method(runtime_owner, launch_method=None) -> str:
         snapshot = runtime_owner._runtime_service().snapshot()
         return normalize_launch_method(getattr(snapshot, "launch_method", ""), default="")
     except Exception:
+        hidden_error()
         return ""
 
 

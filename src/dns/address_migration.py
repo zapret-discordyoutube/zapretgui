@@ -113,7 +113,9 @@ def migrate_outdated_dns_addresses(
     removals = tuple(removals or ())
 
     templates = runtime.write_doh_templates()
-    replacements = usable_replacements(replacements, doh_supported=templates is not None)
+    # {} — переключатель «Шифровать DNS» выключен: серверу только с шифрованием обычный запрос не задать, и адаптер, переведённый
+    # на него, остался бы без DNS. None — шифровать не умеет сама Windows.
+    replacements = usable_replacements(replacements, doh_supported=bool(templates))
     changes: list[str] = []
     for adapter in runtime.adapters_with_static_dns():
         for ipv6, current in ((False, adapter.static_ipv4), (True, adapter.static_ipv6)):

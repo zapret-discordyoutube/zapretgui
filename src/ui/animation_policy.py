@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 def are_animations_enabled() -> bool:
@@ -10,6 +11,7 @@ def are_animations_enabled() -> bool:
 
         return bool(peek_warmed_animations_enabled())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -27,6 +29,7 @@ def are_live_animations_enabled() -> bool:
             return bool(default_appearance()["live_animations_enabled"])
         return bool(value)
     except Exception:
+        hidden_error()
         return True
 
 
@@ -41,7 +44,7 @@ def register_managed_animation(animation, duration_ms: int | None = None):
 
         animation._zapret_base_duration = max(0, base_duration)
     except Exception:
-        pass
+        hidden_error()
 
     apply_animation_policy(animation)
     return animation
@@ -52,12 +55,13 @@ def apply_animation_policy(animation) -> None:
     try:
         base_duration = int(getattr(animation, "_zapret_base_duration", animation.duration()))
     except Exception:
+        hidden_error()
         return
 
     try:
         animation.setDuration(base_duration if are_animations_enabled() else 0)
     except Exception:
-        pass
+        hidden_error()
 
 
 def start_managed_animation(animation, policy=None) -> None:
@@ -70,7 +74,7 @@ def start_managed_animation(animation, policy=None) -> None:
         else:
             animation.start(policy)
     except Exception:
-        pass
+        hidden_error()
 
 
 def apply_window_animation_policy(window, enabled: bool) -> None:
@@ -82,7 +86,7 @@ def apply_window_animation_policy(window, enabled: bool) -> None:
 
         apply_window_editor_smooth_scroll_policy(window, bool(peek_warmed_editor_smooth_scroll_enabled()))
     except Exception:
-        pass
+        hidden_error()
 
 
 def apply_process_animation_fallback(enabled: bool) -> None:
@@ -111,7 +115,7 @@ def apply_process_animation_fallback(enabled: bool) -> None:
 
             QPropertyAnimation.start = _instant_start
     except Exception:
-        pass
+        hidden_error()
 
 
 def apply_window_smooth_scroll_policy(window, enabled: bool) -> None:
@@ -126,6 +130,7 @@ def apply_window_editor_smooth_scroll_policy(window, enabled: bool) -> None:
 
         effective_enabled = get_effective_editor_smooth_scroll_enabled(enabled)
     except Exception:
+        hidden_error()
         return
 
     _apply_smooth_scroll_policy_to_targets(window, effective_enabled, editors=True)
@@ -136,6 +141,7 @@ def _apply_smooth_scroll_policy_to_targets(window, enabled: bool, *, editors: bo
     try:
         from ui.smooth_scroll import apply_smooth_scroll_mode, is_editor_smooth_scroll_target
     except Exception:
+        hidden_error()
         return
 
     iterator = _iter_smooth_scroll_targets(window)
@@ -145,6 +151,7 @@ def _apply_smooth_scroll_policy_to_targets(window, enabled: bool, *, editors: bo
         except StopIteration:
             break
         except Exception:
+            hidden_error()
             break
 
         # Ошибка одного виджета (например, уже удалённого на C++-стороне)
@@ -159,8 +166,9 @@ def _apply_smooth_scroll_policy_to_targets(window, enabled: bool, *, editors: bo
                 try:
                     custom_setter(enabled)
                 except Exception:
-                    pass
+                    hidden_error()
         except Exception:
+            hidden_error()
             continue
 
 
@@ -183,6 +191,7 @@ def _iter_smooth_scroll_targets(window):
 
         managed = iter_managed_smooth_scroll_widgets()
     except Exception:
+        hidden_error()
         managed = ()
 
     for target in managed:
@@ -197,6 +206,7 @@ def _iter_window_pages_and_children(window):
     try:
         from PyQt6.QtWidgets import QWidget
     except Exception:
+        hidden_error()
         return
 
     session = get_window_ui_session(window)

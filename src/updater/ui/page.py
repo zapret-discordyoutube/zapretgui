@@ -48,6 +48,7 @@ from config.build_info import APP_VERSION, CHANNEL
 from updater.ui.update_card import UpdateStatusCard
 from updater.ui.update_dialog import UpdateDialog
 from updater.ui.update_flow import UpdateFlow, UpdateOffer
+from utils.hidden_errors import hidden_error
 
 
 
@@ -575,7 +576,7 @@ class ServersPage(BasePage):
             try:
                 recolor_active_server_rows(self.servers_table, tokens.accent_hex)
             except Exception:
-                pass
+                hidden_error()
 
     def _refresh_server_rows(self) -> None:
         refresh_server_rows(
@@ -852,7 +853,7 @@ class ServersPage(BasePage):
         try:
             self._open_about()
         except Exception:
-            pass
+            hidden_error()
 
     def cleanup(self):
         self._cleanup_in_progress = True

@@ -14,6 +14,7 @@ from ui.animation_policy import register_managed_animation, start_managed_animat
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.theme import get_cached_qta_pixmap, get_theme_tokens
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 
 class NotificationBanner(QWidget):
@@ -122,6 +123,7 @@ class NotificationBanner(QWidget):
             hover_bg = tokens.surface_bg_hover
             pressed_bg = tokens.surface_bg_pressed
         except Exception:
+            hidden_error()
             icon_color = "#f5f5f5"
             hover_bg = "rgba(245, 245, 245, 0.14)"
             pressed_bg = "rgba(245, 245, 245, 0.20)"
@@ -178,7 +180,7 @@ class NotificationBanner(QWidget):
                 style["border"] = f"rgba({tokens.accent_rgb_str}, 0.40)"
                 style["icon_color"] = tokens.accent_hex
         except Exception:
-            pass
+            hidden_error()
 
         # Стиль контейнера
         self.setStyleSheet(f"""

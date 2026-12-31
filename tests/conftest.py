@@ -71,6 +71,14 @@ def _tests_do_not_measure_the_real_network(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _the_hidden_errors_of_one_test_are_not_those_of_the_next():
+    from utils import hidden_errors
+
+    hidden_errors._rows.clear()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _the_exit_of_one_test_does_not_stop_the_engines_of_the_next():
     yield
     spawn = sys.modules.get("winws_runtime.runners.engine_spawn")

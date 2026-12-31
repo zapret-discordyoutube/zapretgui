@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Выпуски ZapretGUI из собственного Forgejo — главный источник обновления.
 
 Forgejo хранит установщик и отдельный файл ``<installer>.sha256`` в одном
@@ -73,6 +75,7 @@ def _trusted_release_asset_url(url: str, *, tag_name: str, file_name: str) -> bo
     try:
         parsed = urlsplit(str(url or ""))
     except Exception:
+        hidden_error()
         return False
     if (
         parsed.scheme != "https"

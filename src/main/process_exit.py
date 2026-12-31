@@ -62,6 +62,7 @@ from PyQt6.QtCore import QThread
 from log.log import log
 from utils import unbroken
 from utils.exit_steps import run_exit_steps
+from utils.hidden_errors import hidden_error
 
 
 # Время на остановку потоков. Исправный поток заканчивается за миллисекунды;
@@ -165,7 +166,7 @@ def finish_process(exit_code: int, *, timeout_ms: int = THREAD_DRAIN_TIMEOUT_MS)
         try:
             stream.flush()
         except Exception:
-            pass
+            hidden_error()
     os._exit(int(exit_code))
 
 

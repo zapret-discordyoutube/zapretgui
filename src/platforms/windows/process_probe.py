@@ -4,6 +4,7 @@ import ctypes
 from ctypes import wintypes
 
 from platforms.base import ProcessSnapshotError  # noqa: F401  (re-exported for the Windows modules)
+from utils.hidden_errors import hidden_error
 
 
 TH32CS_SNAPPROCESS = 0x00000002
@@ -247,6 +248,7 @@ def iter_uninstall_display_names() -> list[str]:
     try:
         import winreg
     except Exception:
+        hidden_error()
         return []
 
     roots = (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER)
@@ -263,7 +265,10 @@ def iter_uninstall_display_names() -> list[str]:
                             subkey_name = winreg.EnumKey(uninstall_key, index)
                             with winreg.OpenKey(uninstall_key, subkey_name, 0, winreg.KEY_READ) as app_key:
                                 display_name, _ = winreg.QueryValueEx(app_key, "DisplayName")
+                        except FileNotFoundError:
+                            continue  # у служебной записи имени нет
                         except Exception:
+                            hidden_error()
                             continue
 
                         text = str(display_name or "").strip()
@@ -275,6 +280,7 @@ def iter_uninstall_display_names() -> list[str]:
                         seen.add(normalized)
                         names.append(text)
             except Exception:
+                hidden_error()
                 continue
 
     return names

@@ -58,6 +58,7 @@ from telegram_proxy.proxy.upstream_runtime import (
     UpstreamUnavailableError,
 )
 from telegram_proxy.proxy.ws import apply_socket_options
+from utils.hidden_errors import hidden_error
 
 log = logging.getLogger("tg_proxy")
 
@@ -80,6 +81,7 @@ def _server_listens(server) -> bool:
     try:
         return any(sock.fileno() != -1 for sock in (server.sockets or ()))
     except Exception:
+        hidden_error()
         return False
 
 
@@ -174,7 +176,7 @@ class _Socks5UdpRelay:
             try:
                 closer()
             except Exception:
-                pass
+                hidden_error()
 
 
 class TelegramWSProxy:
@@ -242,7 +244,7 @@ class TelegramWSProxy:
             try:
                 self._on_log(msg)
             except Exception:
-                pass
+                hidden_error()
 
     def record_route(self, *, dc: int, is_media: bool, route: str, status: str, reason: str = "") -> None:
         self.stats.record_route_event(dc=dc, is_media=is_media, route=route, status=status, reason=reason)
@@ -408,7 +410,7 @@ class TelegramWSProxy:
             try:
                 srv.close()  # its socket is already closed: the loop may refuse to unregister it (fd -1)
             except Exception:
-                pass
+                hidden_error()
         try:
             await self._listen()
         except OSError as exc:
@@ -502,7 +504,7 @@ class TelegramWSProxy:
             try:
                 upstream_session.writer.close()
             except Exception:
-                pass
+                hidden_error()
             if local_transport is not None:
                 local_transport.close()
             raise
@@ -554,11 +556,11 @@ class TelegramWSProxy:
                 try:
                     await task
                 except BaseException:
-                    pass
+                    hidden_error()
             try:
                 remote_writer.close()
             except Exception:
-                pass
+                hidden_error()
             if label:
                 self.log(
                     f"[{label}] tcp relay done: sent={sent_total} recv={recv_total} "
@@ -651,7 +653,7 @@ class TelegramWSProxy:
             writer.close()
             await writer.wait_closed()
         except Exception:
-            pass
+            hidden_error()
         if task:
             self._tasks.discard(task)
 

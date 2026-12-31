@@ -8,6 +8,7 @@ from config.runtime_layout import APPLICATION_PATHS
 from support_request_actions import prepare_strategy_scan_support_request
 from blockcheck.strategy_scan_state import StrategyScanRunLogState
 from log.run_log_sessions import run_log_sessions
+from utils.hidden_errors import hidden_error
 
 def _sanitize_slug(value: str, fallback: str) -> str:
     raw = (value or "").strip().lower()
@@ -29,7 +30,7 @@ def _resolve_log_dir() -> Path:
             if str(resolved_dir):
                 log_dir = resolved_dir
     except Exception:
-        pass
+        hidden_error()
 
     return log_dir
 

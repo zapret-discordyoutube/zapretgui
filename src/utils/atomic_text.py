@@ -4,6 +4,7 @@ import os
 import tempfile
 import time
 from pathlib import Path
+from utils.hidden_errors import hidden_error
 
 # Windows не даёт подменить файл, пока его держит открытым другой читатель
 # (наш фоновый поток, антивирус, индексатор): os.replace падает с
@@ -54,14 +55,14 @@ def atomic_write_text(path, content: str, *, encoding: str = "utf-8") -> None:
             try:
                 os.fsync(handle.fileno())
             except Exception:
-                pass
+                hidden_error()
         replace_with_retry(tmp_name, str(path))
     finally:
         try:
             if os.path.exists(tmp_name):
                 os.unlink(tmp_name)
         except Exception:
-            pass
+            hidden_error()
 
 
 def read_preset_file_text(path) -> str:

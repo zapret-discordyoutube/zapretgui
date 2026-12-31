@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QApplication
 import donater.ui.page_plans as premium_page_plans
 from donater.ui.accessibility import apply_premium_button_accessibility, apply_premium_pair_code_accessibility
 from ui.accessibility import set_state_text
+from utils.hidden_errors import hidden_error
 
 
 def apply_device_info_snapshot_labels(
@@ -125,7 +126,7 @@ def apply_pair_code_result_ui(
         try:
             QApplication.clipboard().setText(plan.key_input_text)
         except Exception:
-            pass
+            hidden_error()
     set_activation_status(
         text=plan.activation_status_plan.text,
         text_key=plan.activation_status_plan.text_key,

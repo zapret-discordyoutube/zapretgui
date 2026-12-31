@@ -19,6 +19,7 @@ from .start_flow import chosen_launch_method
 from .status_feedback import runtime_owner_status_callback, set_runtime_owner_status
 from .thread_runtime import start_worker_thread
 from .control_workers import PresetSwitchWorker
+from utils.hidden_errors import hidden_error
 
 
 def _active_runtime_owner(runtime_owner) -> tuple[bool, str]:
@@ -201,11 +202,11 @@ def _cancel_debounced_presets_switch(runtime_owner) -> None:
         if timer is not None and timer.isActive():
             timer.stop()
     except Exception:
-        pass
+        hidden_error()
     try:
         runtime_owner._presets_switch_debounce_method = ""
     except Exception:
-        pass
+        hidden_error()
 
 
 def _fire_debounced_presets_switch(runtime_owner) -> None:

@@ -10,6 +10,7 @@ from winws_runtime.engine.process_control import LATE_EXIT_WAIT_SECONDS
 from winws_runtime.runners.engine_spawn import forbid_starts, starts_forbidden
 from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
 from app.performance_metrics import log_ui_timing_since
+from utils.hidden_errors import hidden_error
 
 
 class PresetLaunchStopWorker(QObject):
@@ -183,6 +184,7 @@ class PresetSwitchWorker(QObject):
                         pid = getattr(runner_snapshot, "pid", None)
                         self.started_pid = pid if isinstance(pid, int) else None
                     except Exception:
+                        hidden_error()
                         self.started_pid = None
 
                 if not bool(self._is_generation_current(self.generation)):

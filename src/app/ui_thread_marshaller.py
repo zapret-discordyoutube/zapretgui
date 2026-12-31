@@ -15,6 +15,7 @@ from collections.abc import Callable
 import threading
 
 from PyQt6.QtCore import QCoreApplication, QObject, QThread, Qt, pyqtSignal
+from utils.hidden_errors import hidden_error
 
 
 class QtUiThreadMarshaller(QObject):
@@ -99,7 +100,7 @@ def ensure_window_thread_affinity(obj: QObject, what: str) -> bool:
             "DEBUG",
         )
     except Exception:
-        pass
+        hidden_error()
     return True
 
 

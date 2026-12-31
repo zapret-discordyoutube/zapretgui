@@ -23,6 +23,7 @@ import time
 from urllib.parse import unquote, urlparse
 
 from blockcheck.hosts import host_of
+from utils.hidden_errors import hidden_error
 
 
 _DISCOVERY_TIMEOUT_SECONDS = 8.0
@@ -121,6 +122,7 @@ def fetch_mapped_host(*, timeout: float = 3.0, cancelled: Callable[[], bool] | N
         try:
             host = parse_report_mapping(_fetch_report_mapping(url, each))
         except Exception:  # заглушка провайдера, обрыв или нет requests: остаётся страница ролика
+            hidden_error()
             continue
         if host:
             return host

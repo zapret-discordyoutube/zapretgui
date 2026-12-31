@@ -11,6 +11,7 @@ from ui.navigation_pages import (
 from app.page_names import PageName
 from ui.window_adapter import get_current_page, get_loaded_page, show_page
 from ui.workflows.common import get_current_launch_method
+from utils.hidden_errors import hidden_error
 
 
 def get_mode_context_pages(window) -> set:
@@ -103,7 +104,7 @@ def apply_launch_method_changed_ui(window, method: str) -> None:
 
         log(f"Метод '{method}' сохранён, UI переключается на страницы выбранного режима", "INFO")
     except Exception:
-        pass
+        hidden_error()
 
     try:
         from ui.window_ui_session import get_window_ui_session
@@ -113,12 +114,12 @@ def apply_launch_method_changed_ui(window, method: str) -> None:
         if preset_runtime is not None:
             preset_runtime.setup_active_preset_file_watcher()
     except Exception:
-        pass
+        hidden_error()
 
     try:
         sync_nav_visibility(window, method)
     except Exception:
-        pass
+        hidden_error()
 
     try:
         # Страницы прежнего режима больше не открыть: журнал забывает их сразу,
@@ -129,12 +130,12 @@ def apply_launch_method_changed_ui(window, method: str) -> None:
         if session is not None:
             session.page_host.navigation_history.prune_unavailable()
     except Exception:
-        pass
+        hidden_error()
 
     try:
         redirect_to_preset_setup_page_for_method(window, method)
     except Exception:
-        pass
+        hidden_error()
 
 
 def show_active_mode_control_page(window, *, allow_internal: bool) -> None:

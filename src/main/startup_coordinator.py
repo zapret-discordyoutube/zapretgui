@@ -7,6 +7,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from log.log import log
 from main.post_startup_threading import enqueue_subsystem_task, start_daemon_thread
 from main.qt_dispatch import run_queued
+from utils.hidden_errors import hidden_error
 
 
 TASK_LAUNCH_RUNTIME_API = "launch_runtime_api"
@@ -269,7 +270,7 @@ class StartupCoordinator:
                 try:
                     self.window_shell.set_status(error_status(exc))
                 except Exception:
-                    pass
+                    hidden_error()
             return False
 
     def _run_step_in_background(self, task_name: str, label: str, func, *, error_status=None, after_finished=None) -> None:
@@ -333,7 +334,7 @@ class StartupCoordinator:
                 try:
                     self.window_shell.set_status(error_status(error))
                 except Exception:
-                    pass
+                    hidden_error()
 
         if callable(after_finished):
             after_finished()

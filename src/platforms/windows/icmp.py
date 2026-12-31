@@ -14,6 +14,7 @@ from platforms.netprobe_types import (  # noqa: F401
     TraceHopResult,
 )
 from utils.net_resolve import resolve_ipv4
+from utils.hidden_errors import hidden_error
 
 
 IP_SUCCESS = 0
@@ -102,6 +103,7 @@ if hasattr(ctypes, "windll"):
         ]
         _Icmp6SendEcho2.restype = wintypes.DWORD
     except Exception:
+        hidden_error()
         _Icmp6CreateFile = None
         _Icmp6SendEcho2 = None
 
@@ -137,6 +139,7 @@ if hasattr(ctypes, "windll"):
             _IcmpSendEcho.restype = wintypes.DWORD
             break
         except Exception:
+            hidden_error()
             _IcmpCreateFile = None
             _IcmpCloseHandle = None
             _IcmpSendEcho = None
@@ -168,6 +171,7 @@ def _resolve_ipv4(host: str, timeout: float) -> tuple[str | None, str | None]:
     try:
         ip = resolve_ipv4(str(host or "").strip(), timeout=timeout)
     except Exception:
+        hidden_error()
         return None, "RESOLVE_ERR"
     if not ip:
         return None, "DNS_ERR"

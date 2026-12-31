@@ -39,6 +39,7 @@ from queue import Queue
 from PyQt6.QtCore import QCoreApplication, QObject, Qt, QThread, QTimer, pyqtSignal, pyqtSlot
 
 from main import startup_audit
+from utils.hidden_errors import hidden_error
 
 
 LOCAL_LANE_THREAD_NAME = "StartupLane"
@@ -285,7 +286,7 @@ def _log_task_failure(task_name: str, exc: Exception) -> None:
 
         log(f"Фоновая задача запуска {task_name} завершилась ошибкой: {exc}", "DEBUG")
     except Exception:
-        pass
+        hidden_error()
 
 
 def schedule_after(delay_ms: int, callback: Callable[[], None]) -> None:

@@ -7,6 +7,7 @@ from folders.defaults import build_default_profile_folders
 from profile.display_items import ProfileDisplayItem, build_profile_display_items, profile_display_sort_key
 from profile.icons import resolve_profile_icon
 from profile.match_filters import is_voice_match, ports_label_from_match_lines, protocol_label_from_match_lines
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -193,6 +194,7 @@ def _item_group_rank(item: Any) -> int:
     try:
         return int(getattr(item, "group_rank"))
     except Exception:
+        hidden_error()
         return 10_000
 
 
@@ -200,6 +202,7 @@ def _display_item_with(item: Any, **changes: Any) -> Any:
     try:
         return replace(item, **changes)
     except Exception:
+        hidden_error()
         from types import SimpleNamespace
 
         data = dict(getattr(item, "__dict__", {}) or {})
@@ -581,6 +584,7 @@ def folder_order(value: object) -> int:
     try:
         return int(value)
     except Exception:
+        hidden_error()
         return 10_000
 
 

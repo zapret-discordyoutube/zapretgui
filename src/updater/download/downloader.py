@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Скачивание установщика и проверка его байтов.
 
 Порядок:
@@ -61,6 +63,7 @@ def _probed(url: str) -> str:
 
         return resolve_probed(url) or url
     except Exception:
+        hidden_error()
         return url
 
 

@@ -45,6 +45,7 @@ from app.page_names import PageName
 from log.log import log
 from ui.block_build import ensure_page_blocks
 from ui.navigation.history import HistoryEntry, NavigationHistory, ScreenState
+from utils.hidden_errors import hidden_error
 
 
 # Виды изменения экрана по возрастанию веса (см. _schedule_commit).
@@ -197,6 +198,7 @@ class WindowNavigationHistory:
             page = self._page_host.current_page()
             page_name = self._page_host.page_name_of(page)
         except Exception:
+            hidden_error()
             return None
         if page_name is None:
             return None
@@ -228,6 +230,7 @@ class WindowNavigationHistory:
         try:
             return self._page_host.page_name_of(page)
         except Exception:
+            hidden_error()
             return None
 
     # ------------------------------------------------------------------
@@ -385,6 +388,7 @@ class WindowNavigationHistory:
         try:
             return str(titled(entry.screen) or "").strip()
         except Exception:
+            hidden_error()
             return ""
 
     def _page_label(self, page_name: PageName) -> str:

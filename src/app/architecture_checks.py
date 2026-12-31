@@ -2082,10 +2082,10 @@ def check_no_undefined_names(files: list[Path]) -> list[Problem]:
 
 
 def run_checks() -> list[Problem]:
-    from app import window_checks
+    from app import hidden_error_checks, window_checks
 
     files = _python_files()
-    problems: list[Problem] = []
+    problems: list[Problem] = [Problem(*place) for place in hidden_error_checks.places_without_a_word(SRC_ROOT, files)]
     problems.extend(window_checks.check_window_has_no_hands(files))
     problems.extend(window_checks.check_window_never_waits(files))
     problems.extend(window_checks.check_workers_do_what_they_are_given())

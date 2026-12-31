@@ -13,6 +13,7 @@ from ui.pages.support_page_accessibility import apply_support_page_accessibility
 from ui.theme import get_theme_tokens, get_themed_qta_icon
 
 from .base_page import BasePage
+from utils.hidden_errors import hidden_error
 
 
 class SupportPage(BasePage):
@@ -100,17 +101,17 @@ class SupportPage(BasePage):
             try:
                 self._support_card.iconLabel.setIcon(get_themed_qta_icon("fa5b.github", color=tokens.accent_hex))
             except Exception:
-                pass
+                hidden_error()
         if self._tg_card is not None:
             try:
                 self._tg_card.iconLabel.setIcon(get_themed_qta_icon("fa5b.telegram", color="#229ED9"))
             except Exception:
-                pass
+                hidden_error()
         if self._dc_card is not None:
             try:
                 self._dc_card.iconLabel.setIcon(get_themed_qta_icon("fa5b.discord", color="#5865F2"))
             except Exception:
-                pass
+                hidden_error()
 
     def set_ui_language(self, language: str) -> None:
         super().set_ui_language(language)
@@ -121,7 +122,7 @@ class SupportPage(BasePage):
                     self._tr("page.support.section.discussions", "Forgejo Issues")
                 )
             except Exception:
-                pass
+                hidden_error()
         if self._support_card is not None:
             try:
                 self._support_card.setTitle(
@@ -137,7 +138,7 @@ class SupportPage(BasePage):
                     self._tr("page.support.discussions.button", "Открыть")
                 )
             except Exception:
-                pass
+                hidden_error()
 
         if self._community_group is not None:
             try:
@@ -145,7 +146,7 @@ class SupportPage(BasePage):
                     self._tr("page.support.section.community", "Каналы сообщества")
                 )
             except Exception:
-                pass
+                hidden_error()
         if self._tg_card is not None:
             try:
                 self._tg_card.setTitle(self._tr("page.support.channel.telegram.title", "Telegram"))
@@ -154,7 +155,7 @@ class SupportPage(BasePage):
                 )
                 self._tg_card.button.setText(self._tr("page.support.channel.open", "Открыть"))
             except Exception:
-                pass
+                hidden_error()
         if self._dc_card is not None:
             try:
                 self._dc_card.setTitle(self._tr("page.support.channel.discord.title", "Discord"))
@@ -163,7 +164,7 @@ class SupportPage(BasePage):
                 )
                 self._dc_card.button.setText(self._tr("page.support.channel.open", "Открыть"))
             except Exception:
-                pass
+                hidden_error()
         apply_support_page_accessibility(self)
 
     def _open_support_discussions(self) -> None:

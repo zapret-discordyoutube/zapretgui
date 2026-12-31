@@ -5,6 +5,7 @@ import time
 from app_notifications import advisory_notification, notification_action
 from log.log import log
 from winws_runtime.health.windows_system_dependencies import WINDOWS_SERVER_WLANAPI_MARKER
+from utils.hidden_errors import hidden_error
 
 
 class RuntimeUiBridge:
@@ -31,7 +32,7 @@ class RuntimeUiBridge:
             while text.startswith(("❌", "⚠️", "⚠")):
                 text = text[1:].strip()
         except Exception:
-            pass
+            hidden_error()
         if not text:
             text = "Не удалось запустить DPI"
 
@@ -92,7 +93,7 @@ class RuntimeUiBridge:
             while text.startswith(("⚠️", "⚠")):
                 text = text[1:].strip()
         except Exception:
-            pass
+            hidden_error()
         if not text:
             return
 
@@ -130,7 +131,7 @@ class RuntimeUiBridge:
         try:
             self._mark_content_changed()
         except Exception:
-            pass
+            hidden_error()
 
 
 __all__ = ["RuntimeUiBridge"]

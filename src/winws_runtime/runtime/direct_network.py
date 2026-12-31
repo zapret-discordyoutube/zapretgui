@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import TypeVar
+from utils.hidden_errors import hidden_error
 
 
 T = TypeVar("T")
@@ -44,6 +45,7 @@ def direct_network_pause_needed() -> bool:
     try:
         return bool(is_running())
     except Exception:
+        hidden_error()
         return False
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass
 from typing import Callable
+from utils.hidden_errors import hidden_error
 
 
 MIN_WINDOWS_10_1809_BUILD = 17763
@@ -21,6 +22,7 @@ def _version_part(version, name: str, default: int = 0) -> int:
     try:
         return int(getattr(version, name))
     except Exception:
+        hidden_error()
         return default
 
 
@@ -92,6 +94,7 @@ def current_windows_support(
     try:
         version = getter()
     except Exception:
+        hidden_error()
         return WindowsSupportResult(supported=True)
 
     return evaluate_windows_support(version, platform_name=platform_value)

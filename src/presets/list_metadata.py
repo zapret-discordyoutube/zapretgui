@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 
 _DESCRIPTION_HEADER_RE = re.compile(r"#\s*Description:\s*(.*)", re.IGNORECASE)
@@ -16,9 +17,11 @@ def _mtime_ns(stat_result) -> int:
     try:
         return int(getattr(stat_result, "st_mtime_ns"))
     except Exception:
+        hidden_error()
         try:
             return int(float(stat_result.st_mtime) * 1_000_000_000)
         except Exception:
+            hidden_error()
             return 0
 
 
@@ -26,6 +29,7 @@ def _format_file_modified_display(stat_result) -> str:
     try:
         return datetime.fromtimestamp(float(stat_result.st_mtime)).strftime("%d.%m.%Y %H:%M")
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -52,7 +56,7 @@ def read_preset_list_metadata(path: Path) -> dict[str, str]:
         if cached is not None:
             return dict(cached)
     except Exception:
-        pass
+        hidden_error()
 
     try:
         # Файлы пресетов маленькие: читаем целиком по общему правилу
@@ -74,13 +78,13 @@ def read_preset_list_metadata(path: Path) -> dict[str, str]:
                 result["icon_color"] = icon_color_match.group(1).strip()
                 continue
     except Exception:
-        pass
+        hidden_error()
 
     if cache_key is not None:
         try:
             _PRESET_LIST_METADATA_CACHE[cache_key] = dict(result)
         except Exception:
-            pass
+            hidden_error()
 
     return result
 
@@ -89,6 +93,7 @@ def read_preset_stat_metadata(path: Path) -> dict[str, str]:
     try:
         return build_preset_stat_metadata(path.stat())
     except Exception:
+        hidden_error()
         return {
             "description": "",
             "modified_display": "",
@@ -105,5 +110,5 @@ def build_preset_stat_metadata(stat_result) -> dict[str, str]:
     try:
         result["modified_display"] = _format_file_modified_display(stat_result)
     except Exception:
-        pass
+        hidden_error()
     return result

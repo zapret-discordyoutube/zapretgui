@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ui.accessibility import remove_line_edit_buttons_from_tab_order, set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 def apply_user_presets_accessibility(
@@ -105,12 +106,14 @@ def apply_user_presets_accessibility(
             ),
         ),
     )
+    if presets_list is None:
+        return
     try:
         presets_list.set_screen_reader_list_name(list_name)
         if not presets_list.currentIndex().isValid():
             set_state_text(presets_list, f"{list_name}: список пока загружается")
     except Exception:
-        pass
+        hidden_error()
 
 
 __all__ = ["apply_user_presets_accessibility"]

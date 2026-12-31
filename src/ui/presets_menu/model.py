@@ -4,6 +4,7 @@ import json
 from typing import NamedTuple
 
 from PyQt6.QtCore import QAbstractListModel, QMimeData, QModelIndex, Qt
+from utils.hidden_errors import hidden_error
 
 
 class TileValues(NamedTuple):
@@ -732,6 +733,7 @@ def _folder_count(rows: list[dict[str, object]], folder_key: str) -> int:
     try:
         return int(rows[index].get("count", 0) or 0)
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -759,6 +761,7 @@ def _shift_folder_count(rows: list[dict[str, object]], folder_key: str, delta: i
         try:
             row["count"] = max(0, int(row.get("count", 0) or 0) + int(delta))
         except Exception:
+            hidden_error()
             row["count"] = max(0, int(delta))
         return
 
@@ -898,6 +901,7 @@ def _safe_int(value: object) -> int:
     try:
         return int(value or 0)
     except Exception:
+        hidden_error()
         return 0
 
 

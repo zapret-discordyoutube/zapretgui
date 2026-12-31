@@ -5,6 +5,7 @@ import signal
 import time
 
 from platforms.base import ProcessSnapshotError
+from utils.hidden_errors import hidden_error
 
 
 class LinuxProcesses:
@@ -65,6 +66,7 @@ class LinuxProcesses:
 
             return float(psutil.Process(int(pid)).create_time())
         except Exception:
+            hidden_error()
             return 0.0
 
     def kill(self, pid: int, wait_timeout_ms: int = 3000) -> bool:
@@ -75,6 +77,7 @@ class LinuxProcesses:
 
             proc = psutil.Process(pid)
         except Exception:
+            hidden_error()
             return False
         deadline = time.monotonic() + max(wait_timeout_ms, 0) / 1000.0
         for sig, share in ((signal.SIGTERM, 0.5), (signal.SIGKILL, 1.0)):
@@ -89,6 +92,7 @@ class LinuxProcesses:
                 proc.wait(timeout=max(limit - time.monotonic(), 0.05))
                 return True
             except Exception:
+                hidden_error()
                 if not proc.is_running() or proc.status() == "zombie":
                     return True
         return False

@@ -42,6 +42,7 @@ from ui.widgets.fun.mascot import MOOD_ALARM, MOOD_BUSY, MOOD_HAPPY, MOOD_IDLE, 
 from ui.widgets.fun.steps import STEP_PENDING
 from ui.widgets.motion_icon import MotionIcon
 from ui.widgets.stagger_float_in import float_in
+from utils.hidden_errors import hidden_error
 
 
 def _theme_tokens(tokens=None):
@@ -52,6 +53,7 @@ def _theme_tokens(tokens=None):
 
         return get_theme_tokens()
     except Exception:
+        hidden_error()
         return None
 
 
@@ -199,7 +201,7 @@ class _Tile(QWidget):
         try:
             self.icon.setPixmap(get_cached_qta_pixmap(self._icon_name, color=color, size=26, muted_fallback=color is None))
         except Exception:
-            pass
+            hidden_error()
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -623,7 +625,7 @@ class _ResultRow(QWidget):
         try:
             self.icon.setPixmap(get_cached_qta_pixmap(icon_name, color=color, size=16, muted_fallback=color is None))
         except Exception:
-            pass
+            hidden_error()
 
 
 class _GroupHeader(QWidget):
@@ -665,7 +667,7 @@ class _GroupHeader(QWidget):
         try:
             self.chevron.setPixmap(get_cached_qta_pixmap(name, color=color, size=12, muted_fallback=color is None))
         except Exception:
-            pass
+            hidden_error()
 
 
 class _ResultGroup(QWidget):

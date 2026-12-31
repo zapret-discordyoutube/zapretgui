@@ -16,6 +16,7 @@ from ui.accessibility import set_state_text
 from ui.theme import get_cached_qta_pixmap, get_theme_tokens
 from ui.theme_refresh import ThemeRefreshBinding
 from ui.widgets.fun import Mascot
+from utils.hidden_errors import hidden_error
 
 MASCOT_SIZE = 56
 ICON_SIZE = 24
@@ -58,7 +59,7 @@ class CheckHero(SimpleCardWidget):
             color = str((tokens or get_theme_tokens()).icon_fg_muted)
             self.icon.setPixmap(get_cached_qta_pixmap(self._icon_name, color=color, size=ICON_SIZE))
         except Exception:
-            pass
+            hidden_error()
 
     def set_texts(self, title: str, detail: str = "") -> None:
         self.title_label.setText(title)

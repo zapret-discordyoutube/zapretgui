@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from datetime import datetime
 from typing import Callable
+from utils.hidden_errors import hidden_error
 
 _MB = 1 << 20
 
@@ -22,6 +23,7 @@ def written(pid: int) -> tuple[int, int] | None:
         counters = psutil.Process(pid).io_counters()
         return int(counters.write_bytes), int(counters.write_count)
     except Exception:
+        hidden_error()
         return None
 
 

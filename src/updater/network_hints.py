@@ -4,6 +4,7 @@ from typing import Set
 
 from log.log import log
 from settings.mode import WINWS_ENGINE_FAMILY_LABEL
+from utils.hidden_errors import hidden_error
 
 
 
@@ -16,6 +17,7 @@ def _is_proxy_related_error(exc: BaseException) -> bool:
     try:
         s = (str(exc) or "").lower()
     except Exception:
+        hidden_error()
         return False
 
     # requests / urllib3

@@ -45,6 +45,7 @@ from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from ui.user_idle import user_idle_ms
 from ui.widgets.stagger_float_in import FLOAT_IN_GROUP_ATTR
+from utils.hidden_errors import hidden_error
 
 
 # Сколько времени от щелчка страница может потратить, прежде чем показ
@@ -82,6 +83,7 @@ def gui_build_turn():
     try:
         from main.post_startup_threading import gui_build_turn
     except Exception:
+        hidden_error()
         yield
         return
     from ui.gui_thread_priority import window_rush
@@ -98,6 +100,7 @@ def _is_background_busy() -> bool:
 
         return bool(is_local_lane_busy())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -378,7 +381,7 @@ class BlockBuildQueue(QObject):
 
                 log(f"Блок {block.name} не собран: {exc}", "WARNING")
             except Exception:
-                pass
+                hidden_error()
 
     def _next_background_block(self) -> LazyBlock | None:
         for block in self._pending:
@@ -423,6 +426,7 @@ class BlockBuildQueue(QObject):
         try:
             return fn()
         except Exception:
+            hidden_error()
             return default
 
 

@@ -14,6 +14,7 @@ from settings.mode import (
     exe_path_for_launch_method,
 )
 from winws_runtime.engine.process_control import normalize_image_path as _normalize_path, process_is_leaving
+from utils.hidden_errors import hidden_error
 
 _WINWS_NAMES = ALL_WINWS_EXE_NAMES
 _WINWS_NAME_SET = frozenset(_WINWS_NAMES)
@@ -149,6 +150,7 @@ def _engine_owned_pids() -> list[int]:
     try:
         return [int(pid) for pid in platform.engine.running_pids()]
     except Exception:
+        hidden_error()
         return []
 
 
@@ -307,6 +309,7 @@ def is_winws_process_pid_alive(pid: int, expected_name: str = "") -> bool:
     try:
         target_pid = int(pid)
     except Exception:
+        hidden_error()
         return False
 
     normalized_name = str(expected_name or "").strip().lower()

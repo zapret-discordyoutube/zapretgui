@@ -14,6 +14,7 @@ from ui.popup_menu import exec_popup_menu
 from ui.presets_menu.common import fluent_icon, make_menu_action
 from ui.presets_menu.toolbar import PresetsToolbarLayout
 from qfluentwidgets import FluentIcon, PrimaryPushButton, PrimaryToolButton, PushButton, RoundMenu, SearchLineEdit
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -293,6 +294,7 @@ def show_profile_view_menu(
     try:
         global_pos = button.mapToGlobal(QPoint(0, button.height() + 4))
     except Exception:
+        hidden_error()
         global_pos = None
     chosen = exec_popup_menu(menu, global_pos, owner=parent, capture_action=True)
     command = action_map.get(chosen, "")

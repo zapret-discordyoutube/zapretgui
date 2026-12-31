@@ -5,6 +5,7 @@ from PyQt6.QtGui import QIcon
 from qfluentwidgets import PushButton, TransparentPushButton
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.theme import get_themed_qta_icon
+from utils.hidden_errors import hidden_error
 
 
 _DANGER_BUTTON_QSS = (
@@ -21,6 +22,7 @@ def _resolve_icon(icon_name: str | None, color: str | None) -> QIcon:
     try:
         return get_themed_qta_icon(icon_name, color=color)
     except Exception:
+        hidden_error()
         return QIcon()
 
 
@@ -28,7 +30,7 @@ def _configure_button_icon(button, icon_name: str | None, icon_color: str | None
     try:
         button.setIcon(_resolve_icon(icon_name, icon_color))
     except Exception:
-        pass
+        hidden_error()
 
 
 def create_dialog_action_button(
@@ -56,7 +58,7 @@ def create_dialog_action_button(
         try:
             button.setStyleSheet(_DANGER_BUTTON_QSS)
         except Exception:
-            pass
+            hidden_error()
 
     return button
 

@@ -12,6 +12,7 @@ Python: PyInstaller bootloader, загрузка DLL, сканирование �
 from __future__ import annotations
 
 import time
+from utils.hidden_errors import hidden_error
 
 _PYTHON_ENTERED_WALL = time.time()
 
@@ -27,6 +28,7 @@ def process_creation_unix_seconds() -> float | None:
 
         return current().launch.process_creation_unix_seconds()
     except Exception:
+        hidden_error()
         return None
 
 

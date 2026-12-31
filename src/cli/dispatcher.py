@@ -100,12 +100,22 @@ class Dispatcher:
             # a button reports its failure itself (the worker logs it as an error and the window shows it)
             log(f"Команда «{name}» упала: {type(exc).__name__}: {exc}", "INFO" if from_window else "❌ ERROR")
         spent = (time.monotonic() - started) * 1000
+        if code != EXIT_USAGE:
+            self._report(name, code, text, spent, broken=error is not None)
         log(
             f"⌨ Команда ({source}) «{shown}»: код {code}, {spent:.0f} мс" + (f" | {_first_line(text)}" if code else ""),
             # the window reads its pages all the time: only what changes something is worth a line of the usual journal
             "DEBUG" if quiet and from_window else "INFO",
         )
         return CommandOutcome(name=name, code=code, text=text, data=data, payload=payload, error=error)
+
+    @staticmethod
+    def _report(name: str, code: int, text: str, ms: float, *, broken: bool) -> None:
+        """Every button is a command: one place sees what did not work in any part of the program."""
+        from reports import features
+
+        command, _rest = find(name.split())
+        features.command(name, failed=code != EXIT_OK, error=_first_line(text), ms=ms, long=bool(command and command.long), broken=broken)
 
     @staticmethod
     def _for_journal(args: list[str]) -> str:

@@ -6,6 +6,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from core.runtime.presence import return_settle_remaining_ms, window_shown
 from winws_runtime.runtime.foreign_winws import learn_services
 from winws_runtime.runtime.process_probe import WinwsProcessScan, scan_winws_processes
+from utils.hidden_errors import hidden_error
 
 # Пока окно скрыто (трей, свёрнуто), опрос реже: снимок всех процессов Windows
 # и сигналы окну каждые 2 с будят программу и тянут с диска страницы, которые
@@ -57,6 +58,7 @@ class ProcessMonitorThread(QThread):
         try:
             return scan_winws_processes()
         except Exception:
+            hidden_error()
             return WinwsProcessScan(canonical_pids={}, foreign_paths={})
 
     # ------------------------- ОСНОВНОЙ ЦИКЛ --------------------------

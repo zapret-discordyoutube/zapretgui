@@ -38,6 +38,7 @@ from ui.code_editor.line_ops import (
 from ui.smooth_scroll import apply_editor_smooth_scroll_preference
 from ui.theme_refresh import ThemeRefreshBinding
 from ui.widgets.fluent_item_tooltip import FluentItemToolTipController
+from utils.hidden_errors import hidden_error
 
 MIN_POINT_SIZE = 6
 MAX_POINT_SIZE = 32
@@ -186,6 +187,7 @@ class CodeEditor(PlainTextEdit):
             try:
                 self._highlighter = highlighter_factory(self.document())
             except Exception:
+                hidden_error()
                 self._highlighter = None
 
         self._theme_refresh = ThemeRefreshBinding(self, self._apply_theme)
@@ -207,7 +209,7 @@ class CodeEditor(PlainTextEdit):
         try:
             self.setTabStopDistance(self.fontMetrics().horizontalAdvance(" ") * 4)
         except Exception:
-            pass
+            hidden_error()
 
     def current_point_size(self) -> int:
         size = int(self.font().pointSize())
@@ -235,6 +237,7 @@ class CodeEditor(PlainTextEdit):
         try:
             advance = self.fontMetrics().horizontalAdvance("9")
         except Exception:
+            hidden_error()
             advance = 8
         gutter = PROBLEM_GUTTER_WIDTH if getattr(self, "_language", None) is not None else 0
         return 14 + advance * digits + gutter
@@ -360,6 +363,7 @@ class CodeEditor(PlainTextEdit):
         try:
             accent = QColor(themeColor())
         except Exception:
+            hidden_error()
             accent = QColor("#0078d4")
         text = QColor(self.palette().color(QPalette.ColorRole.Text))
         if not text.isValid() or text.alpha() == 0:
@@ -424,7 +428,7 @@ class CodeEditor(PlainTextEdit):
         try:
             setter(theme if theme is not None else self.theme_colors())
         except Exception:
-            pass
+            hidden_error()
         finally:
             self._suppress_content_signals = False
 
@@ -548,7 +552,7 @@ class CodeEditor(PlainTextEdit):
         try:
             self.cursorStatusChanged.emit(self.cursor_status())
         except Exception:
-            pass
+            hidden_error()
 
     def goto_line(self, line_number: int) -> bool:
         """Ставит курсор в начало указанной строки (1-based)."""
@@ -862,6 +866,7 @@ class CodeEditor(PlainTextEdit):
             try:
                 diagnostics = tuple(support.diagnose(self.toPlainText()) or ())
             except Exception:
+                hidden_error()
                 diagnostics = ()
         self._diagnostics = diagnostics
         document = self.document()
@@ -956,7 +961,7 @@ class CodeEditor(PlainTextEdit):
         try:
             self.problemsChanged.emit(summary)
         except Exception:
-            pass
+            hidden_error()
 
     def goto_next_problem(self, *, forward: bool = True) -> bool:
         """Переводит курсор к следующей (или предыдущей) проблеме по кругу."""
@@ -1002,6 +1007,7 @@ class CodeEditor(PlainTextEdit):
         try:
             description = str(self._language.describe(self.toPlainText(), line, column) or "")
         except Exception:
+            hidden_error()
             description = ""
         if description:
             parts.append(description)
@@ -1091,6 +1097,7 @@ class CodeEditor(PlainTextEdit):
                 explicit=bool(explicit),
             )
         except Exception:
+            hidden_error()
             result = None
         items = tuple(getattr(result, "items", ()) or ())
         if not items:
@@ -1243,6 +1250,7 @@ class CodeEditor(PlainTextEdit):
         try:
             actions = tuple(self._language.quick_actions(self.toPlainText(), line, cursor.positionInBlock()) or ())
         except Exception:
+            hidden_error()
             actions = ()
         for action in actions:
             if action.title not in titles:

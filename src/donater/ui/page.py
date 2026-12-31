@@ -50,6 +50,7 @@ from ui.theme_semantic import get_semantic_palette
 from app.ui_texts import tr as tr_catalog
 from donater.premium_display import PremiumDisplay, days_unit
 from ui.accessibility import set_state_text
+from utils.hidden_errors import hidden_error
 
 
 def _premium_action_runtime_running(page) -> bool:
@@ -155,6 +156,7 @@ class PremiumPage(BasePage):
             try:
                 return text.format(**kwargs)
             except Exception:
+                hidden_error()
                 return text
         return text
 

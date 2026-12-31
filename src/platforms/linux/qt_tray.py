@@ -13,16 +13,19 @@ from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from winws_runtime.launch_control import normalize_launch_phase
 from ui.tray_status import build_tray_tooltip, render_status_icon_image, tray_icon_dot_color
+from utils.hidden_errors import hidden_error
 
 try:
     from app.ui_texts import tr as tr_catalog
 except Exception:  # pragma: no cover
+    hidden_error()
     def tr_catalog(_key, *, language=None, default=""):
         return default
 
 try:
     from log.log import log
 except Exception:  # pragma: no cover
+    hidden_error()
     def log(*_args, **_kwargs):
         return None
 
@@ -37,6 +40,7 @@ def tray_available() -> bool:
     try:
         return bool(QSystemTrayIcon.isSystemTrayAvailable())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -80,12 +84,14 @@ class QtTrayManager(QObject):
         try:
             return self.window_port.ui_language()
         except Exception:
+            hidden_error()
             return None
 
     def _window_visible(self) -> bool:
         try:
             return bool(self.window_port.is_visible())
         except Exception:
+            hidden_error()
             return True
 
     def _refresh_menu(self) -> None:
@@ -148,7 +154,7 @@ class QtTrayManager(QObject):
         try:
             self.window_port.show()
         except Exception:
-            pass
+            hidden_error()
 
     def toggle_window_visibility(self) -> None:
         self._toggle_window()
@@ -157,7 +163,7 @@ class QtTrayManager(QObject):
         try:
             self.window_port.persist_geometry()
         except Exception:
-            pass
+            hidden_error()
         try:
             self.window_port.hide()
         except Exception as exc:

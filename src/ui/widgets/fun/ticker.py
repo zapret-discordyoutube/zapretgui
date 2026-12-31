@@ -20,6 +20,7 @@ from ui.ui_activity import LiveTimer
 from ui.accessibility import set_state_text
 from ui.animation_policy import are_live_animations_enabled
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 TICKER_INTERVAL_MS = 2800
 TICKER_SWAP_MS = 420
@@ -125,6 +126,7 @@ class FunTicker(QWidget):
             tokens = tokens or get_theme_tokens()
             self._color = to_qcolor(tokens.fg_muted, "#9aa0a6")
         except Exception:
+            hidden_error()
             self._color = QColor("#9aa0a6")
         self.update()
 

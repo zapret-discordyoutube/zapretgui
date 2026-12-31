@@ -17,6 +17,7 @@ from profile.list_view_state import (
     normalized_profile_types as _normalized_profile_types,
     normalized_search_query as _normalized_search_query,
 )
+from utils.hidden_errors import hidden_error
 
 
 class ProfileListModel(QAbstractListModel):
@@ -767,6 +768,7 @@ def _safe_int(value: object) -> int:
     try:
         return int(value or 0)
     except Exception:
+        hidden_error()
         return 0
 
 

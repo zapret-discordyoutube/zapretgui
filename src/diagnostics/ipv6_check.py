@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from diagnostics.tls_probe import KIND_CONNECT, KIND_CANCELLED, ProbeResult
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "IPV6_ABSENT",
@@ -81,6 +82,7 @@ def collect(
     try:
         route = has_route()
     except Exception:
+        hidden_error()
         route = None
     return Ipv6Facts(has_route=route, probes=tuple(future.result() for future in futures))
 

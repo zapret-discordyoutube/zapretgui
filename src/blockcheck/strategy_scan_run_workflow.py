@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections.abc import Callable
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -137,7 +138,7 @@ def record_strategy_scan_force_stop_warning(
     try:
         worker.record_run_log_message(f"WARNING: {warning_text}")
     except Exception:
-        pass
+        hidden_error()
 
 
 def request_strategy_scan_stop(

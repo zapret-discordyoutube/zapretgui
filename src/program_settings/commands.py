@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Callable
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -32,6 +33,7 @@ def is_auto_dpi_enabled() -> bool:
 
         return bool(get_dpi_autostart())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -46,7 +48,7 @@ def set_auto_dpi_enabled(
 
         set_dpi_autostart(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
     message = (
         "DPI будет запускаться автоматически после старта ZapretGUI"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,12 +32,14 @@ class TrayWindowPort:
                 return str(session.ui_language or "")
             return str(resolve_ui_language(self._window) or "")
         except Exception:
+            hidden_error()
             return ""
 
     def is_visible(self) -> bool:
         try:
             return bool(self._window.isVisible())
         except Exception:
+            hidden_error()
             return False
 
     def persist_geometry(self) -> None:

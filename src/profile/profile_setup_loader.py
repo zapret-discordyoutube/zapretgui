@@ -9,6 +9,7 @@ from log.log import log
 from profile.list_file_editor import count_profile_list_entries
 from profile.setup_apply_signature import profile_setup_payload_apply_signature
 from app.performance_metrics import log_ui_timing_since
+from utils.hidden_errors import hidden_error
 
 
 def _profile_setup_load_result(payload, *, apply_result=None):
@@ -590,6 +591,7 @@ def load_user_profile_items_from_payload(load_profiles, profile_id: str) -> tupl
     try:
         payload = load_profiles()
     except Exception:
+        hidden_error()
         return ()
     return tuple(
         item for item in tuple(getattr(payload, "items", ()) or ())
@@ -604,10 +606,12 @@ def load_profile_item_from_payload(load_profiles, profile_key: str):
     try:
         payload = load_profiles()
     except Exception:
+        hidden_error()
         return None
     try:
         items = tuple(getattr(payload, "items", ()) or ())
     except Exception:
+        hidden_error()
         return None
     for item in items:
         if str(getattr(item, "key", "") or "").strip() == clean_key:

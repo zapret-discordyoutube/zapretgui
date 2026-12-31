@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from utils.tls_context import client_context
+from utils.hidden_errors import hidden_error
 
 __all__ = ["AddressProbe", "Fallback", "find_alternative", "apply_fallback", "has_spare_servers", "names_on_closed_address",
            "probe_address"]
@@ -153,6 +154,7 @@ def certificate_info(ip: str, name: str | None = None, *, port: int = 443, timeo
         os.close(fd)
         return dict(decode(path))
     except Exception:
+        hidden_error()
         return {}
     finally:
         try:
@@ -226,11 +228,11 @@ def apply_fallback(found: Fallback, *, write: Callable[[str, str], bool] | None 
 
             remember_original(found.host, found.bad_ip)
         except Exception:
-            pass
+            hidden_error()
     try:
         flush()
     except Exception:
-        pass
+        hidden_error()
     return True
 
 

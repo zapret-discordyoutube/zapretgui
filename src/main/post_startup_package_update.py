@@ -14,6 +14,7 @@ from app_notifications import advisory_notification, notification_action
 from log.log import log
 from main.post_startup_gate import bind_startup_gate, is_startup_host_alive
 from main.post_startup_threading import enqueue_subsystem_task, schedule_after
+from utils.hidden_errors import hidden_error
 
 FIRST_CHECK_DELAY_MS = 90 * 1000
 CHECK_INTERVAL_MS = 6 * 3600 * 1000
@@ -59,7 +60,7 @@ def install_package_update_check(startup_host, *, updater_feature, notify, set_s
             try:
                 set_status(f"Доступно обновление v{version}")
             except Exception:
-                pass
+                hidden_error()
         notify(notification_for(version, release_url))
 
     bridge.found.connect(_announce)

@@ -13,6 +13,7 @@ from settings.appearance_backgrounds import (
     get_rkn_background_options,
     resolve_rkn_background_path,
 )
+from utils.hidden_errors import hidden_error
 
 
 
@@ -93,6 +94,7 @@ def _parse_rgb(rgb: str, *, default: tuple[int, int, int] = (0, 0, 0)) -> tuple[
         b = max(0, min(255, b))
         return (r, g, b)
     except Exception:
+        hidden_error()
         return default
 
 
@@ -149,6 +151,7 @@ def _get_qfluent_themecolor() -> tuple[int, int, int] | None:
         c = themeColor()
         return (c.red(), c.green(), c.blue())
     except Exception:
+        hidden_error()
         return None
 
 
@@ -163,7 +166,7 @@ def connect_qfluent_accent_signal() -> None:
         from qfluentwidgets.common.config import qconfig
         qconfig.themeColorChanged.connect(lambda _color: invalidate_theme_tokens_cache())
     except Exception:
-        pass
+        hidden_error()
 
 
 def _compute_tint_color(opacity_pct: int) -> tuple:
@@ -179,6 +182,7 @@ def _compute_tint_color(opacity_pct: int) -> tuple:
         else:
             r, g, b = 242, 242, 242
     except Exception:
+        hidden_error()
         r, g, b = 32, 32, 32
 
     try:
@@ -190,7 +194,7 @@ def _compute_tint_color(opacity_pct: int) -> tuple:
             if accent_rgb is not None and intensity > 0:
                 r, g, b = _mix_rgb((r, g, b), accent_rgb, intensity / 100.0)
     except Exception:
-        pass
+        hidden_error()
 
     overlay_alpha = int(max(0, min(100, opacity_pct)) / 100.0 * 200)
     return r, g, b, overlay_alpha
@@ -291,6 +295,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
             from settings.appearance import peek_warmed_background_preset
             preset = peek_warmed_background_preset() or "standard"
         except Exception:
+            hidden_error()
             preset = "standard"
 
     # Mica is a Windows 11 system backdrop, not an interface animation.
@@ -315,6 +320,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
                 from settings.appearance import peek_warmed_rkn_background
                 selected_rkn_bg = peek_warmed_rkn_background()
             except Exception:
+                hidden_error()
                 selected_rkn_bg = None
 
             rkn_path = resolve_rkn_background_path(selected_rkn_bg)
@@ -339,7 +345,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
                 try:
                     window.windowEffect.removeBackgroundEffect(window.winId())
                 except Exception:
-                    pass
+                    hidden_error()
             bg = _QColor(0, 0, 0)
             window.setCustomBackgroundColor(bg, bg)
             # Clear tint overlay (may be set by apply_aero_effect on Win11)
@@ -349,7 +355,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
             try:
                 window.setWindowOpacity(1.0)
             except Exception:
-                pass
+                hidden_error()
             return
 
         # Standard preset, Mica ON:
@@ -368,6 +374,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
                     if opacity_pct is None:
                         opacity_pct = 100
                 except Exception:
+                    hidden_error()
                     opacity_pct = 100
                 r, g, b, overlay_alpha = _compute_tint_color(opacity_pct)
                 window.set_tint_overlay(r, g, b, overlay_alpha)
@@ -375,7 +382,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
             try:
                 window.setWindowOpacity(1.0)
             except Exception:
-                pass
+                hidden_error()
             return
 
         if preset == "standard" and sys.platform == 'win32' and not _is_win11_plus:
@@ -385,6 +392,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
                 if opacity_pct is None:
                     opacity_pct = 100
             except Exception:
+                hidden_error()
                 opacity_pct = 100
 
             apply_aero_effect(window, opacity_pct)
@@ -397,7 +405,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
                 try:
                     window.windowEffect.removeBackgroundEffect(window.winId())
                 except Exception:
-                    pass
+                    hidden_error()
             solid = _QColor(250, 250, 250) if get_theme_tokens().is_light else _QColor(32, 32, 32)
             window.setCustomBackgroundColor(solid, solid)
             if hasattr(window, 'clear_tint_overlay'):
@@ -405,7 +413,7 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
             try:
                 window.setWindowOpacity(1.0)
             except Exception:
-                pass
+                hidden_error()
             return
 
         # Non-standard fallback path.
@@ -415,11 +423,12 @@ def apply_window_background(window, theme_name: str | None = None, preset: str |
             if opacity_pct is None:
                 opacity_pct = 100
         except Exception:
+            hidden_error()
             opacity_pct = 100
 
         apply_aero_effect(window, opacity_pct)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _sync_theme_mode_to_qfluent(theme_name: str, window=None) -> None:
@@ -444,7 +453,7 @@ def _sync_theme_mode_to_qfluent(theme_name: str, window=None) -> None:
         if window is not None:
             apply_window_background(window)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _sync_theme_accent_to_qfluent(theme_name: str) -> None:
@@ -462,12 +471,12 @@ def _sync_theme_accent_to_qfluent(theme_name: str) -> None:
                     qconfig.set(qconfig.themeColor, c)
                     return
         except Exception:
-            pass
+            hidden_error()
 
         # Default accent: Windows 11 blue
         qconfig.set(qconfig.themeColor, _QColor(0, 120, 212))
     except Exception:
-        pass
+        hidden_error()
 
 
 @dataclass(frozen=True)
@@ -532,6 +541,7 @@ def get_theme_tokens(theme_name: str | None = None) -> ThemeTokens:
         from qfluentwidgets import isDarkTheme
         is_light = not isDarkTheme()
     except Exception:
+        hidden_error()
         is_light = False
 
     if theme_name is not None:
@@ -683,6 +693,7 @@ def _parse_css_rgba_color(raw: str) -> QColor | None:
 
         return QColor(r, g, b, a)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -1068,6 +1079,7 @@ def get_cached_qta_pixmap(
     try:
         import qtawesome as qta
     except Exception:
+        hidden_error()
         return QPixmap()
 
     safe_size = max(1, int(size))
@@ -1092,12 +1104,13 @@ def get_cached_qta_pixmap(
 
                 log(f"Значок «{icon_name}» не нарисован: {exc}", "WARNING")
             except Exception:
-                pass
+                hidden_error()
         # пустое место в списке выглядит как поломка: вместо неизвестного значка — глобус
         # (у «Adobe AI» в каталоге hosts стоял fa5b.adobe, которого нет в шрифте; 2026-12-18)
         try:
             pixmap = _render_qta_pixmap(qta, "fa5s.globe", resolved_color, safe_size)
         except Exception:
+            hidden_error()
             pixmap = QPixmap()
 
     _QTA_PIXMAP_CACHE[key] = QPixmap(pixmap)
@@ -1123,6 +1136,7 @@ def get_themed_qta_icon(
     try:
         import qtawesome as qta
     except Exception:
+        hidden_error()
         return QIcon()
 
     local_kwargs = dict(kwargs)
@@ -1165,6 +1179,7 @@ def get_themed_qta_icon(
     try:
         return qta.icon(icon_name, **local_kwargs)
     except Exception:
+        hidden_error()
         return QIcon()
 
 class ThemeManager:
@@ -1182,6 +1197,7 @@ class ThemeManager:
             from qfluentwidgets import isDarkTheme
             self.current_theme = "light" if not isDarkTheme() else "dark"
         except Exception:
+            hidden_error()
             self.current_theme = "dark"
         log("🎨 ThemeManager: режим из isDarkTheme(), тема не выбирается", "DEBUG")
 

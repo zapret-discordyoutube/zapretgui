@@ -66,6 +66,7 @@ from ui.widgets.reveal import Reveal
 from ui.widgets.wrap_layout import WrapLayout
 from ui.widgets.stagger_float_in import float_in
 from ui.widgets.tone_group import MUTED_TEXT, ToneDot, ToneGroup, dot_on_first_line, mute
+from utils.hidden_errors import hidden_error
 
 ActionHandler = Callable[[str, str], None]
 # Открыть полный отчёт по карточке: получает её ключ («site:youtube», «hostings» …).
@@ -124,6 +125,7 @@ def tone_color(tone: str, tokens=None) -> str:
             "error": palette.error_text,
         }.get(tone, "")
     except Exception:
+        hidden_error()
         return {"success": "#6ccb5f", "warning": "#ff9800", "error": "#ff6b6b"}.get(tone, "")
 
 
@@ -275,7 +277,7 @@ class MarksStrip(QWidget):
                 icon = get_cached_qta_pixmap(mark.icon, color=color.name(), size=self.ICON)
                 painter.drawPixmap(int(left), (self.HEIGHT - self.ICON) // 2, self.ICON, self.ICON, icon)
             except Exception:
-                pass
+                hidden_error()
             # Подпись в цвете состояния только у того, что не прошло: остальное приглушено.
             painter.setPen(color if mark.state in ("fail", "warn") else muted)
             painter.drawText(
@@ -391,7 +393,7 @@ class _SiteCard(QWidget):
                 color = theme_color("icon_fg_muted", QColor("#d2d7df")).name()
                 self.action_button.setIcon(QIcon(get_cached_qta_pixmap(self._action_icon, color=color, size=14)))
             except Exception:
-                pass
+                hidden_error()
         self.update()
 
     def open_report(self) -> None:
@@ -565,7 +567,7 @@ class CompareBand(QWidget):
         try:
             painter.drawPixmap(14, (self.HEIGHT - 18) // 2, 18, 18, get_cached_qta_pixmap("fa5s.balance-scale", color=tone.name(), size=18))
         except Exception:
-            pass
+            hidden_error()
         # Счётчики групп — справа, каждая своим цветом; фраза вывода занимает остальное.
         metrics = QFontMetrics(self._text_font)
         title_metrics = QFontMetrics(self._title_font)
@@ -1301,7 +1303,7 @@ class BlockcheckSummaryPanel(_HeightKeeper, QWidget):
         try:
             self._icon.setPixmap(get_cached_qta_pixmap(icon_name, color=color, size=24, muted_fallback=color is None))
         except Exception:
-            pass
+            hidden_error()
 
 
 class _HistoryTable(QWidget):
@@ -1419,7 +1421,7 @@ class _HistoryTable(QWidget):
                 icon = get_cached_qta_pixmap(self._ICONS[row.level], color=color, size=14)
                 painter.drawPixmap(6, int(top + (self.ROW - 14) / 2), 14, 14, icon)
             except Exception:
-                pass
+                hidden_error()
             painter.setFont(font)
             x = left
             painter.setPen(muted)

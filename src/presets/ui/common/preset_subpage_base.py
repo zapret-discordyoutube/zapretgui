@@ -52,6 +52,7 @@ from qfluentwidgets import (
     TransparentToolButton,
 )
 from ui.fluent_dialog import MessageBox, MessageBoxBase
+from utils.hidden_errors import hidden_error
 
 
 EXTERNAL_RAW_PRESET_RELOAD_COALESCE_MS = 150
@@ -77,7 +78,7 @@ def _make_menu_action(text: str, *, icon=None, parent=None):
         if icon is not None:
             action.setIcon(icon)
     except Exception:
-        pass
+        hidden_error()
     return action
 
 
@@ -88,6 +89,7 @@ def _set_raw_preset_menu_item_accessibility(menu, *, text: str, disabled: bool =
     try:
         item = menu_view.item(menu_view.count() - 1)
     except Exception:
+        hidden_error()
         item = None
     if item is None:
         return
@@ -98,7 +100,7 @@ def _set_raw_preset_menu_item_accessibility(menu, *, text: str, disabled: bool =
         item.setData(Qt.ItemDataRole.AccessibleTextRole, accessible_text)
         item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, accessible_text)
     except Exception:
-        pass
+        hidden_error()
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,7 +215,7 @@ def set_text_if_changed(widget, text: str) -> bool:
         if str(widget.text()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setText(value)
     return True
 
@@ -224,7 +226,7 @@ def set_visible_if_changed(widget, visible: bool) -> bool:
         if bool(widget.isVisible()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setVisible(value)
     return True
 
@@ -235,7 +237,7 @@ def set_enabled_if_changed(widget, enabled: bool) -> bool:
         if bool(widget.isEnabled()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setEnabled(value)
     return True
 
@@ -462,7 +464,7 @@ class PresetRawEditorPage(BasePage):
         try:
             self.editor.viewport().installEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         # App-wide фильтр (коммит правок по клику вне редактора) ставится только
         # пока страница видима — см. on_page_activated/on_page_hidden.
         self.bind_ui_state_store(ui_state_store)
@@ -672,6 +674,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         operation = self._raw_preset_write_state_obj().schedule_next_after_finish(
@@ -698,6 +701,7 @@ class PresetRawEditorPage(BasePage):
         try:
             QTimer.singleShot(0, self._run_scheduled_raw_preset_write_operation_start)
         except Exception:
+            hidden_error()
             self._run_scheduled_raw_preset_write_operation_start()
         return True
 
@@ -762,7 +766,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 app.removeEventFilter(self)
             except Exception:
-                pass
+                hidden_error()
         self._app_event_filter_installed = False
 
     def _hide_raw_editor_for_next_switch(self) -> None:
@@ -776,7 +780,7 @@ class PresetRawEditorPage(BasePage):
         try:
             editor.setVisible(False)
         except Exception:
-            pass
+            hidden_error()
         self._raw_editor_show_scheduled = False
 
     def _schedule_raw_editor_show_after_page_switch(self) -> None:
@@ -794,6 +798,7 @@ class PresetRawEditorPage(BasePage):
         try:
             QTimer.singleShot(0, self._show_raw_editor_after_page_switch)
         except Exception:
+            hidden_error()
             self._show_raw_editor_after_page_switch()
 
     def _show_raw_editor_after_page_switch(self) -> None:
@@ -810,7 +815,7 @@ class PresetRawEditorPage(BasePage):
         try:
             editor.setVisible(True)
         except Exception:
-            pass
+            hidden_error()
 
     def _preset_launch_method(self) -> str | None:
         return self._launch_method
@@ -893,6 +898,7 @@ class PresetRawEditorPage(BasePage):
         try:
             breadcrumb_count = int(breadcrumb.count())
         except Exception:
+            hidden_error()
             breadcrumb_count = 0
         if (
             self.__dict__.get("_last_breadcrumb_key") == breadcrumb_key
@@ -911,7 +917,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 breadcrumb.blockSignals(False)
             except Exception:
-                pass
+                hidden_error()
 
     def _on_breadcrumb_item_changed(self, key: str) -> None:
         self._rebuild_breadcrumb()
@@ -926,7 +932,7 @@ class PresetRawEditorPage(BasePage):
                 InfoBar.success(title="Успех", content=text, parent=self.window())
                 return
             except Exception:
-                pass
+                hidden_error()
 
     def _show_error(self, text: str) -> None:
         if InfoBar is not None:
@@ -934,12 +940,13 @@ class PresetRawEditorPage(BasePage):
                 InfoBar.error(title="Ошибка", content=text, parent=self.window())
                 return
             except Exception:
-                pass
+                hidden_error()
 
     def _is_current_builtin(self) -> bool:
         try:
             return str(self._preset_origin or "").strip().lower() == "builtin"
         except Exception:
+            hidden_error()
             return False
 
     def _can_reset_current_to_builtin(self) -> bool:
@@ -952,12 +959,12 @@ class PresetRawEditorPage(BasePage):
         try:
             self.title_label.hide()
         except Exception:
-            pass
+            hidden_error()
         try:
             if self.subtitle_label is not None:
                 self.subtitle_label.hide()
         except Exception:
-            pass
+            hidden_error()
 
         self._breadcrumb = None
         top_row = QWidget(self)
@@ -1252,6 +1259,7 @@ class PresetRawEditorPage(BasePage):
                 return None
             return binding
         except Exception:
+            hidden_error()
             return None
 
     def _load_file(self) -> None:
@@ -1343,6 +1351,7 @@ class PresetRawEditorPage(BasePage):
         try:
             QTimer.singleShot(0, self._run_scheduled_raw_preset_text_apply)
         except Exception:
+            hidden_error()
             self._run_scheduled_raw_preset_text_apply()
 
     def _run_scheduled_raw_preset_text_apply(self) -> None:
@@ -1395,7 +1404,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 editor.setPlainText(value)
             except Exception:
-                pass
+                hidden_error()
         self._raw_editor_text_snapshot = value
         return True
 
@@ -1414,7 +1423,7 @@ class PresetRawEditorPage(BasePage):
         try:
             self._refresh_header()
         except Exception:
-            pass
+            hidden_error()
 
     def _apply_raw_preset_active_state(self, file_name: str, name: str = "") -> None:
         active_file_name = str(file_name or "").strip()
@@ -1441,6 +1450,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_pending_after_finish(
@@ -1471,6 +1481,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(
@@ -1562,6 +1573,7 @@ class PresetRawEditorPage(BasePage):
         try:
             text = str(editor.toPlainText() or "")
         except Exception:
+            hidden_error()
             return ""
         self._raw_editor_text_snapshot = text
         return text
@@ -1732,6 +1744,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(
@@ -1826,7 +1839,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_store = store
         self._ui_state_unsubscribe = None
         try:
@@ -1846,6 +1859,7 @@ class PresetRawEditorPage(BasePage):
                 emit_initial=True,
             )
         except Exception:
+            hidden_error()
             self._render_footer_status(None)
 
     def _set_footer(self, text: str) -> None:
@@ -1862,7 +1876,7 @@ class PresetRawEditorPage(BasePage):
         try:
             status_bar.set_detail_text(str(text or ""))
         except Exception:
-            pass
+            hidden_error()
 
     def _footer_status_from_text(self, text: str) -> tuple[str, str]:
         value = str(text or "").strip()
@@ -1930,6 +1944,7 @@ class PresetRawEditorPage(BasePage):
                 self._run_scheduled_external_raw_preset_reload,
             )
         except Exception:
+            hidden_error()
             self._external_raw_reload_scheduled = False
             self._run_external_raw_preset_reload_now()
 
@@ -1959,6 +1974,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 state = store.snapshot()
             except Exception:
+                hidden_error()
                 state = None
         launch_phase = str(getattr(state, "launch_phase", "") or "") if state is not None else ""
         launch_running = bool(getattr(state, "launch_running", False)) if state is not None else False
@@ -1997,6 +2013,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 state = store.snapshot()
             except Exception:
+                hidden_error()
                 state = None
 
         runtime_method = getattr(state, "launch_method", "") if state is not None else ""
@@ -2032,6 +2049,7 @@ class PresetRawEditorPage(BasePage):
             own = str(self._preset_file_name or "").strip().lower()
             return bool(current and own and current == own)
         except Exception:
+            hidden_error()
             return False
 
     def _is_redundant_active_preset_activation(self) -> bool:
@@ -2045,7 +2063,7 @@ class PresetRawEditorPage(BasePage):
             if self._save_timer.isActive():
                 return False
         except Exception:
-            pass
+            hidden_error()
         return True
 
     def _activate_preset(self) -> None:
@@ -2137,6 +2155,7 @@ class PresetRawEditorPage(BasePage):
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(
@@ -2311,7 +2330,7 @@ class PresetRawEditorPage(BasePage):
             if bool(getattr(state, "launch_running", False)) and runtime_method == self._launch_method:
                 return "Применяем пресет..."
         except Exception:
-            pass
+            hidden_error()
         return "Пресет выбран"
 
     def _open_external(self) -> None:
@@ -2502,7 +2521,7 @@ class PresetRawEditorPage(BasePage):
         try:
             store.bump_preset_structure_revision()
         except Exception:
-            pass
+            hidden_error()
 
     def _stop_raw_worker_runtimes(self) -> bool:
         """True — какой-то worker пришлось прервать принудительно."""
@@ -2536,14 +2555,14 @@ class PresetRawEditorPage(BasePage):
             save_state = self._raw_preset_save_state_obj()
             unsaved = unsaved or save_state.is_busy() or save_state.has_pending()
         except Exception:
-            pass
+            hidden_error()
         try:
             unsaved = unsaved or any(
                 str((operation or {}).get("kind") or "") == "save"
                 for operation in self._raw_preset_write_state_obj().pending
             )
         except Exception:
-            pass
+            hidden_error()
         if not unsaved:
             return None
         return file_name, self._current_raw_editor_text()
@@ -2566,6 +2585,7 @@ class PresetRawEditorPage(BasePage):
         try:
             text_to_save = self._raw_preset_text_to_save_on_close()
         except Exception:
+            hidden_error()
             text_to_save = None
         self._cleanup_in_progress = True
         self._raw_load_state_obj().reset()
@@ -2589,28 +2609,28 @@ class PresetRawEditorPage(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
         self._ui_state_unsubscribe = None
         try:
             self._save_timer.stop()
         except Exception:
-            pass
+            hidden_error()
         try:
             self._commit_timer.stop()
         except Exception:
-            pass
+            hidden_error()
         try:
             app = QApplication.instance()
             if app is not None and self._app_event_filter_installed:
                 app.removeEventFilter(self)
         except Exception:
-            pass
+            hidden_error()
         try:
             text_editor = self.__dict__.get("_raw_text_editor")
             if text_editor is not None:
                 text_editor.cleanup()
         except Exception:
-            pass
+            hidden_error()
         language = self.__dict__.get("_editor_language")
         if language is not None:
             language.cleanup()

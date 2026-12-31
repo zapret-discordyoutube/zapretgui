@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from utils.tls_context import client_context
+from utils.hidden_errors import hidden_error
 
 
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -257,7 +258,7 @@ class WebSocket:
             self.writer.close()
             await asyncio.wait_for(self.writer.wait_closed(), timeout=1.0)
         except BaseException:
-            pass
+            hidden_error()
 
 
 async def connect(

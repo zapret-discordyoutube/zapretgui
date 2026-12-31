@@ -5,6 +5,7 @@ from PyQt6.QtCore import QTimer
 from ui.navigation.search import update_titlebar_search_width
 from app.page_names import PageName
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 def show_page(window, page_name: PageName, *, allow_internal: bool = False, up: bool = False) -> bool:
@@ -80,16 +81,16 @@ def refresh_titlebar_layout(window) -> None:
         try:
             layout.activate()
         except Exception:
-            pass
+            hidden_error()
 
     try:
         title_bar.updateGeometry()
     except Exception:
-        pass
+        hidden_error()
     try:
         title_bar.update()
     except Exception:
-        pass
+        hidden_error()
 
 
 def persist_window_geometry(window) -> None:
@@ -113,14 +114,14 @@ def _refresh_window_after_show(window) -> None:
 
         flush_pending_theme_refreshes(window)
     except Exception:
-        pass
+        hidden_error()
 
     try:
         from ui.navigation.sidebar_builder import sync_nav_visibility
 
         sync_nav_visibility(window)
     except Exception:
-        pass
+        hidden_error()
 
 
 def show_window(window) -> None:
@@ -130,13 +131,13 @@ def show_window(window) -> None:
         try:
             presence.return_intent()
         except Exception:
-            pass
+            hidden_error()
     try:
         from ui.navigation.sidebar_builder import sync_existing_nav_visibility
 
         sync_existing_nav_visibility(window)
     except Exception:
-        pass
+        hidden_error()
 
     window.window_geometry_runtime.show_from_hidden()
     window.raise_()

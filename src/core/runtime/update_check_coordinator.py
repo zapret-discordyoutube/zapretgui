@@ -6,6 +6,7 @@ import time
 import weakref
 
 from core.runtime.ui_thread_delivery import UiThreadMarshallerProvider, deliver_in_ui_thread
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,7 @@ class UpdateCheckCoordinator:
         try:
             return ref()
         except Exception:
+            hidden_error()
             return None
 
     def snapshot(self) -> UpdateCheckSnapshot:
@@ -186,7 +188,7 @@ class UpdateCheckCoordinator:
             try:
                 callback(snapshot)
             except Exception:
-                pass
+                hidden_error()
 
         def _unsubscribe() -> None:
             with self._lock:
@@ -215,7 +217,7 @@ class UpdateCheckCoordinator:
             try:
                 callback(snapshot)
             except Exception:
-                pass
+                hidden_error()
 
 
 __all__ = ["UpdateCheckCoordinator", "UpdateCheckSnapshot"]

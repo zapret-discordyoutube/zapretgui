@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import PrimaryPushButton, PushButton, ToolButton
 
 from ui.accessibility import set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 class PresetsToolbarLayout:
@@ -253,7 +254,7 @@ class PresetsToolbarLayout:
             self._layout.invalidate()
             self._layout.activate()
         except Exception:
-            pass
+            hidden_error()
         height = max(0, int(self._layout.sizeHint().height()))
         self.container.setMinimumHeight(height)
         self.container.setMaximumHeight(height)

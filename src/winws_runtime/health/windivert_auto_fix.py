@@ -3,6 +3,7 @@
 
 import subprocess
 from typing import Tuple
+from utils.hidden_errors import hidden_error
 
 
 def execute_windivert_auto_fix(action: str) -> Tuple[bool, str]:
@@ -40,6 +41,7 @@ def foreign_own_driver_service() -> str:
         path = _normalize_service_image_path(service_image_path(OWN_DRIVER_SERVICE_NAME))
         return "" if not path or _is_own_path(path) else path
     except Exception:
+        hidden_error()
         return ""
 
 

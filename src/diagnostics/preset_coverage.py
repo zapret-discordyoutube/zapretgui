@@ -47,6 +47,7 @@ import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
+from utils.hidden_errors import hidden_error
 
 __all__ = ["Coverage", "RunningPreset", "annotate", "parse_launch_args", "read_at_config", "running_preset"]
 
@@ -550,6 +551,7 @@ def running_preset(*, locks: Callable[[Iterable[str]], Mapping] = orchestra_lock
         from settings.mode import ALL_WINWS_EXE_NAME_SET
         from platforms import current as current_platform
     except Exception:
+        hidden_error()
         return None
     for pid, name in current_platform().processes.list_processes():
         if str(name or "").lower() not in ALL_WINWS_EXE_NAME_SET:
@@ -575,6 +577,7 @@ def running_from_at_config(
         try:
             locked = dict(locks(profile.orchestra_key for profile in running.profiles))
         except Exception:  # noqa: BLE001 — без закреплённых строка скажет «ещё перебирает»
+            hidden_error()
             locked = {}
         return dataclasses.replace(running, locked=locked)
     # Файл лежит в <рабочая папка>/user/tmp/winws2_at_config: пути списков — от рабочей папки.
@@ -589,7 +592,7 @@ def running_from_at_config(
         elif source := winws1_source_text(config, preset, base_dir):
             running = with_strategy_names(running, source, base_dir, engine=engine)
     except Exception:  # noqa: BLE001 — без названия стратегии строка всё равно верна
-        pass
+        hidden_error()
     return running
 
 
@@ -611,6 +614,7 @@ def annotate(probes: Sequence, zapret_running: bool | None) -> None:
     try:
         running = running_preset()
     except Exception:  # noqa: BLE001 — без пресета отчёт обходится без строки «Профиль пресета»
+        hidden_error()
         return
     if running is None:
         return

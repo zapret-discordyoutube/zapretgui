@@ -15,10 +15,12 @@ from collections.abc import Callable
 from PyQt6.QtCore import QObject, QProcess, Qt, QTimer
 
 from utils.qt_signal_links import SignalLinks
+from utils.hidden_errors import hidden_error
 
 try:
     from log.log import log
 except Exception:  # pragma: no cover
+    hidden_error()
     def log(*_args, **_kwargs):
         return None
 
@@ -57,6 +59,7 @@ def read_system_theme(app) -> str | None:
     try:
         scheme = app.styleHints().colorScheme()
     except Exception:
+        hidden_error()
         scheme = None
     if scheme == Qt.ColorScheme.Dark:
         return "dark"
@@ -94,6 +97,7 @@ class LinuxSystemThemeWatcher(QObject):
         try:
             return self._app.styleHints().colorScheme() in (Qt.ColorScheme.Dark, Qt.ColorScheme.Light)
         except Exception:
+            hidden_error()
             return False
 
     def _start_portal_monitor(self) -> bool:

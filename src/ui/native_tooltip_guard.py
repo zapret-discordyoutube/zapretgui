@@ -20,6 +20,7 @@ from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QWidget
+from utils.hidden_errors import hidden_error
 
 
 _NATIVE_TIP_CLASS = "QTipLabel"
@@ -89,7 +90,7 @@ class NativeToolTipGuard(QObject):
                     # Текст сменился (курсор ушёл на другую область виджета).
                     self.hide()
         except Exception:
-            pass
+            hidden_error()
         return False
 
     def hide(self) -> None:

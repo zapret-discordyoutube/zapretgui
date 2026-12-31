@@ -6,6 +6,7 @@ from log.log import is_verbose_logging_enabled, log
 from main.post_startup_gate import bind_startup_gate, is_startup_host_alive
 from main.post_startup_check_workers import collect_startup_checks_payload
 from main.post_startup_threading import enqueue_subsystem_task, schedule_after
+from utils.hidden_errors import hidden_error
 
 
 class _StartupChecksBridge(QObject):
@@ -70,7 +71,7 @@ def install_startup_checks(
             try:
                 set_status(f"Ошибка проверок: {exc}")
             except Exception:
-                pass
+                hidden_error()
             startup_bridge.finished.emit(
                 {
                     "notifications": [],

@@ -21,6 +21,7 @@ from ui.startup_ui_metrics import (
     record_startup_page_init_metric,
 )
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 ANIMATED_NAV_REPEAT_SHOW_BUDGET_MS = 120
@@ -103,6 +104,7 @@ class WindowPageHost:
         try:
             return self._window.stackedWidget.currentWidget()
         except Exception:
+            hidden_error()
             return None
 
     def page_name_of(self, page: QWidget | None) -> PageName | None:
@@ -132,6 +134,7 @@ class WindowPageHost:
             self._log_optional_switch_step(page_name, "open.switch.qfluent", step_started_at)
             return True
         except Exception:
+            hidden_error()
             return False
 
     def _log_optional_switch_step(
@@ -147,7 +150,7 @@ class WindowPageHost:
         try:
             self._log_step_timing(page_name, stage, started_at, extra=extra)
         except Exception:
-            pass
+            hidden_error()
 
     def ensure_page_in_stacked_widget(self, page: QWidget | None) -> None:
         stack = self._window.stackedWidget
@@ -163,7 +166,7 @@ class WindowPageHost:
             if stack.indexOf(page) < 0:
                 stack.addWidget(page)
         except Exception:
-            pass
+            hidden_error()
 
     def mark_stack_bootstrap_pending(self) -> None:
         session = get_window_ui_session(self._window)
@@ -182,6 +185,7 @@ class WindowPageHost:
         try:
             return str(self._window.get_launch_method() or "").strip().lower()
         except Exception:
+            hidden_error()
             return ""
 
     def is_page_allowed(self, page_name: PageName) -> bool:
@@ -283,7 +287,7 @@ class WindowPageHost:
             if route_key and use_nav_route:
                 self._window.navigationInterface.setCurrentItem(route_key)
         except Exception:
-            pass
+            hidden_error()
         self._log_step_timing(page_name, "open.navigation_sync", step_started_at)
         self._request_page_keyboard_focus(page)
         self._shown_pages.add(page_name)
@@ -305,6 +309,7 @@ class WindowPageHost:
         try:
             return bool(self._window.isVisible())
         except Exception:
+            hidden_error()
             return True
 
     @staticmethod
@@ -322,7 +327,7 @@ class WindowPageHost:
             try:
                 begin(page_name, started_at=started_at, first_show=first_show)
             except Exception:
-                pass
+                hidden_error()
 
     @staticmethod
     def _request_page_keyboard_focus(page: QWidget | None) -> None:
@@ -334,7 +339,7 @@ class WindowPageHost:
         try:
             request_focus()
         except Exception:
-            pass
+            hidden_error()
 
 
 __all__ = ["WindowPageHost"]

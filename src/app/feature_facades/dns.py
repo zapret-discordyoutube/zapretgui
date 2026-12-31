@@ -32,6 +32,8 @@ class DnsFeature:
     refresh_zapret_dns_server: Callable = lambda: None
     # Запасной DNS, пока Zapret DNS молчит (dns.spare): один шаг наблюдения → через сколько секунд следующий.
     spare_step: Callable = lambda _tell=None: 0.0
+    # Работает ли встроенный шифрованный DNS, если им пользуются (dns.engine_watch); False — спросить снова скоро.
+    engine_step: Callable = lambda _tell=None: True
     set_spare_enabled: Callable = lambda _value: False
     # Какой DNS стоит на адаптерах с интернетом: для автоотчёта.
     servers_in_use: Callable = lambda: ()
@@ -70,6 +72,7 @@ def build_dns_feature() -> DnsFeature:
     # Человек и запасной DNS (dns.spare) пишут одним адаптерам: одновременно — только один из них.
     apply_lock = threading.RLock()
     spare_watch: list = []
+    engine_watch: list = []
 
     def _apply_choice(**request) -> dict:
         """Выбор человека; request: action ("provider", "auto", "doh_setting"), adapters, name, data, ipv6_available, proxy_mode, doh_enabled."""
@@ -89,6 +92,15 @@ def build_dns_feature() -> DnsFeature:
         if not spare_watch:
             spare_watch.append(SpareWatch(load_state=load_state, apply=_apply, lock=apply_lock, tell=tell or (lambda _event: None)))
         return spare_watch[0].step()
+
+    def _engine_step(tell=None) -> bool:
+        from dns import runtime
+        from dns.engine_watch import EngineWatch
+
+        if not engine_watch:
+            engine_watch.append(EngineWatch(adapters=runtime.adapters_on_engine, repair=runtime.repair_local_proxy,
+                                            reset=runtime.reset_to_auto, lock=apply_lock, tell=tell or (lambda _why: None)))
+        return engine_watch[0].step()
 
     def _apply(**request) -> dict:
         from dns.apply_choice import DnsApply
@@ -114,6 +126,7 @@ def build_dns_feature() -> DnsFeature:
         refresh_provider_addresses=lambda: _public().refresh_provider_addresses(),
         provider_run_completed=lambda changes: _public().provider_run_completed(changes),
         spare_step=_spare_step,
+        engine_step=_engine_step,
         set_spare_enabled=_public_call("set_spare_enabled"),
         servers_in_use=_public_call("servers_in_use"),
         warm_page_data_cache=lambda *args, **kwargs: _public().warm_state(*args, **kwargs),

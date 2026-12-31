@@ -135,6 +135,7 @@ from platforms.netprobe_types import (
     DNS_STATUS_NAME_ERROR,
     DnsAnswer,
 )
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "PROGRESS_STEPS",
@@ -567,6 +568,7 @@ def _recheck_failed(run: _Run, services: dict[str, Service], done_probes: list) 
         except _Stopped:
             raise
         except Exception:
+            hidden_error()
             continue
         if again is not None:
             key, target, _first, error = result[index]

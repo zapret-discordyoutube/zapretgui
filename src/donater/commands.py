@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from donater.state import PremiumState, premium_state_from_activation_info
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +36,7 @@ def resolve_checker_bundle() -> PremiumCheckerBundle:
             init_ok=True,
         )
     except Exception:
+        hidden_error()
         return PremiumCheckerBundle(checker=None, storage=None, init_ok=False)
 
 
@@ -102,13 +104,13 @@ def read_device_storage_snapshot(storage, *, current_time: int) -> dict:
     try:
         device_token = storage.get_device_token()
     except Exception:
-        pass
+        hidden_error()
 
     try:
         pair_code = storage.get_pair_code()
         pair_expires_at = storage.get_pair_expires_at()
     except Exception:
-        pass
+        hidden_error()
 
     if pair_code and pair_expires_at:
         try:
@@ -116,12 +118,12 @@ def read_device_storage_snapshot(storage, *, current_time: int) -> dict:
                 storage.clear_pair_code()
                 pair_code = None
         except Exception:
-            pass
+            hidden_error()
 
     try:
         last_check = storage.get_last_check()
     except Exception:
-        pass
+        hidden_error()
 
     return {
         "device_token": device_token,
@@ -137,6 +139,7 @@ def open_extend_bot() -> PremiumActionResult:
         open_telegram_link("zapretvpns_bot", start="gui_premium_buy")
         return PremiumActionResult(ok=True, message="zapretvpns_bot")
     except Exception:
+        hidden_error()
         try:
             import webbrowser
 

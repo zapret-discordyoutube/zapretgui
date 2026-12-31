@@ -4,6 +4,7 @@ from PyQt6.QtCore import QTimer
 
 from log.log import log
 from core.background.queued_worker_state import QueuedWorkerState
+from utils.hidden_errors import hidden_error
 
 
 class ProfileFolderController:
@@ -192,6 +193,7 @@ class ProfileFolderController:
             try:
                 QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(

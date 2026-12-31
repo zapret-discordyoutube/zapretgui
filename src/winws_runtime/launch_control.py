@@ -16,6 +16,7 @@ from typing import Any
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 RUNTIME_START_RETRY_MS = 250
@@ -97,6 +98,7 @@ class LaunchControl(QObject):
         try:
             return launch_phase_from_state(self._store.snapshot())
         except Exception:
+            hidden_error()
             return "stopped"
 
     def is_preparing(self) -> bool:
@@ -107,6 +109,7 @@ class LaunchControl(QObject):
         try:
             return bool(self._runtime.transition_pipeline_in_progress())
         except Exception:
+            hidden_error()
             return False
 
     def preparing_text(self) -> str:
@@ -172,6 +175,7 @@ class LaunchControl(QObject):
         try:
             return bool(self._runtime.is_available())
         except Exception:
+            hidden_error()
             return False
 
     def _old_bypass_is_closing(self) -> bool:
@@ -185,6 +189,7 @@ class LaunchControl(QObject):
         try:
             return bool(self._stop_conflicting_checks())
         except Exception:
+            hidden_error()
             return False
 
     def _emit_status(self, message: str) -> None:
@@ -192,7 +197,7 @@ class LaunchControl(QObject):
             try:
                 self._set_status(message)
             except Exception:
-                pass
+                hidden_error()
 
     def _set_preparing(self, active: bool, text: str = "") -> None:
         self._preparing_text = str(text or "") if active else ""

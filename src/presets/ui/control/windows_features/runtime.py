@@ -11,6 +11,7 @@ from presets.ui.control.control_page_runtime_shared import (
     show_action_result_plan,
 )
 from core.background.latest_value_worker_state import LatestValueWorkerState
+from utils.hidden_errors import hidden_error
 
 if TYPE_CHECKING:
     from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
@@ -123,6 +124,7 @@ class ControlPageWindowsFeatureMixin:
         try:
             QTimer.singleShot(delay_ms, callback)
         except Exception:
+            hidden_error()
             callback()
 
     def _run_scheduled_defender_admin_check_worker_start(self) -> None:

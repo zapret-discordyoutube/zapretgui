@@ -20,6 +20,7 @@ from ui.accessibility import set_breadcrumb_accessibility, set_control_accessibi
 from ui.fluent_widgets import SettingsCard
 from ui.pages.base_page import BasePage
 from zapret_update import share_activity_view as activity_view
+from utils.hidden_errors import hidden_error
 
 REFRESH_MS = 2000
 ROWS_SHOWN = 300
@@ -153,6 +154,7 @@ class SharingActivityPage(BasePage):
         try:
             snapshot = self._feature.sharing_activity()
         except Exception:  # noqa: BLE001 — страница не должна падать из-за журнала
+            hidden_error()
             snapshot = {"available": False}
         if not isinstance(snapshot, dict):
             # Не снимок журнала — значит, журнала нет; иначе страница упала бы на первом числе.

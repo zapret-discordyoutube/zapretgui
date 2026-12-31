@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Обучающий тур при первом запуске.
 
 Тур показывается каждому пользователю один раз: и после новой установки,
@@ -68,7 +70,7 @@ def install_onboarding_tour(startup_host, *, log_startup_metric=None) -> None:
                 try:
                     log_startup_metric("OnboardingTourShown", f"attempt={attempts}")
                 except Exception:
-                    pass
+                    hidden_error()
             enqueue_subsystem_task("onboarding", "OnboardingTourMarkDone", _mark_tour_done)
             return
         attempts += 1

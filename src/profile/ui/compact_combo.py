@@ -10,6 +10,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtGui import QAction
 from qfluentwidgets import ComboBox, MenuAnimationType
+from utils.hidden_errors import hidden_error
 
 
 def _set_widget_text_if_changed(widget, text: str) -> bool:
@@ -128,6 +129,7 @@ def _sync_combo_items_accessibility(
         current_index = int(combo.currentIndex())
         count = int(combo.count())
     except Exception:
+        hidden_error()
         return
     set_item_accessible_text = getattr(combo, "setItemAccessibleText", None)
     if not callable(set_item_accessible_text):
@@ -136,6 +138,7 @@ def _sync_combo_items_accessibility(
         try:
             label = str(combo.itemText(index) or "").strip()
         except Exception:
+            hidden_error()
             label = ""
         if not label:
             continue

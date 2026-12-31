@@ -17,6 +17,7 @@ from ui.accessibility import set_state_text
 from ui.widgets.active_row_motion import active_row_motion
 from ui.widgets.opaque_scroll import OpaqueScroll
 from qfluentwidgets import ListView
+from utils.hidden_errors import hidden_error
 
 
 SCREEN_READER_LIST_NAME_PROPERTY = "screenReaderListName"
@@ -137,6 +138,7 @@ class LinkedWheelListView(ListView):
             if index is not None and index.isValid():
                 row_text = str(index.data(Qt.ItemDataRole.AccessibleTextRole) or "").strip()
         except Exception:
+            hidden_error()
             row_text = ""
         if list_name and row_text:
             set_state_text(self, f"{list_name}: {row_text}")
@@ -164,6 +166,7 @@ class LinkedWheelListView(ListView):
             try:
                 row = int(marker.get("row", -1))
             except Exception:
+                hidden_error()
                 continue
             if row < 0 or row >= model.rowCount():
                 continue
@@ -525,6 +528,7 @@ class LinkedWheelListView(ListView):
         try:
             payload = json.loads(bytes(event.mimeData().data("application/x-zapret-preset-item")).decode("utf-8"))
         except Exception:
+            hidden_error()
             self.set_drop_marker(-1, "")
             event.ignore()
             return

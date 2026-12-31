@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ui.accessibility import set_accessible_description, set_control_accessibility, set_state_text
 from ui.widgets.soft_visibility import set_visible_softly
+from utils.hidden_errors import hidden_error
 
 BUTTON_ICON_TEXT_GAP_PROPERTY = "controlIconTextGap"
 BUTTON_ICON_TEXT_GAP = "  "
@@ -15,6 +16,7 @@ def _current_widget_text(widget) -> str | None:
         if getter is not None:
             return str(getter)
     except Exception:
+        hidden_error()
         return None
     return None
 
@@ -24,6 +26,7 @@ def _button_text_for_display(widget, text: str) -> str:
     try:
         needs_gap = bool(widget.property(BUTTON_ICON_TEXT_GAP_PROPERTY))
     except Exception:
+        hidden_error()
         needs_gap = False
     if needs_gap and value.strip():
         return f"{BUTTON_ICON_TEXT_GAP}{value.lstrip()}"
@@ -51,10 +54,11 @@ def _current_widget_visible(widget) -> bool | None:
     try:
         return not bool(widget.isHidden())
     except Exception:
-        pass
+        hidden_error()
     try:
         return bool(widget.isVisible())
     except Exception:
+        hidden_error()
         return None
 
 
@@ -73,7 +77,7 @@ def set_enabled_if_changed(widget, enabled: bool) -> bool:
         if bool(widget.isEnabled()) == next_enabled:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setEnabled(next_enabled)
     return True
 
@@ -105,7 +109,7 @@ def set_toggle_checked(toggle, checked: bool) -> None:
         if bool(toggle.isChecked()) == next_checked:
             return
     except Exception:
-        pass
+        hidden_error()
     toggle.setChecked(next_checked, block_signals=True)
 
 
@@ -114,7 +118,7 @@ def set_combo_data(combo_row, value: object) -> None:
     try:
         combo_row.setCurrentData(data, block_signals=True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def apply_program_settings_toggles(
@@ -230,6 +234,7 @@ def _set_tooltip_if_changed(widget, text: str) -> None:
         if widget.toolTip() == text:
             return
     except Exception:
+        hidden_error()
         return
     from ui.fluent_widgets import set_tooltip
 

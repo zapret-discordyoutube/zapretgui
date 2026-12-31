@@ -61,6 +61,7 @@ from winws_runtime.engine.startup import (
 )
 from winws_runtime.runtime.system_ops import has_own_winws_process
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 
 _WINDOWS_ABS_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
@@ -80,6 +81,7 @@ def _is_windows_abs(path: str) -> bool:
     try:
         return bool(_WINDOWS_ABS_RE.match(str(path or "")))
     except Exception:
+        hidden_error()
         return False
 
 
@@ -132,6 +134,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         try:
             text = str(message or "").strip()
         except Exception:
+            hidden_error()
             text = ""
         self.last_error = text or None
         if text and notify:
@@ -225,6 +228,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                     if p and os.path.exists(p):
                         return True
                 except Exception:
+                    hidden_error()
                     continue
             return False
 
@@ -361,6 +365,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                             missing.append((ref, expected))
                     continue
         except Exception:
+            hidden_error()
             return []
 
         return missing
@@ -428,7 +433,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         except FileNotFoundError:
             pass
         except Exception:
-            pass
+            hidden_error()
 
         try:
             with open(config_path, "w", encoding="utf-8", newline="\n") as f:
@@ -578,6 +583,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             try:
                 source_content = read_preset_file_text(p)
             except Exception:
+                hidden_error()
                 return PreparedPresetArtifact(p, cache_key, "", tuple(), False, f"Preset файл не найден: {p}")
 
             try:
@@ -620,6 +626,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         try:
             source_content = read_preset_file_text(p)
         except Exception:
+            hidden_error()
             return False
 
         return self._is_circular_preset_text(source_content)
@@ -831,6 +838,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         try:
             code = int(exit_code)
         except Exception:
+            hidden_error()
             return "unknown"
         if code == _STATUS_DLL_INIT_FAILED:
             return f"{code} / 0x{code:08X}"
@@ -975,12 +983,13 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         try:
             pid = int(getattr(process, "pid", 0) or 0)
         except Exception:
+            hidden_error()
             pid = 0
         try:
             if process.poll() is not None:
                 return
         except Exception:
-            pass
+            hidden_error()
 
         label = str(strategy_name or "previous")
         log(f"Preset switch handoff: stopping previous process '{label}' (PID: {pid})", "INFO")
@@ -1004,12 +1013,14 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                     h.update(chunk)
             return h.hexdigest()
         except Exception:
+            hidden_error()
             return ""
 
     def _log_winws2_launch_command(self, *, cmd: list[str], artifact: PreparedPresetArtifact) -> None:
         try:
             command_line = subprocess.list2cmdline([str(part) for part in cmd])
         except Exception:
+            hidden_error()
             command_line = " ".join(str(part) for part in cmd)
 
         log(f"Winws2 launch command: {command_line}", "INFO")
@@ -1024,6 +1035,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             try:
                 size = os.path.getsize(config_path)
             except Exception:
+                hidden_error()
                 size = -1
             digest = self._safe_file_sha1(config_path)
             digest_part = f", sha1={digest}" if digest else ""
@@ -1035,7 +1047,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
         try:
             log(f"Winws2 startup output: {self._startup_output_path_for_artifact(artifact)}", "DEBUG")
         except Exception:
-            pass
+            hidden_error()
 
     def _spawn_process_locked(
         self,
@@ -1120,7 +1132,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                     try:
                         startup_output_file.close()
                     except Exception:
-                        pass
+                        hidden_error()
             self.current_launch_label = strategy_name
             self.current_strategy_args = list(artifact.launch_args)
             self._last_spawn_exit_code = None
@@ -1228,6 +1240,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             try:
                 self._set_last_error(diagnosis_sentence(diagnosis), notify=False)
             except Exception:
+                hidden_error()
                 self._set_last_error(None, notify=False)
             self._set_runner_state_locked(
                 PresetRunnerState.FAILED,
@@ -1315,6 +1328,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 try:
                     self._set_last_error((artifact.validation_report or "").splitlines()[0].strip(), notify=False)
                 except Exception:
+                    hidden_error()
                     self._set_last_error("Preset содержит ссылки на отсутствующие файлы", notify=False)
                 return False
 
@@ -1334,6 +1348,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
                 try:
                     self._set_last_error((artifact.validation_report or "").splitlines()[0].strip(), notify=False)
                 except Exception:
+                    hidden_error()
                     self._set_last_error("Preset содержит ссылки на отсутствующие файлы", notify=False)
                 return False
 
@@ -1696,6 +1711,7 @@ class Winws2StrategyRunner(StrategyRunnerBase):
             try:
                 self._set_last_error((artifact.validation_report or "").splitlines()[0].strip(), notify=False)
             except Exception:
+                hidden_error()
                 self._set_last_error("Preset содержит ссылки на отсутствующие файлы", notify=False)
             return False
 

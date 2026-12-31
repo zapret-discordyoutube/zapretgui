@@ -12,6 +12,7 @@ from ui.fluent_widgets import set_tooltip
 from ui.pulsing_dot import PulsingDot
 from ui.theme import get_theme_tokens
 from ui.widgets.win11_spinner import Win11Spinner
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +99,7 @@ def _status_theme_key() -> tuple[str, bool]:
         tokens = get_theme_tokens()
         return str(tokens.accent_hex), bool(tokens.is_light)
     except Exception:
+        hidden_error()
         return "", False
 
 
@@ -107,7 +109,7 @@ def set_text_if_changed(widget, text: str) -> bool:
         if str(widget.text()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setText(value)
     return True
 
@@ -118,7 +120,7 @@ def set_style_sheet_if_changed(widget, style: str) -> bool:
         if str(widget.styleSheet()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setStyleSheet(value)
     return True
 
@@ -253,6 +255,7 @@ class PresetStatusBar(QWidget):
         try:
             is_light = bool(get_theme_tokens().is_light)
         except Exception:
+            hidden_error()
             is_light = False
         index = 0 if is_light else 1
         muted = "#5f6368" if is_light else "#b8b8b8"
@@ -312,6 +315,7 @@ class PresetStatusBar(QWidget):
             accent = tokens.accent_hex
             is_light = bool(tokens.is_light)
         except Exception:
+            hidden_error()
             accent = "#5caee8"
             is_light = False
 
@@ -401,6 +405,7 @@ class PresetStatusIcon(QWidget):
             try:
                 is_light = bool(get_theme_tokens().is_light)
             except Exception:
+                hidden_error()
                 is_light = False
             background = "#5f6368" if is_light else "#6f7378"
 

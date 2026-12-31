@@ -42,6 +42,7 @@ from ui.widgets.check_hero import CheckHero
 from ui.widgets.flat_section import FlatSection
 from ui.widgets.fun import FunTicker
 from ui.widgets.log_report_view import LogReport
+from utils.hidden_errors import hidden_error
 
 
 def _tone_color(tone: str) -> str:
@@ -544,7 +545,7 @@ class DomainLookupPage(BasePage):
         try:
             self._apply_texts()
         except Exception:
-            pass
+            hidden_error()
 
     def cleanup(self) -> None:
         self._closed = True

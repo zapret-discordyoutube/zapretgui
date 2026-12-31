@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import platform
+import re
 import threading
 import time
 from pathlib import Path
@@ -111,6 +112,7 @@ class Service:
         self._stop.set()
         self._wake.set()
         try:
+            self._take_hidden_errors(everything=True)
             self.queue.append(self._with_context(self.collector.take(force=True)))
         except Exception:
             pass
@@ -166,8 +168,19 @@ class Service:
                     row["around"] = around
         return rows
 
+    def _take_hidden_errors(self, *, everything: bool = False) -> None:
+        """Ошибки, которые программа обошла молча: новые — сразу, повторы — одним числом при выходе."""
+        from reports.features import reason_of
+        from utils import hidden_errors
+
+        for place, kind, text, count in hidden_errors.take(everything=everything):
+            # имя на сервере — 64 знака, буквы, цифры и «._» между ними; у места важен конец: модуль и функция
+            name = re.sub(r"[<>]", "", place)[-64:].lstrip("._")
+            _add_feature(self, "hidden", name, kind.replace(" ", "_"), {"reason": reason_of(text)}, times=count)
+
     def step(self) -> None:
         now = self._stepped_at = self.clock()
+        self._take_hidden_errors()
         if self.collector.stuck():
             self.request_log("stuck", {"hosts": self.collector.stuck_hosts()})
         self.queue.append(self._with_context(self.collector.take()))
@@ -389,8 +402,11 @@ def submit_feature(area: str, name: str, result: str = "", *, ms: float = 0.0, *
     80 знаков, числа в причинах лучше заменять заранее, иначе одна причина разойдётся на много строк.
     """
     service = _service
-    if service is None:
-        return
+    if service is not None:
+        _add_feature(service, area, name, result, fields, ms=ms)
+
+
+def _add_feature(service, area: str, name: str, result: str, fields: dict, *, ms: float = 0.0, times: int = 1) -> None:
     from reports.sanitize import clean
 
     clean_fields = {}
@@ -398,7 +414,7 @@ def submit_feature(area: str, name: str, result: str = "", *, ms: float = 0.0, *
         if value is None or value == "":
             continue
         clean_fields[str(key)] = value if isinstance(value, (bool, int, float)) else clean(str(value))[:_FEATURE_VALUE]
-    service.collector.add_feature(str(area), str(name), str(result or ""), clean_fields, float(ms or 0))
+    service.collector.add_feature(str(area), str(name), str(result or ""), clean_fields, float(ms or 0), times=times)
 
 
 def submit_scan(target: str, proto: str, outcome: str, strategy: str = "", tries: int = 0, seconds: float = 0.0) -> None:

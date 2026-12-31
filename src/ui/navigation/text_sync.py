@@ -9,6 +9,7 @@ from app.ui_texts import (
     tr as tr_catalog,
 )
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 def resolve_ui_language(window) -> str:
@@ -18,6 +19,7 @@ def resolve_ui_language(window) -> str:
 
         return normalize_language(peek_warmed_ui_language())
     except Exception:
+        hidden_error()
         return normalize_language(None)
 
 
@@ -45,7 +47,7 @@ def refresh_navigation_texts(window) -> None:
         try:
             item.setText(get_nav_label(window, page_name))
         except Exception:
-            pass
+            hidden_error()
 
     for header, _grouped_pages, header_key in session.nav_headers:
         if header is None:
@@ -53,7 +55,7 @@ def refresh_navigation_texts(window) -> None:
         try:
             header.setText(tr_catalog(header_key, language=session.ui_language))
         except Exception:
-            pass
+            hidden_error()
 
     apply_nav_visibility_filter(window)
     update_sidebar_search_suggestions(window)
@@ -71,7 +73,7 @@ def on_ui_language_changed(window, language: str) -> None:
 
         install_fluent_translator(language=session.ui_language)
     except Exception:
-        pass
+        hidden_error()
     refresh_navigation_texts(window)
     refresh_pages_language(window)
 
@@ -110,9 +112,9 @@ def apply_ui_language_to_page(window, page: QWidget | None) -> None:
                     method()
                     setattr(page, "_last_applied_ui_language", language)
                 except Exception:
-                    pass
+                    hidden_error()
             except Exception:
-                pass
+                hidden_error()
             return
 
 

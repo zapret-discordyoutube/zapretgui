@@ -7,6 +7,7 @@ from typing import Any
 from settings.mode import normalize_launch_method
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from utils.hidden_errors import hidden_error
 
 
 class RuntimeEventDispatcher(QObject):
@@ -100,6 +101,7 @@ class RuntimeObjects:
                 getattr(snapshot, "phase", "") or ""
             ).strip().lower() == "running"
         except Exception:
+            hidden_error()
             return False
 
     def is_any_running(self, *, silent: bool = True) -> bool:
@@ -108,6 +110,7 @@ class RuntimeObjects:
         try:
             return bool(self.launch_runtime_api.is_any_running(silent=silent))
         except Exception:
+            hidden_error()
             return False
 
     def transition_pipeline_in_progress(self, launch_method: str | None = None) -> bool:
@@ -119,13 +122,14 @@ class RuntimeObjects:
         try:
             self.runtime_service.observe_process_details(dict(details or {}))
         except Exception:
-            pass
+            hidden_error()
 
     def current_process_pid(self, launch_method: str) -> int | None:
         """Возвращает PID только из опубликованного monitor snapshot."""
         try:
             snapshot = self.runtime_service.snapshot()
         except Exception:
+            hidden_error()
             snapshot = None
         snapshot_pid = getattr(snapshot, "pid", None)
         snapshot_running = bool(getattr(snapshot, "running", False))
@@ -153,13 +157,14 @@ class RuntimeObjects:
                 try:
                     self.notify(dismissal())
                 except Exception:
-                    pass
+                    hidden_error()
             self.warned_foreign_pid_set = frozenset()
             if self.start_when_alone:
                 self.start_when_alone = False
                 try:
                     failed = str(getattr(self.runtime_service.snapshot(), "phase", "") or "") == "failed"
                 except Exception:
+                    hidden_error()
                     failed = False
                 if failed and self.start_again is not None:
                     self.start_again()
@@ -168,6 +173,7 @@ class RuntimeObjects:
         try:
             snapshot = self.runtime_service.snapshot()
         except Exception:
+            hidden_error()
             return
         running = bool(getattr(snapshot, "running", False))
         # наш запуск не удался, а рядом чужой winws: скорее всего он и держит драйвер WinDivert (автоотчёты
@@ -185,7 +191,7 @@ class RuntimeObjects:
             if is_external_winws_scan_active():
                 return
         except Exception:
-            pass
+            hidden_error()
 
         self.warned_foreign_pid_set = pid_set
         self.warned_foreign_blocked = blocked
@@ -236,6 +242,7 @@ class RuntimeObjects:
         try:
             living = set(alive(set(known)))
         except Exception:
+            hidden_error()
             living = set(known)
         self.observe_foreign_processes({pid: path for pid, path in known.items() if pid in living})
 
@@ -363,6 +370,7 @@ class RuntimeEvents:
         try:
             port.request_repair(report)
         except Exception:
+            hidden_error()
             return
 
     def post_runtime_state_sync_after_shutdown(
@@ -407,6 +415,7 @@ class RuntimeEvents:
             if not is_preset_launch_method(launch_method):
                 return
         except Exception:
+            hidden_error()
             return
 
         error_text = str(payload.get("error") or "").strip()
@@ -418,7 +427,7 @@ class RuntimeEvents:
             try:
                 self.ui_port.show_launch_error(error_text)
             except Exception:
-                pass
+                hidden_error()
 
     def handle_launch_error(self, error: str) -> None:
         if self.ui_port is None:
@@ -426,7 +435,7 @@ class RuntimeEvents:
         try:
             self.ui_port.show_launch_error(str(error or ""))
         except Exception:
-            pass
+            hidden_error()
 
     def handle_unexpected_process_exit(self, resolution) -> None:
         """Main-thread reaction uses only the prepared immutable result."""
@@ -530,6 +539,7 @@ class RuntimeEvents:
         try:
             return bool(command_port.start())
         except Exception:
+            hidden_error()
             return False
 
     def mark_start_failed_if_current(
@@ -554,7 +564,7 @@ class RuntimeEvents:
         try:
             self.ui_port.handle_runtime_content_changed(path)
         except Exception:
-            pass
+            hidden_error()
 
 
 @dataclass(slots=True)
@@ -572,11 +582,11 @@ class RuntimeCommandPort:
         try:
             runtime_service.set_busy(False)
         except Exception:
-            pass
+            hidden_error()
         try:
             runtime_service.mark_start_failed(str(exc or "").strip() or "Ошибка подготовки запуска")
         except Exception:
-            pass
+            hidden_error()
 
     def init_launch_runtime_api(self) -> None:
         runtime_commands = self._runtime_commands()

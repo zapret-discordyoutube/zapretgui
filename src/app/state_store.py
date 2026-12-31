@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from threading import RLock
 from typing import Callable, Iterable
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +156,7 @@ class MainWindowStateStore:
         try:
             return bool(checker())
         except Exception:
+            hidden_error()
             return True
 
     @staticmethod
@@ -172,7 +174,7 @@ class MainWindowStateStore:
                 "INFO",
             )
         except Exception:
-            pass
+            hidden_error()
 
     def set_launch_busy(self, busy: bool, text: str = "") -> bool:
         if not busy:

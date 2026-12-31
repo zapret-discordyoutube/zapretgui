@@ -29,6 +29,7 @@ from ui.navigation.sidebar_intent import (
 from core.background.latest_value_worker_state import LatestValueWorkerState
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.accessibility import set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 SIDEBAR_EXPANDED_UI_STATE_KEY = "sidebar_expanded"
@@ -92,12 +93,13 @@ def _set_visible_if_changed(widget, visible: bool) -> bool:
         if callable(is_visible) and bool(is_visible()) == target:
             return False
     except Exception:
-        pass
+        hidden_error()
 
     try:
         widget.setVisible(target)
         return True
     except Exception:
+        hidden_error()
         return False
 
 
@@ -232,6 +234,7 @@ def _window_width(window) -> int:
     try:
         return int(width()) if callable(width) else 0
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -359,6 +362,7 @@ def reapply_sidebar_intent_on_resize(window) -> bool:
     try:
         collapsed = bool(is_collapsed()) if callable(is_collapsed) else False
     except Exception:
+        hidden_error()
         return False
 
     controller = _ensure_sidebar_intent_controller(session)
@@ -411,6 +415,7 @@ def _scroll_layout_index(window, widget) -> int:
     try:
         return int(scroll_layout.indexOf(widget))
     except Exception:
+        hidden_error()
         return -1
 
 
@@ -450,6 +455,7 @@ def _reorder_sidebar_scroll_layout_for_method(window, method: str | None) -> Non
         try:
             scroll_layout.insertWidget(insert_index, widget)
         except Exception:
+            hidden_error()
             continue
         insert_index += 1
 
@@ -633,6 +639,7 @@ def _resolve_nav_visibility_method(window, method: str | None) -> str:
         try:
             resolved = str(window.get_launch_method() or "").strip()
         except Exception:
+            hidden_error()
             resolved = ""
         if not resolved:
             try:
@@ -640,6 +647,7 @@ def _resolve_nav_visibility_method(window, method: str | None) -> str:
 
                 resolved = get_current_launch_method(default="")
             except Exception:
+                hidden_error()
                 resolved = ""
 
     if resolved:
@@ -717,6 +725,7 @@ def _settle_sidebar_header_animations(session) -> None:
             if animation.state() == QAbstractAnimation.State.Running:
                 animation.setCurrentTime(animation.totalDuration())
         except Exception:
+            hidden_error()
             continue
 
 
@@ -790,6 +799,7 @@ def apply_nav_visibility_filter(window, method: str | None = None) -> None:
         try:
             current_method = window.get_launch_method()
         except Exception:
+            hidden_error()
             current_method = None
     fallback_mode_visibility = get_nav_visibility(current_method)
     visible_by_page: dict[PageName, bool] = {}

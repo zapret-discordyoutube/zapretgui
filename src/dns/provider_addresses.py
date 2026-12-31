@@ -36,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "ProviderChange",
@@ -239,6 +240,7 @@ def _answered(probe, *args) -> bool:
     try:
         return bool(probe(*args).answered)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -470,6 +472,7 @@ def learn_baseline(*, cancel=None, lookup=None) -> dict[str, list[str]]:
                 cancel=cancel,
             )
         except Exception:
+            hidden_error()
             return name, []
         return name, list(_global_ipv4(getattr(found, "ipv4", ()))[:MAX_ADDRESSES])
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.ui_texts import normalize_language, tr as tr_catalog
+from utils.hidden_errors import hidden_error
 
 
 def apply_appearance_language(
@@ -30,13 +31,13 @@ def apply_appearance_language(
         try:
             language_desc_label.setText(tr_catalog("appearance.language.desc", language=language))
         except Exception:
-            pass
+            hidden_error()
 
     if language_name_label is not None:
         try:
             language_name_label.setText(tr_catalog("appearance.language.label", language=language))
         except Exception:
-            pass
+            hidden_error()
 
     if language_combo is not None:
         try:
@@ -46,7 +47,7 @@ def apply_appearance_language(
                 begin_ui_sync()
                 set_current_index_silently(language_combo, idx)
         except Exception:
-            pass
+            hidden_error()
         finally:
             end_ui_sync()
 
@@ -57,7 +58,7 @@ def apply_appearance_language(
                 tr_catalog("page.appearance.section.accent", language=language, default="Акцентный цвет")
             )
     except Exception:
-        pass
+        hidden_error()
 
     try:
         title_label = getattr(getattr(performance_group, "titleLabel", None), "setText", None)
@@ -66,7 +67,7 @@ def apply_appearance_language(
                 tr_catalog("page.appearance.section.performance", language=language, default="Производительность")
             )
     except Exception:
-        pass
+        hidden_error()
 
     if accent_desc_label is not None:
         accent_desc_label.setText(

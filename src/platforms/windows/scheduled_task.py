@@ -25,6 +25,7 @@ from pathlib import Path
 
 from config.runtime_layout import RUNTIME_DIR_NAME, RUNTIME_EXE_NAME
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 AUTOSTART_TASK_NAME = "ZapretGUI Autostart"
@@ -50,7 +51,7 @@ def _current_user_id() -> str:
                 if value:
                     return value
     except Exception:
-        pass
+        hidden_error()
 
     # Безопасный запасной вариант для редких окружений, где Secur32 недоступен.
     user = os.environ.get("USERNAME", "").strip()
@@ -252,6 +253,7 @@ def get_autostart_task_action(
             return None
         return _first_task_action(_decode_process_output(result.stdout))
     except Exception:
+        hidden_error()
         return None
 
 

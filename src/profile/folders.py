@@ -9,6 +9,7 @@ from folders.store import FolderLibraryStore, normalize_folder_state
 from settings import store as settings_store
 
 from .identity import is_profile_uid
+from utils.hidden_errors import hidden_error
 
 # Сериализует read-modify-write состояния папок: воркеры перемещения и
 # folder-действия страницы работают из разных потоков.
@@ -26,6 +27,7 @@ def load_profile_folder_state() -> dict[str, Any]:
         folders = settings_store.get_folders_settings()
         raw_state = folders.get("profiles") if isinstance(folders, dict) else None
     except Exception:
+        hidden_error()
         raw_state = None
     return normalize_folder_state(raw_state, build_default_profile_folders())
 
@@ -246,7 +248,7 @@ def profile_classification_text(profile) -> str:
     try:
         parts.extend(str(line or "") for line in profile.match.all_lines())
     except Exception:
-        pass
+        hidden_error()
     return " ".join(part for part in parts if part)
 
 

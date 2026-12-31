@@ -24,6 +24,7 @@ from qfluentwidgets import BodyLabel
 from ui.accessibility import set_state_text
 from ui.animation_policy import are_live_animations_enabled
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 STEP_PENDING = "pending"
 STEP_RUNNING = "running"
@@ -104,7 +105,7 @@ class StepMark(QWidget):
                 "muted": to_qcolor(tokens.fg_faint, "#8a8a8a"),
             }
         except Exception:
-            pass
+            hidden_error()
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802

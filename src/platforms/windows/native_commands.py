@@ -4,6 +4,7 @@ import sys
 from ctypes import wintypes
 
 from main.window_native_commands import handle_minimize_request
+from utils.hidden_errors import hidden_error
 
 
 WM_SYSCOMMAND = 0x0112
@@ -60,6 +61,7 @@ def _read_msg(message):
     try:
         address = int(message)
     except Exception:
+        hidden_error()
         return None
     if address <= 0:
         return None
@@ -67,6 +69,7 @@ def _read_msg(message):
     try:
         return wintypes.MSG.from_address(address)
     except Exception:
+        hidden_error()
         return None
 
 

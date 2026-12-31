@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Mapping
+from utils.hidden_errors import hidden_error
 
 
 # Сервисы, которые узнают страну по адресу самого подключения. TikTok из России
@@ -250,6 +251,7 @@ def service_icon(service_name: str) -> tuple[str, str] | None:
     try:
         icon = (get_services_profile_index().get("icon_by_service") or {}).get(service_name)
     except Exception:
+        hidden_error()
         return None
     if not icon or not str(icon[0] or "").strip():
         return None

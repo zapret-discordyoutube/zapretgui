@@ -31,6 +31,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "BROWSER_FAILED",
@@ -213,6 +214,7 @@ def _kill_on_close_job(process: subprocess.Popen):
     except Exception:
         # Задание создалось, а браузер в него не сел (уже завершился):
         # его дескриптор закрываем, иначе он висит до выхода программы.
+        hidden_error()
         if job is not None:
             winapi.close_handle(job)
         return None
@@ -300,7 +302,7 @@ def open_in_browser(
             try:
                 winapi.close_handle(job)
             except Exception:
-                pass
+                hidden_error()
     try:
         if net_path and visit.state != BROWSER_MISSING:
             from blockcheck import browser_netlog

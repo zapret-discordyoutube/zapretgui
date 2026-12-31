@@ -24,6 +24,7 @@ from qfluentwidgets import (
     PushButton,
     StrongBodyLabel,
 )
+from utils.hidden_errors import hidden_error
 
 
 # Оборот стрелок на кнопке после завершения проверки.
@@ -246,7 +247,7 @@ class UpdateStatusCard(CardWidget):
                 get_cached_qta_pixmap('fa5s.exclamation-triangle', color=self._error_hex(), size=20)
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _error_hex(self) -> str:
         return "#dc2626" if self._tokens.is_light else "#f87171"
@@ -309,7 +310,7 @@ class UpdateStatusCard(CardWidget):
             try:
                 is_enabled = bool(self.check_btn.isEnabled())
             except Exception:
-                pass
+                hidden_error()
             button_state = base_state if is_enabled else f"{base_state}, недоступно"
             description = (
                 "Запускает проверку доступных обновлений."

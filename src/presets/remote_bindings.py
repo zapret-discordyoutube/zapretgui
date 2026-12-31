@@ -14,6 +14,7 @@ from typing import Any
 
 from settings import store as settings_store
 from settings.mode import ENGINE_WINWS1, ENGINE_WINWS2
+from utils.hidden_errors import hidden_error
 
 REMOTE_PRESET_SCOPES = (ENGINE_WINWS2, ENGINE_WINWS1)
 
@@ -34,6 +35,7 @@ def _migrate_legacy_section_once() -> None:
     try:
         section = settings_store.get_remote_presets_settings()
     except Exception:
+        hidden_error()
         return
     if not isinstance(section, dict):
         return
@@ -52,7 +54,7 @@ def _migrate_legacy_section_once() -> None:
         try:
             settings_store.set_remote_presets_settings({scope: {} for scope in REMOTE_PRESET_SCOPES})
         except Exception:
-            pass
+            hidden_error()
 
 
 def make_remote_preset_binding(url: str, *, synced_hash: str = "", now_iso: str = "") -> dict[str, Any]:

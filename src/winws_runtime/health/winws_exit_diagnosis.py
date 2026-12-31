@@ -47,6 +47,7 @@ from winws_runtime.health.windivert_diagnostics import (
     describe_windivert_conflict_hint,
     format_windows_error_code,
 )
+from utils.hidden_errors import hidden_error
 
 
 @dataclass
@@ -323,7 +324,7 @@ def _handle_access_denied(exit_code: int, stderr: str) -> WinDivertDiagnosis:
                 severity="critical",
             )
     except Exception:
-        pass
+        hidden_error()
     try:
         from winws_runtime.health.launch_conflicts import build_launch_conflict_advice
 
@@ -336,7 +337,7 @@ def _handle_access_denied(exit_code: int, stderr: str) -> WinDivertDiagnosis:
                 severity="critical",
             )
     except Exception:
-        pass
+        hidden_error()
     return _diagnosis_from_table(_ERROR_ACCESS_DENIED)
 
 
@@ -366,6 +367,7 @@ def _handle_driver_blocked(exit_code: int, stderr: str) -> WinDivertDiagnosis:
 
         foreign = foreign_own_driver_service()
     except Exception:
+        hidden_error()
         foreign = ""
     if foreign:
         diagnosis.cause = f"Служба драйвера осталась от другой копии программы и указывает на чужой файл: {foreign}"
@@ -393,6 +395,7 @@ def _handle_driver_file_not_found(exit_code: int, stderr: str) -> WinDivertDiagn
 
         foreign = foreign_own_driver_service()
     except Exception:
+        hidden_error()
         foreign = ""
     if foreign:
         return WinDivertDiagnosis(
@@ -661,7 +664,7 @@ def _probe_service_disabled_cause() -> Tuple[str, str, Optional[str]]:
             cause, solution = conflict_advice
             return cause, solution, None
     except Exception:
-        pass
+        hidden_error()
 
     # Check 5: Antivirus
     av = _detect_active_antivirus()
@@ -706,7 +709,7 @@ def _probe_service_disabled_cause() -> Tuple[str, str, Optional[str]]:
                 None,
             )
     except Exception:
-        pass
+        hidden_error()
 
     # Fallback: базовый текст 1058 из единой таблицы.
     record = WINDIVERT_ERROR_TABLE[_ERROR_SERVICE_DISABLED]
@@ -720,6 +723,7 @@ def _check_network_adapters() -> bool:
 
         return any(interface.connected for interface in list_interfaces())
     except Exception:
+        hidden_error()
         return True  # assume OK on failure
 
 
@@ -752,6 +756,7 @@ def _check_bfe_service() -> bool:
 
         return bool(current_platform().services.is_running("BFE"))
     except Exception:
+        hidden_error()
         return True  # assume OK
 
 
@@ -785,4 +790,5 @@ def _find_stuck_windivert_driver_service() -> Optional[str]:
                 return service_name
         return None
     except Exception:
+        hidden_error()
         return None

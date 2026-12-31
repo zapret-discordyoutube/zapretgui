@@ -7,6 +7,7 @@ from PyQt6.QtCore import QTimer
 
 from core.background.latest_value_worker_state import LatestValueWorkerState
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True, weakref_slot=True)  # QTimer.singleShot держит слабую ссылку на владельца метода
@@ -150,6 +151,7 @@ class TrayFeature:
             )
             return running, phase or ("running" if running else "stopped")
         except Exception:
+            hidden_error()
             return False, "stopped"
 
     # ---- пуск и остановка ---------------------------------------------
@@ -180,7 +182,7 @@ class TrayFeature:
             try:
                 return launch_phase_from_state(store.snapshot())
             except Exception:
-                pass
+                hidden_error()
         running, phase = self.launch_state()
         return normalize_launch_phase(phase, running)
 
@@ -191,6 +193,7 @@ class TrayFeature:
             try:
                 method = str(getattr(store.snapshot(), "launch_method", "") or "")
             except Exception:
+                hidden_error()
                 method = ""
         snapshot = self._preset_snapshot
         if not method and snapshot is not None:
@@ -222,7 +225,7 @@ class TrayFeature:
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
 
     def _on_ui_state_changed(self, _state, changed_fields: frozenset[str]) -> None:
         changed = set(changed_fields or ())
@@ -331,7 +334,7 @@ class TrayFeature:
         try:
             self._remember_telegram_proxy(bool(running))
         except Exception:
-            pass
+            hidden_error()
 
     def toggle_telegram_proxy(self) -> None:
         if self._toggle_telegram_proxy is not None:
@@ -347,6 +350,7 @@ class TrayFeature:
         try:
             current = bool(commands.get_discord_restart_enabled(default=True))
         except Exception:
+            hidden_error()
             current = True
         enabled = not current
 
@@ -355,6 +359,7 @@ class TrayFeature:
                 if not bool(confirm_disable()):
                     return False
             except Exception:
+                hidden_error()
                 return False
 
         self._discord_restart_toggle_runtime.start_qthread_worker(

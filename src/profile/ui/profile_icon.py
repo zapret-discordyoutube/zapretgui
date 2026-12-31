@@ -7,6 +7,7 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 
 from ui.theme import get_cached_qta_pixmap
+from utils.hidden_errors import hidden_error
 
 
 _INITIALS_PREFIX = "profile-initials:"
@@ -34,6 +35,7 @@ def _bundled_simple_icons() -> dict[str, tuple[str, str]]:
 
             bundle = dict(SIMPLE_ICON_SVGS)
         except Exception:
+            hidden_error()
             bundle = {}
         _simple_icons_bundle = bundle
     return bundle
@@ -45,6 +47,7 @@ def _own_icons() -> dict[str, tuple[str, str]]:
 
         return OWN_ICON_SVGS
     except Exception:
+        hidden_error()
         return {}
 
 

@@ -11,6 +11,7 @@ from main.runtime_state import (
     startup_elapsed_ms,
 )
 from ui.frame_clock import frame_clock
+from utils.hidden_errors import hidden_error
 
 
 def _is_system_show_event(event) -> bool:
@@ -22,6 +23,7 @@ def _is_system_show_event(event) -> bool:
     try:
         return bool(event.spontaneous())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -76,6 +78,7 @@ class WindowLifecycleMixin:
                 and bool(self.isActiveWindow())
             )
         except Exception:
+            hidden_error()
             return False
 
     def _sync_holiday_animation_activity(self, *, force_inactive: bool = False) -> None:
@@ -114,7 +117,7 @@ class WindowLifecycleMixin:
         try:
             self.unsetCursor()
         except Exception:
-            pass
+            hidden_error()
 
     def request_exit(self, stop_dpi: bool, farewell: bool = True) -> None:
         """Общий вход для tray и adapter-слоя.
@@ -203,20 +206,21 @@ class WindowLifecycleMixin:
         try:
             shown = bool(self.isVisible()) and not bool(self.isMinimized())
         except Exception:
+            hidden_error()
             return
         try:
             from core.runtime.presence import note_window_shown
 
             note_window_shown(shown)
         except Exception:
-            pass
+            hidden_error()
         try:
             # таймеры экрана и анимации идут по тому, что человек видит (ui.ui_activity)
             from ui.ui_activity import ui_activity
 
             ui_activity().note_window(shown)
         except Exception:
-            pass
+            hidden_error()
 
     def changeEvent(self, event):
         event_type = event.type()

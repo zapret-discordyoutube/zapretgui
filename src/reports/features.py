@@ -53,6 +53,19 @@ def garbage_slow(kind: str, ms: float) -> None:
     _submit("ui", "garbage", kind, ms=ms)
 
 
+SLOW_COMMAND_MS = 3000.0
+
+
+def command(name: str, *, failed: bool, error: str = "", ms: float = 0.0, long: bool = False, broken: bool = False) -> None:
+    """Команда — это и есть кнопка окна (cli.dispatcher): что не вышло (fail), на чём упала программа (broken) и что думало
+    дольше трёх секунд (slow; долгие проверки не в счёт). Удачные не уходят: их тысячи, а людей с этой версией база знает."""
+    name = name.replace(" ", ".")  # имён с пробелами сервер не берёт
+    if failed:
+        _submit("command", name, "broken" if broken else "fail", ms=ms, reason=reason_of(error) or "unknown")
+    elif not long and ms >= SLOW_COMMAND_MS:
+        _submit("command", name, "slow", ms=ms)
+
+
 def _after_bucket(seconds: float) -> str:
     for limit, label in ((60, "<1m"), (300, "<5m"), (1800, "<30m"), (7200, "<2h")):
         if seconds < limit:
@@ -115,6 +128,11 @@ def dns_spare(result: str, server: str, *, seconds: float = 0.0) -> None:
     «not_needed» — сервер молчит, а Windows имена разбирает сама (второй DNS: роутер по IPv6, другой адаптер), «forgotten» —
     на адаптере уже другой сервер, возвращать нечего."""
     _submit("dns", "spare", result, ms=max(0.0, seconds) * 1000, server=str(server)[:40])
+
+
+def dns_engine_lost(why: str, *, reset: bool) -> None:
+    """Встроенный шифрованный DNS не работает (stopped) или молчит (silent), адаптеры вернулись к автоматическому DNS (dns.engine_watch)."""
+    _submit("dns", "engine_lost", why, reset=bool(reset))
 
 
 def dns_in_use(servers) -> None:
@@ -196,4 +214,4 @@ def dead_hosts_address(names, ip: str) -> None:
     _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
 
 
-__all__ = ["dead_hosts_address", "dns_in_use", "dns_stub", "dns_spare", "foreign_winws", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "refused_certificate", "zapret_dns"]
+__all__ = ["command", "dead_hosts_address", "dns_engine_lost", "dns_in_use", "dns_stub", "dns_spare", "foreign_winws", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "refused_certificate", "zapret_dns"]

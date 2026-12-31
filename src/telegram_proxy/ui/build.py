@@ -15,6 +15,7 @@ from log.log_limits import (
     TELEGRAM_PROXY_LOG_VIEW_MAX_LINES,
     apply_text_line_limit,
 )
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -58,6 +59,7 @@ def update_telegram_proxy_pivot_accessibility(pivot, *, current: object | None =
         try:
             key = str(pivot.currentItem() or "").strip()
         except Exception:
+            hidden_error()
             key = ""
     selected = labels.get(key, key or "Настройки")
     state = f"Раздел Telegram Proxy, выбрано: {selected}"

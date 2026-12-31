@@ -23,6 +23,7 @@ from ui.accessibility import set_control_accessibility, set_state_text
 from ui.fluent_widgets import SettingsCard, set_tooltip
 from ui.widgets.fun import FunTicker
 from ui.widgets.title_help_link import add_title_help_link
+from utils.hidden_errors import hidden_error
 
 CONNECTION_COLUMNS = [
     "Хост",
@@ -70,7 +71,7 @@ def _configure_table(table: TableWidget, columns: list[str], *, min_height: int)
         table.setBorderVisible(True)
         table.setBorderRadius(8)
     except Exception:
-        pass
+        hidden_error()
     table.verticalHeader().setVisible(False)
     table.verticalHeader().setDefaultSectionSize(34)
     table.setEditTriggers(TableWidget.EditTrigger.NoEditTriggers)

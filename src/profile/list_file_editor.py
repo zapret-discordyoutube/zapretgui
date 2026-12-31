@@ -15,6 +15,7 @@ from lists.core.files import read_text_file_safe
 from lists.core.hostlist_syntax import hostlist_line_problem
 
 from .models import Profile
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -169,6 +170,7 @@ def _valid_ipset_line(line: str) -> bool:
             ipaddress.ip_address(line)
         return True
     except Exception:
+        hidden_error()
         return False
 
 

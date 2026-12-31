@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from platforms.base import SystemSupport
 from platforms.windows.system_support import WINDOWS_VERSION_ERROR_TITLE, current_windows_support
+from utils.hidden_errors import hidden_error
 
 # Seconds between the FILETIME epoch (1601-01-01) and the Unix epoch (1970-01-01).
 _FILETIME_EPOCH_OFFSET_SECONDS = 11_644_473_600
@@ -51,6 +52,7 @@ class WindowsLaunch:
             ticks = (creation.dwHighDateTime << 32) | creation.dwLowDateTime
             return filetime_to_unix_seconds(ticks)
         except Exception:
+            hidden_error()
             return None
 
     def system_support(self) -> SystemSupport:

@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidg
 from qfluentwidgets import CaptionLabel, StrongBodyLabel
 
 from ui.theme_refresh import ThemeRefreshBinding
+from utils.hidden_errors import hidden_error
 
 # Функция цвета получает токены темы (или None) и возвращает цвет строкой.
 ColorFor = Callable[[object], str]
@@ -199,6 +200,7 @@ class ToneGroup(QWidget):
             tokens = tokens or get_theme_tokens()
             self._surface = to_qcolor(tokens.surface_bg, "#0affffff")
         except Exception:
+            hidden_error()
             self._surface = QColor(255, 255, 255, 10)
         self.update()
 

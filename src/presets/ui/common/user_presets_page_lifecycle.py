@@ -9,6 +9,7 @@ from qfluentwidgets import FluentIcon
 from presets.ui.common.user_presets_accessibility import apply_user_presets_accessibility
 from ui.fluent_widgets import set_tooltip
 from app.performance_metrics import log_ui_timing
+from utils.hidden_errors import hidden_error
 
 
 def set_widget_text_if_changed(widget, text: str) -> bool:
@@ -17,7 +18,7 @@ def set_widget_text_if_changed(widget, text: str) -> bool:
         if str(widget.text()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setText(value)
     return True
 
@@ -28,7 +29,7 @@ def set_placeholder_if_changed(widget, text: str) -> bool:
         if str(widget.placeholderText()) == value:
             return False
     except Exception:
-        pass
+        hidden_error()
     widget.setPlaceholderText(value)
     return True
 
@@ -61,7 +62,7 @@ def activate_user_presets_page(
     try:
         start_watching_presets_fn()
     except Exception:
-        pass
+        hidden_error()
     apply_mode_labels_fn()
     if runtime_service.is_ui_dirty():
         resync_layout_metrics_fn()
@@ -92,7 +93,7 @@ def after_user_presets_ui_built(
             on_content_changed=on_store_content_changed_fn,
         )
     except Exception:
-        pass
+        hidden_error()
     elapsed_ms = int((time.perf_counter() - started_at) * 1000)
     log_ui_timing("ui", log_prefix, "user_presets.lazy_ui_init", elapsed_ms)
 
@@ -113,7 +114,7 @@ def bind_user_presets_ui_state_store(
         try:
             current_unsubscribe()
         except Exception:
-            pass
+            hidden_error()
 
     set_store_fn(store)
     set_unsubscribe_fn(
@@ -185,7 +186,7 @@ def apply_user_presets_page_theme(
             try:
                 reset_all_btn.setIcon(FluentIcon.RETURN)
             except Exception:
-                pass
+                hidden_error()
 
         if presets_list is not None:
             presets_list.viewport().update()
@@ -219,20 +220,20 @@ def cleanup_user_presets_page(
         try:
             timer.stop()
         except Exception:
-            pass
+            hidden_error()
 
     if callable(current_unsubscribe):
         try:
             current_unsubscribe()
         except Exception:
-            pass
+            hidden_error()
     set_unsubscribe_fn(None)
     set_store_fn(None)
 
     try:
         stop_watching_presets_fn()
     except Exception:
-        pass
+        hidden_error()
 
 
 def apply_user_presets_language(

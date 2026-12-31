@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import threading
 
 from settings import schema
+from utils.hidden_errors import hidden_error
 
 
 def normalize_language(language: str | None) -> str:
@@ -201,6 +202,7 @@ def store_warmed_window_opacity(value: int | None) -> None:
     try:
         normalized = int(default if value is None else value)
     except Exception:
+        hidden_error()
         normalized = default
     normalized = max(0, min(100, normalized))
     with _warmed_window_opacity_lock:
@@ -246,6 +248,7 @@ def store_warmed_tinted_settings(
     try:
         intensity = int(defaults["tinted_background_intensity"] if tinted_intensity is None else tinted_intensity)
     except Exception:
+        hidden_error()
         intensity = int(defaults["tinted_background_intensity"])
     plan = AppearanceTintedSettingsPlan(
         follow_windows_accent=(
@@ -453,6 +456,7 @@ def _plan_int(values: dict, key: str, default: int) -> int:
     try:
         return int(values.get(key, default))
     except Exception:
+        hidden_error()
         return int(default)
 
 
@@ -474,6 +478,7 @@ def load_page_initial_state() -> AppearancePageInitialStatePlan:
         appearance = dict(data.get("appearance") or {})
         window = dict(data.get("window") or {})
     except Exception:
+        hidden_error()
         appearance = {}
         window = {}
 
@@ -511,6 +516,7 @@ def load_display_mode() -> str:
 
         return str(get_display_mode() or "dark")
     except Exception:
+        hidden_error()
         return "dark"
 
 def save_display_mode(mode: str) -> AppearanceDisplayModePlan:
@@ -530,6 +536,7 @@ def load_ui_language() -> AppearanceUiLanguagePlan:
 
         lang = normalize_language(get_ui_language())
     except Exception:
+        hidden_error()
         lang = "ru"
     return AppearanceUiLanguagePlan(language=lang)
 
@@ -547,6 +554,7 @@ def load_background_preset() -> AppearanceBackgroundPresetPlan:
 
         preset = str(get_background_preset() or "standard")
     except Exception:
+        hidden_error()
         preset = "standard"
     return AppearanceBackgroundPresetPlan(preset=preset)
 
@@ -564,6 +572,7 @@ def load_window_opacity() -> AppearanceOpacityPlan:
 
         value = int(get_window_opacity())
     except Exception:
+        hidden_error()
         value = 100
     return AppearanceOpacityPlan(value=value)
 
@@ -581,6 +590,7 @@ def load_animations_enabled() -> AppearanceTogglePlan:
 
         enabled = bool(get_animations_enabled())
     except Exception:
+        hidden_error()
         enabled = False
     return AppearanceTogglePlan(enabled=enabled)
 
@@ -597,6 +607,7 @@ def load_smooth_scroll_enabled() -> AppearanceTogglePlan:
 
         enabled = bool(get_smooth_scroll_enabled())
     except Exception:
+        hidden_error()
         enabled = False
     return AppearanceTogglePlan(enabled=enabled)
 
@@ -613,6 +624,7 @@ def load_editor_smooth_scroll_enabled() -> AppearanceTogglePlan:
 
         enabled = bool(get_editor_smooth_scroll_enabled())
     except Exception:
+        hidden_error()
         enabled = False
     return AppearanceTogglePlan(enabled=enabled)
 
@@ -637,6 +649,7 @@ def load_sidebar_icon_style() -> AppearanceSidebarIconStylePlan:
 
         style = normalize_sidebar_icon_style(get_sidebar_icon_style())
     except Exception:
+        hidden_error()
         style = normalize_sidebar_icon_style(None)
     return AppearanceSidebarIconStylePlan(style=style)
 
@@ -662,6 +675,7 @@ def load_accent_color() -> AppearanceAccentColorPlan:
 
         hex_color = get_accent_color()
     except Exception:
+        hidden_error()
         hex_color = None
     try:
         from settings.store import get_follow_windows_accent, get_windows_system_accent
@@ -669,7 +683,7 @@ def load_accent_color() -> AppearanceAccentColorPlan:
         if get_follow_windows_accent():
             hex_color = get_windows_system_accent() or hex_color
     except Exception:
-        pass
+        hidden_error()
     return AppearanceAccentColorPlan(hex_color=hex_color)
 
 def save_accent_color(hex_color: str) -> AppearanceAccentColorPlan:
@@ -693,6 +707,7 @@ def load_tinted_settings() -> AppearanceTintedSettingsPlan:
         tinted = bool(get_tinted_background())
         intensity = int(get_tinted_background_intensity())
     except Exception:
+        hidden_error()
         follow = False
         tinted = False
         intensity = 50
@@ -745,6 +760,7 @@ def load_windows_system_accent() -> AppearanceAccentColorPlan:
 
         hex_color = get_windows_system_accent()
     except Exception:
+        hidden_error()
         hex_color = None
     return AppearanceAccentColorPlan(hex_color=hex_color)
 
@@ -754,6 +770,7 @@ def load_rkn_background() -> AppearanceRknBackgroundPlan:
 
         value = get_rkn_background()
     except Exception:
+        hidden_error()
         value = None
     return AppearanceRknBackgroundPlan(value=value)
 
@@ -772,6 +789,7 @@ def load_premium_effects() -> AppearancePremiumEffectsPlan:
         garland = bool(get_garland_enabled())
         snowflakes = bool(get_snowflakes_enabled())
     except Exception:
+        hidden_error()
         garland = False
         snowflakes = False
     return AppearancePremiumEffectsPlan(

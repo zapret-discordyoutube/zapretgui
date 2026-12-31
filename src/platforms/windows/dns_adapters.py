@@ -36,6 +36,7 @@ from platforms.dns_types import (
     StaticDns,
     split_name_servers,
 )
+from utils.hidden_errors import hidden_error
 
 ERROR_SUCCESS = 0
 ERROR_FILE_NOT_FOUND = 2
@@ -222,6 +223,7 @@ def _error_text(api: str, code: int) -> str:
         try:
             detail = str(formatter(int(code)) or "").strip()
         except Exception:
+            hidden_error()
             detail = ""
     return f"{api}: ошибка Windows {code}" + (f" — {detail}" if detail else "")
 

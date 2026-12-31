@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QTableWidgetItem
 from updater.ui import plans
 from updater.ui.active_server_icon import ACTIVE_SERVER_ROLE, active_server_icon
 from ui.accessibility import set_item_accessible_text, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 _SERVER_TABLE_ACCESSIBILITY_INSTALLED = "updaterServerTableAccessibilityInstalled"
@@ -85,7 +86,7 @@ def ensure_server_table_current_row_accessibility(table) -> None:
         if bool(table.property(_SERVER_TABLE_ACCESSIBILITY_INSTALLED)):
             return
     except Exception:
-        pass
+        hidden_error()
     try:
         table.currentCellChanged.connect(
             lambda current_row, current_column, _previous_row, _previous_column, current_table=table: (
@@ -94,7 +95,7 @@ def ensure_server_table_current_row_accessibility(table) -> None:
         )
         table.setProperty(_SERVER_TABLE_ACCESSIBILITY_INSTALLED, True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _update_server_table_current_row_accessibility(table, row: int, column: int) -> None:
@@ -106,6 +107,7 @@ def _update_server_table_current_row_accessibility(table, row: int, column: int)
         if item is not None:
             row_text = str(item.data(Qt.ItemDataRole.AccessibleTextRole) or "").strip()
     except Exception:
+        hidden_error()
         row_text = ""
     if not row_text:
         try:
@@ -113,6 +115,7 @@ def _update_server_table_current_row_accessibility(table, row: int, column: int)
             if item is not None:
                 row_text = str(item.data(Qt.ItemDataRole.AccessibleTextRole) or "").strip()
         except Exception:
+            hidden_error()
             row_text = ""
     if row_text:
         set_state_text(table, row_text)

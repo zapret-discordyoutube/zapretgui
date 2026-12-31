@@ -15,6 +15,7 @@ from ui.window_bootstrap_runtime import (
 from ui.navigation.schema import get_eager_page_names_for_method
 from ui.window_state_binder import bind_window_ui_state
 from app.page_names import PageName
+from utils.hidden_errors import hidden_error
 
 
 class WindowUiRoot:
@@ -43,7 +44,7 @@ class WindowUiRoot:
             try:
                 self._window.log_startup_metric(marker, f"{(time.perf_counter() - started_at) * 1000:.0f}ms")
             except Exception:
-                pass
+                hidden_error()
 
         started_at = time.perf_counter()
         initialize_build_ui_state(
@@ -96,6 +97,7 @@ class WindowUiRoot:
             snapshot = self._runtime_bootstrap_deps.ui_state_store.snapshot()
             return str(getattr(snapshot, "launch_method", "") or "").strip().lower()
         except Exception:
+            hidden_error()
             return ""
 
     def get_loaded_page(self, page_name: PageName):

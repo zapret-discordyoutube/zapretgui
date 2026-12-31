@@ -1,4 +1,5 @@
 from settings.store import get_discord_restart_enabled, set_discord_restart_enabled
+from utils.hidden_errors import hidden_error
 
 # ----------------------------------------------------------------------
 # 1.  Чтение / запись настройки в реестре
@@ -11,6 +12,7 @@ def get_discord_restart_setting(default: bool = True) -> bool:
     try:
         return bool(get_discord_restart_enabled())
     except Exception:
+        hidden_error()
         return bool(default)
 
 

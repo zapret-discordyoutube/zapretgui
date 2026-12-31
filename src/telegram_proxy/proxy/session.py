@@ -64,6 +64,7 @@ from telegram_proxy.proxy.routes import (
     Route,
     build_plan,
 )
+from utils.hidden_errors import hidden_error
 
 if TYPE_CHECKING:
     from telegram_proxy.proxy.upstream_runtime import OpenedUpstream
@@ -184,7 +185,7 @@ class _ServerConn:
             self.writer.close()
             await asyncio.wait_for(self.writer.wait_closed(), timeout=1.0)
         except BaseException:
-            pass
+            hidden_error()
 
 
 @dataclass(slots=True)
@@ -371,7 +372,7 @@ class TelegramSession:
             try:
                 await pump
             except BaseException:
-                pass
+                hidden_error()
 
     async def _wait_first_packet(self) -> bool:
         deadline = time.monotonic() + FIRST_PACKET_TIMEOUT
@@ -662,7 +663,7 @@ class TelegramSession:
                     try:
                         await task
                     except BaseException:
-                        pass
+                        hidden_error()
 
     async def _await_answer(self, route: Route, conn: _ServerConn, started: float, probe: _Probe) -> _Committed:
         header, cipher = build_server_header(dc_field_value(route.dc_field, self._dc, self._is_media))
@@ -738,7 +739,7 @@ class TelegramSession:
                 try:
                     await recv_task
                 except BaseException:
-                    pass
+                    hidden_error()
             raise
         finally:
             self._packet_listeners.discard(wakeup)
@@ -944,7 +945,7 @@ class TelegramSession:
                 try:
                     await task
                 except BaseException:
-                    pass
+                    hidden_error()
             if conn.opened is not None:
                 self._host.upstream_release(conn.opened)
             await conn.close()

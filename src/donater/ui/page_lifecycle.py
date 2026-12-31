@@ -11,6 +11,7 @@ from donater.ui.build import premium_about_text, premium_instructions_text
 from donater.premium_display import premium_display_from_ui_state
 from ui.accessibility import set_state_text
 from ui.fluent_widgets import set_tooltip
+from utils.hidden_errors import hidden_error
 
 
 def apply_subscription_snapshot_ui(
@@ -73,7 +74,7 @@ def bind_premium_subscription_state_store(
         try:
             current_unsubscribe()
         except Exception:
-            pass
+            hidden_error()
 
     set_store_fn(store)
     set_unsubscribe_fn(
@@ -161,7 +162,7 @@ def cleanup_premium_page(
             try:
                 unsubscribe_fn()
             except Exception:
-                pass
+                hidden_error()
     premium_action_runtime.stop(
         blocking=False,
         wait_timeout_ms=1000,

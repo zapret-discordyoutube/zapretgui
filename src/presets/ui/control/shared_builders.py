@@ -18,6 +18,7 @@ from ui.pulsing_dot import PulsingDot
 from ui.accessibility import enable_keyboard_click, set_control_accessibility, set_state_text
 from ui.theme import get_themed_qta_icon
 from ui.widgets.bypass_scene import BypassScene
+from utils.hidden_errors import hidden_error
 
 
 ACTION_CARD_BUTTON_WIDTH = 156
@@ -244,11 +245,12 @@ def schedule_push_setting_card_icon(card, *, icon_name: str, icon_color: str | N
             if callable(set_icon):
                 set_icon(icon)
         except Exception:
-            pass
+            hidden_error()
 
     try:
         QTimer.singleShot(delay_ms, _apply_icon)
     except Exception:
+        hidden_error()
         _apply_icon()
 
 

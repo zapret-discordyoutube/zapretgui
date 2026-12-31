@@ -16,6 +16,7 @@ from __future__ import annotations
 from profile.strategy_state import ProfileStrategyState
 from profile.ui.compact_combo import _current_strategy_id
 from core.background.latest_value_worker_state import LatestValueWorkerState
+from utils.hidden_errors import hidden_error
 
 
 def _page_module():
@@ -424,6 +425,7 @@ class ProfileStrategyController:
             try:
                 _page_module().QTimer.singleShot(delay, callback)
             except Exception:
+                hidden_error()
                 callback()
 
         state.schedule_start(_single_shot, page._run_scheduled_strategy_feedback_save_worker_start)

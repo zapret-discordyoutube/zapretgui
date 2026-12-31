@@ -15,6 +15,7 @@ from typing import Callable
 from log.log import log
 
 from .release_contract import ReleaseArtifactMetadata, ReleaseMetadataError
+from utils.hidden_errors import hidden_error
 
 CHUNK = 1 << 16
 MAX_PACKAGE_BYTES = 1 << 30  # a package larger than 1 GiB is not ours
@@ -88,7 +89,7 @@ def download_package(
         try:
             session.close()
         except Exception:
-            pass
+            hidden_error()
     log(f"Пакет обновления {meta.file_name} скачан и проверен ({received} байт)", "🔁 UPDATE")
     return target
 

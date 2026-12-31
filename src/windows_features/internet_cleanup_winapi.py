@@ -20,6 +20,7 @@ import ctypes
 from ctypes import POINTER, Structure, Union, byref, c_int, c_ulong, c_ushort, c_void_p, c_wchar_p, sizeof
 from dataclasses import dataclass
 from functools import lru_cache
+from utils.hidden_errors import hidden_error
 
 AF_UNSPEC = 0
 ERROR_SUCCESS = 0
@@ -100,6 +101,7 @@ def _error_text(api: str, code: int) -> str:
         try:
             detail = str(formatter(int(code)) or "").strip()
         except Exception:
+            hidden_error()
             detail = ""
     return f"{api}: ошибка Windows {code}" + (f" — {detail}" if detail else "")
 

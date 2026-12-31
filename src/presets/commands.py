@@ -10,6 +10,7 @@ from presets.file_service import PresetFileService
 from presets.state import PresetSelectionState
 from settings.mode import engine_for_launch_method, normalize_launch_method
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 
 def _create_preset_file_service(launch_method: str, *, preset_services) -> PresetFileService:
@@ -362,4 +363,5 @@ def _profile_selection_details(
             active_strategy_count=int(details.get("active_strategy_count") or 0),
         )
     except Exception:
+        hidden_error()
         return _ProfileSelectionDetails()

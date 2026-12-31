@@ -66,6 +66,7 @@ from qfluentwidgets import (
 from ui.fluent_widgets import (
     InfoBarHelper, set_tooltip,
 )
+from utils.hidden_errors import hidden_error
 
 logger = logging.getLogger(__name__)
 
@@ -628,7 +629,7 @@ class StrategyScanPage(BasePage):
         try:
             self._start_btn.setFocus()
         except Exception:
-            pass
+            hidden_error()
 
     def _on_pick_quick_domain(self, domain: str) -> None:
         """Fill the domain field from quick picker."""
@@ -639,7 +640,7 @@ class StrategyScanPage(BasePage):
             self._target_input.setFocus(Qt.FocusReason.OtherFocusReason)
             self._target_input.selectAll()
         except Exception:
-            pass
+            hidden_error()
 
     # ------------------------------------------------------------------
     # Theme
@@ -1461,7 +1462,7 @@ class StrategyScanPage(BasePage):
                 message_plan.body_text,
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _on_strategy_apply_runtime_finished(self, _worker) -> None:
         self._strategy_apply_state_obj().schedule_pending_after_finish(
@@ -1655,7 +1656,7 @@ class StrategyScanPage(BasePage):
                 message_plan.body_text,
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _on_support_prepare_failed(self, request_id: int, error: str) -> None:
         if not self._support_prepare_runtime.is_current(
@@ -1675,7 +1676,7 @@ class StrategyScanPage(BasePage):
                 message_plan.body_text,
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _on_support_prepare_runtime_finished(self, _worker) -> None:
         if not self._is_current_worker_finish(self.__dict__.get("_support_prepare_runtime"), _worker):
@@ -1731,7 +1732,7 @@ class StrategyScanPage(BasePage):
             self._refresh_mode_hint()
             self._set_status_text(self._status_label.text())
         except Exception:
-            pass
+            hidden_error()
 
     def cleanup(self) -> None:
         self._cleanup_in_progress = True

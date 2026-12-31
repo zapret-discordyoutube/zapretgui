@@ -23,6 +23,7 @@ from ui.widgets.fun.mascot import MOOD_ALARM, MOOD_BUSY, MOOD_HAPPY, MOOD_IDLE
 from ui.widgets.stagger_float_in import float_in
 
 from dns.dns_check_plans import UNVERIFIED_TITLE, summarize_dns_results
+from utils.hidden_errors import hidden_error
 
 # Состояния домена из diagnostics.verdict.DnsState.
 _STATE_VIEW = {
@@ -173,7 +174,7 @@ class DnsSummaryPanel(_HeightKeeper, SimpleCardWidget):
         try:
             self._icon.setPixmap(get_cached_qta_pixmap(icon_name, color=color, size=24, muted_fallback=color is None))
         except Exception:
-            pass
+            hidden_error()
 
 
 class _DomainRow(QWidget):
@@ -223,7 +224,7 @@ class _DomainRow(QWidget):
 
                 self.verdict_label.setTextColor(QColor(color), QColor(color))
         except Exception:
-            pass
+            hidden_error()
 
 
 class DnsDomainsView(QWidget):

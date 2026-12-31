@@ -27,6 +27,7 @@ from utils.dns_wire import TYPE_A, DnsQueryResult, query_doh
 from platforms import current as current_platform
 from platforms.netprobe_types import HOP_SILENT, HOP_UNSUPPORTED, DnsAnswer
 from utils.hosts_lookup import hosts_file_ipv4
+from utils.hidden_errors import hidden_error
 
 def query_ipv4(name: str, *, timeout: float, cancelled=None) -> DnsAnswer:
     """A-записи у DNS-серверов системы, минуя кэш и hosts: измерение делает платформа."""
@@ -79,6 +80,7 @@ def doh_lookup(run: Run, host: str, record_type: int = TYPE_A) -> tuple[bool, tu
         try:
             result = None if future.cancelled() else future.result()
         except Exception:
+            hidden_error()
             result = None
         with lock:
             if result is not None:

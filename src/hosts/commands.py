@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 
 from hosts.state import HostsApplyResult, HostsCommandResult, HostsFileText
+from utils.hidden_errors import hidden_error
 
 
 def read_hosts_file():
@@ -104,6 +105,7 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused,
         if isinstance(name, str) and isinstance(profile, str) and profile.strip().lower() not in _OFF_PROFILES
     }
     already_silent = {str(address).strip().lower() for address in silent}
+    complained = {str(address).strip().strip("[]").lower() for address in accused}
 
     def _probe(address: str, host: str, front: str):
         if address in already_silent:
@@ -112,7 +114,8 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused,
         # переключение любого тумблера перепроверяло бы все включённые сервисы.
         key = (address, host, front)
         cached = _PROBE_CACHE.get(key)
-        if cached is not None and time.monotonic() - cached[0] < _ALIVE_CACHE_S:
+        # на адрес только что пожаловался браузер: прошлый удачный ответ этого не опровергает
+        if cached is not None and address.lower() not in complained and time.monotonic() - cached[0] < _ALIVE_CACHE_S:
             return cached[1]
         result = check_address(address, host, front=front)
         if result.verdict == ALIVE:
@@ -508,6 +511,7 @@ def load_user_selection() -> dict[str, str]:
     try:
         return dict(load_user_hosts_selection() or {})
     except Exception:
+        hidden_error()
         return {}
 
 
@@ -517,6 +521,7 @@ def save_user_selection(selection: dict[str, str]) -> bool:
     try:
         return bool(save_user_hosts_selection(dict(selection)))
     except Exception:
+        hidden_error()
         return False
 
 
@@ -532,6 +537,7 @@ def get_hosts_path_str() -> str:
                 return os.path.join(sys_root, "System32", "drivers", "etc", "hosts")
         return os.path.join(get_system32_path(), "drivers", "etc", "hosts")
     except Exception:
+        hidden_error()
         return os.path.join(get_system32_path(), "drivers", "etc", "hosts")
 
 

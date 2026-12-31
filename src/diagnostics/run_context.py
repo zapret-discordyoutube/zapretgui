@@ -29,6 +29,7 @@ from utils.dns_reference import REFERENCE_RESOLVERS, ReferenceResolver
 from utils.dns_wire import FAILURE_CANCELLED, DnsQueryResult, failure_text
 from utils.socket_cancel import SocketCancel
 from platforms.netprobe_types import DnsAnswer
+from utils.hidden_errors import hidden_error
 
 ShouldStop = Callable[[], bool]
 
@@ -220,7 +221,7 @@ class Steps:
         try:
             self._progress(name, done, total)
         except Exception:
-            pass
+            hidden_error()
 
     def seconds(self) -> dict[str, float]:
         with self._lock:
@@ -261,7 +262,7 @@ class Live:
             try:
                 self._publish(snapshot)
             except Exception:
-                pass
+                hidden_error()
         return self.data
 
 
@@ -417,6 +418,7 @@ class Run:
                 self._user_stopped = True
                 self._cancel_all()
         except Exception:
+            hidden_error()
             return False
         return self._user_stopped
 

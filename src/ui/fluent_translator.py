@@ -12,6 +12,7 @@ from PyQt6.QtCore import QLocale
 from PyQt6.QtWidgets import QApplication
 
 from app.ui_texts import normalize_language
+from utils.hidden_errors import hidden_error
 
 _LOCALES = {
     "ru": QLocale.Language.Russian,
@@ -36,12 +37,13 @@ def resolve_ui_language() -> str:
         if warmed:
             return normalize_language(warmed)
     except Exception:
-        pass
+        hidden_error()
     try:
         from settings.appearance import load_ui_language
 
         return normalize_language(load_ui_language().language)
     except Exception:
+        hidden_error()
         return normalize_language(None)
 
 
@@ -58,6 +60,7 @@ def install_fluent_translator(app=None, language: str | None = None) -> bool:
     try:
         from qfluentwidgets import FluentTranslator
     except Exception:
+        hidden_error()
         return False
 
     previous = _state.get("translator")
@@ -65,7 +68,7 @@ def install_fluent_translator(app=None, language: str | None = None) -> bool:
         try:
             application.removeTranslator(previous)
         except Exception:
-            pass
+            hidden_error()
         _state["translator"] = None
         _state["language"] = ""
 
@@ -73,6 +76,7 @@ def install_fluent_translator(app=None, language: str | None = None) -> bool:
         translator = FluentTranslator(QLocale(_LOCALES.get(target, QLocale.Language.Russian)))
         application.installTranslator(translator)
     except Exception:
+        hidden_error()
         return False
 
     _state["translator"] = translator

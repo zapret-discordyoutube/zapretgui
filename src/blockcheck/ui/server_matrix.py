@@ -24,6 +24,7 @@ from blockcheck.ui.brand_icons import named_brand, readable_color
 from ui.accessibility import set_state_text
 from ui.theme_refresh import ThemeRefreshBinding
 from ui.widgets.hover_hint import HoverHint
+from utils.hidden_errors import hidden_error
 
 _FIRST, _SECOND = "Сервер", "Адрес"
 OK, WARN, FAIL, NONE = "ok", "warn", "fail", "none"
@@ -274,7 +275,7 @@ class ServerMatrix(QWidget):
                     icon = profile_icon_pixmap(brand.icon, color=readable_color(brand.color, light_theme=light), size=14)
                     painter.drawPixmap(6, int(top + (self.ROW - 14) / 2), 14, 14, icon)
                 except Exception:
-                    pass
+                    hidden_error()
             painter.setFont(font)
             painter.setPen(text)
             painter.drawText(
@@ -311,6 +312,7 @@ def _is_light() -> bool:
 
         return bool(get_theme_tokens().is_light)
     except Exception:
+        hidden_error()
         return False
 
 

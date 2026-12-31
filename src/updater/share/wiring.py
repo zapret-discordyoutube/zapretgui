@@ -13,6 +13,7 @@ import threading
 from pathlib import Path
 
 from zapret_update import share_internet, share_peers, share_service
+from utils.hidden_errors import hidden_error
 
 _default: share_service.SharingService | None = None
 _default_lock = threading.Lock()
@@ -102,6 +103,7 @@ def release_from_peers(channel: str):
         if not get_share_updates_internet():
             return None
     except Exception:  # noqa: BLE001
+        hidden_error()
         return None
     from config.build_info import APP_VERSION
     from zapret_update import share_manifest
@@ -143,6 +145,7 @@ def internet_finder(version: str):
         if not get_share_updates_internet():
             return None
     except Exception:  # noqa: BLE001 — не прочиталось: считаем, что не включено
+        hidden_error()
         return None
     from ..release.signed import PRODUCT
 

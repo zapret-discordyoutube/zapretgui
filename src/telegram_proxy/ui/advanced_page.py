@@ -21,6 +21,7 @@ from ui.fluent_widgets import enable_setting_card_group_auto_height
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 from utils.qt_signal_links import disconnect_link
+from utils.hidden_errors import hidden_error
 
 
 _BREADCRUMB_ROOT = "Telegram Proxy"
@@ -641,7 +642,7 @@ class TelegramProxyAdvancedPage(BasePage):
                 position=InfoBarPosition.TOP,
             )
         except Exception:
-            pass
+            hidden_error()
 
     def set_ui_language(self, language: str) -> None:
         super().set_ui_language(language)

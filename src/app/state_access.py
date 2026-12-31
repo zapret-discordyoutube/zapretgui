@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from utils.hidden_errors import hidden_error
 
 if TYPE_CHECKING:
     from app.state_store import AppRuntimeState
@@ -47,7 +48,7 @@ def _report_missing_marshaller(exc: Exception) -> None:
 
         log(f"Не удалось создать маршалер потока окна: {exc}. Подписчики состояния останутся без защиты", "❌ ERROR")
     except Exception:
-        pass
+        hidden_error()
 
 
 def build_app_state_access(initial_ui_state: "AppUiState | None" = None) -> AppStateAccess:

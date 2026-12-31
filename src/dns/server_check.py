@@ -75,6 +75,7 @@ from utils.dns_wire import (
 )
 from utils.ip_owner import IpOwner, lookup_ip_owner
 from utils.socket_cancel import SocketCancel
+from utils.hidden_errors import hidden_error
 
 TRANSPORT_ICMP = "icmp"
 # Порядок столбцов таблицы.
@@ -960,6 +961,7 @@ def run_server_check(
         try:
             return bool(should_stop is not None and should_stop())
         except Exception:
+            hidden_error()
             return False
 
     def halted() -> bool:
@@ -1003,6 +1005,7 @@ def run_server_check(
                 try:
                     result = future.result()
                 except Exception:
+                    hidden_error()
                     continue
                 if key == "canary":
                     # Снятый запрос ничего не значит: «не ответил» было бы неправдой.

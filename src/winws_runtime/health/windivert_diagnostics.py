@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Optional
+from utils.hidden_errors import hidden_error
 
 
 
@@ -288,7 +289,7 @@ def driver_facts_line() -> str:
 
         facts.append(f"антивирус: {_detect_active_antivirus() or 'не найден'}")
     except Exception:
-        pass
+        hidden_error()
     # «на объект ссылаются другие объекты» (0x8032000A) не проходит само: видно, чьи фильтры остались в Windows
     # и работает ли рядом защита игры
     from winws_runtime.health.game_protection import running_game_protection
@@ -325,6 +326,7 @@ def describe_windivert_conflict_hint() -> str:
 
         return str(build_windivert_conflict_hint() or "")
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -350,12 +352,13 @@ def ensure_windivert_ready_before_spawn(
 
         ensure_tcp_timestamps_runtime()  # стратегии с tcp_ts без меток времени ломают соединения
     except Exception:
-        pass
+        hidden_error()
     try:
         from winws_runtime.runtime.system_ops import ensure_windivert_driver_startable_runtime
 
         preflight = ensure_windivert_driver_startable_runtime(wait_seconds=max_wait_seconds)
     except Exception:
+        hidden_error()
         return WinDivertReadinessResult(ready=True)
 
     if preflight.ok:

@@ -61,6 +61,7 @@ from main import startup_audit
 from main.computer_pressure import ComputerPressure
 from main.post_startup_threading import gui_build_turn, is_local_lane_busy
 from ui.user_idle import user_idle_ms
+from utils.hidden_errors import hidden_error
 
 
 # Сколько пользователь должен ничего не делать, чтобы задача началась.
@@ -292,6 +293,7 @@ class IdleUiTaskQueue(QObject):
         try:
             return fn()
         except Exception:
+            hidden_error()
             return default
 
 

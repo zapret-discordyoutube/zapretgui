@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 from functools import lru_cache
+from utils.hidden_errors import hidden_error
 
 
 @lru_cache(maxsize=1)
@@ -38,6 +39,7 @@ class WindowsDesktop:
             # so a wrap does not give a negative pause.
             return int((int(get_tick_count()) - int(info.dwTime)) & 0xFFFFFFFF)
         except Exception:
+            hidden_error()
             return None
 
     def uses_qt_file_drop(self) -> bool:
@@ -80,7 +82,7 @@ class WindowsDesktop:
         try:
             ctypes.windll.user32.SetForegroundWindow(int(window.winId()))
         except Exception:
-            pass  # the menu works without it, it only does not close by a click past it
+            hidden_error()  # the menu works without it, it only does not close by a click past it
 
     def remove_window_border(self, window) -> None:
         import ctypes
@@ -91,7 +93,7 @@ class WindowsDesktop:
                 color = ctypes.c_uint(0xFFFFFFFE)  # DWMWA_COLOR_NONE for DWMWA_BORDER_COLOR
                 ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), ctypes.c_uint(34), ctypes.byref(color), ctypes.sizeof(color))
         except Exception:
-            pass  # Windows before 11 does not know this attribute
+            hidden_error()  # Windows before 11 does not know this attribute
 
     def apply_window_accent(self, effect, window) -> None:
         from ctypes import pointer
@@ -104,7 +106,7 @@ class WindowsDesktop:
         try:
             (ctypes.windll.winmm.timeBeginPeriod if enabled else ctypes.windll.winmm.timeEndPeriod)(1)
         except Exception:
-            pass  # the waits only get longer
+            hidden_error()  # the waits only get longer
 
     def mouse_buttons_down(self) -> tuple[bool, bool]:
         import ctypes
@@ -113,6 +115,7 @@ class WindowsDesktop:
             state = ctypes.windll.user32.GetAsyncKeyState
             return bool(state(0x01) & 0x8000), bool(state(0x02) & 0x8000)
         except Exception:
+            hidden_error()
             return False, False
 
     def dropped_file_paths(self, message) -> list[str] | None:

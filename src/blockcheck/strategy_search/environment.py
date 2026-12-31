@@ -22,6 +22,7 @@ from blockcheck.strategy_search import probes
 from blockcheck.strategy_search.engine import STOP_WINWS, ScanFatal
 from blockcheck.strategy_search.ordering import Candidate
 from blockcheck.strategy_search.winws_session import WinwsSession
+from utils.hidden_errors import hidden_error
 
 # Срок одного приветствия при поиске пропускаемых имён: короче обычного, их до трёх десятков.
 HELLO_DISCOVERY_TIMEOUT_S = 2.5
@@ -124,6 +125,7 @@ class RealEnvironment:
             # Как часто стратегия стоит в готовых пресетах — подсказка порядку, не фильтр.
             usage = load_builtin_strategy_usage(app_paths, ENGINE_WINWS2, catalogs, signature).services
         except Exception:
+            hidden_error()
             logger.debug("strategy usage for search order failed", exc_info=True)
             usage = {}
         return [
@@ -283,6 +285,7 @@ class RealEnvironment:
         try:
             self._shutdown_sync(reason="blockcheck_kill_failed", include_cleanup=True)
         except Exception:
+            hidden_error()
             logger.debug("forced shutdown after failed stop", exc_info=True)
         self._needs_readiness_check = True
 
@@ -295,6 +298,7 @@ class RealEnvironment:
             try:
                 stop_own_winws_processes_runtime()
             except Exception:
+                hidden_error()
                 logger.debug("winws stop after crash failed", exc_info=True)
         else:
             # Движок ведёт служба-помощник: остановка снимает и его процесс, и правила перехвата.
@@ -303,6 +307,7 @@ class RealEnvironment:
                 if runner is not None:
                     runner.stop()
             except Exception:
+                hidden_error()
                 logger.debug("engine stop after crash failed", exc_info=True)
         # Пауза нужна только при Kaspersky: это не ожидание готовности, а
         # разрядка между запусками, чтобы фильтры антивируса успели отработать.
@@ -319,6 +324,7 @@ class RealEnvironment:
         try:
             result = ensure_windivert_ready_before_spawn()
         except Exception:
+            hidden_error()
             logger.debug("WinDivert driver service check failed", exc_info=True)
             return
         if result.ready:
@@ -328,6 +334,7 @@ class RealEnvironment:
             recover_windivert_runtime()
             result = ensure_windivert_ready_before_spawn()
         except Exception:
+            hidden_error()
             logger.debug("WinDivert recovery failed", exc_info=True)
         if result.ready:
             self._log("  Служба драйвера WinDivert готова после восстановления")

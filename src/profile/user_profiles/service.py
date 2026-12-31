@@ -18,6 +18,7 @@ from lists.core.layered_files import (
 from ..models import EngineName, Profile
 from ..parser import parse_preset_text
 from ..template_catalog import load_profile_templates
+from utils.hidden_errors import hidden_error
 
 
 _PORTS_RE = re.compile(r"^[0-9*,~-]+$")
@@ -158,7 +159,7 @@ def _log_skipped_list_file_delete(value: str, exc: Exception) -> None:
 
         log(f"Файл списка {value} не удалён: {exc}", "WARNING")
     except Exception:
-        pass
+        hidden_error()
 
 
 def _log_skipped_user_profile(profile_id: object, exc: Exception) -> None:
@@ -167,7 +168,7 @@ def _log_skipped_user_profile(profile_id: object, exc: Exception) -> None:
 
         log(f"Пользовательский profile {profile_id} пропущен: повреждённая запись ({exc})", "WARNING")
     except Exception:
-        pass
+        hidden_error()
 
 
 def _row_fields(row: dict) -> dict[str, str]:

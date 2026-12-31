@@ -8,6 +8,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
 from main.runtime_state import log_startup_metric as emit_startup_metric
+from utils.hidden_errors import hidden_error
 
 
 _QT_RUNTIME_READY = False
@@ -69,7 +70,7 @@ def preload_darkdetect_without_wmi() -> None:
     try:
         import darkdetect  # noqa: F401
     except Exception:
-        pass
+        hidden_error()
     finally:
         platform.release, platform.version = original_release, original_version
 
@@ -86,6 +87,7 @@ def skip_frameless_wmi_version_probe() -> None:
     try:
         from qframelesswindow.utils import win32_utils
     except Exception:
+        hidden_error()
         return
     win32_utils.isWin7 = lambda: False
     _tolerate_a_dead_window_handle(win32_utils)
@@ -242,7 +244,7 @@ def _install_animation_py314_compat() -> None:
                 if hasattr(cls, attr_name):
                     setattr(cls, attr_name, fn)
             except Exception:
-                pass
+                hidden_error()
 
 
 def _connect_qfluent_accent_signal_lazy() -> None:
@@ -256,11 +258,11 @@ def _connect_qfluent_accent_signal_lazy() -> None:
 
                 invalidate_theme_tokens_cache()
             except Exception:
-                pass
+                hidden_error()
 
         qconfig.themeColorChanged.connect(_invalidate_theme_cache)
     except Exception:
-        pass
+        hidden_error()
 
 
 def ensure_qt_runtime() -> QApplication:
@@ -468,6 +470,7 @@ def application_bootstrap() -> QApplication:
 
         display_mode = load_display_mode()
     except Exception:
+        hidden_error()
         display_mode = "dark"
 
     if display_mode == "light":
@@ -487,7 +490,7 @@ def application_bootstrap() -> QApplication:
 
         install_global_round_menu_hairline_fix(app)
     except Exception:
-        pass
+        hidden_error()
     emit_startup_metric(
         "StartupQtRoundMenuHairlineFix",
         f"{(_time.perf_counter() - t_round_menu_hairline) * 1000:.0f}ms",
@@ -499,7 +502,7 @@ def application_bootstrap() -> QApplication:
 
         install_global_smooth_scroll_policy()
     except Exception:
-        pass
+        hidden_error()
     emit_startup_metric(
         "StartupQtSmoothScrollPolicy",
         f"{(_time.perf_counter() - t_smooth_scroll_policy) * 1000:.0f}ms",
@@ -515,7 +518,7 @@ def application_bootstrap() -> QApplication:
             if color.isValid():
                 qconfig.set(qconfig.themeColor, color)
     except Exception:
-        pass
+        hidden_error()
     emit_startup_metric(
         "StartupQtAccent",
         f"{(_time.perf_counter() - t_accent) * 1000:.0f}ms",

@@ -27,6 +27,7 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "DEFAULT_DNS_TIMEOUT",
@@ -195,6 +196,7 @@ def resolve_ips(
             proto=proto,
         )
     except Exception:
+        hidden_error()
         return [], []
 
     ipv4: list[str] = []

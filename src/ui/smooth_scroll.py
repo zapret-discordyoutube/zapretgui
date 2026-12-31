@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 import weakref
+from utils.hidden_errors import hidden_error
 
 
 _EDITOR_SMOOTH_SCROLL_PROPERTY = "zapretEditorSmoothScrollTarget"
@@ -28,6 +29,7 @@ def _apply_mode_to_delegate(delegate, enabled: bool) -> None:
 
         mode = _resolve_smooth_mode(enabled)
     except Exception:
+        hidden_error()
         return
 
     try:
@@ -36,7 +38,7 @@ def _apply_mode_to_delegate(delegate, enabled: bool) -> None:
                 delegate._zapret_base_use_ani = bool(delegate.useAni)
             delegate.useAni = bool(delegate._zapret_base_use_ani) if enabled else False
     except Exception:
-        pass
+        hidden_error()
 
     for smooth_attr in ("verticalSmoothScroll", "horizonSmoothScroll"):
         smooth = getattr(delegate, smooth_attr, None)
@@ -45,7 +47,7 @@ def _apply_mode_to_delegate(delegate, enabled: bool) -> None:
             try:
                 setter(mode)
             except Exception:
-                pass
+                hidden_error()
 
     setter = getattr(delegate, "setSmoothMode", None)
     if callable(setter):
@@ -55,9 +57,9 @@ def _apply_mode_to_delegate(delegate, enabled: bool) -> None:
             try:
                 setter(mode, Qt.Orientation.Vertical)
             except Exception:
-                pass
+                hidden_error()
         except Exception:
-            pass
+            hidden_error()
 
 
 def apply_smooth_scroll_mode(widget, enabled: bool) -> None:
@@ -74,7 +76,7 @@ def apply_smooth_scroll_mode(widget, enabled: bool) -> None:
             except TypeError:
                 setter(mode)
             except Exception:
-                pass
+                hidden_error()
 
         for delegate_attr in (
             "scrollDelegate",
@@ -86,14 +88,14 @@ def apply_smooth_scroll_mode(widget, enabled: bool) -> None:
         ):
             _apply_mode_to_delegate(getattr(widget, delegate_attr, None), enabled)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _register_managed_scroll_widget(widget) -> None:
     try:
         _managed_scroll_widgets.add(widget)
     except Exception:
-        pass
+        hidden_error()
 
 
 def iter_managed_smooth_scroll_widgets() -> tuple:
@@ -103,6 +105,7 @@ def iter_managed_smooth_scroll_widgets() -> tuple:
 
         return tuple(widget for widget in _managed_scroll_widgets if not sip.isdeleted(widget))
     except Exception:
+        hidden_error()
         return ()
 
 
@@ -190,6 +193,7 @@ def install_global_smooth_scroll_policy() -> None:
         from qfluentwidgets.common.smooth_scroll import FixedStepSmoothScrollEngine, SmoothScroll
         from qfluentwidgets.components.widgets.scroll_bar import ScrollBar, SmoothScrollDelegate
     except Exception:
+        hidden_error()
         return
 
     install_dead_scroll_bar_guard(ScrollBar)
@@ -204,7 +208,7 @@ def install_global_smooth_scroll_policy() -> None:
             if not is_editor_smooth_scroll_target(widget):
                 _apply_mode_to_delegate(self, get_page_smooth_scroll_enabled())
         except Exception:
-            pass
+            hidden_error()
 
     original_delegate_init = SmoothScrollDelegate.__init__
 
@@ -215,7 +219,7 @@ def install_global_smooth_scroll_policy() -> None:
             if not is_editor_smooth_scroll_target(parent):
                 _apply_mode_to_delegate(self, get_page_smooth_scroll_enabled())
         except Exception:
-            pass
+            hidden_error()
 
     SmoothScroll.__init__ = _smooth_scroll_init
     SmoothScrollDelegate.__init__ = _delegate_init
@@ -227,12 +231,12 @@ def mark_as_editor_smooth_scroll_target(widget) -> None:
     try:
         widget.setProperty(_EDITOR_SMOOTH_SCROLL_PROPERTY, True)
     except Exception:
-        pass
+        hidden_error()
 
     try:
         setattr(widget, "_zapret_editor_smooth_scroll_target", True)
     except Exception:
-        pass
+        hidden_error()
 
 
 def is_editor_smooth_scroll_target(widget) -> bool:
@@ -242,7 +246,7 @@ def is_editor_smooth_scroll_target(widget) -> bool:
         if prop_value is not None:
             return bool(prop_value)
     except Exception:
-        pass
+        hidden_error()
 
     return bool(getattr(widget, "_zapret_editor_smooth_scroll_target", False))
 
@@ -254,6 +258,7 @@ def get_page_smooth_scroll_enabled() -> bool:
 
         return bool(peek_warmed_smooth_scroll_enabled())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -264,6 +269,7 @@ def get_editor_smooth_scroll_enabled() -> bool:
 
         return bool(peek_warmed_editor_smooth_scroll_enabled())
     except Exception:
+        hidden_error()
         return False
 
 
@@ -274,6 +280,7 @@ def get_effective_editor_smooth_scroll_enabled(preference: bool | None = None) -
 
         animations_enabled = bool(peek_warmed_animations_enabled())
     except Exception:
+        hidden_error()
         animations_enabled = False
 
     if preference is None:

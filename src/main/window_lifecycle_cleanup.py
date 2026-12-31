@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QApplication
 from log.log import global_logger, log
 from ui.navigation.schema import iter_page_names_for_cleanup
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 def detach_global_error_notifier() -> None:
@@ -14,7 +15,7 @@ def detach_global_error_notifier() -> None:
         if hasattr(global_logger, "set_ui_error_notifier"):
             global_logger.set_ui_error_notifier(None)
     except Exception:
-        pass
+        hidden_error()
 
 
 def persist_window_geometry(window, *, context: str, level: str = "DEBUG") -> None:
@@ -61,7 +62,7 @@ def release_input_interaction_states(window) -> None:
     try:
         window.unsetCursor()
     except Exception:
-        pass
+        hidden_error()
 
 
 def iter_loaded_pages_for_close(window) -> Iterator[tuple[object, object]]:
@@ -109,7 +110,7 @@ def cleanup_session_runtimes_for_close(window) -> None:
     try:
         session.preset_summary_refresh_runtime = None
     except Exception:
-        pass
+        hidden_error()
 
 
 def cleanup_process_monitor_for_close(runtime_feature) -> None:
@@ -153,7 +154,7 @@ def cleanup_visual_and_proxy_resources_for_close(window, *, telegram_proxy_featu
         if closer is not None and hasattr(closer, "cleanup"):
             closer.cleanup()
     except Exception:
-        pass
+        hidden_error()
 
     telegram_proxy_feature.cleanup()
 

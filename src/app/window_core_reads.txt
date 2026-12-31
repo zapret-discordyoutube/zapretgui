@@ -147,6 +147,7 @@ updater.page_actions: AutoCheckSetting ChannelOpener ShareInternetSetting ShareL
 updater.release.forgejo: release_page_url
 updater.server_status_table_state: ServerStatusTableState
 utils.bypass_tools: tool_kind
+utils.hidden_errors: hidden_error
 utils.qt_signal_links: SignalLinks disconnect_link
 windows_features.internet_cleanup: InternetCleanupWorker build_internet_cleanup_error_result
 winreg: *

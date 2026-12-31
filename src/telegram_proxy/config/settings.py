@@ -9,6 +9,7 @@ from telegram_proxy.proxy.cloudflare import AUTO_CLOUDFLARE_DOMAINS, CloudflareF
 from telegram_proxy.proxy.dc_map import parse_dc_endpoint_overrides
 from telegram_proxy.proxy.fake_tls import normalize_fake_tls_domain
 from telegram_proxy.proxy.mtproxy import build_mtproxy_link, generate_secret, normalize_secret
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -173,6 +174,7 @@ def normalize_pool_size(value: object) -> int:
     try:
         number = int(value)
     except Exception:
+        hidden_error()
         return 4
     return max(0, min(32, number))
 
@@ -181,6 +183,7 @@ def normalize_buffer_kb(value: object) -> int:
     try:
         number = int(value)
     except Exception:
+        hidden_error()
         return 256
     return max(4, min(4096, number))
 
@@ -286,6 +289,7 @@ def load_page_initial_state() -> TelegramProxyPageInitialStatePlan:
 
         state = _settings_state_from_data(read_settings(), upstream_catalog)
     except Exception:
+        hidden_error()
         state = default_state()
     return TelegramProxyPageInitialStatePlan(upstream_catalog=upstream_catalog, settings=state)
 
@@ -297,7 +301,7 @@ def set_port(port: int) -> int:
 
         set_tg_proxy_port(normalized)
     except Exception:
-        pass
+        hidden_error()
     return normalized
 
 def set_host(host: str) -> str:
@@ -307,7 +311,7 @@ def set_host(host: str) -> str:
 
         set_tg_proxy_host(normalized)
     except Exception:
-        pass
+        hidden_error()
     return normalized
 
 def set_proxy_enabled(enabled: bool) -> None:
@@ -316,7 +320,7 @@ def set_proxy_enabled(enabled: bool) -> None:
 
         set_tg_proxy_enabled(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
 def set_proxy_mode(mode: object) -> str:
     normalized = normalize_proxy_mode(mode)
@@ -325,7 +329,7 @@ def set_proxy_mode(mode: object) -> str:
 
         set_tg_proxy_mode(normalized)
     except Exception:
-        pass
+        hidden_error()
     return normalized
 
 def generate_mtproxy_secret() -> str:
@@ -338,7 +342,7 @@ def set_mtproxy_secret(secret: str) -> str:
 
         set_tg_proxy_mtproxy_secret(normalized)
     except Exception:
-        pass
+        hidden_error()
     return normalized
 
 
@@ -363,7 +367,7 @@ def set_dc_ip(value: object) -> tuple[str, ...]:
 
         set_tg_proxy_dc_ip(list(result))
     except Exception:
-        pass
+        hidden_error()
     return result
 
 
@@ -374,7 +378,7 @@ def set_pool_size(value: object) -> int:
 
         set_tg_proxy_pool_size(normalized)
     except Exception:
-        pass
+        hidden_error()
     return normalized
 
 
@@ -385,7 +389,7 @@ def set_buffer_kb(value: object) -> int:
 
         set_tg_proxy_buffer_kb(normalized)
     except Exception:
-        pass
+        hidden_error()
     return normalized
 
 
@@ -396,7 +400,7 @@ def set_fake_tls_domain(value: object) -> str:
 
         set_tg_proxy_fake_tls_domain(domain)
     except Exception:
-        pass
+        hidden_error()
     return domain
 
 
@@ -406,7 +410,7 @@ def set_proxy_protocol(enabled: bool) -> None:
 
         set_tg_proxy_proxy_protocol(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_auto_deeplink(enabled: bool) -> None:
@@ -415,7 +419,7 @@ def set_auto_deeplink(enabled: bool) -> None:
 
         set_tg_proxy_auto_deeplink(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_upstream_enabled(enabled: bool) -> None:
@@ -424,7 +428,7 @@ def set_upstream_enabled(enabled: bool) -> None:
 
         set_tg_proxy_upstream_enabled(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
 def set_upstream_mode(always_enabled: bool) -> None:
     try:
@@ -432,7 +436,7 @@ def set_upstream_mode(always_enabled: bool) -> None:
 
         set_tg_proxy_upstream_mode("always" if always_enabled else "fallback")
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_upstream_udp_enabled(enabled: bool) -> None:
@@ -441,7 +445,7 @@ def set_upstream_udp_enabled(enabled: bool) -> None:
 
         set_tg_proxy_upstream_udp_enabled(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_upstream_preset(preset_id: str) -> None:
@@ -461,7 +465,7 @@ def set_upstream_preset(preset_id: str) -> None:
         set_tg_proxy_upstream_user("")
         set_tg_proxy_upstream_pass("")
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_manual_upstream(host: str, port: int, user: str, password: str) -> None:
@@ -480,7 +484,7 @@ def set_manual_upstream(host: str, port: int, user: str, password: str) -> None:
         set_tg_proxy_upstream_user(str(user or "").strip())
         set_tg_proxy_upstream_pass(str(password or ""))
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_cloudflare_enabled(enabled: bool) -> None:
@@ -489,7 +493,7 @@ def set_cloudflare_enabled(enabled: bool) -> None:
 
         set_tg_proxy_cloudflare_enabled(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_cloudflare_domains(value: object) -> tuple[str, ...]:
@@ -499,7 +503,7 @@ def set_cloudflare_domains(value: object) -> tuple[str, ...]:
 
         set_tg_proxy_cloudflare_domains(list(domains))
     except Exception:
-        pass
+        hidden_error()
     return domains
 
 
@@ -509,7 +513,7 @@ def set_cloudflare_worker_enabled(enabled: bool) -> None:
 
         set_tg_proxy_cloudflare_worker_enabled(bool(enabled))
     except Exception:
-        pass
+        hidden_error()
 
 
 def set_cloudflare_worker_domains(value: object) -> tuple[str, ...]:
@@ -519,7 +523,7 @@ def set_cloudflare_worker_domains(value: object) -> tuple[str, ...]:
 
         set_tg_proxy_cloudflare_worker_domains(list(domains))
     except Exception:
-        pass
+        hidden_error()
     return domains
 
 
@@ -544,6 +548,7 @@ def build_cloudflare_config() -> CloudflareFallbackConfig:
             worker_domains=worker_domains,
         )
     except Exception:
+        hidden_error()
         return CloudflareFallbackConfig()
 
 
@@ -553,6 +558,7 @@ def build_dc_endpoint_overrides() -> dict[int, str]:
 
         return parse_dc_endpoint_overrides(get_tg_proxy_dc_ip())
     except Exception:
+        hidden_error()
         return {}
 
 
@@ -603,6 +609,7 @@ def load_upstream_test_target() -> tuple | None:
             False,
         )
     except Exception:
+        hidden_error()
         return None
 
 def build_upstream_config():
@@ -697,6 +704,7 @@ def build_upstream_config():
             fallback_proxies=fallback_proxies,
         )
     except Exception:
+        hidden_error()
         return None
 
 
@@ -704,6 +712,7 @@ def get_upstream_mtproxy_link(preset_id: str) -> str:
     try:
         return UpstreamPresetResolver.load_from_runtime().mtproxy_link_by_id(preset_id)
     except Exception:
+        hidden_error()
         return ""
 
 def is_telegram_link_handler_registered() -> bool:
@@ -716,6 +725,7 @@ def is_telegram_link_handler_registered() -> bool:
 
         return bool(current_platform().system_settings.url_scheme_handler_registered("tg"))
     except Exception:
+        hidden_error()
         return False
 
 
@@ -741,4 +751,5 @@ def consume_auto_deeplink_request() -> bool:
         set_tg_proxy_deeplink_done(True)
         return True
     except Exception:
+        hidden_error()
         return False

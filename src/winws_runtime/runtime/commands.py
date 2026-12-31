@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+from utils.hidden_errors import hidden_error
 
 
 def is_dpi_running(*, runtime_feature: Any) -> bool:
@@ -11,6 +12,7 @@ def is_dpi_running(*, runtime_feature: Any) -> bool:
     try:
         return bool(runtime_owner.is_running())
     except Exception:
+        hidden_error()
         return False
 
 

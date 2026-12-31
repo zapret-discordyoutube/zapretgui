@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from utils.hidden_errors import hidden_error
 
 
 def is_arm64() -> bool:
@@ -15,7 +16,7 @@ def is_arm64() -> bool:
         if kernel.IsWow64Process2(kernel.GetCurrentProcess(), ctypes.byref(process), ctypes.byref(native)):
             return native.value == 0xAA64  # IMAGE_FILE_MACHINE_ARM64
     except Exception:
-        pass
+        hidden_error()
     return "ARM64" in (os.environ.get("PROCESSOR_ARCHITECTURE", "") + os.environ.get("PROCESSOR_ARCHITEW6432", "")).upper()
 
 
@@ -31,6 +32,7 @@ def secure_boot_enabled() -> bool:
     try:
         return _read_machine_value(r"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled") == 1
     except Exception:
+        hidden_error()
         return False
 
 
@@ -39,6 +41,7 @@ def service_image_path(service_name: str) -> str:
     try:
         return str(_read_machine_value(rf"SYSTEM\CurrentControlSet\Services\{service_name}", "ImagePath") or "")
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -64,6 +67,7 @@ def memory_left() -> str:
         if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
             return ""
     except Exception:
+        hidden_error()
         return ""
     phys, all_phys, page, all_page = (
         value // 1024**2 for value in (status.ullAvailPhys, status.ullTotalPhys, status.ullAvailPageFile, status.ullTotalPageFile)

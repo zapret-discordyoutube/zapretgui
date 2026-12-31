@@ -8,6 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from log.log import log
 from telegram_proxy.runtime.plans import TelegramHostsActionResult
+from utils.hidden_errors import hidden_error
 
 
 class TelegramProxyInitialStateWorker(QThread):
@@ -272,7 +273,7 @@ class TelegramProxyCloudflareCheckWorker(QThread):
             try:
                 self._append_log_line(f"Ошибка проверки Cloudflare: {exc}")
             except Exception:
-                pass
+                hidden_error()
             self.failed.emit(self._request_id, str(exc))
             return
         self.completed.emit(self._request_id, result)

@@ -9,6 +9,7 @@ from donater.premium_display import (
     PremiumDisplay,
     build_premium_display,
 )
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(slots=True)
@@ -312,6 +313,7 @@ def build_pair_code_result_plan(result) -> PremiumPairCodeResultPlan:
     try:
         success, message, code = result
     except Exception:
+        hidden_error()
         success, message, code = False, "Неверный ответ", None
 
     if success:
@@ -394,6 +396,7 @@ def build_connection_test_result_plan(result) -> PremiumConnectionTestPlan:
     try:
         success, message = result
     except Exception:
+        hidden_error()
         success, message = False, "Неверный ответ"
 
     return PremiumConnectionTestPlan(

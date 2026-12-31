@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from platforms.no_tray import NoTrayManager
+from utils.hidden_errors import hidden_error
 
 GNOME_HINT = (
     "В этой среде рабочего стола нет области уведомлений. В GNOME включите расширение «AppIndicator and "
@@ -23,7 +24,7 @@ class LinuxTray:
 
             log(f"Системный трей недоступен. {GNOME_HINT}", "INFO")
         except Exception:
-            pass
+            hidden_error()
         return NoTrayManager(
             window_port=window_port, icon_path=icon_path, app_version=app_version, tray_feature=tray_feature
         )

@@ -1,5 +1,6 @@
 from PyQt6.QtCore import QObject
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 
 class ProcessMonitorManager(QObject):
@@ -94,7 +95,7 @@ class ProcessMonitorManager(QObject):
             if finished is not None:
                 finished.connect(lambda m=monitor: self._forget_retired_process_monitor(m))
         except Exception:
-            pass
+            hidden_error()
         monitor.stop()
 
     def _forget_retired_process_monitor(self, monitor) -> None:

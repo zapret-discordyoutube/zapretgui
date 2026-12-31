@@ -48,6 +48,7 @@ from qfluentwidgets import (
     IndeterminateProgressBar, InfoBar,
     SettingCardGroup, TransparentPushButton,
 )
+from utils.hidden_errors import hidden_error
 
 
 TOP_SUMMARY_PROFILE_RETRY_MS = 750
@@ -172,7 +173,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
         try:
             self._refresh_preset_name()
         except Exception:
-            pass
+            hidden_error()
 
     def _startup_can_refresh_top_summary(self) -> bool:
         return True
@@ -472,6 +473,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
         try:
             state.schedule_start(QTimer.singleShot, self._run_scheduled_additional_settings_reload_start)
         except Exception:
+            hidden_error()
             self._run_scheduled_additional_settings_reload_start()
 
     def _run_scheduled_additional_settings_reload_start(self) -> None:
@@ -495,6 +497,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 callback=self._run_scheduled_additional_settings_reload_after_preset_switch,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_additional_settings_reload_after_preset_switch()
 
     def _run_scheduled_additional_settings_reload_after_preset_switch(self) -> None:
@@ -525,6 +528,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 callback=self._run_scheduled_top_summary_reload_after_preset_switch,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_top_summary_reload_after_preset_switch()
 
     def _run_scheduled_top_summary_reload_after_preset_switch(self) -> None:
@@ -564,6 +568,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 pending_when_already_scheduled=True,
             )
         except Exception:
+            hidden_error()
             self._retry_top_summary_profile_count()
 
     def _retry_top_summary_profile_count(self) -> None:
@@ -673,6 +678,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
             try:
                 snapshot = self._ui_state_store.snapshot()
             except Exception:
+                hidden_error()
                 snapshot = None
         self._apply_top_summary_premium(snapshot)
         self._request_top_summary_worker()
@@ -774,6 +780,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 is_cleanup_in_progress=lambda: bool(getattr(self, "_cleanup_in_progress", False)),
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_additional_settings_save_start(
                 str(setting or ""),
                 bool(enabled),
@@ -858,7 +865,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 try:
                     self._schedule_top_summary_reload_after_preset_switch()
                 except Exception:
-                    pass
+                    hidden_error()
                 self._schedule_additional_settings_reload_after_preset_switch()
         top_summary_data_changed = (
             not changed
@@ -910,6 +917,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
             try:
                 state = store.snapshot() if store is not None else None
             except Exception:
+                hidden_error()
                 state = None
         message = getattr(state, "last_status_message", "") if state is not None else ""
         apply_last_status_message(
@@ -935,7 +943,7 @@ class Zapret1ModeControlPage(ControlPageWindowsFeatureMixin, ControlPageActionMi
                 )
                 return plan.phase, plan.last_error
             except Exception:
-                pass
+                hidden_error()
         plan = control_runtime.resolve_runtime_state(
             snapshot_state=None,
             last_known_dpi_running=bool(getattr(self, "_last_known_dpi_running", False)),

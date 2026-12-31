@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Фоновая проверка целостности поставки после старта окна.
 
 Дыру в установке нужно находить не в момент, когда пользователь нажал
@@ -29,6 +31,7 @@ def _first_run_after_update() -> bool:
         from config.build_info import APP_VERSION
         from settings.store import get_last_seen_version, set_last_seen_version
     except Exception:
+        hidden_error()
         return False
 
     try:
@@ -38,6 +41,7 @@ def _first_run_after_update() -> bool:
             set_last_seen_version(current)
             return bool(previous)
     except Exception:
+        hidden_error()
         return False
     return False
 
@@ -83,7 +87,7 @@ def install_installation_integrity_check(
                     f"{report.checked_files} файлов, deep={deep}",
                 )
             except Exception:
-                pass
+                hidden_error()
         bridge.result_ready.emit(report)
 
     def _schedule() -> None:

@@ -72,6 +72,7 @@ from qfluentwidgets import (
     PushButton,
     PrimaryPushButton,
 )
+from utils.hidden_errors import hidden_error
 
 # How often (ms) the GUI reads new log lines from the ring buffer
 _LOG_REFRESH_MS = 500
@@ -597,7 +598,7 @@ class TelegramProxyPage(BasePage):
                     position=InfoBarPosition.TOP,
                 )
             except Exception:
-                pass
+                hidden_error()
 
     def _connect_signals(self):
         mgr = self._proxy_manager()
@@ -878,7 +879,7 @@ class TelegramProxyPage(BasePage):
                     position=InfoBarPosition.TOP,
                 )
             except Exception:
-                pass
+                hidden_error()
 
     def _on_open_log_file(self):
         mgr = self._proxy_manager()
@@ -893,7 +894,7 @@ class TelegramProxyPage(BasePage):
         try:
             worker._request_id = int(request_id)
         except Exception:
-            pass
+            hidden_error()
         return worker
 
     def _start_open_log_file_worker(self, path: str) -> None:
@@ -1207,6 +1208,7 @@ class TelegramProxyPage(BasePage):
                 self._start_proxy_worker,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_proxy_start_worker_start()
 
     def _run_scheduled_proxy_start_worker_start(self) -> None:
@@ -1256,6 +1258,7 @@ class TelegramProxyPage(BasePage):
                 self._start_relay_check_worker,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_relay_check_worker_start()
 
     def _run_scheduled_relay_check_worker_start(self) -> None:
@@ -1326,6 +1329,7 @@ class TelegramProxyPage(BasePage):
                 self._start_proxy_stop_worker,
             )
         except Exception:
+            hidden_error()
             self._run_scheduled_proxy_stop_worker_start()
 
     def _run_scheduled_proxy_stop_worker_start(self) -> None:
@@ -1432,6 +1436,8 @@ class TelegramProxyPage(BasePage):
             enable_setting_card_group_auto_height(settings_card)
 
     def _refresh_device_row(self, host: str) -> None:
+        if self._device_row is None:
+            return  # карточки ещё не построены, а язык странице уже назначают: остальной перевод на этом обрывался
         text = TELEGRAM_PROXY_SETTINGS_TEXT
         address = self._telegram_proxy.device_address(host)
         if not address:
@@ -1454,6 +1460,7 @@ class TelegramProxyPage(BasePage):
         try:
             return telegram_proxy_settings.normalize_proxy_mode(row.currentData())
         except Exception:
+            hidden_error()
             return "socks5"
 
     def _local_mtproxy_secret(self) -> str:
@@ -1522,7 +1529,7 @@ class TelegramProxyPage(BasePage):
                 position=InfoBarPosition.TOP,
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _show_warning_message(self, title: str, content: str) -> None:
         try:
@@ -1534,7 +1541,7 @@ class TelegramProxyPage(BasePage):
                 position=InfoBarPosition.TOP,
             )
         except Exception:
-            pass
+            hidden_error()
 
     def _on_open_in_telegram(self):
         """Open Telegram deep link to auto-configure Telegram."""
@@ -1697,7 +1704,7 @@ class TelegramProxyPage(BasePage):
                     position=InfoBarPosition.TOP,
                 )
             except Exception:
-                pass
+                hidden_error()
 
     def _request_telegram_hosts_status(self) -> None:
         """Перечитывает записи Telegram в hosts в фоне (файл не меняется)."""

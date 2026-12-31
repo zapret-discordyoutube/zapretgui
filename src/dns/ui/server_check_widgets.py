@@ -26,6 +26,7 @@ from ui.widgets.fun import CounterBadge, FunTicker, Mascot, burst_confetti
 from ui.widgets.fun.mascot import MOOD_ALARM, MOOD_BUSY, MOOD_HAPPY, MOOD_IDLE, MOOD_SAD
 from ui.widgets.stagger_float_in import float_in
 from ui.widgets.tone_group import ToneGroup
+from utils.hidden_errors import hidden_error
 
 _LEVEL_ICONS = {
     LEVEL_FAIL: ("fa5s.times-circle", "error"),
@@ -64,6 +65,7 @@ def _group_color(tone: str, tokens=None) -> str:
 
         return "#5f6470" if (tokens or get_theme_tokens()).is_light else "#a3a8b3"
     except Exception:
+        hidden_error()
         return "#a3a8b3"
 
 
@@ -130,7 +132,7 @@ class _FindingRow(QWidget):
         try:
             self._icon.setPixmap(get_cached_qta_pixmap(icon_name, color=color, size=16, muted_fallback=color is None))
         except Exception:
-            pass
+            hidden_error()
 
 
 class ServerCheckVerdictPanel(_HeightKeeper, SimpleCardWidget):
@@ -338,7 +340,7 @@ class ServerCheckVerdictPanel(_HeightKeeper, SimpleCardWidget):
         try:
             self._icon.setPixmap(get_cached_qta_pixmap(icon_name, color=color, size=20, muted_fallback=color is None))
         except Exception:
-            pass
+            hidden_error()
 
 
 __all__ = ["ServerCheckVerdictPanel", "group_findings"]

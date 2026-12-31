@@ -10,6 +10,7 @@ from PyQt6.QtCore import QFileSystemWatcher, QTimer, QObject, QThread, pyqtSigna
 from settings.mode import is_preset_launch_method, normalize_launch_method
 from log.log import log
 from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
+from utils.hidden_errors import hidden_error
 
 
 PRESET_SWITCH_REFRESH_DEBOUNCE_MS = 180
@@ -168,11 +169,12 @@ class PresetRuntimeCoordinator(QObject):
             for path in (desired - current):
                 watcher.addPath(path)
         except Exception:
+            hidden_error()
             try:
                 if watched_path not in (watcher.files() or []):
                     watcher.addPath(watched_path)
             except Exception:
-                pass
+                hidden_error()
 
     def handle_preset_switched(self, launch_method: str, preset_file_name: str) -> None:
         method = normalize_launch_method(launch_method, default="")
@@ -214,7 +216,7 @@ class PresetRuntimeCoordinator(QObject):
             if store is not None:
                 self._publish_active_preset_revision_deferred()
         except Exception:
-            pass
+            hidden_error()
         self.schedule_refresh_after_preset_switch()
 
     def handle_selection_fallback(self, launch_method: str, missing_file_name: str, used_file_name: str) -> None:
@@ -239,7 +241,7 @@ class PresetRuntimeCoordinator(QObject):
                     "Вернётся файл — вернётся и выбор."
                 )
         except Exception:
-            pass
+            hidden_error()
         # _last_active_preset_key не трогаем: это пресет, на котором реально
         # работает runtime. Запасной — только показ; иначе щелчок по нему
         # считался бы «уже выбран», и DPI нельзя было бы на него перевести.
@@ -276,7 +278,7 @@ class PresetRuntimeCoordinator(QObject):
             if store is not None:
                 self._publish_active_preset_revision_deferred()
         except Exception:
-            pass
+            hidden_error()
         self.schedule_refresh_after_preset_switch()
 
     def handle_preset_content_changed(
@@ -319,6 +321,7 @@ class PresetRuntimeCoordinator(QObject):
                 str(preset_file_name or "").strip(),
             )
         except Exception:
+            hidden_error()
             return
 
     def _schedule_preset_content_apply(
@@ -350,6 +353,7 @@ class PresetRuntimeCoordinator(QObject):
                 self._preset_content_apply_timer = timer
             timer.start(max(0, int(delay_ms)))
         except Exception:
+            hidden_error()
             self._apply_pending_preset_content_change()
 
     def _apply_pending_preset_content_change(self) -> None:
@@ -387,7 +391,7 @@ class PresetRuntimeCoordinator(QObject):
                         raise
                     store.bump_preset_content_revision()
         except Exception:
-            pass
+            hidden_error()
 
     def _publish_active_preset_revision_deferred(self) -> None:
         """Будит UI-подписчиков после завершения текущего клика."""
@@ -397,6 +401,7 @@ class PresetRuntimeCoordinator(QObject):
         try:
             QTimer.singleShot(0, self._publish_pending_active_preset_revision)
         except Exception:
+            hidden_error()
             self._active_preset_revision_publish_pending = False
             self._publish_active_preset_revision_now()
 
@@ -423,7 +428,7 @@ class PresetRuntimeCoordinator(QObject):
                     else:
                         raise
         except Exception:
-            pass
+            hidden_error()
 
     def _schedule_active_preset_file_watcher_setup(
         self,
@@ -505,6 +510,7 @@ class PresetRuntimeCoordinator(QObject):
         try:
             QTimer.singleShot(0, self._start_active_preset_watch_worker)
         except Exception:
+            hidden_error()
             self._start_active_preset_watch_worker()
 
     def _accept_current_active_preset_watch_worker_finished(self, worker) -> bool:
@@ -529,6 +535,7 @@ class PresetRuntimeCoordinator(QObject):
                 )
             )
         except Exception:
+            hidden_error()
             return False
 
     def _is_current_preset_method(self, launch_method: str) -> bool:
@@ -554,10 +561,11 @@ class PresetRuntimeCoordinator(QObject):
                 self._preset_switch_refresh_timer = timer
             timer.start(max(0, int(delay_ms)))
         except Exception:
+            hidden_error()
             try:
                 self._run_refresh_after_switch()
             except Exception:
-                pass
+                hidden_error()
 
     def _run_refresh_after_switch(self) -> None:
         reason = str(self.__dict__.get("_pending_refresh_after_switch_reason", "") or "").strip()
@@ -601,7 +609,7 @@ class PresetRuntimeCoordinator(QObject):
         try:
             self._publish_active_preset_content_changed(path)
         except Exception:
-            pass
+            hidden_error()
 
         try:
             timer = self._active_preset_file_refresh_timer
@@ -611,10 +619,11 @@ class PresetRuntimeCoordinator(QObject):
             else:
                 self.schedule_refresh_after_preset_switch(reason="preset_content_changed")
         except Exception:
+            hidden_error()
             try:
                 self.schedule_refresh_after_preset_switch(reason="preset_content_changed")
             except Exception:
-                pass
+                hidden_error()
 
         self._request_external_preset_content_apply(path)
 
@@ -647,7 +656,7 @@ class PresetRuntimeCoordinator(QObject):
                     self._apply_external_active_preset_change(desired)
                 return
         except Exception:
-            pass
+            hidden_error()
 
         attempts = int(self.__dict__.get("_active_preset_watch_rearm_attempts", 0) or 0)
         if attempts >= PRESET_WATCH_REARM_MAX_ATTEMPTS:
@@ -688,6 +697,7 @@ class PresetRuntimeCoordinator(QObject):
 
             return was_recent_own_preset_write(file_name)
         except Exception:
+            hidden_error()
             return False
 
     @staticmethod

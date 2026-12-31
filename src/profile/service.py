@@ -94,6 +94,7 @@ from .editable_settings import (
     with_editable_profile,
     with_editable_profile_settings,
 )
+from utils.hidden_errors import hidden_error
 
 
 PROFILE_LIST_PAYLOAD_CACHE_LIMIT = 24
@@ -116,6 +117,7 @@ def _with_list_placement_of(item: ProfileListItem, current: ProfileListItem) -> 
     try:
         return replace(item, **{field: getattr(current, field) for field in _LIST_PLACEMENT_FIELDS})
     except Exception:
+        hidden_error()
         return item
 
 
@@ -1179,6 +1181,7 @@ class ProfilePresetService:
             reloaded, _manifest = self.load_selected_preset()
             profiles = reloaded.profiles
         except Exception:
+            hidden_error()
             profiles = preset.profiles
         if not (0 <= index < len(profiles)):
             profiles = preset.profiles
@@ -1922,7 +1925,7 @@ class _ProfileOrderViewAdapter:
         try:
             parts.extend(str(line or "") for line in profile.match.all_lines())
         except Exception:
-            pass
+            hidden_error()
         folder_key = classify_profile_folder(" ".join(parts))
         folders = build_default_profile_folders().get("folders", {})
         folder = folders.get(folder_key) if isinstance(folders, dict) else None
@@ -1932,6 +1935,7 @@ class _ProfileOrderViewAdapter:
         try:
             rank = int(folder.get("order"))
         except Exception:
+            hidden_error()
             rank = 10_000
         return _ProfileFolderInfo(
             key=folder_key,

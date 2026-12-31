@@ -20,6 +20,7 @@ from profile.list_file_editor import validate_profile_list_file_text
 from profile.parser import parse_preset_text
 from presets.models import PresetManifest
 from presets.preset_text_ops import _rewrite_preset_headers, validate_preset_source_text
+from utils.hidden_errors import hidden_error
 
 
 ARCHIVE_FORMAT = "zapretgui-portable-preset"
@@ -371,7 +372,7 @@ def _restore_user_lists(lists_root: Path, backups: list[tuple[str, bool, str]]) 
             else:
                 delete_profile_user_list_file(lists_root, file_name)
         except Exception:
-            pass
+            hidden_error()
 
 
 def _rewrite_list_file_references(source_text: str, replacements: dict[str, str]) -> str:

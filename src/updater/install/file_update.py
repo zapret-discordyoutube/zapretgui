@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Обновление по файлам: Zapret 2 GUI качает только изменившееся и ставит себя сама.
 
 Тот же путь, что у Zapret KVN (общее ядро ``zapret_update``):
@@ -71,6 +73,7 @@ def install_root() -> Path | None:
 
         return Path(APPLICATION_PATHS.root)
     except Exception:
+        hidden_error()
         return None
 
 
@@ -115,6 +118,7 @@ def sharing_enabled() -> bool:
 
         return bool(get_share_updates_lan())
     except Exception:  # noqa: BLE001
+        hidden_error()
         return False
 
 
@@ -174,6 +178,7 @@ def keeps_engine(plan_path: Path) -> bool:
     try:
         return bool(apply.ApplyPlan.load(plan_path).keep_running)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -405,6 +410,7 @@ def housekeeping(*, root: Path | None = None, now: float | None = None, current_
         try:
             from config.build_info import APP_VERSION as current_version
         except Exception:
+            hidden_error()
             current_version = ""
     running = _version_key(current_version or "")
     for work in sorted(path for path in updates.iterdir() if path.is_dir()):

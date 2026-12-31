@@ -13,7 +13,10 @@ from main.post_startup_threading import start_daemon_thread
 # лежит, у того до первого шага не открывается ни один сайт.
 FIRST_STEP_DELAY_S = 5.0
 RETRY_AFTER_ERROR_S = 600.0
+ENGINE_WATCH_S = 120.0  # встроенный шифрованный DNS отвечает
+ENGINE_SILENT_S = 30.0  # не ответил: спросить снова скоро, человек сидит без сайтов
 SLOT = "dns.spare"
+ENGINE_SLOT = "dns.engine"
 
 
 def notification_for(event) -> dict:
@@ -35,11 +38,26 @@ def notification_for(event) -> dict:
     )
 
 
+def engine_notification(why: str) -> dict:
+    return advisory_notification(
+        level="warning", title="Шифрованный DNS не работает",
+        content=(
+            f"Встроенный шифрованный DNS не отвечает{f': {why}' if why else ''}. Без него не открывался ни один сайт, поэтому программа "
+            "вернула автоматический DNS. Выбрать шифрованный снова можно на странице «Настройка DNS»."
+        ),
+        source=ENGINE_SLOT, queue="immediate", duration=-1, slot=ENGINE_SLOT, buttons=[notification_action("dismiss", "Понятно")],
+        tray_title="Шифрованный DNS не работает", tray_content="Программа вернула автоматический DNS, чтобы сайты открывались.",
+    )
+
+
 def install_dns_spare_watch(startup_host, *, dns_feature, notify) -> None:
     """Свой поток: он почти всё время спит, а в общей очереди «dns» шаг ждал бы минутную проверку чужих серверов."""
 
     def _tell(event) -> None:
         notify(notification_for(event))
+
+    def _tell_engine(why: str) -> None:
+        notify(engine_notification(why))
 
     def _watch() -> None:
         from reports import features
@@ -55,7 +73,17 @@ def install_dns_spare_watch(startup_host, *, dns_feature, notify) -> None:
                 delay = float(dns_feature.spare_step(_tell))
             except Exception as exc:
                 log(f"Запасной DNS: шаг наблюдения не выполнен: {exc}", "WARNING")
-            time.sleep(max(1.0, delay))
+            until = time.monotonic() + max(1.0, delay)
+            while is_startup_host_alive(startup_host):
+                pause = ENGINE_WATCH_S
+                try:
+                    pause = ENGINE_WATCH_S if dns_feature.engine_step(_tell_engine) else ENGINE_SILENT_S
+                except Exception as exc:
+                    log(f"Встроенный шифрованный DNS: шаг наблюдения не выполнен: {exc}", "WARNING")
+                left = until - time.monotonic()
+                time.sleep(max(1.0, min(pause, left)))
+                if left <= pause:
+                    break
 
     bind_startup_gate(
         startup_host.startup_interactive_ready,
@@ -64,4 +92,4 @@ def install_dns_spare_watch(startup_host, *, dns_feature, notify) -> None:
     )
 
 
-__all__ = ["install_dns_spare_watch", "notification_for"]
+__all__ = ["engine_notification", "install_dns_spare_watch", "notification_for"]

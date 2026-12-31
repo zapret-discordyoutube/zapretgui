@@ -18,6 +18,7 @@ from presets.models import PresetManifest
 from presets.selection_service import PresetSelectionService
 from profile.launch_validation import NO_ENABLED_PROFILES, preset_has_enabled_profiles_for_launch
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 
 _CHOOSE_AGAIN_PAUSES_S = (0.0, 0.1, 0.3)
@@ -192,6 +193,7 @@ class PresetModeCoordinator:
         try:
             current = (self.get_selected_source_manifest(launch_method).name or "").strip().lower()
         except Exception:
+            hidden_error()
             current = ""
         candidate = str(preset_name or "").strip().lower()
         return bool(current and candidate and current == candidate)
@@ -281,7 +283,7 @@ class PresetModeCoordinator:
         try:
             timing_callback(str(section or ""), max(0.0, (time.perf_counter() - started_at) * 1000.0))
         except Exception:
-            pass
+            hidden_error()
 
     def _get_source_preset_path(self, engine: str, file_name: str) -> Path:
         return self._preset_file_store.get_source_path(engine, file_name)

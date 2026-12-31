@@ -10,6 +10,7 @@ from ui.presets_menu.common import cached_icon, to_qcolor
 from ui.theme import get_cached_qta_pixmap, get_theme_tokens
 from ui.theme_refresh import ThemeRefreshBinding
 from ui.widgets.stable_center import center_x as stable_center_x, center_y as stable_center_y
+from utils.hidden_errors import hidden_error
 
 
 FOLDER_HEADER_HEIGHT = 28
@@ -55,6 +56,7 @@ def _safe_count(count: object) -> int:
     try:
         return max(0, int(count or 0))
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -63,6 +65,7 @@ def folder_header_icon_color() -> str:
         tokens = get_theme_tokens()
         return "#666666" if tokens.is_light else "#808080"
     except Exception:
+        hidden_error()
         return "#808080"
 
 
@@ -73,6 +76,7 @@ def is_folder_toggle_click(event) -> bool:
             and event.button() == Qt.MouseButton.LeftButton
         )
     except Exception:
+        hidden_error()
         return False
 
 

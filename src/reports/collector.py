@@ -144,7 +144,7 @@ class Collector:
             frames += frames_of_text(full) + [pattern_of(last)]
         return self.add_error(f"log.{level.lower()}", text, frames, warning=level.lower() == "warning")
 
-    def add_feature(self, area: str, name: str, result: str, fields: dict, ms: float = 0.0) -> None:
+    def add_feature(self, area: str, name: str, result: str, fields: dict, ms: float = 0.0, *, times: int = 1) -> None:
         """Событие любой части программы (пресеты, hosts, DNS …): одинаковые за окно — одна строка со счётчиком."""
         now = self._clock()
         key = (self._window_start(now), str(area), str(name), str(result),
@@ -153,7 +153,7 @@ class Collector:
             if key not in self._features and len(self._features) >= 400:
                 return  # предел строк за окно: шумная часть программы не вытесняет остальное
             slot = self._features.setdefault(key, [0, []])
-            slot[0] += 1
+            slot[0] += max(1, int(times))
             if ms and ms > 0 and len(slot[1]) < 50:
                 slot[1].append(float(ms))
 

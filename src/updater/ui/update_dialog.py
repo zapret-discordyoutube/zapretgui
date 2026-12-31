@@ -49,6 +49,7 @@ from updater.ui.update_flow import (
     PHASE_OFFER,
     UpdateFlow,
 )
+from utils.hidden_errors import hidden_error
 
 # Значок в шапке примерно с высоту заголовка и подписи: крупнее — и он
 # свисает ниже текста, глаз читает это как «логотип съехал вниз».
@@ -66,6 +67,7 @@ def _dialog_size(parent) -> tuple[int, int]:
         host_width = int(window.width()) if window is not None else 0
         host_height = int(window.height()) if window is not None else 0
     except Exception:
+        hidden_error()
         host_width = host_height = 0
     width = max(_MIN_WIDTH, min(_MAX_WIDTH, int(host_width * 0.72)))
     # Высота считается для текста: шапка и кнопки добавляются сверху.

@@ -33,6 +33,7 @@ from diagnostics.tls_probe import ProbeResult
 from diagnostics.upload_probe import UPLOAD_BULK_STALLS, UPLOAD_OK, UPLOAD_PACKET_LIMIT, UploadVerdict
 from diagnostics import cut_window
 from diagnostics.verdict import Level
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "DIRECTION_DOWNLOAD",
@@ -276,7 +277,7 @@ def check_freeze(
             try:
                 on_server(server, ready, len(picked))
             except Exception:
-                pass
+                hidden_error()
         return server
 
     planned = [(provider, submit(_one, provider, candidates)) for provider, candidates in picked]

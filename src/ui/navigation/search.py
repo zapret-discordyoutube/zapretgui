@@ -24,6 +24,7 @@ from app.search_index import (
 from settings.mode import is_preset_launch_method
 from ui.accessibility import set_control_accessibility, set_state_text
 from ui.window_ui_session import get_window_ui_session
+from utils.hidden_errors import hidden_error
 
 
 _PAGE_ROLE = int(Qt.ItemDataRole.UserRole)
@@ -49,6 +50,7 @@ def _update_sidebar_search_popup_accessibility(popup, index: QModelIndex) -> Non
         if index is not None and index.isValid():
             accessible_text = str(index.data(int(Qt.ItemDataRole.AccessibleTextRole)) or "").strip()
     except Exception:
+        hidden_error()
         accessible_text = ""
     if accessible_text:
         set_state_text(popup, accessible_text)
@@ -73,7 +75,7 @@ def _setup_sidebar_search_popup_accessibility(popup) -> None:
             )
         )
     except Exception:
-        pass
+        hidden_error()
 
 
 @dataclass(frozen=True)
@@ -136,14 +138,16 @@ def _layout_item_width_hint(item) -> int:
             if not widget.isVisible():
                 return 0
         except Exception:
-            pass
+            hidden_error()
         try:
             return max(int(widget.minimumWidth()), int(widget.sizeHint().width()))
         except Exception:
+            hidden_error()
             return int(widget.width())
     try:
         return int(item.sizeHint().width())
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -279,7 +283,7 @@ def setup_sidebar_search_completer(window) -> None:
                 lambda index, current_window=window: on_sidebar_search_result_activated(current_window, index)
             )
     except Exception:
-        pass
+        hidden_error()
 
     session.sidebar_search_completer = completer
     session.sidebar_search_nav_widget.set_completer(completer)
@@ -316,7 +320,7 @@ def update_sidebar_search_suggestions(window) -> None:
         try:
             completer.popup().hide()
         except Exception:
-            pass
+            hidden_error()
         return
 
     visible_pages = get_sidebar_search_pages(window)
@@ -332,7 +336,7 @@ def update_sidebar_search_suggestions(window) -> None:
         try:
             completer.popup().hide()
         except Exception:
-            pass
+            hidden_error()
         return
 
     for match in matches:
@@ -367,6 +371,7 @@ def _sidebar_search_model_row_count(model) -> int:
     try:
         return int(model.rowCount())
     except Exception:
+        hidden_error()
         return 0
 
 
@@ -374,6 +379,7 @@ def _sidebar_search_item_for_row(model, row: int) -> QStandardItem | None:
     try:
         item = model.item(int(row), 0)
     except Exception:
+        hidden_error()
         return None
     return item
 
@@ -417,6 +423,7 @@ def select_sidebar_search_result_by_keyboard(window, step: int) -> bool:
     try:
         current_row = int(getattr(session, "sidebar_search_selected_row", -1))
     except Exception:
+        hidden_error()
         current_row = -1
     step_value = 1 if int(step or 0) >= 0 else -1
     if current_row < 0 or current_row >= count:
@@ -439,6 +446,7 @@ def activate_sidebar_search_result_from_keyboard(window) -> bool:
     try:
         selected_row = int(getattr(session, "sidebar_search_selected_row", -1))
     except Exception:
+        hidden_error()
         selected_row = -1
 
     item = _sidebar_search_item_for_row(model, selected_row)
@@ -467,6 +475,7 @@ def _apply_current_page_search_query(window, text: str) -> bool:
     try:
         current_page = page_host.current_page()
     except Exception:
+        hidden_error()
         return False
     handler = getattr(current_page, "apply_sidebar_search_query", None)
     if not callable(handler):
@@ -474,6 +483,7 @@ def _apply_current_page_search_query(window, text: str) -> bool:
     try:
         return bool(handler(text))
     except Exception:
+        hidden_error()
         return False
 
 
@@ -496,6 +506,7 @@ def _build_sidebar_search_target(
     try:
         page_name = PageName[raw_page_name]
     except Exception:
+        hidden_error()
         return None
     return SidebarSearchTarget(
         page_name=page_name,
@@ -640,6 +651,7 @@ def _build_runtime_search_entries(window) -> tuple[SearchEntry, ...]:
     try:
         launch_method = str(window.get_launch_method() or "")
     except Exception:
+        hidden_error()
         launch_method = ""
     if not is_preset_launch_method(launch_method):
         return ()
@@ -672,6 +684,7 @@ def _load_sidebar_search_objects(loader, launch_method: str) -> tuple[object, ..
     try:
         return tuple(loader(launch_method) or ())
     except Exception:
+        hidden_error()
         return ()
 
 
@@ -685,6 +698,7 @@ def route_search_result(window, page_name: PageName, tab_key: str = "") -> bool:
     try:
         return bool(switch_page_tab(window, page_name, tab_key))
     except Exception:
+        hidden_error()
         return False
 
 

@@ -32,6 +32,7 @@ from winws_runtime.runtime.system_ops import (
     stop_own_winws_processes_runtime,
 )
 from utils.args_resolver import resolve_args_paths
+from utils.hidden_errors import hidden_error
 
 
 # Сколько ждать подтверждения выхода процесса после команды на завершение.
@@ -84,7 +85,7 @@ class StrategyRunnerBase(ABC):
 
             register_own_windivert_dirs(self.work_dir)
         except Exception:
-            pass
+            hidden_error()
 
         log(f"{self.__class__.__name__} initialized. exe: {self.winws_exe}", "INFO")
         log(f"Working directory: {self.work_dir}", "DEBUG")
@@ -113,6 +114,7 @@ class StrategyRunnerBase(ABC):
         try:
             return bool(callback(launch_method))
         except Exception:
+            hidden_error()
             return False
 
     def publish_runner_failure(self, *, launch_method: str, error: str) -> None:
@@ -122,6 +124,7 @@ class StrategyRunnerBase(ABC):
         try:
             callback(launch_method=launch_method, error=error)
         except Exception:
+            hidden_error()
             return
 
     def notify_launch_error(self, message: str) -> None:
@@ -131,6 +134,7 @@ class StrategyRunnerBase(ABC):
         try:
             callback(message)
         except Exception:
+            hidden_error()
             return
 
     def publish_active_preset_content_changed(self, path: str) -> None:
@@ -140,6 +144,7 @@ class StrategyRunnerBase(ABC):
         try:
             callback(str(path or ""))
         except Exception:
+            hidden_error()
             return
 
     def notify_unexpected_process_exit(self) -> None:
@@ -149,6 +154,7 @@ class StrategyRunnerBase(ABC):
         try:
             callback()
         except Exception:
+            hidden_error()
             return
 
     def _start_process_exit_watcher(self, process) -> None:
@@ -165,6 +171,7 @@ class StrategyRunnerBase(ABC):
             try:
                 process.wait()
             except Exception:
+                hidden_error()
                 return
             self._on_watched_process_exit(process)
 
@@ -178,6 +185,7 @@ class StrategyRunnerBase(ABC):
         try:
             snapshot = self.get_runner_state_snapshot()
         except Exception:
+            hidden_error()
             snapshot = None
         state_value = str(getattr(getattr(snapshot, "state", None), "value", "") or "")
         if state_value in ("stopping", "idle"):
@@ -185,6 +193,7 @@ class StrategyRunnerBase(ABC):
         try:
             exit_code = process.poll()
         except Exception:
+            hidden_error()
             exit_code = None
         log(
             f"Watched winws process exited unexpectedly (code: {exit_code}); notifying runtime",
@@ -231,6 +240,7 @@ class StrategyRunnerBase(ABC):
                 data = f.read(64 * 1024)
             return data.decode("utf-8", errors="replace").strip()
         except Exception:
+            hidden_error()
             return ""
 
     def read_post_mortem_output(self) -> str:
@@ -257,6 +267,7 @@ class StrategyRunnerBase(ABC):
                     data = data.rpartition(b"\n")[0] + b"\n" + tail.partition(b"\n")[2]
             return data.decode("utf-8", errors="replace").strip()
         except Exception:
+            hidden_error()
             return ""
 
     def build_post_mortem_snapshot(self) -> dict | None:
@@ -271,6 +282,7 @@ class StrategyRunnerBase(ABC):
         try:
             exit_code = process.poll()
         except Exception:
+            hidden_error()
             return None
         if exit_code is None:
             return None

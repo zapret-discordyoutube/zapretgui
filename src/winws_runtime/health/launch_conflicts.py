@@ -14,6 +14,7 @@ from platforms.windows.process_probe import (
     iter_process_module_paths_winapi,
     iter_process_records_winapi,
 )
+from utils.hidden_errors import hidden_error
 
 
 CONFLICTING_PROCESSES = {
@@ -151,6 +152,7 @@ def find_foreign_windivert_service_paths() -> List[str]:
     try:
         import winreg
     except Exception:
+        hidden_error()
         return []
 
     foreign_paths: list[str] = []
@@ -160,6 +162,7 @@ def find_foreign_windivert_service_paths() -> List[str]:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path, 0, winreg.KEY_READ) as service_key:
                 image_path, _ = winreg.QueryValueEx(service_key, "ImagePath")
         except Exception:
+            hidden_error()
             continue
 
         driver_path = _normalize_service_image_path(image_path)
@@ -181,6 +184,7 @@ def build_windivert_conflict_hint() -> str | None:
     try:
         holders = find_windivert_holder_processes()
     except Exception:
+        hidden_error()
         holders = []
     if holders:
         first = holders[0]
@@ -192,6 +196,7 @@ def build_windivert_conflict_hint() -> str | None:
     try:
         foreign_paths = find_foreign_windivert_service_paths()
     except Exception:
+        hidden_error()
         foreign_paths = []
     if foreign_paths:
         return (

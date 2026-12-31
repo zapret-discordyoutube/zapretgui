@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Порт восстановления поставки.
 
 Runtime знает только то, что установка повреждена, и публикует событие.
@@ -94,6 +96,7 @@ class InstallationRepairPort:
                 )
             )
         except Exception:
+            hidden_error()
             return
 
     def _on_repair_finished(self, request_id: int, started: bool, reason: str, source: str) -> None:

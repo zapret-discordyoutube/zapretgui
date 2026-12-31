@@ -16,6 +16,7 @@ from typing import Optional
 
 from config.runtime_layout import APPLICATION_PATHS
 from log.log_limits import TELEGRAM_PROXY_PENDING_MAX_LINES, append_bounded_line
+from utils.hidden_errors import hidden_error
 
 
 _LOG_FILENAME = "tg_proxy.log"
@@ -78,7 +79,7 @@ class ProxyLogger:
         try:
             self._logger.info(message)
         except Exception:
-            pass
+            hidden_error()
 
         # Add to ring buffer + pending list
         with self._lock:

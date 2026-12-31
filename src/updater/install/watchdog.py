@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from utils.hidden_errors import hidden_error
+
 """Запуск наблюдателя обновления, переживающего закрытие приложения.
 
 Приложение закрывается сразу после передачи управления установщику, поэтому
@@ -214,6 +216,7 @@ def is_admin() -> bool:
 
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
+        hidden_error()
         return False
 
 

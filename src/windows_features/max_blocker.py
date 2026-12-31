@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional, Callable, List, Tuple
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 # Путь к политикам Explorer для блокировки запуска
 EXPLORER_POLICIES_PATH = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
@@ -99,6 +100,7 @@ class MaxBlockerManager:
 
             return bool(get_max_blocked())
         except Exception:
+            hidden_error()
             return False
     
     def set_max_blocked(self, blocked: bool) -> bool:
@@ -194,7 +196,7 @@ class MaxBlockerManager:
                             winreg.DeleteValue(disallow_key, name)
                             log(f"Удален ключ блокировки: {name}", "✅ INFO")
                         except:
-                            pass
+                            hidden_error()
                     
                     # Проверяем, остались ли другие заблокированные программы
                     remaining_count = 0
@@ -219,7 +221,7 @@ class MaxBlockerManager:
                             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, DISALLOW_RUN_PATH)
                             log("Ключ DisallowRun удален", "✅ INFO")
                         except:
-                            pass
+                            hidden_error()
                             
             except FileNotFoundError:
                 log("Ключ DisallowRun не найден, блокировка уже отключена", "ℹ️ INFO")
@@ -288,7 +290,7 @@ class MaxBlockerManager:
                             shutil.rmtree(path, ignore_errors=True)
                             log(f"Удалена папка MAX: {path}", "🗑️ INFO")
                         except:
-                            pass
+                            hidden_error()
                     elif os.path.isfile(path):
                         # Если это уже файл-блокировка, пропускаем
                         success_count += 1

@@ -18,6 +18,7 @@ import re
 from collections.abc import Callable, Iterable
 
 from log.log import log
+from utils.hidden_errors import hidden_error
 
 __all__ = [
     "BLOCK_BEGIN",
@@ -92,6 +93,7 @@ def read_blocked_groups() -> tuple[str, ...]:
     try:
         return blocked_groups(_read(None) or "")
     except Exception:
+        hidden_error()
         return ()
 
 

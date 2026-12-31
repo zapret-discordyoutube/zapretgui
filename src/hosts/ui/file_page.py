@@ -44,6 +44,7 @@ from core.background.one_shot_worker_runtime import OneShotWorkerRuntime
 from ui.pages.base_page import BasePage
 from ui.theme import get_cached_qta_pixmap
 from ui.theme_semantic import get_semantic_palette
+from utils.hidden_errors import hidden_error
 
 
 _OWNER_TITLES = {
@@ -256,7 +257,7 @@ class HostsFilePage(BasePage):
                 runtime.stop(blocking=False, warning_prefix="Hosts file worker")
                 runtime.cancel()
             except Exception:
-                pass
+                hidden_error()
         super().cleanup()
 
     # ── состояние ────────────────────────────────────────────

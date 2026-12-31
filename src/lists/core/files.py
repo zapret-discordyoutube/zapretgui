@@ -6,6 +6,7 @@ import os
 import tempfile
 
 from utils.atomic_text import replace_with_retry
+from utils.hidden_errors import hidden_error
 
 
 def normalize_newlines(text: str) -> str:
@@ -50,7 +51,10 @@ def _file_content_matches(path: str, normalized: str) -> bool:
             data = f.read()
         # Сравниваем байты: файл в cp1251 или с BOM должен переписаться в UTF-8.
         return data == normalized.encode("utf-8")
+    except FileNotFoundError:
+        return False
     except Exception:
+        hidden_error()
         return False
 
 
@@ -96,6 +100,7 @@ def ensure_user_file_exists(user_path: str) -> bool:
         write_text_file(user_path, "")
         return True
     except Exception:
+        hidden_error()
         return False
 
 

@@ -6,6 +6,7 @@ from PyQt6.QtCore import QThread, Qt
 
 from core.background.background_worker_gate import BackgroundWorkerTicket, background_worker_gate
 from core.background.ui_thread_guard import build_background_worker_launcher
+from utils.hidden_errors import hidden_error
 
 
 def _verify_worker_affinity(worker, thread: QThread) -> None:
@@ -24,7 +25,7 @@ def _verify_worker_affinity(worker, thread: QThread) -> None:
             "⚠ WARNING",
         )
     except Exception:
-        pass
+        hidden_error()
 
 
 def _worker_running_probe(target) -> Callable[[], bool]:
@@ -291,7 +292,7 @@ class OneShotWorkerRuntime:
                     terminate()
                     target.wait(terminate_wait_ms)
                 except Exception:
-                    pass
+                    hidden_error()
                 return True
         return False
 

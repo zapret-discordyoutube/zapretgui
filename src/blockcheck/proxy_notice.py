@@ -14,6 +14,7 @@ DNS подмена) программа смотрит настройки про�
 from __future__ import annotations
 
 import time
+from utils.hidden_errors import hidden_error
 
 __all__ = ["ProxyState", "detect", "notice", "notify_if_system_proxy"]
 
@@ -50,6 +51,7 @@ def detect() -> ProxyState:
 
         manual, pac = current_platform().system_settings.proxy_settings()
     except Exception:
+        hidden_error()
         return ProxyState()
     return ProxyState(manual, pac)
 

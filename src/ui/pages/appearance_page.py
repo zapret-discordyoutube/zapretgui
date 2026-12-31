@@ -58,6 +58,7 @@ from qfluentwidgets import (
     ComboBox,
     SettingCardGroup,
 )
+from utils.hidden_errors import hidden_error
 
 
 TINTED_INTENSITY_MAX = appearance_settings.schema.MAX_TINTED_INTENSITY
@@ -76,6 +77,7 @@ def update_accent_color_button_accessibility(button, *, language: str = "ru", co
         try:
             current_color = button.color
         except Exception:
+            hidden_error()
             current_color = None
     if current_color is not None and current_color.isValid():
         color_text = current_color.name()
@@ -100,10 +102,12 @@ def update_tinted_intensity_slider_accessibility(slider, *, language: str = "ru"
     try:
         current_value = int(slider.value() if value is None else value)
     except Exception:
+        hidden_error()
         current_value = 15
     try:
         maximum = int(slider.maximum())
     except Exception:
+        hidden_error()
         maximum = TINTED_INTENSITY_MAX
     title = tr_catalog(
         "page.appearance.accent.tint_intensity.label",
@@ -130,13 +134,16 @@ def update_tinted_intensity_value_label_accessibility(
     try:
         current_value = int(value)
     except Exception:
+        hidden_error()
         try:
             current_value = int(str(label.text() or "").strip().rstrip("%"))
         except Exception:
+            hidden_error()
             current_value = 15
     try:
         max_value = int(maximum)
     except Exception:
+        hidden_error()
         max_value = TINTED_INTENSITY_MAX
     set_state_text(label, f"Текущее значение интенсивности тонировки: {current_value} из {max_value}")
 
@@ -258,7 +265,7 @@ class AppearancePage(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
 
         self._ui_state_store = store
         self._ui_state_unsubscribe = store.subscribe(
@@ -358,6 +365,7 @@ class AppearancePage(BasePage):
             try:
                 initial_state = appearance_settings.load_page_initial_state()
             except Exception:
+                hidden_error()
                 initial_state = appearance_settings.build_default_page_initial_state()
                 initial_state.ui_language = self._ui_language
         self._initial_state_plan = initial_state
@@ -619,7 +627,7 @@ class AppearancePage(BasePage):
             self._color_picker_btn.clicked.disconnect()
             self._color_picker_btn.clicked.connect(self._show_accent_color_dialog)
         except Exception:
-            pass
+            hidden_error()
         self._color_picker_btn.colorChanged.connect(self._on_accent_color_changed)
         accent_row.set_control(self._color_picker_btn)
         accent_card.addSettingCard(accent_row)
@@ -778,12 +786,12 @@ class AppearancePage(BasePage):
                     self._color_picker_btn.setColor(color)
                     self._color_picker_btn.colorChanged.emit(color)
                 except Exception:
-                    pass
+                    hidden_error()
 
             dialog.colorChanged.connect(_apply_color)
             dialog.exec()
         except Exception:
-            pass
+            hidden_error()
 
     def _apply_initial_display_state(self, plan: appearance_settings.AppearancePageInitialStatePlan) -> None:
         self._apply_display_mode_value(plan.display_mode)
@@ -799,7 +807,7 @@ class AppearancePage(BasePage):
             try:
                 self._set_current_item_silently(self._display_mode_seg, mode)
             except Exception:
-                pass
+                hidden_error()
             finally:
                 self._end_ui_sync()
             update_display_mode_accessibility(self._display_mode_seg, mode=mode)
@@ -811,7 +819,7 @@ class AppearancePage(BasePage):
                 normalized = appearance_settings.normalize_sidebar_icon_style(style)
                 self._set_current_item_silently(self._sidebar_icon_style_seg, normalized)
             except Exception:
-                pass
+                hidden_error()
             finally:
                 self._end_ui_sync()
             update_sidebar_icon_style_accessibility(self._sidebar_icon_style_seg, style=style)
@@ -1121,6 +1129,7 @@ class AppearancePage(BasePage):
         try:
             lang = self._language_combo.itemData(index)
         except Exception:
+            hidden_error()
             lang = None
 
         if not isinstance(lang, str) or not lang:
@@ -1318,7 +1327,7 @@ class AppearancePage(BasePage):
             try:
                 self._rkn_background_combo.clear()
             except Exception:
-                pass
+                hidden_error()
 
             if options:
                 for rel_path, label in options:
@@ -1330,6 +1339,7 @@ class AppearancePage(BasePage):
                     try:
                         index = self._rkn_background_combo.findData(selected)
                     except Exception:
+                        hidden_error()
                         index = -1
                 if index < 0:
                     index = 0
@@ -1358,6 +1368,7 @@ class AppearancePage(BasePage):
             current_data = self._rkn_background_combo.itemData(self._rkn_background_combo.currentIndex())
             has_options = isinstance(current_data, str) and bool(current_data)
         except Exception:
+            hidden_error()
             has_options = False
 
         is_rkn_selected = bool(self._bg_radio_rkn_chan and self._bg_radio_rkn_chan.isChecked())
@@ -1374,6 +1385,7 @@ class AppearancePage(BasePage):
         try:
             selected_rel = self._rkn_background_combo.itemData(index)
         except Exception:
+            hidden_error()
             selected_rel = None
 
         if not isinstance(selected_rel, str) or not selected_rel:
@@ -1399,7 +1411,7 @@ class AppearancePage(BasePage):
                 try:
                     self._set_current_item_silently(self._display_mode_seg, "dark")
                 except Exception:
-                    pass
+                    hidden_error()
                 finally:
                     self._end_ui_sync()
         if preset == "rkn_chan":
@@ -1413,6 +1425,7 @@ class AppearancePage(BasePage):
         try:
             tokens = get_theme_tokens(theme_name)
         except Exception:
+            hidden_error()
             tokens = get_theme_tokens()
         self._refresh_accent_icons(tokens)
 
@@ -1449,7 +1462,7 @@ class AppearancePage(BasePage):
             # цвет: setThemeColor заново стилизует все виджеты программы.
             set_theme_color_if_changed(color)
         except Exception:
-            pass
+            hidden_error()
         hex_color = color.name()
         self._update_accent_color_button_accessibility(color)
         self._request_appearance_save("accent_color", hex_color)
@@ -1649,7 +1662,7 @@ class AppearancePage(BasePage):
                         self._end_ui_sync()
                     self._emit_accent_update(hex_color, refresh_background=True)
         except Exception:
-            pass
+            hidden_error()
 
     def _on_tinted_bg_changed(self, state):
         """Обработчик переключения 'Тонировать фон'."""
@@ -1859,7 +1872,7 @@ class AppearancePage(BasePage):
             try:
                 unsubscribe()
             except Exception:
-                pass
+                hidden_error()
 
         self._appearance_save_state_obj().reset()
         self._initial_state_load_state_obj().reset()

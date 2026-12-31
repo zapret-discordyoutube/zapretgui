@@ -25,6 +25,7 @@ from qfluentwidgets import (
     RadioButton,
     IndicatorPosition,
 )
+from utils.hidden_errors import hidden_error
 
 _HAS_INFO_BADGE = InfoBadge is not None and _InfoLevel is not None
 
@@ -45,11 +46,11 @@ def _set_stylesheet_if_changed(widget, qss: str) -> None:
         if str(widget.styleSheet()) == value:
             return
     except Exception:
-        pass
+        hidden_error()
     try:
         widget.setStyleSheet(value)
     except Exception:
-        pass
+        hidden_error()
 
 
 def _apply_setting_card_text_styles(title_label, desc_label, tokens=None) -> None:
@@ -182,7 +183,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             self.setIconSize(18, 18)
         except Exception:
-            pass
+            hidden_error()
         self._icon_label = getattr(self, "iconLabel", None)
         self._title_label = getattr(self, "titleLabel", None)
         self._desc_label = getattr(self, "contentLabel", None)
@@ -200,7 +201,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
                 self.hBoxLayout.addWidget(self._switch_button, 0, Qt.AlignmentFlag.AlignRight)
                 self.hBoxLayout.addSpacing(16)
             except Exception:
-                pass
+                hidden_error()
 
         if self._switch_button is not None:
             try:
@@ -212,7 +213,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
                 if signal is not None:
                     signal.connect(self._on_switch_toggled)
             except Exception:
-                pass
+                hidden_error()
         self._update_toggle_accessibility()
         self._theme_refresh = ThemeRefreshBinding(
             self,
@@ -236,10 +237,12 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             icon_label.setIcon(self._build_icon(theme_tokens))
         except Exception:
+            hidden_error()
             try:
                 color = self._resolved_icon_color(theme_tokens)
                 icon_label.setPixmap(get_cached_qta_pixmap(self._icon_name, color=color, size=18))
             except Exception:
+                hidden_error()
                 return
 
     def _schedule_initial_icon_refresh(self, tokens=None) -> None:
@@ -249,6 +252,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             QTimer.singleShot(250, _apply_icon)
         except Exception:
+            hidden_error()
             _apply_icon()
 
     def _build_icon(self, tokens=None) -> QIcon:
@@ -256,6 +260,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             return get_themed_qta_icon(self._icon_name, color=self._resolved_icon_color(theme_tokens))
         except Exception:
+            hidden_error()
             return QIcon()
 
     def _apply_theme_refresh(self, tokens=None, force: bool = False) -> None:
@@ -275,7 +280,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
             if bool(toggle.isChecked()) == next_checked:
                 return
         except Exception:
-            pass
+            hidden_error()
         self._programmatic_set_checked = True
         try:
             if block_signals:
@@ -308,6 +313,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
                 self._last_win11_toggle_texts_key = text_key
                 return
         except Exception:
+            hidden_error()
             if getattr(self, "_last_win11_toggle_texts_key", None) == text_key:
                 return
         try:
@@ -318,7 +324,7 @@ class Win11ToggleRow(_FittingRowTextsMixin, FluentSettingCard):
             self._last_win11_toggle_texts_key = text_key
             self._update_toggle_accessibility()
         except Exception:
-            pass
+            hidden_error()
 
     def _on_switch_toggled(self, checked: bool) -> None:
         self._update_toggle_accessibility()
@@ -396,7 +402,7 @@ class Win11RadioOption(FluentSettingCard):
             if not icon_name and self._icon_label is not None:
                 self._icon_label.hide()
         except Exception:
-            pass
+            hidden_error()
         _apply_setting_card_text_styles(self._title_label, self._desc_label, initial_tokens)
 
         try:
@@ -404,7 +410,7 @@ class Win11RadioOption(FluentSettingCard):
             self.hBoxLayout.insertSpacing(1, 12)
             self._radio_button.clicked.connect(self.clicked.emit)
         except Exception:
-            pass
+            hidden_error()
 
         if recommended:
             if _should_use_info_badge():
@@ -443,6 +449,7 @@ class Win11RadioOption(FluentSettingCard):
         try:
             return get_themed_qta_icon(str(icon_name), color=color)
         except Exception:
+            hidden_error()
             return QIcon()
 
     def _refresh_icon(self, tokens=None) -> None:
@@ -452,6 +459,7 @@ class Win11RadioOption(FluentSettingCard):
         try:
             self._icon_label.setIcon(self._build_icon(tokens=theme_tokens))
         except Exception:
+            hidden_error()
             try:
                 self._icon_label.setPixmap(
                     get_cached_qta_pixmap(
@@ -461,6 +469,7 @@ class Win11RadioOption(FluentSettingCard):
                     )
                 )
             except Exception:
+                hidden_error()
                 return
 
     def _apply_theme_refresh(self, tokens=None, force: bool = False) -> None:
@@ -477,7 +486,7 @@ class Win11RadioOption(FluentSettingCard):
         try:
             self._radio_button.setChecked(selected)
         except Exception:
-            pass
+            hidden_error()
         self._update_style()
         self._update_accessibility()
 
@@ -502,6 +511,7 @@ class Win11RadioOption(FluentSettingCard):
                 self._last_win11_radio_texts_key = text_key
                 return
         except Exception:
+            hidden_error()
             if getattr(self, "_last_win11_radio_texts_key", None) == text_key:
                 return
         try:
@@ -518,7 +528,7 @@ class Win11RadioOption(FluentSettingCard):
             self._last_win11_radio_texts_key = text_key
             self._update_accessibility()
         except Exception:
-            pass
+            hidden_error()
 
     def _update_accessibility(self) -> None:
         state = "выбрано" if self._selected else "не выбрано"
@@ -669,7 +679,7 @@ class Win11NumberRow(FluentSettingCard):
         try:
             self.setFocusProxy(self.spinbox)
         except Exception:
-            pass
+            hidden_error()
         self._apply_text_styles(initial_tokens)
         self._update_number_accessibility()
         self._theme_refresh = ThemeRefreshBinding(
@@ -693,6 +703,7 @@ class Win11NumberRow(FluentSettingCard):
         try:
             icon_label.setIcon(self._build_icon(theme_tokens))
         except Exception:
+            hidden_error()
             try:
                 icon_label.setPixmap(
                     get_cached_qta_pixmap(
@@ -702,6 +713,7 @@ class Win11NumberRow(FluentSettingCard):
                     )
                 )
             except Exception:
+                hidden_error()
                 return
 
     def _build_icon(self, tokens=None) -> QIcon:
@@ -709,6 +721,7 @@ class Win11NumberRow(FluentSettingCard):
         try:
             return get_themed_qta_icon(self._icon_name, color=self._resolved_icon_color(theme_tokens))
         except Exception:
+            hidden_error()
             return QIcon()
 
     def _apply_theme_styles(self, tokens=None) -> None:
@@ -732,7 +745,7 @@ class Win11NumberRow(FluentSettingCard):
             if int(self.spinbox.value()) == next_value:
                 return
         except Exception:
-            pass
+            hidden_error()
         if block_signals:
             self.spinbox.blockSignals(True)
         self.spinbox.setValue(next_value)
@@ -756,6 +769,7 @@ class Win11NumberRow(FluentSettingCard):
                 self._last_win11_number_texts_key = text_key
                 return
         except Exception:
+            hidden_error()
             if getattr(self, "_last_win11_number_texts_key", None) == text_key:
                 return
         try:
@@ -766,7 +780,7 @@ class Win11NumberRow(FluentSettingCard):
             self._last_win11_number_texts_key = text_key
             self._update_number_accessibility()
         except Exception:
-            pass
+            hidden_error()
 
     def _on_spinbox_value_changed(self, value: int) -> None:
         self._update_number_accessibility()
@@ -776,6 +790,7 @@ class Win11NumberRow(FluentSettingCard):
         try:
             key = event.key()
         except Exception:
+            hidden_error()
             key = None
         if key == Qt.Key.Key_Up:
             self.spinbox.stepUp()
@@ -797,6 +812,7 @@ class Win11NumberRow(FluentSettingCard):
         try:
             value = self.spinbox.value()
         except Exception:
+            hidden_error()
             value = ""
         name = f"{title}, значение: {value}".strip(", ")
         set_control_accessibility(self, name=name, description=description)
@@ -881,7 +897,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             self.setFocusProxy(self.combo)
         except Exception:
-            pass
+            hidden_error()
         self._apply_text_styles(initial_tokens)
         self._update_combo_accessibility()
         self._theme_refresh = ThemeRefreshBinding(
@@ -905,6 +921,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             icon_label.setIcon(self._build_icon(theme_tokens))
         except Exception:
+            hidden_error()
             try:
                 icon_label.setPixmap(
                     get_cached_qta_pixmap(
@@ -914,6 +931,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
                     )
                 )
             except Exception:
+                hidden_error()
                 return
 
     def _build_icon(self, tokens=None) -> QIcon:
@@ -921,6 +939,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             return get_themed_qta_icon(self._icon_name, color=self._resolved_icon_color(theme_tokens))
         except Exception:
+            hidden_error()
             return QIcon()
 
     def _apply_theme_styles(self, tokens=None) -> None:
@@ -946,7 +965,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
             if self.combo.currentIndex() == index:
                 return
         except Exception:
-            pass
+            hidden_error()
         if block_signals:
             self.combo.blockSignals(True)
         self.combo.setCurrentIndex(index)
@@ -963,7 +982,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
             if self.combo.currentIndex() == next_index:
                 return
         except Exception:
-            pass
+            hidden_error()
         if block_signals:
             self.combo.blockSignals(True)
         self.combo.setCurrentIndex(next_index)
@@ -987,6 +1006,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
                 self._last_win11_combo_texts_key = text_key
                 return
         except Exception:
+            hidden_error()
             if getattr(self, "_last_win11_combo_texts_key", None) == text_key:
                 return
         try:
@@ -997,7 +1017,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
             self._last_win11_combo_texts_key = text_key
             self._update_combo_accessibility()
         except Exception:
-            pass
+            hidden_error()
 
     def refresh_accessibility(self) -> None:
         self._update_combo_accessibility()
@@ -1014,6 +1034,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             key = event.key()
         except Exception:
+            hidden_error()
             key = None
         if key in (Qt.Key.Key_Down, Qt.Key.Key_Right):
             if self.combo.count() > 0:
@@ -1038,6 +1059,7 @@ class Win11ComboRow(_FittingRowTextsMixin, FluentSettingCard):
         try:
             text = self.combo.currentText()
         except Exception:
+            hidden_error()
             text = ""
         name = f"{title}, выбрано: {text}".strip(", ")
         set_control_accessibility(self, name=name, description=description)
@@ -1112,6 +1134,7 @@ class Win11ControlRow(FluentSettingCard):
         try:
             return get_themed_qta_icon(self._icon_name, color=self._resolved_icon_color(theme_tokens))
         except Exception:
+            hidden_error()
             return QIcon()
 
     def _refresh_icon(self, tokens=None) -> None:
@@ -1121,6 +1144,7 @@ class Win11ControlRow(FluentSettingCard):
         try:
             icon_label.setIcon(self._build_icon(tokens))
         except Exception:
+            hidden_error()
             return
 
     def _apply_text_styles(self, tokens=None) -> None:
@@ -1140,6 +1164,7 @@ class Win11ControlRow(FluentSettingCard):
             self.setTitle(next_title)
             self.setContent(next_description)
         except Exception:
+            hidden_error()
             return
         self._accessible_title = next_title
         self._accessible_description = next_description

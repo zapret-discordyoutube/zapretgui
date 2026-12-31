@@ -12,6 +12,7 @@ from settings.mode import EXE_NAME_WINWS1, EXE_NAME_WINWS2
 
 from winws_runtime.health.antivirus_detection import _detect_active_antivirus
 from winws_runtime.health.process_monitor import _find_process_pid_by_name_winapi
+from utils.hidden_errors import hidden_error
 
 
 def publish_startup_diagnosis(diagnosis: str) -> str:
@@ -107,7 +108,7 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
                 diagnostics.append("   Решение: Закройте программу и запустите от имени администратора")
                 return "\n".join(diagnostics)
         except:
-            pass
+            hidden_error()
 
         # Проверка 2: конфликтующая программа помешала WinDivert
         try:
@@ -120,7 +121,7 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
                 diagnostics.append(f"   Решение: {solution}")
                 return "\n".join(diagnostics)
         except Exception:
-            pass
+            hidden_error()
 
         # Проверка 3: Антивирус блокирует
         av_blocking = _check_antivirus_blocking(exe_path)
@@ -279,6 +280,7 @@ def _antivirus_name() -> str:
     try:
         return str(_detect_active_antivirus() or "")
     except Exception:
+        hidden_error()
         return ""
 
 
@@ -296,6 +298,7 @@ def _file_holders(exe_path: str = None) -> list[str]:
         names = [re.sub(r" \([A-Za-z]:\\.*\)$", "", text).strip() for text in found]
         return [f"«{name}»" for name in dict.fromkeys(names) if name][:3]
     except Exception:
+        hidden_error()
         return []
 
 
@@ -310,7 +313,7 @@ def _check_antivirus_blocking(exe_path: str = None) -> Optional[str]:
                 return f"Windows Defender может блокировать {exe_name}"
             return f"Антивирус ({antivirus_name}) может блокировать {exe_name}"
     except Exception:
-        pass
+        hidden_error()
 
     return None
 
@@ -324,6 +327,7 @@ def _check_file_locked(file_path: str) -> Optional[str]:
     except PermissionError:
         return "неизвестный процесс"
     except Exception:
+        hidden_error()
         return None
 
 
@@ -337,5 +341,5 @@ def _check_winws_already_running() -> Optional[int]:
             if pid is not None:
                 return pid
     except Exception:
-        pass
+        hidden_error()
     return None

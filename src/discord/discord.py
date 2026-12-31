@@ -10,6 +10,7 @@ import psutil
 
 from utils.subproc import run_hidden  # Импортируем нашу обертку для subprocess
 from utils.unbroken import ProgramCloses, unbroken
+from utils.hidden_errors import hidden_error
 
 
 def _path_basename(path):
@@ -219,7 +220,7 @@ class DiscordRestartService:
 
             log(message, level=level)
         except Exception:
-            pass
+            hidden_error()
 
     def find_discord_path(self, snapshot=None):
         return self.locator.find_discord_path(snapshot)

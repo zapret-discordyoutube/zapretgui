@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import threading
 from typing import Any
+from utils.hidden_errors import hidden_error
 
 
 _EXTRACT_LOCK = threading.RLock()
@@ -26,6 +27,7 @@ def install_pyinstaller_archive_import_lock() -> bool:
     try:
         import pyimod01_archive
     except Exception:
+        hidden_error()
         return False
 
     reader_cls = getattr(pyimod01_archive, "ZlibArchiveReader", None)
@@ -57,7 +59,7 @@ def _reset_for_tests() -> None:
         if reader_cls is not None and _ORIGINAL_EXTRACT is not None:
             reader_cls.extract = _ORIGINAL_EXTRACT
     except Exception:
-        pass
+        hidden_error()
     _INSTALLED = False
     _ORIGINAL_EXTRACT = None
 

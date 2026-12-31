@@ -35,6 +35,7 @@ from diagnostics.run_context import Probe
 from diagnostics.services import Service
 from diagnostics.verdict import ADVICE_DNS, ADVICE_VIA_ZAPRET, DnsState, Level, ReachState, ServiceVerdict, advice_geo_site
 from hosts.geo_sites import only_vpn_helps
+from utils.hidden_errors import hidden_error
 
 ADVICE_IPV6 = (
     "Из-за этого сайты могут открываться с задержкой: браузер сначала пробует IPv6. Перезагрузите роутер; "
@@ -599,7 +600,7 @@ def settle_video_fix(collected: dict[str, list[Probe]], journal: list[dict]) -> 
         try:
             video_fix_journal.settle(verdict)
         except Exception:
-            pass
+            hidden_error()
 
 
 def journal_verdict(collected: dict[str, list[Probe]], journal: list[dict]) -> tuple[dict | None, str, dict]:

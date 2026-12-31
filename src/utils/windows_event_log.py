@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 from typing import List
+from utils.hidden_errors import hidden_error
 
 
 _APPLICATION_LOG = "Application"
@@ -23,6 +24,7 @@ def _event_time_is_older(event_time, cutoff: datetime) -> bool:
     try:
         return bool(event_time < cutoff)
     except Exception:
+        hidden_error()
         return False
 
 
@@ -34,7 +36,7 @@ def _read_event_message(event) -> str:
         if text:
             return text
     except Exception:
-        pass
+        hidden_error()
 
     try:
         inserts = list(getattr(event, "StringInserts", None) or ())
@@ -42,7 +44,7 @@ def _read_event_message(event) -> str:
         if text:
             return text
     except Exception:
-        pass
+        hidden_error()
 
     return ""
 
@@ -91,6 +93,7 @@ def get_recent_defender_detections(
     try:
         import win32evtlog
     except Exception:
+        hidden_error()
         return None
 
     window_ms = max(1, int(minutes_back)) * 60 * 1000
@@ -119,6 +122,7 @@ def get_recent_defender_detections(
                 try:
                     event_xml = win32evtlog.EvtRender(event, win32evtlog.EvtRenderEventXml)
                 except Exception:
+                    hidden_error()
                     continue
                 summary = _summarize_defender_event(event_xml, path_marker=path_marker)
                 if summary:
@@ -128,13 +132,14 @@ def get_recent_defender_detections(
     except Exception:
         # Успели что-то прочитать — отдаём найденное; не открыли канал вовсе —
         # честно говорим, что проверка не состоялась.
+        hidden_error()
         return results if (opened and results) else None
     finally:
         try:
             if handle is not None:
                 handle.Close()
         except Exception:
-            pass
+            hidden_error()
 
     return results
 
@@ -179,6 +184,7 @@ def get_recent_application_error_messages(*, process_name: str, minutes_back: in
                 if len(messages) >= int(max_events):
                     break
     except Exception:
+        hidden_error()
         return messages
     finally:
         try:
@@ -187,6 +193,6 @@ def get_recent_application_error_messages(*, process_name: str, minutes_back: in
 
                 win32evtlog.CloseEventLog(handle)
         except Exception:
-            pass
+            hidden_error()
 
     return messages

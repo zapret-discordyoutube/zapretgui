@@ -24,6 +24,7 @@ from winws_runtime.health.windivert_diagnostics import (
     _FWP_E_IN_USE,
 )
 from winws_runtime.health.winws_output import has_diagnostic_output
+from utils.hidden_errors import hidden_error
 
 
 # STATUS_DLL_INIT_FAILED: Windows killed the process before main() because one
@@ -128,6 +129,7 @@ def _normalize_exit_code(exit_code) -> int:
     try:
         return int(exit_code)
     except Exception:
+        hidden_error()
         return -1
 
 
@@ -145,6 +147,7 @@ def _is_soft_windivert_1058(exit_code: int, stderr: str) -> bool:
     try:
         diag = diagnose_winws_exit(exit_code, stderr)
     except Exception:
+        hidden_error()
         diag = None
 
     win32_error = int(getattr(diag, "win32_error", exit_code) or exit_code)

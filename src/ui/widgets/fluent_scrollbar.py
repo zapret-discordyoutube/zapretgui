@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QAbstractScrollArea
 from qfluentwidgets import ScrollBar, ScrollBarHandleDisplayMode
+from utils.hidden_errors import hidden_error
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ def _remove_scrollbar_arrow_buttons_from_tab_order(scrollbar: ScrollBar | None) 
     try:
         children = scrollbar.findChildren(object)
     except Exception:
+        hidden_error()
         return
     for child in children:
         if type(child).__name__ != "ArrowButton":
@@ -61,7 +63,7 @@ def _remove_scrollbar_arrow_buttons_from_tab_order(scrollbar: ScrollBar | None) 
         try:
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         except Exception:
-            pass
+            hidden_error()
 
 
 def _install_vertical_viewport_reserve(widget: QAbstractScrollArea, margin: int) -> None:

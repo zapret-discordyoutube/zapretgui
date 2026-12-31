@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from blockcheck.strategy_search.probe_profile import PROTOCOL_TCP_HTTPS, PROTOCOL_UDP_GAMES
 from dataclasses import dataclass, field
+from utils.hidden_errors import hidden_error
 
 # Сколько записей держать, чтобы раздел настроек не рос бесконечно.
 MAX_TARGETS = 50
@@ -67,6 +68,7 @@ def load_target_history(key: str, *, now: float = 0.0) -> TargetHistory:
     try:
         section = settings_store.get_blockcheck_settings()
     except Exception:
+        hidden_error()
         return TargetHistory()
     entry = (section.get("strategy_history") or {}).get(key) or {}
     return TargetHistory(

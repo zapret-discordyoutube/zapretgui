@@ -65,6 +65,7 @@ from blockcheck.strategy_search.probe_profile import (
     build_probe_profile,
 )
 from blockcheck.strategy_search.verdict import ProbeOutcome, UdpProbeSpec
+from utils.hidden_errors import hidden_error
 
 logger = logging.getLogger(__name__)
 
@@ -312,6 +313,7 @@ class StrategySearch:
         try:
             self._env.cancel_probes()
         except Exception:
+            hidden_error()
             logger.debug("cancel_probes failed", exc_info=True)
 
     def _stage(self, step: str, status: str, text: str = "") -> None:
@@ -1208,7 +1210,7 @@ class StrategySearch:
                     try:
                         session.stop()
                     except Exception:
-                        pass
+                        hidden_error()
                 crash_reason = f"не удалось запустить: {exc}"
                 self._events.log(f"  winws2 не запустился: {crash_reason}")
                 if crash_reason == previous_crash:

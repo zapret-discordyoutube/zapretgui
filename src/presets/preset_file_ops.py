@@ -19,6 +19,7 @@ from presets.portable_archive import (
     import_portable_preset,
 )
 from utils.atomic_text import read_preset_file_text
+from utils.hidden_errors import hidden_error
 
 
 def _read_standard_builtin_preset(backend) -> str:
@@ -59,6 +60,7 @@ def _remove_active_remote_binding_after_reset(backend, file_name: str) -> None:
         # Сброс файла не должен превращаться в ошибку из-за недоступного
         # хранилища привязок. Сам wrapper backend-а также изолирует такие
         # ошибки, если он доступен.
+        hidden_error()
         return
 
 
@@ -74,6 +76,7 @@ def _existing_builtin_override_paths(backend) -> dict[str, Path]:
             if (user_dir / builtin_path.name).exists()
         }
     except Exception:
+        hidden_error()
         return {}
 
 
@@ -83,6 +86,7 @@ def _user_preset_path(backend, file_name: str) -> Path | None:
         engine_paths = backend.app_paths.engine_paths(engine).ensure_directories()
         return engine_paths.user_presets_dir / str(file_name or "").strip()
     except Exception:
+        hidden_error()
         return None
 
 

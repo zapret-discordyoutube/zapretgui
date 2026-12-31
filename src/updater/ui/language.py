@@ -14,12 +14,14 @@ from updater.ui.main_build import (
 from updater.ui.settings_build import set_auto_check_accessibility
 from updater.ui.table_view import apply_server_table_headers
 from ui.accessibility import set_control_accessibility, set_state_text
+from utils.hidden_errors import hidden_error
 
 
 def _label_text(label) -> str:
     try:
         value = label.text()
     except Exception:
+        hidden_error()
         value = getattr(label, "text", "")
     return " ".join(str(value or "").strip().split())
 
@@ -129,7 +131,7 @@ def apply_servers_page_language(
         try:
             telegram_card.setContent(telegram_info)
         except Exception:
-            pass
+            hidden_error()
     telegram_button.setText(
         tr_fn("page.servers.telegram.button.open_channel", "Открыть Telegram канал")
     )

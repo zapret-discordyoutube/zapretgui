@@ -163,6 +163,26 @@ def port_53_free(*, ipv6: bool) -> bool:
     return free
 
 
+def port_53_holder() -> str:
+    """Кто держит порт 53 — словами для человека; пусто — Windows не сказала (отчёты до 22.0.1.152: «занят другой программой»)."""
+    import psutil
+
+    from platforms.windows import service_api
+
+    mine = ("127.0.0.1", "0.0.0.0", "::1", "::")
+    pids = {item.pid for item in psutil.net_connections(kind="inet") if item.pid and item.laddr and item.laddr.port == 53
+            and item.laddr.ip in mine and item.status in (psutil.CONN_NONE, psutil.CONN_LISTEN)}
+    names = []
+    for pid in sorted(pids):
+        try:
+            names.append(psutil.Process(pid).name())
+        except psutil.Error:
+            continue
+    if any(name.lower() == "svchost.exe" for name in names) and service_api.get_service_state("SharedAccess") == _SERVICE_RUNNING:
+        return "служба Windows «Общий доступ к подключению к Интернету» (раздача интернета, Hyper-V, WSL)"
+    return ", ".join(dict.fromkeys(names))
+
+
 def check_config(exe: Path, config: Path) -> tuple[bool, str]:
     """Просит сам движок проверить файл настроек, не запуская его."""
     from utils.subproc import run_hidden
@@ -198,6 +218,7 @@ __all__ = [
     "grant_service_access",
     "ipv6_loopback_available",
     "port_53_free",
+    "port_53_holder",
     "service_image_path",
     "service_state",
     "shipped_exe",
