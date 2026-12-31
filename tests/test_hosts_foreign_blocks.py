@@ -93,10 +93,13 @@ def test_kept_set_is_not_shown_again_but_a_new_one_is(tmp_path, monkeypatch):
     sinks = fb.find_sinks(HOSTS, _wanted)
     monkeypatch.setattr(fb, "_kept_path", lambda: tmp_path / "kept.json")
     monkeypatch.setattr(fb, "scan", lambda: sinks)
+    levels: list[str] = []
+    monkeypatch.setattr("log.log.log", lambda _text, level="INFO": levels.append(level))
     assert fb.startup_notification() is not None
     assert fb.keep(fb._signature(sinks))
     assert json.loads((tmp_path / "kept.json").read_text())["signature"] == fb._signature(sinks)
     assert fb.startup_notification() is None
+    assert levels == ["⚠ WARNING", "INFO"]  # a decision of the person is no trouble
     monkeypatch.setattr(fb, "scan", lambda: sinks[:2])
     assert fb.startup_notification() is not None
 

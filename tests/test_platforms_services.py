@@ -53,14 +53,21 @@ def test_windows_running_service_is_true_and_handles_are_closed(fake_win32):
     assert [c.args[0] for c in module.CloseServiceHandle.call_args_list] == ["svc", "scm"]
 
 
-def test_windows_names_the_service_of_a_process_and_takes_it_out_of_the_autostart(fake_win32):
+def test_windows_names_the_service_of_a_process_and_takes_it_out_of_the_autostart(fake_win32, monkeypatch):
     module, _util = fake_win32
     module.SC_MANAGER_ENUMERATE_SERVICE, module.SERVICE_WIN32, module.SERVICE_ACTIVE = 4, 0x30, 1
-    module.SERVICE_QUERY_CONFIG, module.SERVICE_CHANGE_CONFIG = 1, 2
+    module.SERVICE_CHANGE_CONFIG = 2
     module.SERVICE_AUTO_START, module.SERVICE_DEMAND_START, module.SERVICE_NO_CHANGE = 2, 3, 0xFFFFFFFF
     module.EnumServicesStatusEx = MagicMock(return_value=[{"ServiceName": "zapret", "ProcessId": 4520}, {"ServiceName": "Dhcp", "ProcessId": 900}])
-    module.QueryServiceConfig = MagicMock(return_value=(0x10, 2, 1, "winws.exe"))
+    # The command line of another bypass is longer than Windows gives back: 1734 "The array bounds are invalid".
+    module.SERVICE_QUERY_CONFIG = 1
+    module.QueryServiceConfig = MagicMock(side_effect=_PyWinError(1734))
     module.ChangeServiceConfig = MagicMock()
+    registry = types.ModuleType("winreg")
+    registry.HKEY_LOCAL_MACHINE = "HKLM"
+    registry.OpenKey = MagicMock()
+    registry.QueryValueEx = MagicMock(return_value=(2, 4))
+    monkeypatch.setitem(sys.modules, "winreg", registry)
     assert WindowsServices().of_processes([4520, 77]) == {4520: ("zapret", True)}
     assert WindowsServices().of_processes([]) == {}
     assert WindowsServices().stop_autostart("zapret") is True

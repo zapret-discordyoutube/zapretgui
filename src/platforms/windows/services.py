@@ -5,6 +5,18 @@ import time
 ERROR_SERVICE_DOES_NOT_EXIST = 1060
 
 
+def _start_type(name: str) -> int:
+    """From the registry: QueryServiceConfig answers 1734 or 1783 for a command line of 4000 characters and more, and the
+    services of other bypasses have exactly such ones (win10, 01.01.2027)."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"SYSTEM\CurrentControlSet\Services\{name}") as key:
+            return int(winreg.QueryValueEx(key, "Start")[0])
+    except (OSError, ValueError):
+        return 0
+
+
 class WindowsServices:
     """Windows services through pywin32. It is imported inside the methods: loading it
     at start would slow the launch gate and could fail before any error window can show."""
@@ -58,11 +70,7 @@ class WindowsServices:
                 if pid not in wanted:
                     continue
                 name = str(row["ServiceName"])
-                svc = win32service.OpenService(scm, name, win32service.SERVICE_QUERY_CONFIG)
-                try:
-                    found[pid] = (name, win32service.QueryServiceConfig(svc)[1] == win32service.SERVICE_AUTO_START)
-                finally:
-                    win32service.CloseServiceHandle(svc)
+                found[pid] = (name, _start_type(name) == win32service.SERVICE_AUTO_START)
         finally:
             win32service.CloseServiceHandle(scm)
         return found

@@ -236,10 +236,9 @@ def startup_notification() -> dict | None:
     sinks = scan()
     if not sinks:
         return None
-    log(log_text(sinks), "⚠ WARNING")
-    if _kept() == _signature(sinks):
-        return None
-    return notification_for(sinks)
+    kept = _kept() == _signature(sinks)
+    log(log_text(sinks) + (" (человек решил оставить эти строки)" if kept else ""), "INFO" if kept else "⚠ WARNING")
+    return None if kept else notification_for(sinks)
 
 
 def unblock(names: Iterable[str], *, read=None, write=None, flush=None) -> tuple[bool, str, list]:
