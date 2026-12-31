@@ -1373,7 +1373,7 @@ def test_an_upload_to_a_torrent_peer_is_called_so():
 
     text = format_event({"t": 0, "ev": "direct", "pool": "unknown", "host": "5.35.115.144", "strategy": "", "ok": 0, "fail": 0, "n": 1051,
                          "ip": "5.35.115.144", "port": 0, "app": "", "half": 0, "peer": 1, "after": 1000})
-    assert "раздача торрента (1051 пакетов в секунду)" in text and "сайт работает" not in text
+    assert "без имени сайта (1051 пакетов в секунду)" in text and "раздача торрента" in text and "сайт работает" not in text
 
 
 def test_an_address_silent_to_quic_is_told_and_not_for_good():
