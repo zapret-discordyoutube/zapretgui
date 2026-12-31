@@ -33,7 +33,10 @@ class DnsApply:
         lookup_doh_name: Callable[[str], list[str]] | None = None,
         refresh_provider: Callable[[str], Any] | None = None,
         engine_rejects: Callable[[str, list[str]], bool] | None = None,
+        windows_doh: bool = False,
     ) -> None:
+        # Умеет ли Windows шифровать DNS сама (Windows 11): тогда без движка плитка всё равно встанет шифрованно.
+        self._windows_doh = bool(windows_doh)
         # Свежие адреса сервера прямо сейчас, по нажатию плитки (dns.provider_addresses); None — не спрашивать.
         self._refresh_provider = refresh_provider
         # Адреса имени DoH; подмена нужна тестам, чтобы не ходить в сеть.
@@ -173,12 +176,14 @@ class DnsApply:
                         ipv4, ipv6 = ["127.0.0.1"], ["::1"]
                     if not started.listen_ipv6:
                         ipv6 = []
-                elif own_mode or is_encrypted_only(self._data):
+                elif own_mode or (is_encrypted_only(self._data) and not self._windows_doh):
                     # Обычным запросом такой сервер не спросить: DNS остаётся прежним.
                     failed = dns_page_plans.NetworkProviderDnsPlan(
                         valid=False, ipv4=[], ipv6=[], log_level="WARNING", log_message=str(started.message or "")
                     )
                     return {"plan": failed, "state": self._load_state()}
+                elif self._windows_doh:
+                    log(f"DNS: {self._name} ставится через шифрование самой Windows, встроенный движок не подошёл: {started.message}", "INFO")
                 else:
                     # Шифрованный путь не сложился: сервер ставится адресами, и об этом будет сказано.
                     log(f"DNS: {self._name} ставится без шифрования: {started.message}", "INFO")

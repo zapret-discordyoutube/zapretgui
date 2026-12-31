@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 
 from hosts.state import HostsApplyResult, HostsCommandResult, HostsFileText
 from utils.hidden_errors import hidden_error
@@ -85,7 +86,71 @@ def check_addresses(selection: dict[str, str] | None = None, *, why, recheck=Non
     проверенные адреса отличаются от записанных.
     """
     with _CHECK_LOCK:
-        return _check_addresses(selection, why=why, recheck=recheck, accused=accused, silent=silent)
+        report = _check_addresses(selection, why=why, recheck=recheck, accused=accused, silent=silent)
+        if selection is None and report is not None and report.network:
+            moved = _find_working_profiles(recheck=recheck)
+            if moved:
+                # у этих сервисов в файл идёт другой профиль: его адреса проверяются так же, как после щелчка человека
+                from utils.probe_gate import Why
+
+                again = _check_addresses(None, why=Why.USER, recheck=moved, accused=(), silent=())
+                report = replace(report, changed=True, added={**dict(again.added), **dict(report.added)})
+        return report
+
+
+def retry_silent_profiles() -> bool:
+    """Раз в час между большими проверками: не ожил ли выбранный профиль или хоть один из остальных. True — hosts переписан."""
+    from hosts.relay_check import internet_reachable
+    from utils.probe_gate import Why
+
+    with _CHECK_LOCK:
+        if not internet_reachable():
+            return False
+        moved = _find_working_profiles()
+        if moved:
+            _check_addresses(None, why=Why.USER, recheck=moved, accused=(), silent=())
+    return bool(moved) and bool(refresh_applied_selection().changed)
+
+
+def _find_working_profiles(*, recheck=None, force=()) -> set[str]:
+    """Сервисы, у которых сменился действующий профиль (hosts.profile_health). Спрашиваются только те, где выбранный профиль не
+    дал ни одного адреса, те, что уже стоят на замене, и названные в ``force``: у остальных всё работает, и сеть не трогается."""
+    from hosts import address_engine, profile_dns, profile_health, proxy_domains
+    from hosts.address_probe import ALIVE, check_address
+    from hosts.catalog_overlay import LEFT_OUT
+
+    chosen = {**load_user_selection(), **dict(force)}
+    catalog = proxy_domains.load_shipped_catalog()
+    direct = proxy_domains.get_services_profile_index().get("direct_profile")
+    profiles = [profile_id for profile_id in proxy_domains.get_dns_profiles() if profile_id != direct]
+    overlay = proxy_domains.get_engine_overlay().get("services") or {}
+    health = profile_health.load()
+    wanted = {}
+    for name, profile in chosen.items():
+        if profile not in profiles or (recheck is not None and name not in recheck):
+            continue
+        written = profile_health.acting_selection({name: profile}, health)[name]
+        rows = (overlay.get(catalog.service_id_by_name.get(name, "")) or {}).get(written)
+        silent = bool(rows) and all(address == LEFT_OUT for _host, address in rows)
+        if silent or name in force or (name in health and health[name].chosen == profile and health[name].acting):
+            wanted[name] = profile
+    if not wanted:
+        return set()
+    return profile_health.settle(chosen, profile_health.examine(
+        wanted,
+        rows_of=lambda name, profile_id: address_engine._profile_rows(catalog, name, profile_id),
+        profiles=profiles,
+        relays={str(item).strip().lower() for item in proxy_domains.relay_addresses_of(catalog)},
+        ask=profile_dns.ask_profile,
+        alive=lambda address, host: check_address(address, host).verdict == ALIVE,
+    ))
+
+
+def _acting(selection: dict[str, str]) -> dict[str, str]:
+    """Что на самом деле пишется в hosts: молчащие профили заменены работающими (hosts.profile_health)."""
+    from hosts.profile_health import acting_selection
+
+    return acting_selection(selection)
 
 
 def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused, silent):
@@ -98,7 +163,7 @@ def _check_addresses(selection: dict[str, str] | None, *, why, recheck, accused,
     from hosts.relay_check import internet_reachable
     from log.log import log
 
-    chosen = load_user_selection() if selection is None else dict(selection or {})
+    chosen = _acting(load_user_selection() if selection is None else dict(selection or {}))
     active = {
         name: profile.strip()
         for name, profile in chosen.items()
@@ -197,7 +262,7 @@ def refresh_applied_selection(hosts_manager=None) -> HostsCommandResult:
     )
     with _WRITE_LOCK:
         changed, reason = manager.refresh_applied_service_selection(
-            load_user_selection(),
+            _acting(load_user_selection()),
             has_saved_selection=has_saved_user_hosts_selection(),
         )
     _settle_overlay_after_refresh(write_failed=bool(getattr(manager, "refresh_write_failed", False)))
@@ -301,6 +366,21 @@ def apply_hosts_changes(
     )
 
 
+def _nobody_answers(names) -> str:
+    return (
+        f"Не включено: {', '.join(_short(name) for name in names)}. Проверены все профили: из вашей сети сейчас не отвечает ни один "
+        "сервер-посредник. Попробуйте поставить Zapret DNS на странице «Настройка DNS»."
+    )
+
+
+def _spare_words(replaced: dict[str, str], chosen: dict[str, str]) -> str:
+    from hosts.page_plans import format_dns_profile_label
+
+    said = [f"{_short(name)} пока работает через {format_dns_profile_label(profile) or profile}: "
+            f"{format_dns_profile_label(chosen[name]) or chosen[name]} из вашей сети не отвечает" for name, profile in replaced.items()]
+    return "; ".join(said) + ". Когда выбранный профиль ответит, программа вернёт его сама."
+
+
 def _is_off(profile: object) -> bool:
     return not isinstance(profile, str) or profile.strip().lower() in _OFF_PROFILES
 
@@ -313,7 +393,7 @@ def _write_selection(manager, target: dict[str, str], before: dict[str, str], sw
     from log.log import log
     from utils.probe_gate import Why
 
-    success = bool(manager.apply_service_dns_selections(target, required=switched_on))
+    success = bool(manager.apply_service_dns_selections(_acting(target), required=switched_on))
     stranded = [] if success else list(manager.stranded_services)
     if stranded:
         # Ни один посредник профиля не ответил: возможно, DNS-сервер профиля уже перевёл
@@ -324,9 +404,24 @@ def _write_selection(manager, target: dict[str, str], before: dict[str, str], sw
         except Exception as exc:
             log(f"Hosts: свежие посредники не получены: {exc}", "WARNING")
         else:
-            success = bool(manager.apply_service_dns_selections(target, required=switched_on))
+            success = bool(manager.apply_service_dns_selections(_acting(target), required=switched_on))
             stranded = [] if success else list(manager.stranded_services)
-    message = str(manager.last_status or "")
+    spare_note = ""
+    if stranded:
+        # Выбранный профиль молчит и после свежих адресов: сервис включается через тот, что у этого человека работает.
+        # Раньше человек перебирал профили сам и видел одно и то же «не отвечает» (26.12.2026).
+        try:
+            _find_working_profiles(recheck=set(stranded), force={name: target[name] for name in stranded if name in target})
+        except Exception as exc:
+            log(f"Hosts: работающий профиль не найден: {exc}", "WARNING")
+        acting = _acting(target)
+        replaced = {name: acting[name] for name in stranded if acting.get(name) != target.get(name)}
+        if replaced:
+            success = bool(manager.apply_service_dns_selections(acting, required=switched_on))
+            stranded = [] if success else list(manager.stranded_services)
+            if success:
+                spare_note = _spare_words(replaced, target)
+    message = spare_note or str(manager.last_status or "")
     if not stranded:
         return success, message, ()
 
@@ -337,16 +432,14 @@ def _write_selection(manager, target: dict[str, str], before: dict[str, str], sw
         else:
             target.pop(name, None)
     if target == before:
-        return False, message, refused
+        return False, f"{_nobody_answers(refused)} Файл hosts не изменён.", refused
     rest = tuple(name for name in switched_on if name not in refused)
-    success = bool(manager.apply_service_dns_selections(target, required=rest))
+    success = bool(manager.apply_service_dns_selections(_acting(target), required=rest))
     if not success:
         return False, str(manager.last_status or message), refused
-    names = ", ".join(_short(name) for name in refused)
     return (
         True,
-        f"Не включено: {names}. Ни один сервер-посредник профиля не отвечает из вашей сети — выберите для этих "
-        "сервисов другой профиль. Остальное записано.",
+        f"{_nobody_answers(refused)} Остальное записано.",
         refused,
     )
 
@@ -486,7 +579,7 @@ def recheck_after_unreachable(address: str) -> bool:
     services = [
         name
         for name, profile in selection.items()
-        if any(str(ip).strip().casefold() == key for _domain, ip in _build_service_selection_rows({name: profile})[0])
+        if any(str(ip).strip().casefold() == key for _domain, ip in _build_service_selection_rows(_acting({name: profile}))[0])
     ]
     if not services:
         # в файле адрес есть, а по нынешнему выбору его быть не должно: строка осталась от прежнего выбора или адреса

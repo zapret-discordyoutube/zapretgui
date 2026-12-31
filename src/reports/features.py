@@ -135,6 +135,16 @@ def dns_engine_lost(why: str, *, reset: bool) -> None:
     _submit("dns", "engine_lost", why, reset=bool(reset))
 
 
+def hosts_spare_profile(service: str, chosen: str, acting: str, *, working: bool) -> None:
+    """Молчащий профиль hosts заменён работающим (on), выбранный вернулся (back) или не отвечает ни один (none) — hosts.profile_health."""
+    _submit("hosts", "spare_profile", "on" if acting else "back" if working else "none", service=str(service)[:60], profile=str(chosen), to=str(acting))
+
+
+def dns_engine_upgrade(server: str, done: bool) -> None:
+    """Windows 11: сервер переведён с шифрования Windows на встроенный движок (dns.engine_upgrade)."""
+    _submit("dns", "engine_upgrade", "ok" if done else "kept", server=_known_server(server))
+
+
 def dns_in_use(servers) -> None:
     """Какой DNS стоит на адаптерах с интернетом — раз за запуск: без этого не видно, скольких людей задел молчащий сервер."""
     for server in sorted({str(item) for item in servers or () if str(item)}):
@@ -214,4 +224,4 @@ def dead_hosts_address(names, ip: str) -> None:
     _submit("hosts", "dead_address", "", host=names[0] if names else "", ip=str(ip or ""))
 
 
-__all__ = ["command", "dead_hosts_address", "dns_engine_lost", "dns_in_use", "dns_stub", "dns_spare", "foreign_winws", "hosts_block_lost", "hosts_check", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "refused_certificate", "zapret_dns"]
+__all__ = ["command", "dead_hosts_address", "dns_engine_lost", "dns_engine_upgrade", "dns_in_use", "dns_stub", "dns_spare", "foreign_winws", "hosts_block_lost", "hosts_check", "hosts_spare_profile", "hosts_stale_row", "hosts_switch", "launch", "preset_label", "provider_dns", "reason_of", "refused_certificate", "zapret_dns"]

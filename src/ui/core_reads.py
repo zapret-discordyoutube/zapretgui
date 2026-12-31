@@ -97,7 +97,7 @@ INSIDE: dict[str, frozenset[str]] = {
         transition_pipeline_in_progress ui_port ui_state
     """),
     "hosts": _names("""
-        refresh_applied_selection check_addresses warm_page_data_cache peek_page_snapshot get_hosts_path_str load_page_snapshot
+        refresh_applied_selection check_addresses retry_silent_profiles warm_page_data_cache peek_page_snapshot get_hosts_path_str load_page_snapshot
         apply_hosts_changes recheck_applied open_hosts_file restore_hosts_permissions load_hosts_text save_hosts_text
     """),
 }

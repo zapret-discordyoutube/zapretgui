@@ -47,7 +47,8 @@ class World:
         monkeypatch.setattr("settings.store.get_dns_spare", lambda: dict(self.stored))
         monkeypatch.setattr("settings.store.set_dns_spare", lambda **value: setattr(self, "stored", value))
         monkeypatch.setattr("settings.store.get_dns_spare_enabled", lambda: self.enabled)
-        monkeypatch.setattr("dns.local_proxy.available", lambda system=None: True)
+        # без движка серверы стоят адресами, и видно, какой из них; путь через движок — в test_windows_10_…
+        monkeypatch.setattr("dns.local_proxy.available", lambda system=None: not doh_supported)
         self.features: list = []
         monkeypatch.setattr("reports.features._submit", lambda area, name, result="", **fields: self.features.append((name, result, fields.get("server"))))
         self.watch = self.new_watch()

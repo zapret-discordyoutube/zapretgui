@@ -848,6 +848,21 @@ class HostsPage(BasePage):
                     "page.hosts.hint.idle",
                     "Адреса сейчас не отвечают, сайт идёт обычным путём. Ответят — программа впишет их сама",
                 )
+                if entry.verdicts:
+                    state = self._tr("page.hosts.state.all_silent", "не отвечает ни один")
+                    note = self._tr(
+                        "page.hosts.hint.all_silent",
+                        "Проверены все профили: {names}. Включится сам, как только ответит любой. Пока попробуйте Zapret DNS на странице «Настройка DNS»",
+                        names=", ".join(labels.get(key, key) for key in entry.verdicts),
+                    )
+            elif entry.acting and value == entry.current:
+                spare = labels.get(entry.acting, entry.acting)
+                note = self._tr(
+                    "page.hosts.hint.acting",
+                    "{chosen} не отвечает из вашей сети — пока работает через {spare}. Ответит — вернётся сам",
+                    chosen=state, spare=spare,
+                )
+                state = self._tr("page.hosts.state.acting", "через {spare}", spare=spare)
             accessible = f"{entry.name}: {state}" + (f", {writing_text}" if pending else "")
             grouped.setdefault(entry.category, []).append(
                 HostsTile(

@@ -51,6 +51,8 @@ class _World:
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    # другого работающего профиля нет: как он ищется и встаёт вместо молчащего — в test_hosts_profile_health
+    monkeypatch.setattr(commands, "_find_working_profiles", lambda **_kwargs: set())
     from platforms.windows.hosts_file import WindowsHostsFile
 
     path = tmp_path / "hosts"
@@ -153,7 +155,7 @@ def test_a_service_whose_relays_are_all_gone_is_refused_even_if_usual_addresses_
     before = world.text()
     result = commands.apply_hosts_changes({service: profile})
     assert not result.success and result.refused == (service,)
-    assert "другой профиль" in result.message
+    assert "не отвечает ни один" in result.message
     assert world.text() == before and world.saved == {} and world.shown() == {}
 
 
@@ -208,7 +210,7 @@ def test_service_without_a_single_relay_is_refused_alone_with_a_reason(world):
     before = world.text()
     result = commands.apply_hosts_changes({service: profile})
     assert not result.success and result.refused == (service,)
-    assert "ни один сервер-посредник" in result.message
+    assert "не отвечает ни один сервер-посредник" in result.message
     assert world.text() == before
 
 

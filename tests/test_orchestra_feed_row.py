@@ -95,3 +95,17 @@ def test_the_reason_of_a_failure_is_readable_in_a_usual_window():
     texts = [text.format(kb=17, kbs=48) for text in SHORT_TEXT.values()] + list(_KIND_SHORT.values())
     cut = [text for text in texts if metrics.horizontalAdvance(text) > cols.words - 8]
     assert not cut
+
+
+def test_the_right_button_offers_the_name_and_quick_actions() -> None:
+    """Owner 31.12.2026: «скопировать домен по ПКМ, быстрые действия и меню»."""
+    from orchestra.event_view import FeedLine
+    from orchestra.ui.feed_view import line_actions
+
+    line = FeedLine("success", "irc-ws.chat.twitch.tv", "tls", "вся строка", "", strategy="seqovl_652", name="irc-ws.chat.twitch.tv", site="twitch.tv")
+    actions = [action for _icon, _text, action in line_actions(line) if action]
+    assert actions == [
+        ("copy", "irc-ws.chat.twitch.tv"), ("copy", "twitch.tv"), ("copy", "вся строка"), ("pin", "twitch.tv", "tls", "seqovl_652"),
+        ("ban", "twitch.tv", "tls", "seqovl_652"), ("forget", "twitch.tv", "tls"), ("whitelist_add", "twitch.tv")]
+    assert [a[0] for _i, _t, a in line_actions(FeedLine("peers", "83.94.71.0/24", "udp", "x", "")) if a] == ["copy", "copy"]
+    assert line_actions(FeedLine("line_down", "", "", "x", "")) == []

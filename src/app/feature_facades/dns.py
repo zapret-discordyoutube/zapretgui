@@ -34,6 +34,8 @@ class DnsFeature:
     spare_step: Callable = lambda _tell=None: 0.0
     # Работает ли встроенный шифрованный DNS, если им пользуются (dns.engine_watch); False — спросить снова скоро.
     engine_step: Callable = lambda _tell=None: True
+    # Windows 11: сервер, стоящий через шифрование Windows, один раз переводится на движок (dns.engine_upgrade).
+    engine_upgrade: Callable = lambda: ""
     set_spare_enabled: Callable = lambda _value: False
     # Какой DNS стоит на адаптерах с интернетом: для автоотчёта.
     servers_in_use: Callable = lambda: ()
@@ -93,6 +95,21 @@ def build_dns_feature() -> DnsFeature:
             spare_watch.append(SpareWatch(load_state=load_state, apply=_apply, lock=apply_lock, tell=tell or (lambda _event: None)))
         return spare_watch[0].step()
 
+    def _windows_doh() -> bool:
+        from dns.system_dns import is_doh_supported
+
+        return bool(is_doh_supported())
+
+    def _engine_upgrade() -> str:
+        from dns import engine_upgrade, local_proxy
+        from dns.runtime import load_state
+        from settings.store import get_dns_engine_upgrade, set_dns_engine_upgrade
+
+        if not local_proxy.available() or not _windows_doh():
+            return ""
+        with apply_lock:
+            return engine_upgrade.upgrade(load_state=load_state, apply=_apply, tried=get_dns_engine_upgrade(), remember=set_dns_engine_upgrade)
+
     def _engine_step(tell=None) -> bool:
         from dns import runtime
         from dns.engine_watch import EngineWatch
@@ -115,6 +132,7 @@ def build_dns_feature() -> DnsFeature:
             start_local_proxy=public.start_local_proxy,
             stop_local_proxy_if_unused=public.stop_local_proxy_if_unused,
             refresh_provider=public.refresh_provider_for_apply,
+            windows_doh=_windows_doh(),
         ).execute()
 
     return DnsFeature(
@@ -127,6 +145,7 @@ def build_dns_feature() -> DnsFeature:
         provider_run_completed=lambda changes: _public().provider_run_completed(changes),
         spare_step=_spare_step,
         engine_step=_engine_step,
+        engine_upgrade=_engine_upgrade,
         set_spare_enabled=_public_call("set_spare_enabled"),
         servers_in_use=_public_call("servers_in_use"),
         warm_page_data_cache=lambda *args, **kwargs: _public().warm_state(*args, **kwargs),

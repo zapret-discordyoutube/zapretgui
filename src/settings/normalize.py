@@ -439,6 +439,7 @@ def normalize_dns(data: object) -> dict[str, Any]:
         "learned_servers": _normalize_learned_servers(raw.get("learned_servers")),
         "spare_enabled": as_bool(raw.get("spare_enabled"), True),
         "spare": _normalize_dns_spare(raw.get("spare")),
+        "engine_upgrade": as_clean_str(raw.get("engine_upgrade")),
     }
 
 
@@ -522,6 +523,7 @@ def normalize_hosts(data: object) -> dict[str, Any]:
         "active_domains": unique_str_list(raw.get("active_domains")),
         "selection": selection,
         "engine": _normalize_hosts_engine(raw.get("engine")),
+        "health": {str(name): dict(item) for name, item in as_dict(raw.get("health")).items() if isinstance(item, dict)},
     }
 
 

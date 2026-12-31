@@ -2,8 +2,7 @@
 
 Что это. Серверы с меткой DoH (Cloudflare, Google, Quad9…) умеют отвечать на
 шифрованные запросы. По умолчанию переключатель включён: такие серверы ставятся
-шифрованно (Windows 11 шифрует сама, Windows 10 — через встроенный dnscrypt-proxy).
-Выключен — те же серверы ставятся обычными адресами: провайдер видит запросы.
+шифрованно, через встроенный dnscrypt-proxy (см. ``proxy_mode``). Выключен — те же серверы ставятся обычными адресами: провайдер видит запросы.
 
 Что переключатель не трогает: плитки группы «Шифрованные» (DNSCrypt, ODoH).
 Это не DoH, Windows их не умеет совсем, поэтому они всегда идут через движок.
@@ -45,8 +44,12 @@ def set_enabled(value: bool) -> bool:
 def proxy_mode(data: dict, *, doh_supported: bool, doh_enabled: bool = True) -> str:
     """Режим встроенного шифрованного DNS для плитки; пусто — ставить адресами.
 
-    Плитка-режим идёт через движок всегда. Обычный сервер с DoH — только если
-    переключатель включён и Windows сама шифровать не умеет (dns_providers.proxy_mode_for).
+    Плитка-режим идёт через движок всегда. Обычный сервер с DoH — если переключатель включён, и в Windows 11 тоже (владелец
+    31.12.2026: «dnscrypt-proxy решил проблему, надо автоматизировать»). Windows 11 шифрует только то, что спрашивают у неё
+    самой, а браузеры на Chromium узнают у Windows адрес сервера и спрашивают его сами, открытым текстом: провайдер перехватывал
+    такие запросы у человека с включённым шифрованием. У движка на 127.0.0.1 открытого пути наружу нет ни для кого.
+    Движку сервер не подошёл или порт 53 занят — плитка ставится адресами, и Windows 11 шифрует сама, как раньше
+    (dns.apply_choice).
     """
     from dns import local_proxy
 
@@ -54,7 +57,7 @@ def proxy_mode(data: dict, *, doh_supported: bool, doh_enabled: bool = True) -> 
         return ""
     if not data.get("local_proxy") and not doh_enabled:
         return ""
-    return proxy_mode_for(data, doh_supported=doh_supported)
+    return proxy_mode_for(data, doh_supported=False)
 
 
 def tile_encrypts(data: dict, *, doh_supported: bool, doh_enabled: bool = True) -> bool:

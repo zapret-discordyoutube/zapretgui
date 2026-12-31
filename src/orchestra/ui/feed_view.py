@@ -13,13 +13,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, QRect, QRectF, QSize, QSortFilterProxyModel, Qt
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter
 from PyQt6.QtWidgets import QAbstractItemView, QStyle, QStyledItemDelegate
-from qfluentwidgets import FluentIcon, ListView
+from qfluentwidgets import Action, FluentIcon, ListView, RoundMenu
 
 from orchestra.event_view import FeedLine, matches
+from orchestra.native_events import site_label, site_name
+from orchestra.ui.background import Background
 
 FEED_MAX_ROWS = 2000
+LINE_ROLE = Qt.ItemDataRole.UserRole
 
 # the verdict as an icon instead of a word
 _KIND_ICON = {
@@ -106,6 +109,28 @@ def _tooltip(line: FeedLine) -> str:
     if line.details:
         parts.append(line.details)
     return "\n".join(part for part in parts if part)
+
+
+def line_actions(line: FeedLine) -> list[tuple]:
+    """Что предлагает правая кнопка: (значок, слова, действие). Действие — имя метода службы оркестратора и его аргументы, у «copy» —
+    что скопировать; None — черта. Стратегия подбирается под именем сайта (``site``), а копировать люди хотят и полное имя сервера."""
+    key = line.site or line.host
+    if not key:
+        return []
+    names = dict.fromkeys(name for name in (site_name(line.name or line.host), site_name(key)) if name)
+    entries: list[tuple] = [(FluentIcon.COPY, f"Скопировать {name}", ("copy", name)) for name in names]
+    if line.text:
+        entries.append((FluentIcon.COPY, "Скопировать строку целиком", ("copy", line.text)))
+    if "/" in key:
+        return entries  # собеседник без имени (подсеть адресов): стратегию под ним не закрепить
+    entries.append((None, "", None))
+    if line.strategy and line.pool:
+        entries.append((FluentIcon.PIN, f"Закрепить {line.strategy} за {site_label(key)}", ("pin", key, line.pool, line.strategy)))
+        entries.append((FluentIcon.REMOVE_FROM, f"Запретить {line.strategy} для {site_label(key)}", ("ban", key, line.pool, line.strategy)))
+    if line.pool:
+        entries.append((FluentIcon.SYNC, "Забыть сайт и подобрать заново", ("forget", key, line.pool)))
+    entries.append((FluentIcon.REMOVE_FROM, "Не трогать сайт (белый список)", ("whitelist_add", site_name(key))))
+    return entries
 
 
 class FeedModel(QAbstractListModel):
@@ -349,6 +374,7 @@ class FeedView(ListView):
         self.feed_filter.setSourceModel(self.feed_model)
         self.setModel(self.feed_filter)
         self.setItemDelegate(FeedDelegate(colors_provider, self))
+        self._work = Background()
         self.setUniformItemSizes(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -366,6 +392,37 @@ class FeedView(ListView):
         self._follow_tip = install_follow_tip(
             self, lambda index: index.data(Qt.ItemDataRole.ToolTipRole), colors_provider, dark=isDarkTheme
         )
+
+    def attach_menu(self, service, tell) -> None:
+        """Правая кнопка на строке: имя сайта и быстрые действия (владелец 31.12.2026). ``tell(ok, text)`` — уведомление страницы."""
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(lambda pos: self._show_menu(pos, service, tell))
+
+    def _show_menu(self, pos, service, tell) -> None:
+        line = self.indexAt(pos).data(LINE_ROLE)
+        entries = line_actions(line) if line is not None else []
+        if not entries:
+            return
+        menu = RoundMenu(parent=self)
+        for icon, text, action in entries:
+            if action is None:
+                menu.addSeparator()
+                continue
+            menu.addAction(Action(icon, text, triggered=lambda _=False, act=action: self._do(act, service, tell)))
+        menu.exec(self.viewport().mapToGlobal(pos))
+
+    def _do(self, action: tuple, service, tell) -> None:
+        name, *args = action
+        if name == "copy":
+            QGuiApplication.clipboard().setText(args[0])
+            tell(True, f"Скопировано: {args[0]}")
+            return
+        texts = {
+            "pin": "{2} закреплена за {0}", "ban": "{2} запрещена для {0}", "forget": "{0}: подбор начнётся заново",
+            "whitelist_add": "{0} в белом списке: оркестратор его не трогает",
+        }
+        done = texts[name].format(*args)
+        self._work.run(lambda: getattr(service(), name)(*args), lambda _result: tell(True, done), lambda error: tell(False, str(error)))
 
     def add_lines(self, lines: list[FeedLine]) -> None:
         bar = self.verticalScrollBar()

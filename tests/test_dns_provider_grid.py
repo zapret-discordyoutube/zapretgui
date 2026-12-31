@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
 from PyQt6.QtGui import QFocusEvent, QKeyEvent, QMouseEvent
 from PyQt6.QtWidgets import QApplication
 
@@ -104,7 +104,8 @@ class DnsProviderGridTests(unittest.TestCase):
                 # Отрисовка не падает ни в широкой, ни в узкой плитке.
                 self.assertFalse(grid.grab().isNull())
 
-    def test_promo_tile_is_a_link_and_not_a_server(self) -> None:
+    def test_promo_tile_sets_the_server_and_only_its_link_opens_the_site(self) -> None:
+        """Владелец 31.12.2026: щелчок по плитке ставит DNS, сайт открывает только сама ссылка."""
         grid = DnsProviderGrid()
         self.addCleanup(grid.deleteLater)
         grid.resize(1100, 100)
@@ -113,12 +114,10 @@ class DnsProviderGridTests(unittest.TestCase):
         opened: list[bool] = []
         grid.activated.connect(activated.append)
         grid.promo_clicked.connect(lambda: opened.append(True))
-        point = QPointF(grid.tile_rect(PROMO_TILE_KEY).center())
-
-        for event_type, buttons in (
-            (QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
-            (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton),
-        ):
+        tile = grid.tile_rect(PROMO_TILE_KEY)
+        grid._promo_link = QRect(tile.left() + 10, tile.bottom() - 20, 120, 18)
+        steps = ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton), (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton))
+        for point, event_type, buttons in ((QPointF(at.center()), *step) for at in (tile, grid._promo_link) for step in steps):
             event = QMouseEvent(event_type, point, point, Qt.MouseButton.LeftButton, buttons, Qt.KeyboardModifier.NoModifier)
             (grid.mousePressEvent if event_type == QEvent.Type.MouseButtonPress else grid.mouseReleaseEvent)(event)
         # С клавиатуры: от «Автоматически» вправо и Enter.
@@ -126,8 +125,8 @@ class DnsProviderGridTests(unittest.TestCase):
         _key(grid, Qt.Key.Key_Right)
         _key(grid, Qt.Key.Key_Return)
 
-        self.assertEqual(opened, [True, True])
-        self.assertEqual(activated, [])
+        self.assertEqual(opened, [True])
+        self.assertEqual(activated, [grid.tiles()[1].choice or PROMO_TILE_KEY] * 2)
         # Диктор читает название, метку, пояснение и сайт — без слов «выбран / не выбран».
         self.assertEqual(
             grid.accessibleDescription(),

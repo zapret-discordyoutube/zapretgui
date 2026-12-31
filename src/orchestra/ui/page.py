@@ -201,6 +201,7 @@ class OrchestraPage(BasePage):
         self.feed_empty = CaptionLabel("", card)
         self.feed_empty.setWordWrap(True)
         box.addWidget(self.feed_empty)
+        self.feed.attach_menu(self._service, self._tell_feed_action)
         box.addWidget(self.feed, 1)
         layout.addWidget(card)
 
@@ -233,6 +234,7 @@ class OrchestraPage(BasePage):
         self.log_head.setWordWrap(True)
         box.addWidget(self.log_head)
         self.log_view = FeedView(self._colors, card)
+        self.log_view.attach_menu(self._service, self._tell_feed_action)
         set_control_accessibility(self.log_view, name="Журнал запуска оркестратора", description="События выбранного запуска, новые сверху")
         box.addWidget(self.log_view)
         layout.addWidget(card)
@@ -279,6 +281,9 @@ class OrchestraPage(BasePage):
 
     def _service(self):
         return self._orchestra.service()
+
+    def _tell_feed_action(self, ok: bool, text: str) -> None:
+        (InfoBar.success if ok else InfoBar.error)("Готово" if ok else "Не получилось", text, parent=self.window(), duration=2500 if ok else 5000)
 
     # ---------------------------------------------------------------- events and status
     def _colors(self) -> dict[str, str]:

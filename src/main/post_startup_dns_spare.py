@@ -70,6 +70,7 @@ def install_dns_spare_watch(startup_host, *, dns_feature, notify) -> None:
                 if not told_in_use:
                     told_in_use = True
                     features.dns_in_use(dns_feature.servers_in_use())
+                    dns_feature.engine_upgrade()
                 delay = float(dns_feature.spare_step(_tell))
             except Exception as exc:
                 log(f"Запасной DNS: шаг наблюдения не выполнен: {exc}", "WARNING")

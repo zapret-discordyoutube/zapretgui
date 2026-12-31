@@ -249,7 +249,7 @@ TEXTS_TOUR: dict[str, dict[str, str]] = {
         "ru": (
             "Нажмите на плитку — этот DNS сразу встанет на отмеченные адаптеры. «Автоматически» возвращает "
             "тот, что выдаёт роутер или провайдер. Широкая плитка рядом — «Zapret DNS», свой сервер "
-            "проекта: она ничего не меняет, а открывает сайт сервера. Включается он в группе «Для ИИ».\n\n"
+            "проекта: щелчок ставит его так же, как плитка в группе «Для ИИ», а ссылка на плитке открывает сайт.\n\n"
             "Вкладки над плитками делят серверы на группы. «Шифрованные» — запросы шифрует встроенный "
             "dnscrypt-proxy, их не подменить. «Популярные» и «Безопасные» — известные публичные серверы. "
             "«Малоизвестные» реже попадают под блокировки. «Для смеха» — шутка, ставить её не стоит. Не знаете, что выбрать, — возьмите Quad9 из "
@@ -261,7 +261,7 @@ TEXTS_TOUR: dict[str, dict[str, str]] = {
         "en": (
             "Click a tile and that DNS is set on the marked adapters right away. Automatic brings back "
             "the one your router or provider gives. The wide tile next to it is Zapret DNS, the project's "
-            "own server: it changes nothing and opens the server's site. You turn it on in the For AI group.\n\n"
+            "own server: a click sets it, the same as its tile in the For AI group, and the link on it opens the site.\n\n"
             "The tabs above the tiles split servers into groups. Encrypted — requests are encrypted by "
             "the built-in dnscrypt-proxy and cannot be spoofed. Popular and Secure are well-known public "
             "servers. Lesser-known ones are blocked less often. The For fun tab is a joke, better not to set it. If unsure, take Quad9 from Secure.\n\n"
@@ -297,7 +297,7 @@ TEXTS_TOUR: dict[str, dict[str, str]] = {
         "ru": (
             "Нажмите на плитку — этот DNS сразу встанет на отмеченные адаптеры. «Автоматически» возвращает "
             "тот, что выдаёт роутер или провайдер. Широкая плитка рядом — «Zapret DNS», свой сервер "
-            "проекта: она ничего не меняет, а открывает сайт сервера.\n\n"
+            "проекта: щелчок ставит его, а ссылка на плитке открывает сайт.\n\n"
             "Вкладки над плитками делят серверы на группы. «Популярные» и «Безопасные» — известные публичные "
             "серверы. «Малоизвестные» реже попадают под блокировки. Не знаете, что выбрать, — возьмите Quad9 "
             "из группы «Безопасные».\n\n"
@@ -307,7 +307,7 @@ TEXTS_TOUR: dict[str, dict[str, str]] = {
         "en": (
             "Click a tile and that DNS is set on the marked adapters right away. Automatic brings back "
             "the one your router or provider gives. The wide tile next to it is Zapret DNS, the project's "
-            "own server: it changes nothing and opens the server's site.\n\n"
+            "own server: a click sets it, and the link on it opens the site.\n\n"
             "The tabs above the tiles split servers into groups. Popular and Secure are well-known public "
             "servers. Lesser-known ones are blocked less often. If unsure, take Quad9 from Secure.\n\n"
             "The Linux version has no built-in encrypted DNS (DoH): servers are set by plain addresses, so "

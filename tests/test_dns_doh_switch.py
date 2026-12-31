@@ -26,10 +26,11 @@ ZAPRET = zapret_dns_provider()
 
 
 class DohSwitchRulesTests(unittest.TestCase):
-    def test_ordinary_doh_server_goes_through_the_engine_only_on_windows_10_with_the_switch_on(self) -> None:
+    def test_ordinary_doh_server_goes_through_the_engine_on_every_windows_with_the_switch_on(self) -> None:
+        """Windows 11 тоже: браузеры на Chromium спрашивают сервер сами, открытым текстом, мимо шифрования Windows (31.12.2026)."""
         self.assertEqual(doh_switch.proxy_mode(CLOUDFLARE, doh_supported=False, doh_enabled=True), "doh")
         self.assertEqual(doh_switch.proxy_mode(CLOUDFLARE, doh_supported=False, doh_enabled=False), "")
-        self.assertEqual(doh_switch.proxy_mode(CLOUDFLARE, doh_supported=True, doh_enabled=True), "")
+        self.assertEqual(doh_switch.proxy_mode(CLOUDFLARE, doh_supported=True, doh_enabled=True), "doh")
         self.assertEqual(doh_switch.proxy_mode(CLOUDFLARE, doh_supported=True, doh_enabled=False), "")
 
     def test_encrypted_group_does_not_depend_on_the_switch(self) -> None:

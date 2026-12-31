@@ -1958,6 +1958,16 @@ TEXTS: dict[str, dict[str, str]] = {
         "ru": "Адреса сейчас не отвечают, сайт идёт обычным путём. Ответят — программа впишет их сама",
         "en": "The addresses do not answer right now, the site opens the usual way. The app will add them back once they answer",
     },
+    "page.hosts.state.all_silent": {"ru": "не отвечает ни один", "en": "none answers"},
+    "page.hosts.hint.all_silent": {
+        "ru": "Проверены все профили: {names}. Включится сам, как только ответит любой. Пока попробуйте Zapret DNS на странице «Настройка DNS»",
+        "en": "All profiles were checked: {names}. It turns on by itself once any of them answers. Until then try Zapret DNS on the DNS page",
+    },
+    "page.hosts.state.acting": {"ru": "через {spare}", "en": "through {spare}"},
+    "page.hosts.hint.acting": {
+        "ru": "{chosen} не отвечает из вашей сети — пока работает через {spare}. Ответит — вернётся сам",
+        "en": "{chosen} does not answer from your network, so {spare} works instead for now. It comes back by itself once it answers",
+    },
     "page.hosts.refused.title": {
         "ru": "Включено не всё",
         "en": "Not everything was turned on",

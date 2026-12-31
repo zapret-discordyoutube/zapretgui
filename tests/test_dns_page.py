@@ -554,7 +554,7 @@ class DnsPageTests(unittest.TestCase):
         self.assertEqual(page._apply_lane.request.call_args.args[0]["name"], "Wikimedia DNS")
         self.info_bar.warning.assert_not_called()
         tile = {tile.key: tile for tile in self._provider_tiles(page)}["Wikimedia DNS"]
-        self.assertIn("Принимает только шифрованные запросы: Windows 11 спрашивает его по DoH", tile.tooltip)
+        self.assertIn("через встроенный шифрованный DNS", tile.tooltip)
 
     def test_tile_with_encrypted_address_goes_through_the_engine_where_windows_cannot_encrypt(self) -> None:
         """Плитка одна, путь выбирает сама: в Windows 10 — через встроенный шифрованный DNS."""
@@ -575,15 +575,15 @@ class DnsPageTests(unittest.TestCase):
                 self.assertTrue(tiles[name].has_doh)
                 self.assertIn("через встроенный шифрованный DNS", tiles[name].tooltip)
 
-        # Плитка-режим остаётся собой, а в Windows 11 обычные плитки шифрует сама система.
+        # Плитка-режим остаётся собой, а обычные в Windows 11 идут тем же путём: браузеры обходят шифрование самой Windows.
         page.grid.activated.emit("DNSCrypt")
         self.assertEqual(page._apply_lane.request.call_args.args[0]["proxy_mode"], "dnscrypt")
         modern = self._page(state=replace(STATE, doh_supported=True))
         modern.grid.activated.emit("Zapret DNS")
-        self.assertEqual(modern._apply_lane.request.call_args.args[0]["proxy_mode"], "")
+        self.assertEqual(modern._apply_lane.request.call_args.args[0]["proxy_mode"], "doh")
         modern_tile = {tile.key: tile for tile in self._provider_tiles(modern)}["Zapret DNS"]
         self.assertTrue(modern_tile.has_doh)
-        self.assertNotIn("через встроенный шифрованный DNS", modern_tile.tooltip)
+        self.assertIn("через встроенный шифрованный DNS", modern_tile.tooltip)
 
     def test_ordinary_tile_is_selected_while_the_engine_serves_its_server(self) -> None:
         local = replace(ETHERNET, static_ipv4=("127.0.0.1",), static_ipv6=("::1",))

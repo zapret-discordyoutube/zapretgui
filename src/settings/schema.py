@@ -194,6 +194,7 @@ def default_dns() -> dict[str, Any]:
         # («auto» — автоматический), на какие адаптеры (GUID) и когда; returned_at — когда Zapret DNS вернулся.
         "spare_enabled": True,
         "spare": {"server": "", "adapters": [], "since": 0.0, "returned_at": 0.0},
+        "engine_upgrade": "",
     }
 
 
@@ -204,6 +205,7 @@ def default_hosts() -> dict[str, Any]:
         # Адреса, которые программа сама проверила на этом компьютере (hosts.address_engine):
         # какие из адресов каталога и свежих адресов сейчас отвечают и в каком порядке их писать.
         "engine": {"catalog": "", "checked_at": "", "suspects": [], "services": {}, "pool": {}},
+        "health": {},
     }
 
 

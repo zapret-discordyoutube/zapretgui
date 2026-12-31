@@ -1601,6 +1601,15 @@ def set_dns_spare_enabled(value: bool) -> bool:
     return _set_bool(("dns", "spare_enabled"), value)
 
 
+def get_dns_engine_upgrade() -> str:
+    """Какой сервер уже пробовали перевести с шифрования Windows на встроенный движок (dns.engine_upgrade)."""
+    return str(_read_path_value(("dns", "engine_upgrade"), "") or "")
+
+
+def set_dns_engine_upgrade(server: str) -> None:
+    _update_settings(lambda data: data["dns"].__setitem__("engine_upgrade", str(server)))
+
+
 def get_dns_spare() -> dict[str, Any]:
     """Запасной DNS, поставленный программой вместо Zapret DNS (dns.spare); пустые адаптеры — не стоит."""
     value = _read_path_value(("dns", "spare"), {})
@@ -1703,6 +1712,17 @@ def get_hosts_engine() -> dict[str, Any]:
     """Набор адресов hosts, проверенных на этом компьютере (см. hosts.catalog_overlay)."""
     data = _read_path_value(("hosts", "engine"), {})
     return copy.deepcopy(data) if isinstance(data, dict) else {}
+
+
+def get_hosts_health() -> dict[str, Any]:
+    """Какие DNS-профили сервисов hosts отвечают на этом компьютере и чем заменён молчащий (hosts.profile_health)."""
+    data = _read_path_value(("hosts", "health"), {})
+    return copy.deepcopy(data) if isinstance(data, dict) else {}
+
+
+def set_hosts_health(health: dict[str, Any]) -> None:
+    if get_hosts_health() != health:  # проверка идёт часто: одно и то же на диск не пишется
+        _update_settings(lambda data: _set_path_value(data, ("hosts", "health"), copy.deepcopy(_as_dict(health))))
 
 
 def set_hosts_engine(engine: dict[str, Any]) -> bool:
@@ -2202,6 +2222,7 @@ __all__ = [
     "get_custom_dns_servers",
     "get_dns_doh_enabled",
     "get_dns_learned_servers",
+    "get_dns_engine_upgrade",
     "get_dns_spare",
     "get_dns_spare_enabled",
     "get_dpi_autostart",
@@ -2213,6 +2234,7 @@ __all__ = [
     "get_garland_enabled",
     "get_gui_autostart_enabled",
     "get_hosts_engine",
+    "get_hosts_health",
     "get_hosts_selection",
     "get_isp_dns_info_shown",
     "get_onboarding_tour_done",
@@ -2316,9 +2338,11 @@ __all__ = [
     "set_garland_enabled",
     "set_gui_autostart_enabled",
     "set_hosts_engine",
+    "set_hosts_health",
     "set_hosts_selection",
     "set_dns_doh_enabled",
     "set_dns_learned_server",
+    "set_dns_engine_upgrade",
     "set_dns_spare",
     "set_dns_spare_enabled",
     "set_isp_dns_info_shown",

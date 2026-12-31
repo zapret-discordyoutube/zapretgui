@@ -60,6 +60,8 @@ def install_hosts_applied_selection_refresh(
                 # at the start of the program always (owner 2026-12-18), then by the six-hour interval
                 permit = try_background(HOSTS_ADDRESSES, at_start=at_start)
                 if permit is None:
+                    if not at_start:
+                        hosts_feature.retry_silent_profiles()
                     log_startup_metric("StartupHostsAddressCheckSkipped", "шлюз проб: ещё рано или идёт проверка по кнопке")
                     return
                 with permit:

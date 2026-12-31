@@ -38,6 +38,10 @@ class HostsServiceEntry:
     unavailable_reason: str = ""
     # Сервис включён, но в hosts сейчас нет ни одного его имени: рабочих адресов не нашлось.
     idle: bool = False
+    # Через какой профиль сервис работает, пока выбранный молчит (hosts.profile_health); пусто — через выбранный.
+    acting: str = ""
+    # Приговоры профилям при последней проверке: {профиль: "ok" | "silent"}; пусто — не проверялись, беды не было.
+    verdicts: dict[str, str] = field(default_factory=dict)
 
     @property
     def is_direct(self) -> bool:
@@ -237,6 +241,7 @@ def build_page_snapshot(
     saved_selection: dict[str, str] | None = None,
     catalog_key: object = None,
     addresses_checked_at: str = "",
+    health: dict | None = None,
 ) -> HostsPageSnapshot:
     """Собирает снимок из уже прочитанного текста hosts и каталога.
 
@@ -300,6 +305,8 @@ def build_page_snapshot(
         profiles = profiles_of[row.service_name]
         current = None if row.unavailable_reason else selection.get(row.service_name)
         names = {domain.casefold() for domain in catalog.domains.get(row.service_name, ())}
+        known = (health or {}).get(row.service_name)
+        known = known if known is not None and known.chosen == current else None
         services.append(
             HostsServiceEntry(
                 name=row.service_name,
@@ -310,6 +317,8 @@ def build_page_snapshot(
                 current=current,
                 unavailable_reason="ipv6" if row.unavailable_reason else "",
                 idle=bool(current is not None and readable and names and not names & written_domains),
+                acting=known.acting if known is not None else "",
+                verdicts=dict(known.verdicts) if known is not None else {},
             )
         )
 
@@ -338,6 +347,7 @@ def load_page_snapshot() -> HostsPageSnapshot:
     снимок из памяти без чтения файлов.
     """
     global _SNAPSHOT
+    from hosts import profile_health
     from hosts.hosts import HOSTS_PATH, _get_hosts_sig, is_file_readonly, safe_read_hosts_file
     from hosts.ipv6_detection import is_ipv6_available
     from hosts.proxy_domains import get_engine_overlay, get_hosts_catalog_signature, load_user_hosts_selection
@@ -349,7 +359,8 @@ def load_page_snapshot() -> HostsPageSnapshot:
     hosts_sig = _get_hosts_sig(HOSTS_PATH)
     saved_selection = dict(load_user_hosts_selection() or {})
     # Выбор входит в ключ: запись профиля с теми же адресами файл не меняет.
-    key = (hosts_sig, catalog_key, ipv6_available, tuple(sorted(saved_selection.items())), checked_at)
+    health = profile_health.load()
+    key = (hosts_sig, catalog_key, ipv6_available, tuple(sorted(saved_selection.items())), checked_at, repr(sorted(health.items())))
     cached = _SNAPSHOT
     if cached is not None and cached[0] == key:
         return cached[1]
@@ -366,6 +377,7 @@ def load_page_snapshot() -> HostsPageSnapshot:
         saved_selection=saved_selection,
         catalog_key=catalog_key,
         addresses_checked_at=checked_at,
+        health=health,
     )
     with _LOCK:
         _SNAPSHOT = (key, snapshot)

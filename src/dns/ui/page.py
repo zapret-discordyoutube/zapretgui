@@ -735,9 +735,6 @@ class NetworkPage(BasePage):
             groups = [(name, items) for name, items in groups if name == self._filter]
 
         tiles: list[DnsTile] = [self._auto_tile(plan)]
-        promo = self._promo_tile()
-        if promo is not None:
-            tiles.append(promo)
         for group, items in groups:
             if self._filter == FILTER_ALL:
                 tiles.append(
@@ -871,6 +868,9 @@ class NetworkPage(BasePage):
                         ),
                     )
                 )
+        promo = self._promo_tile(tiles)
+        if promo is not None:
+            tiles.insert(1, promo)  # рядом с «Автоматически»
         return tiles
 
     def _auto_tile(self, plan: dns_page_plans.CurrentDnsPlan) -> DnsTile:
@@ -892,8 +892,8 @@ class NetworkPage(BasePage):
             ),
         )
 
-    def _promo_tile(self) -> DnsTile | None:
-        """Реклама своего сервера проекта: ссылка на его сайт, DNS не меняет.
+    def _promo_tile(self, tiles: list[DnsTile]) -> DnsTile | None:
+        """Свой сервер проекта на видном месте: щелчок ставит его, ссылка на плитке открывает сайт (владелец 31.12.2026).
 
         Стоит в первой строке, пока показаны все группы: заголовок первой группы
         всё равно начинает новую строку, и место рядом с «Автоматически» пустует.
@@ -913,10 +913,12 @@ class NetworkPage(BasePage):
             icon_name=str(data.get("icon", "")),
             color=str(data.get("color", "")),
             icons=PROMO_SERVICE_ICONS,
+            choice=name,
+            selected=any(item.key == name and item.selected for item in tiles),
             tooltip=self._t(
                 "page.network.promo.tooltip",
-                "Откроется сайт сервера в браузере: работает ли он сейчас, какие сервисы открывает и как "
-                "проверить подключение.\nЧтобы включить сам сервер, нажмите плитку «Zapret DNS» в группе «Для ИИ».",
+                "Щелчок поставит Zapret DNS на отмеченные адаптеры — то же, что плитка «Zapret DNS» в группе «Для ИИ».\n"
+                "Сайт сервера открывается по ссылке на плитке.",
             ),
         )
 

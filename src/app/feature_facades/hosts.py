@@ -12,6 +12,8 @@ class HostsFeature:
     refresh_applied_selection: Callable
     # Умный движок: проверка адресов включённых сервисов (hosts.commands.check_addresses).
     check_addresses: Callable
+    # Раз в час: не ожил ли молчащий профиль и есть ли ему замена (hosts.profile_health).
+    retry_silent_profiles: Callable
     warm_page_data_cache: Callable
     peek_page_snapshot: Callable
     get_hosts_path_str: Callable
@@ -50,6 +52,7 @@ def build_hosts_feature() -> HostsFeature:
     return HostsFeature(
         refresh_applied_selection=lambda *args, **kwargs: _public().refresh_applied_selection(*args, **kwargs),
         check_addresses=lambda *args, **kwargs: _public().check_addresses(*args, **kwargs),
+        retry_silent_profiles=lambda: _public().retry_silent_profiles(),
         warm_page_data_cache=_warm_page_data_cache,
         # Только память, без чтения файлов: безопасно звать из UI-потока.
         peek_page_snapshot=lambda: _peek_page_snapshot(),

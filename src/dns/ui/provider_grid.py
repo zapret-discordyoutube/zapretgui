@@ -216,6 +216,7 @@ class DnsTile:
     status: str = ""
     badge: str = ""
     icons: tuple[tuple[str, str], ...] = ()
+    choice: str = ""  # рекламная плитка: какой сервер ставит щелчок по ней (сайт открывает только сама ссылка)
 
     @property
     def clickable(self) -> bool:
@@ -318,6 +319,7 @@ class DnsProviderGrid(QWidget):
         self._hover = -1
         self._cursor = -1
         self._pressed = -1
+        self._promo_link = QRect()  # где на рекламной плитке стоит ссылка: её считает отрисовка
         self._flash: dict[str, float] = {}
         self._texts = GridTexts()
         self._flash_anim = QVariantAnimation(self)
@@ -904,6 +906,7 @@ class DnsProviderGrid(QWidget):
         metrics = QFontMetrics(address_font)
         footer = QRect(rect.left() + pad, rect.bottom() - pad - 17, right - rect.left() - pad, 18)
         address_width = min(metrics.horizontalAdvance(tile.address) + 2, footer.width() - 18)
+        self._promo_link = QRect(footer.left() - 4, footer.top() - 4, address_width + 26, footer.height() + 8)
         if tile.address and address_width > 12:
             painter.setFont(address_font)
             painter.setPen(link)
@@ -973,7 +976,10 @@ class DnsProviderGrid(QWidget):
 
     # ── мышь и клавиатура ────────────────────────────────────
 
-    def _activate(self, index: int) -> None:
+    def _on_promo_link(self, index: int, point: QPoint | None) -> bool:
+        return point is not None and 0 <= index < len(self._tiles) and self._tiles[index].kind == "promo" and self._promo_link.contains(point)
+
+    def _activate(self, index: int, point: QPoint | None = None) -> None:
         if not (0 <= index < len(self._tiles)) or not self._tiles[index].clickable:
             return
         self._set_cursor(index)
@@ -981,10 +987,10 @@ class DnsProviderGrid(QWidget):
         if tile.kind == "add":
             self.add_clicked.emit()
             return
-        if tile.kind == "promo":
+        if self._on_promo_link(index, point):
             self.promo_clicked.emit()
             return
-        self.activated.emit(tile.key)
+        self.activated.emit(tile.choice or tile.key)
 
     def _request_context_menu(self, index: int, global_pos: QPoint) -> bool:
         if not (0 <= index < len(self._tiles)) or not self._tiles[index].custom:
@@ -1009,7 +1015,7 @@ class DnsProviderGrid(QWidget):
                 self.update(self._rects[pressed])
             index = self.index_at(point)
             if index == pressed:
-                self._activate(index)
+                self._activate(index, point)
             event.accept()
             return
         if event.button() == Qt.MouseButton.RightButton:
@@ -1022,7 +1028,10 @@ class DnsProviderGrid(QWidget):
         index = self.index_at(event.position().toPoint())
         self._set_hover(index)
         self.setCursor(Qt.CursorShape.PointingHandCursor if index >= 0 else Qt.CursorShape.ArrowCursor)
-        set_area_tooltip(self, self._tiles[index].tooltip if index >= 0 else "")
+        tip = self._tiles[index].tooltip if index >= 0 else ""
+        if self._on_promo_link(index, event.position().toPoint()):
+            tip = "Открыть сайт сервера в браузере: работает ли он сейчас и что открывает"
+        set_area_tooltip(self, tip)
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
