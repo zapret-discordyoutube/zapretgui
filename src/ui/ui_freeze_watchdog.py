@@ -68,6 +68,16 @@ OWN_WAIT_SECONDS = 0.5  # столько взвод запасного тайм�
 SUSPENDED_GAP_SECONDS = 120.0
 
 
+def _engine_words(gap: float) -> str:
+    """Стоял ли в те же секунды движок обхода: он отдельный процесс, вместе с программой его останавливает только Windows."""
+    from log import machine_pauses
+
+    machine_pauses.PAUSES.program_stood(gap)
+    late = machine_pauses.PAUSES.engine_near(gap)
+    return f". В те же секунды стоял и движок обхода ({late:.1f} с): Windows остановила не только программу".replace(
+        f"{late:.1f}", f"{late:.1f}".replace(".", ",")) if late else ""
+
+
 def _slept_seconds() -> float | None:
     from platforms.windows.sleep_time import slept_seconds
 
@@ -465,7 +475,7 @@ class UiFreezeWatchdog(QObject):
         place = _gui_place().removeprefix(" — ")
         load = pause_facts.load_text(before, self._last_reading) if before is not None and self._last_reading is not None else ""
         self._log(f"Вся программа постояла {gap:.1f} с: {cause}, окно {shown}" + (f", его поток: {place}" if place else "")
-                  + (f" ({load})" if load else ""), "INFO")
+                  + (f" ({load})" if load else "") + _engine_words(gap), "INFO")
         pause_facts.note_event("pause", "short", gap, cause=cause, window=shown, place=place)
 
     def _dump_written(self) -> int:
@@ -507,7 +517,7 @@ class UiFreezeWatchdog(QObject):
         tail = "\nГде стояли потоки во время остановки:\n" + "\n".join(places) if places else self._busy_threads_tail()
         outside = short in pause_facts.OUTSIDE_CAUSES
         where = f" — {place}" if place else ""
-        self._log(f"Вся программа стояла {gap:.1f}с{where}, вместе с фоновыми потоками: {why}.{tail}",
+        self._log(f"Вся программа стояла {gap:.1f}с{where}, вместе с фоновыми потоками: {why}{_engine_words(gap)}.{tail}",
                   "INFO" if outside else "⚠ WARNING")
         held = short == pause_facts.HELD_FROM_OUTSIDE
         antivirus = pause_facts.antivirus_name() if held else ""

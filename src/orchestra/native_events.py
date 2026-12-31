@@ -768,8 +768,8 @@ def lag_text(event: dict) -> str:
     if event.get("copy"):
         # с 22.0.1.111: опоздала копия скачивания (движок получает их для анализа), сами пакеты Windows отдала программе сразу. До
         # этого такая строка выглядела так, будто интернет стоял 8-10 с (стенд 2026-12-26, скачивание 900 Мбит/с)
-        return (f"копии скачивания дошли до движка с опозданием {ms} мс. Само скачивание и сайты их не ждали: так бывает, когда "
-                f"процессор, который обслуживает сетевую карту, занят целиком" + (f" | таких опозданий с прошлой строки: {n}" if n > 1 else ""))
+        return (f"копии скачивания дошли до движка с опозданием {ms} мс. Само скачивание и сайты их не ждали" + (
+                    _program_stood_too(event) or ": так бывает, когда процессор, который обслуживает сетевую карту, занят целиком") + (f" | таких опозданий с прошлой строки: {n}" if n > 1 else ""))
     own, cpu = event.get("own"), event.get("cpu")  # с 22.0.1.83: время процессора у движка и загрузка компьютера
     # с 2026-12-30: сколько движок ещё занимался прошлыми пакетами. До этого пачка, стоявшая за чужой долгой обработкой, писалась как
     # «Windows не давала движку процессор» (отчёт fb35d7: 250 мс поиска программы, а следующая строка винила Windows)
@@ -797,6 +797,7 @@ def lag_text(event: dict) -> str:
         ("names", "поиск программы соединения"), ("net", "вопрос Windows о сетевых адаптерах"))
              if _count(event.get(key)) >= 20]
     why += f" (в том числе {', '.join(spent)})" if spent else ""
+    why += _program_stood_too(event)
     more = f", таких задержек с прошлой строки: {n}" if n > 1 else ""
     load = f"процессор компьютера занят на {cpu} % · " if isinstance(cpu, int) and cpu >= 0 else ""
     # отчёты 2026-12-25: движок стоял до 21 с при свободном процессоре — диск был занят, а он ждал проверки файла списка.
@@ -812,6 +813,18 @@ def lag_text(event: dict) -> str:
     load += f"памяти движка не было на месте {faults} {_plural(faults, 'раз', 'раза', 'раз')}: Windows её забирала · " if shown else ""
     return (f"пакеты ждали движок {ms} мс, сайты в этот миг стояли — {why} | {load}пакетов {_count(event.get('packets'))} · "
             f"новых соединений {_count(event.get('fresh'))}{more}" + "".join(f" · {part}" for part in _computer_text(event)))
+
+
+def _program_stood_too(event: dict) -> str:
+    """program_s ставит программа (log.machine_pauses): движок и окно — разные процессы, вместе их останавливает только Windows."""
+    seconds = float(event.get("program_s") or 0.0)
+    return (f"; в те же секунды стояла и сама программа ({seconds:.1f} с): Windows остановила не только движок".replace(".", ",", 1)
+            if seconds else "")
+
+
+def slept_text(event: dict) -> str:
+    return (f"компьютер спал {float(event['slept_s']):.0f} с. Пакеты, пришедшие до сна, движок взял после пробуждения: "
+            "это не задержка движка")
 
 
 def _computer_text(event: dict) -> list[str]:
@@ -1125,6 +1138,8 @@ def format_event(event: dict) -> str | None:
     if kind == "quic_dead":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 💤 QUIC SILENT: {host} [{pool}]{app_tag(event)} — {quic_dead_text(event)}" + (f" | {where}" if where else "")
+    if kind == "lag" and event.get("slept_s"):
+        return f"[{stamp}] 💤 COMPUTER SLEPT: {slept_text(event)}"
     if kind == "lag":
         return f"[{stamp}] 🐢 ENGINE LATE: {lag_text(event)}"
     if kind == "ask_slow":

@@ -26,6 +26,7 @@ from types import SimpleNamespace
 from typing import Callable, Dict, List, Optional
 
 from log.log import log
+from log.machine_pauses import PAUSES
 
 from config.runtime_layout import APPLICATION_PATHS, ApplicationPaths
 from profile.launch_validation import launch_trouble_level
@@ -1413,8 +1414,10 @@ class OrchestraRunner:
         started = last_picture = time.time()
         disk_use = DiskUse()
         disk_use.start(int(getattr(self.running_process, "pid", 0) or 0))
+        PAUSES.start()
         while True:
             stopping = stop.wait(_EVENTS_POLL_SEC)
+            PAUSES.look()
             for event in tail.read():
                 self._take_event(event)
             now = time.time()
@@ -1764,9 +1767,19 @@ class OrchestraRunner:
             self._forget_success(event)
         if kind == "success" and self._repeat_success(event):
             return  # counted (events, reports, the counters of the page), only the line of the log is left out
-        text = format_event(event)
+        text = format_event(self._with_pauses(event) if kind == "lag" else event)
         if text:
             self._emit(text)
+
+    @staticmethod
+    def _with_pauses(event: dict) -> dict:
+        """Не спал ли компьютер и не стояла ли в те же секунды сама программа (отчёты d7bb55 и 58fc18, 30.12.2026)."""
+        seconds = float(event.get("ms") or 0) / 1000.0
+        slept = PAUSES.slept_during(seconds)
+        if slept:
+            return {**event, "slept_s": slept}
+        PAUSES.engine_stood(seconds)
+        return {**event, "program_s": PAUSES.program_near(seconds)}
 
     def _watch_provider(self, event: dict) -> None:
         """Молчат сайты, которым обход не нужен: дело в провайдере (orchestra.provider_watch), и человек об этом узнаёт."""
