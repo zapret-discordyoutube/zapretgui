@@ -45,3 +45,40 @@ class WinwsDebugLogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_debug_journals_of_the_orchestrator_are_cleaned_and_bounded(tmp_path, monkeypatch):
+    """Owner's PC 2026-12-31: 1.4 GB of winws2_debug_*.log from two weeks before, the cleanup did not know the name."""
+    import os
+
+    from log import log as log_module
+
+    monkeypatch.setattr(log_module, "MAX_DEBUG_LOG_BYTES", 250)
+    for number in range(6):
+        path = tmp_path / f"winws2_debug_2026121{number}_000000.log"
+        path.write_bytes(b"x" * 100)
+        os.utime(path, (1000 + number, 1000 + number))
+    (tmp_path / "Default_v1_debug.log").write_bytes(b"x" * 900)
+    os.utime(tmp_path / "Default_v1_debug.log", (10, 10))
+    (tmp_path / "orchestra_20261217_000000.log").write_bytes(b"x" * 900)
+    log_module.cleanup_old_logs(str(tmp_path))
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["orchestra_20261217_000000.log", "winws2_debug_20261214_000000.log", "winws2_debug_20261215_000000.log"]
+
+
+def test_the_newest_debug_journal_stays_whatever_its_size(tmp_path, monkeypatch):
+    from log import log as log_module
+
+    monkeypatch.setattr(log_module, "MAX_DEBUG_LOG_BYTES", 10)
+    (tmp_path / "winws2_debug_20261231_000000.log").write_bytes(b"x" * 100)
+    log_module.cleanup_old_logs(str(tmp_path))
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_a_debug_journal_written_just_now_is_left_alone(tmp_path, monkeypatch):
+    from log import log as log_module
+
+    monkeypatch.setattr(log_module, "MAX_DEBUG_LOG_BYTES", 10)
+    for name in ("winws2_debug_20261231_000000.log", "Default_v1_debug.log"):
+        (tmp_path / name).write_bytes(b"x" * 100)
+    log_module.cleanup_old_logs(str(tmp_path))
+    assert len(list(tmp_path.iterdir())) == 2

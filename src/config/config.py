@@ -17,6 +17,7 @@ def is_dev_build_channel() -> bool:
 # Настройка количества сохраняемых лог-файлов
 MAX_LOG_FILES = 50           # zapret_log_*.txt - основные логи приложения
 MAX_DEBUG_LOG_FILES = 20     # журналы winws одного вида (log.log_kinds.WINWS_DEBUG_LOG_PATTERNS)
+MAX_DEBUG_LOG_BYTES = 300 * 1024 * 1024  # все журналы winws вместе: один вечер с отладкой — сотни мегабайт
 
 # Discord TCP конфигурации
 

@@ -22,8 +22,9 @@ __all__ = [
 # Журнал самой программы и его старый вид.
 APP_LOG_PATTERNS = ("zapret_log_*.txt",)
 LEGACY_APP_LOG_PATTERNS = ("zapret_[0-9]*.log",)
-# Вывод winws2/winws: нынешнее имя по пресету и старое имя по времени запуска.
-WINWS_DEBUG_LOG_PATTERNS = ("*_debug.log", "zapret_winws2_debug_*.log")
+# Вывод winws2/winws: нынешнее имя по пресету, старое имя по времени запуска и журнал оркестратора (orchestra_runner). Последнего здесь
+# не было до 2026-12-31: очистка его не видела, у владельца набралось 1,1 ГБ за две недели.
+WINWS_DEBUG_LOG_PATTERNS = ("*_debug.log", "zapret_winws2_debug_*.log", "winws2_debug_*.log")
 # Отчёт проверки сайтов BlockCheck и журнал подбора стратегий.
 BLOCKCHECK_REPORT_PATTERNS = ("blockcheck_run_*.json",)
 STRATEGY_SCAN_LOG_PATTERNS = ("blockcheck_run_*.log",)

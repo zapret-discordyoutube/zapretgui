@@ -14,7 +14,7 @@ from dataclasses import dataclass
 # This file is imported very early (via log/__init__.py → crash_handler)
 # BEFORE QApplication exists.
 
-from config.config import MAX_LOG_FILES, MAX_DEBUG_LOG_FILES
+from config.config import MAX_DEBUG_LOG_BYTES, MAX_DEBUG_LOG_FILES, MAX_LOG_FILES
 from log.log_kinds import WINWS_DEBUG_LOG_PATTERNS
 from config.runtime_layout import APPLICATION_PATHS
 from utils import hidden_errors
@@ -110,11 +110,36 @@ def _cleanup_files_by_pattern(logs_folder: str, pattern: str, max_files: int) ->
     return deleted_count, errors, total_found
 
 
+_DEBUG_LOG_IN_USE_S = 600.0  # писали только что: файл может быть открыт движком
+
+
+def _cleanup_debug_logs_by_size(logs_folder: str, max_bytes: int) -> tuple:
+    """Журналы winws вместе не больше max_bytes: старые уходят первыми, самый свежий остаётся всегда (его может писать движок)."""
+    found, errors = {}, []
+    for pattern in WINWS_DEBUG_LOG_PATTERNS:
+        for path in glob.glob(os.path.join(logs_folder, pattern)):
+            try:
+                found[path] = (os.path.getmtime(path), os.path.getsize(path))
+            except OSError:
+                continue  # удалён только что
+    deleted, total = 0, 0
+    for number, path in enumerate(sorted(found, key=lambda item: found[item][0], reverse=True)):
+        total += found[path][1]
+        if number == 0 or total <= max_bytes or time.time() - found[path][0] < _DEBUG_LOG_IN_USE_S:
+            continue
+        try:
+            os.remove(path)
+            deleted += 1
+        except OSError as e:
+            errors.append(f"{os.path.basename(path)}: {e}")
+    return deleted, errors
+
+
 def cleanup_old_logs(logs_folder, max_files=MAX_LOG_FILES):
     """
     Удаляет старые лог файлы с раздельными лимитами для каждого типа:
     - zapret_log_*.txt: max_files (по умолчанию 50)
-    - журналы winws (<пресет>_debug.log и старые zapret_winws2_debug_*.log): MAX_DEBUG_LOG_FILES (20) на шаблон
+    - журналы winws (имена: log.log_kinds): MAX_DEBUG_LOG_FILES (20) на шаблон и MAX_DEBUG_LOG_BYTES на все вместе
     - zapret_[0-9]*.log: старый формат, включается в общий лимит
     - blockcheck_run_*.log: отдельная история запусков BlockCheck
     """
@@ -134,6 +159,10 @@ def cleanup_old_logs(logs_folder, max_files=MAX_LOG_FILES):
         total_deleted += d
         all_errors.extend(e)
         total_found += t
+
+    d, e = _cleanup_debug_logs_by_size(logs_folder, MAX_DEBUG_LOG_BYTES)
+    total_deleted += d
+    all_errors.extend(e)
 
     # 3. Старый формат логов (zapret_[0-9]*.log) - удаляем все старые
     d, e, t = _cleanup_files_by_pattern(logs_folder, "zapret_[0-9]*.log", 10)

@@ -1368,6 +1368,25 @@ def test_slow_answer_of_windows_about_a_program_is_told():
     assert "памяти движка" not in format_event({**late, "faults": 3})
 
 
+def test_an_upload_to_a_torrent_peer_is_called_so():
+    from orchestra.native_events import format_event
+
+    text = format_event({"t": 0, "ev": "direct", "pool": "unknown", "host": "5.35.115.144", "strategy": "", "ok": 0, "fail": 0, "n": 1051,
+                         "ip": "5.35.115.144", "port": 0, "app": "", "half": 0, "peer": 1, "after": 1000})
+    assert "раздача торрента (1051 пакетов в секунду)" in text and "сайт работает" not in text
+
+
+def test_an_address_silent_to_quic_is_told_and_not_for_good():
+    """Owner 2026-12-31: QUIC is checked again and again, never closed for good."""
+    from orchestra.native_events import choose_reason, format_event
+
+    text = format_event({"t": 0, "ev": "quic_dead", "pool": "quic", "host": "aistudio.google.com", "strategy": "", "ok": 0, "fail": 0,
+                         "n": 3, "sec": 240, "ip": "147.45.157.50", "port": 443, "app": "chrome.exe"})
+    assert "QUIC SILENT: aistudio.google.com [QUIC] ‹chrome.exe›" in text and "3 попытки" in text and "4 мин" in text
+    assert "147.45.157.50:443" in text and "Насовсем он не выключается" in text
+    assert "ни разу не ответил" in choose_reason(20)
+
+
 def test_a_late_copy_of_a_download_is_not_called_a_stop_of_the_internet():
     from orchestra.native_events import format_event
 
