@@ -1664,7 +1664,7 @@ class OrchestraRunner:
 
             submit_feature("orchestra", kind, str(event.get("loc") or ""), ms=float(event.get("sec") or 0) * 1000)
             self.provider_page = (str(event.get("loc") or "") or "страница провайдера") if kind == "portal" else ""
-        if kind in ("direct", "direct_over", "direct_slow", "direct_off", "direct_no"):
+        if kind in ("direct", "direct_light", "direct_over", "direct_slow", "direct_off", "direct_no"):
             from reports.public import submit_feature
 
             submit_feature("orchestra", kind, str(event.get("code") or event.get("why") or event.get("pool") or ""))

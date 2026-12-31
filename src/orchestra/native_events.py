@@ -885,6 +885,13 @@ def direct_text(event: dict) -> str:
             "адреса идут мимо движка, на полной скорости. Любое новое соединение к адресу движок снова проверит." + after)
 
 
+def direct_light_text(event: dict) -> str:
+    """Много мелких потоков, которых движок не касается (раздача сотням участников): 57 % его нагрузки в отчётах 23–31.12.2026."""
+    n = _count(event.get("n"))
+    return (f"лёгкие потоки без обхода (раздача торрента, игра) уходят мимо движка: {n} {_plural(n, 'адрес', 'адреса', 'адресов')} с прошлой "
+            f"такой строки, сейчас мимо него идут {_count(event.get('away'))}. Обход им не нужен, новые соединения движок проверяет как всегда")
+
+
 def direct_over_text(event: dict) -> str:
     """Адрес вернулся в движок: по этой строке видно, сколько он был снаружи и не возвращается ли слишком часто."""
     why = {"connect": "к нему открылось новое соединение", "time": "прошло две минуты, движок проверяет его снова",
@@ -972,6 +979,10 @@ def load_text(event: dict) -> str:
     lost = _count(event.get("lost"))
     text += f" · пачек копий движок не успел посмотреть: {lost}" if lost else ""
     text += f" · НЕ ОТПРАВЛЕНО: {errors} (код {_count(event.get('code'))})" if errors else ""
+    if "idle" in event:  # движок с 2026-12-31: сколько его работы было впустую и чья она (владелец: «чтобы дальше такое проще находить»)
+        text += (f" · впустую {_count(event.get('idle'))} % пакетов: движок их только пропустил"
+                 f" (адресов в движке {_count(event.get('addrs'))}, мимо него идут {_count(event.get('away'))})")
+        text += f" · чьи пакеты: {event['who']}" if event.get("who") else ""
     text += "".join(f" · {part}" for part in _computer_text(event))
     bursts = _count(event.get("n"))
     text += f" · коротких всплесков до этого: {bursts}" if bursts else ""
@@ -1127,6 +1138,8 @@ def format_event(event: dict) -> str | None:
     if kind == "direct_no":
         where = details_text({key: event.get(key) for key in ("ip", "port")})
         return f"[{stamp}] 🚀 DIRECT NO: {host or where} [{pool or '?'}]{app_tag(event)} — {direct_no_text(event)}" + (f" | {where}" if where and host else "")
+    if kind == "direct_light":
+        return f"[{stamp}] 🚀 DIRECT LIGHT: {direct_light_text(event)}"
     if kind == "direct_over":
         return f"[{stamp}] 🚀 DIRECT OVER: {direct_over_text(event)}"
     if kind == "direct_slow":

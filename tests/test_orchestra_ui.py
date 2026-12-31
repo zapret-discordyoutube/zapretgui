@@ -1368,6 +1368,19 @@ def test_slow_answer_of_windows_about_a_program_is_told():
     assert "памяти движка" not in format_event({**late, "faults": 3})
 
 
+def test_the_load_line_says_how_much_was_in_vain_and_whose():
+    """Owner 2026-12-31: for weeks the line said 11 % of a core and not that nine tenths of it were a torrent nobody bypasses."""
+    from orchestra.native_events import format_event
+
+    base = {"t": 0, "ev": "load", "pool": "", "host": "", "strategy": "", "ok": 0, "fail": 0, "n": 0, "sec": 10, "mbit": 30, "packets": 3000,
+            "ms": 2, "engine": 11, "all": 11}
+    text = format_event({**base, "idle": 93, "addrs": 214, "away": 60, "who": "qBittorrent.exe 91 %, chrome.exe 5 %"})
+    assert "впустую 93 % пакетов" in text and "адресов в движке 214, мимо него идут 60" in text and "чьи пакеты: qBittorrent.exe 91 %" in text
+    assert "впустую" not in format_event(base)
+    light = format_event({**base, "ev": "direct_light", "n": 41, "away": 38})
+    assert "DIRECT LIGHT" in light and "41 адрес с прошлой" in light and "идут 38" in light
+
+
 def test_an_upload_to_a_torrent_peer_is_called_so():
     from orchestra.native_events import format_event
 
