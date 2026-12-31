@@ -33,6 +33,17 @@ def test_a_busy_port_is_named_with_its_holder(monkeypatch, busy_port, holder, wo
     runtime.stop()
 
 
+def test_a_port_windows_keeps_for_itself_is_said_so_with_a_free_one(monkeypatch):
+    """The first reports of 22.0.1.153: asyncio leaves the code of Windows only in the text of the error."""
+    monkeypatch.setattr(telegram_proxy, "_port_holder", lambda _port: (0, ""))
+    error = PermissionError(13, "error while attempting to bind on address ('127.0.0.1', 1353): [winerror 10013] сделана попытка доступа")
+    said = telegram_proxy._start_error_words(error, "127.0.0.1", 1353)
+    assert "порт 1353 Windows держит за собой" in said and "Hyper-V" in said
+    free = int(said.split("например ")[1].split(":")[0])
+    with socket.create_server(("127.0.0.1", free)):
+        assert f"например {free}:" not in telegram_proxy._start_error_words(error, "127.0.0.1", 1353)
+
+
 def test_the_holder_of_a_port_is_found(busy_port):
     assert telegram_proxy._port_holder(busy_port)[0] == os.getpid()
 

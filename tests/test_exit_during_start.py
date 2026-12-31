@@ -134,3 +134,34 @@ def test_a_full_disk_is_named_and_not_cured_by_a_reboot(monkeypatch, code, winer
     said = diagnosis.diagnosis_sentence(diagnosis.diagnose_startup_error(error, __file__))
     assert "кончилось место" in said and "свободно 3 МБ" in said and "Освободите место" in said
     assert "ерезагру" not in said
+
+
+def test_a_start_cancelled_by_the_exit_shows_nothing(monkeypatch):
+    """win10, 22.0.1.153: the exit during a start left three warnings and an error in the report database."""
+    from profile.launch_validation import PROGRAM_CLOSES
+    from winws_runtime.runtime import lifecycle_feedback as feedback
+
+    lines: list[tuple[str, str]] = []
+    monkeypatch.setattr(feedback, "log", lambda text, level="INFO": lines.append((level, text)))
+    monkeypatch.setattr(feedback, "show_launch_error_top", lambda *_args: pytest.fail("уведомление об ошибке"))
+    stopped: list[bool] = []
+    owner = SimpleNamespace(
+        _restart_active_start_generation=0, _restart_request_generation=0, _restart_completed_generation=0, _restart_target_launch_method="",
+        _presets_switch_requested_generation=0, _presets_switch_completed_generation=0,
+        _runtime_service=lambda: SimpleNamespace(set_busy=lambda *_args: None), _mark_runtime_stopped=lambda: stopped.append(True))
+    feedback.on_dpi_start_finished(owner, False, PROGRAM_CLOSES)
+    assert stopped == [True] and lines == [("INFO", PROGRAM_CLOSES)]
+
+
+def test_the_orchestrator_stopped_by_the_exit_is_no_error(monkeypatch):
+    from profile.launch_validation import PROGRAM_CLOSES
+    from winws_runtime.runtime import preset_launch_service as module
+
+    monkeypatch.setattr(engine_spawn, "_forbidden", True)
+    lines: list[tuple[str, str]] = []
+    monkeypatch.setattr(module, "log", lambda text, level="INFO": lines.append((level, text)))
+    service = object.__new__(module.PresetLaunchService)
+    runner = SimpleNamespace(handoff=False, start=lambda: False, last_start_error="")
+    service._runtime_feature = SimpleNamespace(dependencies=SimpleNamespace(orchestra_feature=SimpleNamespace(ensure_runner=lambda: runner)))
+    assert service._start_orchestra() is False
+    assert service.last_error_message == PROGRAM_CLOSES and {level for level, _ in lines} == {"INFO"}

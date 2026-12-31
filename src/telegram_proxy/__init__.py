@@ -15,6 +15,7 @@ import asyncio
 import logging
 import os
 import re
+import socket
 import time
 import traceback
 import threading
@@ -163,17 +164,42 @@ def _where(thread: Optional[threading.Thread]) -> str:
     return ", его поток: " + " ← ".join(f"{re.split(r'[\\/]', name)[-1]}:{line} {func}" for name, line, func in places)
 
 
+_WSAEACCES = 10013
+_OTHER_PORTS = (10808, 11353, 21353, 31353, 41353)
+
+
+def _windows_code(error: BaseException) -> int:
+    """Код Windows. asyncio при открытии порта пересобирает ошибку, и код остаётся только в её тексте: «[winerror 10013]»."""
+    code = getattr(error, "winerror", None)
+    if not code:
+        found = re.search(r"winerror (\d+)", str(error), re.IGNORECASE)
+        code = int(found.group(1)) if found else 0
+    return int(code)
+
+
+def _can_open(host: str, port: int) -> bool:
+    try:
+        with socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET):
+            return True
+    except OSError:
+        return False
+
+
 def _start_error_words(error: BaseException, host: str, port: int) -> str:
-    if not (isinstance(error, OSError) and _is_address_in_use_error(error)):
+    code = _windows_code(error)
+    if not isinstance(error, OSError) or not (_is_address_in_use_error(error) or code == _WSAEACCES):
         return f"{type(error).__name__}: {error}"
     pid, name = _port_holder(port)
     if pid == os.getpid():
         return f"порт {port} ещё держит прежний запуск прокси. Повторите через несколько секунд"
     if pid:
         return f"порт {port} занят программой {name} (PID {pid}). Закройте её или выберите другой порт"
-    if getattr(error, "winerror", None) == 10013:
-        return f"Windows не разрешает открыть {host}:{port} (10013). Выберите другой порт"
-    return f"порт {port} занят другой программой. Выберите другой порт"
+    # открыть порт нельзя, а слушателя нет: Windows отдала его под Hyper-V, WSL или Docker (список меняется при каждом включении
+    # компьютера). Первые отчёты 22.0.1.153: трое за десять минут, прокси молча не работал с самого запуска
+    why = "Windows держит за собой (так бывает из-за Hyper-V, WSL и Docker)" if code == _WSAEACCES else "занят другой программой"
+    free = next((other for other in _OTHER_PORTS if other != port and _can_open(host, other)), 0)
+    advice = f", например {free}: он свободен," if free else ""
+    return f"порт {port} {why}. Выберите другой порт{advice} и добавьте прокси в Telegram заново"
 
 
 def _port_holder(port: int) -> tuple[int, str]:

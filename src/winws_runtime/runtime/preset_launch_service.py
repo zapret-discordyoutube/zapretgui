@@ -512,8 +512,12 @@ class PresetLaunchService:
                         )
                     continue
 
+                if starts_forbidden():
+                    log(PROGRAM_CLOSES, "INFO")
+                    self.last_error_message = PROGRAM_CLOSES
+                    return False
                 if start_reason:
-                    log(f"Не удалось запустить оркестратор: {start_reason}", launch_trouble_level(start_reason))
+                    log(f"Не удалось запустить оркестратор: {start_reason}", "❌ ERROR")
                     # причину видит человек, и по её коду (0x8032000A) программа ждёт конца игры с защитой
                     self.last_error_message = f"Не удалось запустить оркестратор: {start_reason}"
                 else:

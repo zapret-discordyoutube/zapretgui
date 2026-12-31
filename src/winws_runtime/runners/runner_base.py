@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from typing import Optional, List, Dict
 
 from log.log import log
-from profile.launch_validation import launch_trouble_level
+from profile.launch_validation import PROGRAM_CLOSES, launch_trouble_level
 
 from .constants import SW_HIDE, CREATE_NO_WINDOW, STARTF_USESHOWWINDOW
 from .spawn_failure import classify_spawn_failure
@@ -304,6 +304,9 @@ class StrategyRunnerBase(ABC):
         if not message:
             message = "Не удалось запустить DPI"
         self.last_error = message
+        if PROGRAM_CLOSES in message:
+            log(message, "INFO")  # запуск отменил сам человек, закрыв программу: показывать нечего и некому
+            return
         log(message, "INFO" if launch_trouble_level(message) == "INFO" else "ERROR")
         self.notify_launch_error(message)
         # Runtime state и UI получают то же человеко-понятное сообщение. Сырой
