@@ -1601,6 +1601,16 @@ def set_dns_spare_enabled(value: bool) -> bool:
     return _set_bool(("dns", "spare_enabled"), value)
 
 
+def get_dns_engine_lost() -> list[str]:
+    """Адаптеры, которые временно сняты с молчащего встроенного шифрованного DNS (dns.engine_watch)."""
+    value = _read_path_value(("dns", "engine_lost"), [])
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
+def set_dns_engine_lost(adapters: list[str]) -> None:
+    _update_settings(lambda data: data["dns"].__setitem__("engine_lost", [str(item) for item in adapters]))
+
+
 def get_dns_engine_upgrade() -> str:
     """Какой сервер уже пробовали перевести с шифрования Windows на встроенный движок (dns.engine_upgrade)."""
     return str(_read_path_value(("dns", "engine_upgrade"), "") or "")
@@ -2222,6 +2232,7 @@ __all__ = [
     "get_custom_dns_servers",
     "get_dns_doh_enabled",
     "get_dns_learned_servers",
+    "get_dns_engine_lost",
     "get_dns_engine_upgrade",
     "get_dns_spare",
     "get_dns_spare_enabled",
@@ -2342,6 +2353,7 @@ __all__ = [
     "set_hosts_selection",
     "set_dns_doh_enabled",
     "set_dns_learned_server",
+    "set_dns_engine_lost",
     "set_dns_engine_upgrade",
     "set_dns_spare",
     "set_dns_spare_enabled",

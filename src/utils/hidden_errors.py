@@ -43,6 +43,10 @@ def hidden_error() -> None:
 def note(place: str, error: BaseException) -> None:
     if isinstance(error, RuntimeError) and "has been deleted" in str(error):
         return  # a widget that is already gone: the ordinary end of a page, not an error
+    if type(error).__name__ == "CancelledError":
+        return  # a task of asyncio that was told to stop: nobody failed
+    if getattr(error, "winerror", None) == 2 and getattr(error, "filename", None) is None:
+        return  # no such key in the registry: the usual answer to "is it installed" (22.0.1.154: 500 of 1855 people)
     code = getattr(error, "winerror", None) or getattr(error, "errno", None)
     kind = type(error).__name__ + (f" {code}" if isinstance(code, int) else "")
     with _lock:

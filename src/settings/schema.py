@@ -195,6 +195,7 @@ def default_dns() -> dict[str, Any]:
         "spare_enabled": True,
         "spare": {"server": "", "adapters": [], "since": 0.0, "returned_at": 0.0},
         "engine_upgrade": "",
+        "engine_lost": [],
     }
 
 

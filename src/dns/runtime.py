@@ -277,8 +277,13 @@ def start_local_proxy(mode: str, *, upstreams=(), server_name: str = "") -> DnsC
 
 
 def stop_local_proxy_if_unused() -> bool:
-    """После смены DNS: движок убирается, если на 127.0.0.1 больше никто не смотрит."""
+    """После смены DNS: движок убирается, если на 127.0.0.1 больше никто не смотрит. Зовёт её только новый выбор — и он отменяет
+    возврат адаптеров движку (dns.engine_watch): человек решил сам."""
     from dns import local_proxy
+    from settings.store import get_dns_engine_lost, set_dns_engine_lost
+
+    if get_dns_engine_lost():
+        set_dns_engine_lost([])
 
     return local_proxy.stop_if_unused(_addresses_in_use())
 
@@ -287,11 +292,26 @@ def repair_local_proxy() -> str:
     """Проверка шифрованного DNS при запуске программы (см. local_proxy.repair)."""
     from dns import local_proxy
 
-    summary = local_proxy.repair(_addresses_in_use())
+    from settings.store import get_dns_engine_lost
+
+    # движок ждёт, когда его серверы оживут (dns.engine_watch): без адаптеров, но нужный
+    waiting = [local_proxy.LISTEN_IPV4] if get_dns_engine_lost() else []
+    summary = local_proxy.repair([*_addresses_in_use(), *waiting])
     if summary:
         log(f"DNS: {summary}", "INFO")
         system_dns.flush_resolver_cache()
     return summary
+
+
+def give_back_to_engine(guids: list[str]) -> int:
+    """Возвращает движку адаптеры, где всё ещё автоматический DNS; выбранное человеком за это время не трогается."""
+    free = [item.guid for item in load_state().adapters if item.guid in set(guids) and item.is_automatic]
+    if not free:
+        return 0
+    from dns.local_proxy_config import LISTEN_IPV4, LISTEN_IPV6
+    from dns.local_proxy_windows import answers
+
+    return apply_dns(free, [LISTEN_IPV4], [LISTEN_IPV6] if answers(LISTEN_IPV6) else []).affected_count
 
 
 def adapters_with_static_dns() -> tuple[DnsAdapter, ...]:

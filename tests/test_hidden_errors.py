@@ -138,3 +138,18 @@ def test_the_whole_program_uses_it():
     from app.hidden_error_checks import places_without_a_word
 
     assert places_without_a_word(checks.SRC_ROOT, checks._python_files()) == []
+
+
+def test_ordinary_answers_are_no_errors():
+    """The first hour of 22.0.1.154: nearly all rows were a stopped task and a missing key of the registry."""
+    import asyncio
+
+    hidden_errors.note("telegram_proxy.proxy.session._relay", asyncio.CancelledError())
+    key = FileNotFoundError(2, "Не удается найти указанный файл")
+    key.winerror = 2
+    hidden_errors.note("platforms.windows.x", key)
+    assert hidden_errors.take() == []
+    lost = FileNotFoundError(2, "Не удается найти указанный файл", "C:/a.txt")
+    lost.winerror = 2
+    hidden_errors.note("lists.x", lost)
+    assert len(hidden_errors.take()) == 1

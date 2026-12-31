@@ -20,6 +20,9 @@ class World:
         self.reset: list[str] = []
         self.told: list[str] = []
         self.events: list[tuple] = []
+        self.resolves = False
+        self.kept: list[str] = []
+        self.returned: list[str] = []
 
     def repair(self) -> str:
         if self.repairs:
@@ -32,12 +35,18 @@ class World:
         self.used = False
         return DnsCommandResult(success=True)
 
+    def give_back(self, guids):
+        self.returned += guids
+        self.used = True
+        return len(guids)
+
     def watch(self) -> EngineWatch:
         from threading import RLock
 
         return EngineWatch(
             adapters=lambda: (SimpleNamespace(guid="{E}", name="Ethernet"),) if self.used else (), repair=self.repair, reset=self.put_auto,
-            lock=RLock(), tell=self.told.append, answers=lambda: self.answers, running=lambda: self.running, internet=lambda: self.internet)
+            lock=RLock(), tell=self.told.append, answers=lambda: self.answers, running=lambda: self.running, internet=lambda: self.internet,
+            resolves=lambda: self.resolves, lost=lambda: list(self.kept), remember=lambda guids: setattr(self, "kept", list(guids)), give_back=self.give_back)
 
 
 @pytest.fixture
@@ -142,3 +151,37 @@ def test_the_engine_is_known_by_its_settings_file(tmp_path):
     assert local_proxy.is_ours(system) is False
     (tmp_path / local_proxy.CONFIG_NAME).write_text(build_config("dnscrypt", log_path="x", listen_ipv6=False), encoding="utf-8")
     assert local_proxy.is_ours(system) is True
+
+
+def test_the_choice_comes_back_when_the_engine_answers_again(world):
+    """22.0.1.154: twelve people in an hour lost the encryption for good after a short silence of the servers."""
+    world.running = True
+    watch = world.watch()
+    for _ in range(SILENT_TIMES_RUNNING):
+        watch.step()
+    assert world.kept == ["{E}"] and not world.used
+    assert watch.step() is True and not world.returned, "пока молчит — ждём без спешки"
+    world.answers = True
+    watch = world.watch()  # программу за это время перезапустили
+    assert watch.step() is False and watch.step() is True
+    assert world.returned == ["{E}"] and world.kept == [] and world.events[-1] == ("back", True)
+
+
+def test_names_that_windows_still_resolves_leave_everything_as_it_is(world):
+    world.resolves = True
+    watch = world.watch()
+    for _ in range(10):
+        watch.step()
+    assert not world.reset and not world.kept
+
+
+def test_a_new_choice_of_the_person_cancels_the_return(monkeypatch):
+    from dns import local_proxy, runtime
+
+    kept = [["{E}"]]
+    monkeypatch.setattr("settings.store.get_dns_engine_lost", lambda: kept[-1])
+    monkeypatch.setattr("settings.store.set_dns_engine_lost", kept.append)
+    monkeypatch.setattr(runtime, "_addresses_in_use", lambda: [])
+    monkeypatch.setattr(local_proxy, "stop_if_unused", lambda _addresses: True)
+    runtime.stop_local_proxy_if_unused()
+    assert kept[-1] == []

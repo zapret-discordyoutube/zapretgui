@@ -440,6 +440,7 @@ def normalize_dns(data: object) -> dict[str, Any]:
         "spare_enabled": as_bool(raw.get("spare_enabled"), True),
         "spare": _normalize_dns_spare(raw.get("spare")),
         "engine_upgrade": as_clean_str(raw.get("engine_upgrade")),
+        "engine_lost": unique_str_list(raw.get("engine_lost"))[:32],
     }
 
 

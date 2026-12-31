@@ -43,7 +43,7 @@ def engine_notification(why: str) -> dict:
         level="warning", title="Шифрованный DNS не работает",
         content=(
             f"Встроенный шифрованный DNS не отвечает{f': {why}' if why else ''}. Без него не открывался ни один сайт, поэтому программа "
-            "вернула автоматический DNS. Выбрать шифрованный снова можно на странице «Настройка DNS»."
+            "временно вернула автоматический DNS. Когда шифрованный ответит, она поставит его назад сама."
         ),
         source=ENGINE_SLOT, queue="immediate", duration=-1, slot=ENGINE_SLOT, buttons=[notification_action("dismiss", "Понятно")],
         tray_title="Шифрованный DNS не работает", tray_content="Программа вернула автоматический DNS, чтобы сайты открывались.",
