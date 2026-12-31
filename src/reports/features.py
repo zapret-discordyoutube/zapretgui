@@ -130,9 +130,9 @@ def dns_spare(result: str, server: str, *, seconds: float = 0.0) -> None:
     _submit("dns", "spare", result, ms=max(0.0, seconds) * 1000, server=str(server)[:40])
 
 
-def dns_engine_lost(why: str, *, reset: bool) -> None:
+def dns_engine_lost(why: str, *, reset: bool, bypass: bool = True) -> None:
     """Встроенный шифрованный DNS не работает (stopped) или молчит (silent), адаптеры вернулись к автоматическому DNS (dns.engine_watch)."""
-    _submit("dns", "engine_lost", why, reset=bool(reset))
+    _submit("dns", "engine_lost", why, reset=bool(reset), bypass=bool(bypass))
 
 
 def hosts_spare_profile(service: str, chosen: str, acting: str, *, working: bool) -> None:

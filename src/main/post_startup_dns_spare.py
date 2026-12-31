@@ -50,7 +50,7 @@ def engine_notification(why: str) -> dict:
     )
 
 
-def install_dns_spare_watch(startup_host, *, dns_feature, notify) -> None:
+def install_dns_spare_watch(startup_host, *, dns_feature, notify, bypass_running=None) -> None:
     """Свой поток: он почти всё время спит, а в общей очереди «dns» шаг ждал бы минутную проверку чужих серверов."""
 
     def _tell(event) -> None:
@@ -78,7 +78,7 @@ def install_dns_spare_watch(startup_host, *, dns_feature, notify) -> None:
             while is_startup_host_alive(startup_host):
                 pause = ENGINE_WATCH_S
                 try:
-                    pause = ENGINE_WATCH_S if dns_feature.engine_step(_tell_engine) else ENGINE_SILENT_S
+                    pause = ENGINE_WATCH_S if dns_feature.engine_step(_tell_engine, bypass_running) else ENGINE_SILENT_S
                 except Exception as exc:
                     log(f"Встроенный шифрованный DNS: шаг наблюдения не выполнен: {exc}", "WARNING")
                 left = until - time.monotonic()

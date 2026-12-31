@@ -177,6 +177,18 @@ def build_idle_ui_task_queue(startup_host, **kwargs):
 _LAUNCH_TRANSITION_PHASES = frozenset({"autostart_pending", "starting", "stopping"})
 
 
+def _bypass_probe(ui_state_store):
+    """Работает ли обход или вот-вот заработает: без него у многих закрыты и серверы шифрованного DNS (dns.engine_watch)."""
+    if ui_state_store is None:
+        return None
+
+    def _running() -> bool:
+        state = ui_state_store.snapshot()
+        return bool(state.launch_running) or str(state.launch_phase or "").strip().lower() in {"starting", "autostart_pending"}
+
+    return _running
+
+
 def _launch_transition_probe(ui_state_store):
     if ui_state_store is None:
         return None
@@ -305,7 +317,8 @@ def install_post_startup_tasks(deps: PostStartupDeps) -> None:
         hosts_feature=deps.hosts_feature,
         log_startup_metric=deps.log_startup_metric,
     )
-    install_dns_spare_watch(startup_host, dns_feature=deps.dns_feature, notify=deps.notify)
+    install_dns_spare_watch(startup_host, dns_feature=deps.dns_feature, notify=deps.notify,
+                            bypass_running=_bypass_probe(getattr(deps, "ui_state_store", None)))
     install_provider_notice(startup_host, notify=deps.notify)
     install_preset_argument_import(startup_host, log_startup_metric=deps.log_startup_metric)
     install_hosts_applied_selection_refresh(

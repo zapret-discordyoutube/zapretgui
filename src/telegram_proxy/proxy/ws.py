@@ -257,6 +257,8 @@ class WebSocket:
         try:
             self.writer.close()
             await asyncio.wait_for(self.writer.wait_closed(), timeout=1.0)
+        except (OSError, TimeoutError):
+            pass  # закрываем сами и прощания не ждём: релей оборвал, промолчал или дослал данные вдогонку
         except BaseException:
             hidden_error()
 

@@ -316,6 +316,8 @@ class PresetsFeature:
     def _preset_file_stat_key(path) -> tuple[int, int]:
         try:
             return PresetsFeature._preset_file_stat_key_from_result(path.stat())
+        except FileNotFoundError:
+            return (0, 0)  # пресета ещё или уже нет: обычный ответ
         except Exception:
             hidden_error()
             return (0, 0)

@@ -140,6 +140,27 @@ def test_the_whole_program_uses_it():
     assert places_without_a_word(checks.SRC_ROOT, checks._python_files()) == []
 
 
+def test_what_is_already_gone_is_no_error(tmp_path):
+    """22.0.1.155: a closed engine, an absent preset and a relay that says no goodbye were the longest rows of the list."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.feature_facades.presets import PresetsFeature
+    from orchestra.disk_use import written
+    from telegram_proxy.proxy.ws import WebSocket
+
+    assert written(2**22 + 12345) is None
+    assert PresetsFeature._preset_file_stat_key(tmp_path / "нет.txt") == (0, 0)
+
+    async def rude() -> None:
+        raise ConnectionResetError(64, "relay")
+
+    ws = WebSocket.__new__(WebSocket)
+    ws.writer = SimpleNamespace(close=lambda: None, wait_closed=rude)
+    asyncio.run(ws.close())
+    assert hidden_errors.take() == []
+
+
 def test_ordinary_answers_are_no_errors():
     """The first hour of 22.0.1.154: nearly all rows were a stopped task and a missing key of the registry."""
     import asyncio

@@ -28,6 +28,8 @@ class DnsManualModeTests(unittest.TestCase):
                 "learned_servers": {},
                 "spare_enabled": True,
                 "spare": {"server": "", "adapters": [], "since": 0.0, "returned_at": 0.0},
+                "engine_upgrade": "",
+                "engine_lost": [],
             },
         )
         for name in ("get_force_dns_enabled", "set_force_dns_enabled", "get_dns_crash_count", "increment_dns_crash_count"):

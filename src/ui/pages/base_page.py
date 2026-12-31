@@ -1186,10 +1186,11 @@ class BasePage(_FluentScrollArea):
         self._ready_callbacks.clear()
         self._cancel_page_lifecycle(reason="cleanup")
         self.cancel_page_loads(reason="cleanup")
-        try:
-            self._page_theme_refresh.cleanup()
-        except Exception:
-            hidden_error()
+        if self._page_theme_refresh is not None:  # у страницы без своего оформления его нет
+            try:
+                self._page_theme_refresh.cleanup()
+            except Exception:
+                hidden_error()
 
     def _retranslate_base_texts(self) -> None:
         if self._title_key and hasattr(self, "title_label") and self.title_label is not None:

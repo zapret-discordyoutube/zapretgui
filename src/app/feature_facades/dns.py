@@ -33,7 +33,7 @@ class DnsFeature:
     # Запасной DNS, пока Zapret DNS молчит (dns.spare): один шаг наблюдения → через сколько секунд следующий.
     spare_step: Callable = lambda _tell=None: 0.0
     # Работает ли встроенный шифрованный DNS, если им пользуются (dns.engine_watch); False — спросить снова скоро.
-    engine_step: Callable = lambda _tell=None: True
+    engine_step: Callable = lambda _tell=None, _bypass=None: True
     # Windows 11: сервер, стоящий через шифрование Windows, один раз переводится на движок (dns.engine_upgrade).
     engine_upgrade: Callable = lambda: ""
     set_spare_enabled: Callable = lambda _value: False
@@ -110,7 +110,7 @@ def build_dns_feature() -> DnsFeature:
         with apply_lock:
             return engine_upgrade.upgrade(load_state=load_state, apply=_apply, tried=get_dns_engine_upgrade(), remember=set_dns_engine_upgrade)
 
-    def _engine_step(tell=None) -> bool:
+    def _engine_step(tell=None, bypass=None) -> bool:
         from dns import runtime
         from dns.engine_watch import EngineWatch
         from settings.store import get_dns_engine_lost, set_dns_engine_lost
@@ -118,7 +118,8 @@ def build_dns_feature() -> DnsFeature:
         if not engine_watch:
             engine_watch.append(EngineWatch(adapters=runtime.adapters_on_engine, repair=runtime.repair_local_proxy,
                                             reset=runtime.reset_to_auto, lock=apply_lock, tell=tell or (lambda _why: None),
-                                            lost=get_dns_engine_lost, remember=set_dns_engine_lost, give_back=runtime.give_back_to_engine))
+                                            lost=get_dns_engine_lost, remember=set_dns_engine_lost, give_back=runtime.give_back_to_engine,
+                                            bypass=bypass or (lambda: True)))
         return engine_watch[0].step()
 
     def _apply(**request) -> dict:

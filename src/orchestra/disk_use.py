@@ -20,7 +20,10 @@ def written(pid: int) -> tuple[int, int] | None:
     try:
         import psutil
 
-        counters = psutil.Process(pid).io_counters()
+        try:
+            counters = psutil.Process(pid).io_counters()
+        except psutil.NoSuchProcess:
+            return None  # движок уже закрылся: сводка при остановке приходит и после него
         return int(counters.write_bytes), int(counters.write_count)
     except Exception:
         hidden_error()

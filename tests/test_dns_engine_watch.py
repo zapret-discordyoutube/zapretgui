@@ -21,6 +21,7 @@ class World:
         self.told: list[str] = []
         self.events: list[tuple] = []
         self.resolves = False
+        self.bypass = True
         self.kept: list[str] = []
         self.returned: list[str] = []
 
@@ -46,7 +47,8 @@ class World:
         return EngineWatch(
             adapters=lambda: (SimpleNamespace(guid="{E}", name="Ethernet"),) if self.used else (), repair=self.repair, reset=self.put_auto,
             lock=RLock(), tell=self.told.append, answers=lambda: self.answers, running=lambda: self.running, internet=lambda: self.internet,
-            resolves=lambda: self.resolves, lost=lambda: list(self.kept), remember=lambda guids: setattr(self, "kept", list(guids)), give_back=self.give_back)
+            resolves=lambda: self.resolves, lost=lambda: list(self.kept), remember=lambda guids: setattr(self, "kept", list(guids)), give_back=self.give_back,
+            bypass=lambda: self.bypass)
 
 
 @pytest.fixture
@@ -54,7 +56,7 @@ def world(monkeypatch):
     from reports import features
 
     world = World()
-    monkeypatch.setattr(features, "dns_engine_lost", lambda why, *, reset: world.events.append((why, reset)))
+    monkeypatch.setattr(features, "dns_engine_lost", lambda why, *, reset, bypass=True: world.events.append((why, reset)))
     return world
 
 
@@ -165,6 +167,27 @@ def test_the_choice_comes_back_when_the_engine_answers_again(world):
     watch = world.watch()  # программу за это время перезапустили
     assert watch.step() is False and watch.step() is True
     assert world.returned == ["{E}"] and world.kept == [] and world.events[-1] == ("back", True)
+
+
+def test_with_the_bypass_stopped_the_person_does_not_wait_three_minutes(world):
+    """22.0.1.155: the servers of the encrypted DNS open only through the bypass; it was stopped and nothing opened for 3 minutes."""
+    world.running, world.bypass = True, False
+    watch = world.watch()
+    assert watch.step() is False and not world.reset
+    assert watch.step() is True and world.reset == ["{E}"]
+    assert "обход остановлен" in world.told[0]
+    world.answers = world.bypass = True  # обход запустили снова
+    assert watch.step() is False and watch.step() is True and world.returned == ["{E}"]
+
+
+def test_a_bypass_that_is_starting_is_not_a_stopped_one():
+    from main.post_startup import _bypass_probe
+
+    def probe(running, phase):
+        return _bypass_probe(SimpleNamespace(snapshot=lambda: SimpleNamespace(launch_running=running, launch_phase=phase)))()
+
+    assert probe(True, "running") and probe(False, "starting") and probe(False, "autostart_pending")
+    assert not probe(False, "stopped") and not probe(False, "")
 
 
 def test_names_that_windows_still_resolves_leave_everything_as_it_is(world):

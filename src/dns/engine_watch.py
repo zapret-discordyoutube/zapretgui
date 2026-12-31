@@ -9,6 +9,9 @@
 случаях, если интернет при этом есть, адаптерам возвращается автоматический DNS, и человеку об этом говорят. Интернета нет или
 Windows имена всё же разбирает (по IPv6, другим адаптером) — ничего не меняется.
 
+Обход остановлен — ждать три минуты незачем: провайдер закрывает и серверы шифрованного DNS, у многих они открываются только
+через обход (отчёты 22.0.1.155: DNS замолкал через 3 минуты после «Остановить»). Причина тогда названа своя.
+
 Замена временная, выбор остаётся за человеком: адаптеры запоминаются (settings dns.engine_lost), и движок, ответивший два раза подряд,
 получает их назад. Первые отчёты 22.0.1.154 (12 человек за час): серверы молчали по-настоящему, но после короткого сбоя человек
 оставался без шифрования насовсем.
@@ -22,6 +25,7 @@ from log.log import log
 
 SILENT_TIMES = 2
 SILENT_TIMES_RUNNING = 6  # движок сам перебирает серверы: ему время дольше
+NO_BYPASS = "обход остановлен, а без него провайдер может закрывать серверы шифрованного DNS"
 
 __all__ = ["EngineWatch"]
 
@@ -57,10 +61,11 @@ class EngineWatch:
                  tell: Callable[[str], None] = lambda _why: None, answers: Callable[[], bool] = _answers,
                  running: Callable[[], bool] = _running, internet: Callable[[], bool] = _internet,
                  resolves: Callable[[], bool] = _resolves, lost: Callable[[], list[str]] = list, remember: Callable[[list[str]], None] = lambda _guids: None,
-                 give_back: Callable[[list[str]], int] = lambda _guids: 0) -> None:
+                 give_back: Callable[[list[str]], int] = lambda _guids: 0, bypass: Callable[[], bool] = lambda: True) -> None:
         self._adapters, self._repair, self._reset, self._lock, self._tell = adapters, repair, reset, lock, tell
         self._answers, self._running, self._internet = answers, running, internet
         self._resolves, self._lost, self._remember, self._give_back = resolves, lost, remember, give_back
+        self._bypass = bypass
         self._silent = self._alive = 0
 
     def _bring_back(self, guids: list[str]) -> bool:
@@ -90,14 +95,15 @@ class EngineWatch:
         if self._silent < SILENT_TIMES:
             return False
         running = self._running()
-        if running and self._silent < SILENT_TIMES_RUNNING:
+        bypass = self._bypass()
+        if running and bypass and self._silent < SILENT_TIMES_RUNNING:
             return False
         with self._lock:
             adapters = self._adapters()
             if not adapters:
                 self._silent = 0
                 return True
-            said = "серверы этого режима не отвечают на этой линии"
+            said = "серверы этого режима не отвечают на этой линии" if bypass else NO_BYPASS
             if not running:
                 log("DNS: встроенный шифрованный DNS не работает, а адаптеры спрашивают имена у него — поднимаю заново", "INFO")
                 said = self._repair()
@@ -115,7 +121,7 @@ class EngineWatch:
                 "WARNING")
             from reports import features
 
-            features.dns_engine_lost("silent" if running else "stopped", reset=done)
+            features.dns_engine_lost("silent" if running else "stopped", reset=done, bypass=bypass)
             self._silent = 0
         if done:
             self._tell(said)
