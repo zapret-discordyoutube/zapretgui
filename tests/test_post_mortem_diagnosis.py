@@ -168,6 +168,19 @@ class DiagnoseUnexpectedExitTests(unittest.TestCase):
             result = diagnose_unexpected_winws_exit(0x40010004, self._NORMAL_START + line, exe_name="winws2.exe")
             self.assertEqual(result.kind, "session_end", line)
 
+    def test_a_stack_overflow_tells_how_much_memory_was_left(self) -> None:
+        """22.0.1.152, ZAP-FAB9: recursion or no memory? The journal could not say."""
+        from unittest.mock import patch
+
+        from winws_runtime.health import post_mortem
+
+        lines: list[str] = []
+        with patch.object(post_mortem, "log", side_effect=lambda text, _level="INFO": lines.append(text)), \
+             patch("platforms.windows.machine_facts.memory_left", return_value="свободно 7 из 8 МБ"):
+            post_mortem.diagnose_unexpected_winws_exit(0xC00000FD - 2**32, "", exe_name="winws2.exe")
+            post_mortem.log_memory_after_stack_overflow(0xC0000005)
+        self.assertEqual(1, sum("свободно 7 из 8 МБ" in line for line in lines))
+
     def test_a_stack_overflow_of_the_engine_is_a_crash(self) -> None:
         from winws_runtime.health.post_mortem import diagnose_unexpected_winws_exit
 

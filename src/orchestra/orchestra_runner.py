@@ -1358,8 +1358,9 @@ class OrchestraRunner:
             self._emit(f"[WARNING] {text}")
             self._schedule_revive(process)
             return
-        from winws_runtime.health.post_mortem import is_outside_exit_code
+        from winws_runtime.health.post_mortem import is_outside_exit_code, log_memory_after_stack_overflow
 
+        log_memory_after_stack_overflow(code)
         said = relevant_error_line("\n".join(getattr(self, "_recent_output_lines", ())), fallback="none")
         if is_outside_exit_code(-1 if code is None else code) and not said:
             who = "Движок обхода закрыла другая программа или диспетчер задач"

@@ -1,4 +1,4 @@
-"""Small facts about this computer that only Windows can tell: the processor, Secure Boot, the path of a driver service."""
+"""Small facts about this computer that only Windows can tell: the processor, the free memory, Secure Boot, the path of a driver service."""
 
 from __future__ import annotations
 
@@ -49,3 +49,23 @@ def processor_name() -> str:
     except (ImportError, OSError):
         return ""
     return " ".join(str(name).split())[:60]
+
+
+def memory_left() -> str:
+    """What Windows could still give the programs: "physical 812 of 8112 MB free, with the page file 120 of 11000 MB"; "" when it
+    cannot be read. The second pair decides whether a program gets another page of its stack."""
+    try:
+        import ctypes
+
+        from platforms.windows.working_set import _MemoryStatus
+
+        status = _MemoryStatus()
+        status.dwLength = ctypes.sizeof(status)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return ""
+    except Exception:
+        return ""
+    phys, all_phys, page, all_page = (
+        value // 1024**2 for value in (status.ullAvailPhys, status.ullTotalPhys, status.ullAvailPageFile, status.ullTotalPageFile)
+    )
+    return f"свободно оперативной памяти {phys} из {all_phys} МБ, вместе с файлом подкачки {page} из {all_page} МБ"

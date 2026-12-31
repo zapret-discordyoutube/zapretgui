@@ -43,6 +43,16 @@ def is_outside_exit_code(code) -> bool:
     return (int(code) & 0xFFFFFFFF) in _CLOSED_FROM_OUTSIDE_CODES
 
 
+def log_memory_after_stack_overflow(code) -> None:
+    """0xC00000FD — и бесконечный вызов самого себя, и нехватка памяти: Windows не дала следующую страницу стека. Отчёт ZAP-FAB9
+    (22.0.1.152): в стеке оставалось 5 МБ, а сколько памяти было у Windows, журнал не говорил."""
+    if code is None or int(code) & 0xFFFFFFFF != _STATUS_STACK_OVERFLOW:
+        return
+    from platforms.windows.machine_facts import memory_left
+
+    log(f"Движку не хватило стека (0xC00000FD), сразу после этого: {memory_left() or 'память не прочитана'}", "INFO")
+
+
 KIND_SESSION_END = "session_end"
 KIND_CLOSED_FROM_OUTSIDE = "closed_from_outside"
 
@@ -186,6 +196,8 @@ def diagnose_unexpected_winws_exit(
     if code & 0xFFFFFFFF in _CRASH_CODES and "CRASH " not in output_text:
         last = next((x.strip() for x in reversed(output_text.splitlines()) if x.strip()), "")
         log(f"{exe}: записи о падении движок не оставил (его вывод: {len(output_text)} символов, последняя строка: {last[:200]})", "WARNING")
+
+    log_memory_after_stack_overflow(code)
 
     closed = _closed_from_outside(code, output_text, prefix) or _stopped_by_command(code, output_text, prefix)
     if closed is not None:
