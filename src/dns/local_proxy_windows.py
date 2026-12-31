@@ -199,11 +199,11 @@ def check_config(exe: Path, config: Path) -> tuple[bool, str]:
     return done.returncode == 0, (output + "\n" + errors).strip()
 
 
-def answers(address: str) -> bool:
+def answers(address: str, name: str = "example.com", *, timeout_s: float = 1.5) -> bool:
     """Отдаёт ли DNS на этом адресе настоящий ответ с адресом сайта."""
     from utils.dns_wire import STATUS_OK, TYPE_A, query_udp
 
-    return query_udp(address, "example.com", TYPE_A, timeout_s=1.5).status == STATUS_OK
+    return query_udp(address, name, TYPE_A, timeout_s=timeout_s).status == STATUS_OK
 
 
 def sleep(seconds: float) -> None:

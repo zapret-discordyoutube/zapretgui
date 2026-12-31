@@ -25,6 +25,7 @@ from log.log import log
 
 SILENT_TIMES = 2
 SILENT_TIMES_RUNNING = 6  # движок сам перебирает серверы: ему время дольше
+ANSWER_S = 4.0
 NO_BYPASS = "обход остановлен, а без него провайдер может закрывать серверы шифрованного DNS"
 
 __all__ = ["EngineWatch"]
@@ -33,8 +34,10 @@ __all__ = ["EngineWatch"]
 def _answers() -> bool:
     from dns.local_proxy_config import LISTEN_IPV4
     from dns.local_proxy_windows import answers
+    from dns.spare import fresh_names
 
-    return answers(LISTEN_IPV4)
+    # Каждый раз новое имя: известное движок отдаёт из кэша, а при закрытых серверах — и просроченное (win10, 01.01.2027).
+    return any(answers(LISTEN_IPV4, name, timeout_s=ANSWER_S) for name in fresh_names())
 
 
 def _running() -> bool:

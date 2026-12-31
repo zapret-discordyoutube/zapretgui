@@ -78,7 +78,9 @@ def install_dns_spare_watch(startup_host, *, dns_feature, notify, bypass_running
             while is_startup_host_alive(startup_host):
                 pause = ENGINE_WATCH_S
                 try:
-                    pause = ENGINE_WATCH_S if dns_feature.engine_step(_tell_engine, bypass_running) else ENGINE_SILENT_S
+                    # Обход остановлен — серверы могут закрыться в любую минуту: спрашивать чаще.
+                    stopped = bypass_running is not None and not bypass_running()
+                    pause = ENGINE_WATCH_S if dns_feature.engine_step(_tell_engine, bypass_running) and not stopped else ENGINE_SILENT_S
                 except Exception as exc:
                     log(f"Встроенный шифрованный DNS: шаг наблюдения не выполнен: {exc}", "WARNING")
                 left = until - time.monotonic()

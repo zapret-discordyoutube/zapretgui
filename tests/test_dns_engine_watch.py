@@ -208,3 +208,38 @@ def test_a_new_choice_of_the_person_cancels_the_return(monkeypatch):
     monkeypatch.setattr(local_proxy, "stop_if_unused", lambda _addresses: True)
     runtime.stop_local_proxy_if_unused()
     assert kept[-1] == []
+
+
+def test_a_known_name_from_the_cache_is_no_sign_of_life(monkeypatch) -> None:
+    """win10, 01.01.2027: every server was closed, new names failed after 7 s, example.com still came from the cache in 1 ms."""
+    from dns import engine_watch, local_proxy_windows
+
+    asked: list[str] = []
+
+    def engine(_address, name="example.com", *, timeout_s=1.5) -> bool:
+        known = name == "example.com" or name in asked
+        asked.append(name)
+        return known
+
+    monkeypatch.setattr(local_proxy_windows, "answers", engine)
+    assert not engine_watch._answers()
+    assert not engine_watch._answers()
+    assert len(set(asked)) == len(asked) == 4
+
+
+@pytest.mark.parametrize(("bypass", "pause"), [(None, 120.0), (lambda: True, 120.0), (lambda: False, 30.0)])
+def test_the_engine_is_asked_more_often_while_the_bypass_is_stopped(monkeypatch, bypass, pause) -> None:
+    """Without the bypass its servers may close at any minute; asked once in two minutes, the person waits for the first question."""
+    from main import post_startup_dns_spare as watch
+    from reports import features
+
+    slept: list[float] = []
+    monkeypatch.setattr(watch, "bind_startup_gate", lambda _signal, action, **_kwargs: action())
+    monkeypatch.setattr(watch, "start_daemon_thread", lambda _name, run: run())
+    monkeypatch.setattr(watch, "is_startup_host_alive", lambda _host: len(slept) < 2)
+    monkeypatch.setattr(watch.time, "sleep", slept.append)
+    monkeypatch.setattr(features, "dns_in_use", lambda _servers: None)
+    dns = SimpleNamespace(servers_in_use=dict, engine_upgrade=lambda: None, spare_step=lambda _tell: 3600.0, engine_step=lambda _tell, _bypass: True)
+    host = SimpleNamespace(startup_interactive_ready=None, startup_state=SimpleNamespace(interactive_logged=True))
+    watch.install_dns_spare_watch(host, dns_feature=dns, notify=lambda _payload: None, bypass_running=bypass)
+    assert slept == [watch.FIRST_STEP_DELAY_S, pause]

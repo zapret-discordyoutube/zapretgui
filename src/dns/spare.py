@@ -191,6 +191,11 @@ _ANY_NAME_ZONES = ("github.io", "vercel.app")
 RESOLVE_TIMEOUT_S = 20.0
 
 
+def fresh_names() -> tuple[str, ...]:
+    """Имена, которых ещё никто не спрашивал: ответ на них приходит только с живого сервера."""
+    return tuple(f"z{uuid.uuid4().hex[:12]}.{zone}" for zone in _ANY_NAME_ZONES)
+
+
 def system_resolves() -> bool:
     """Разбирает ли имена сама Windows — тем же путём, что и браузер."""
     answered = threading.Event()
@@ -205,10 +210,11 @@ def system_resolves() -> bool:
         finally:
             left.release()
 
-    for zone in _ANY_NAME_ZONES:
-        threading.Thread(target=ask, args=(f"z{uuid.uuid4().hex[:12]}.{zone}",), name="dns-spare-resolve", daemon=True).start()
+    names = fresh_names()
+    for name in names:
+        threading.Thread(target=ask, args=(name,), name="dns-spare-resolve", daemon=True).start()
     until = time.monotonic() + RESOLVE_TIMEOUT_S
-    for _zone in _ANY_NAME_ZONES:
+    for _name in names:
         if not left.acquire(timeout=max(0.0, until - time.monotonic())) or answered.is_set():
             break
     return answered.is_set()
