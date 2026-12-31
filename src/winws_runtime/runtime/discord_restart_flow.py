@@ -10,6 +10,8 @@ from winws_runtime.runtime.thread_runtime import start_worker_thread
 class DiscordRestartWorker(QObject):
     """Читает настройку и при необходимости перезапускает Discord вне UI."""
 
+    EXIT_MAY_CUT = True  # закрыть Discord и открыть его снова — одно целое (utils.unbroken), остальное только чтение
+
     finished = pyqtSignal()
     progress = pyqtSignal(str)
 

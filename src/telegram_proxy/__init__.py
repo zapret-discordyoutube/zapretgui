@@ -13,13 +13,17 @@ Public API:
 
 import asyncio
 import logging
+import os
+import re
+import time
 import traceback
 import threading
 from dataclasses import dataclass
 from typing import Optional, Callable
 
+from log.log import log as app_log
 from telegram_proxy.loop_wakeup import is_wakeup_lost, revive_wakeup
-from telegram_proxy.wss_proxy import CloudflareFallbackConfig, TelegramWSProxy, ProxyStats, UpstreamProxyConfig
+from telegram_proxy.wss_proxy import CloudflareFallbackConfig, TelegramWSProxy, ProxyStats, UpstreamProxyConfig, _is_address_in_use_error
 from telegram_proxy.proxy.upstream_controller import UpstreamRuntimeSnapshot
 
 log = logging.getLogger("tg_proxy")
@@ -143,6 +147,45 @@ def _route_health_path():
         return None
 
 
+def _where(thread: Optional[threading.Thread]) -> str:
+    """На чём стоит поток прокси: единственный способ узнать это по чужому журналу."""
+    from log.live_stack import thread_places
+
+    try:
+        places = thread_places(thread.ident, 6) if thread is not None else []
+    except Exception:
+        places = []
+    if not places:
+        return ""
+    return ", его поток: " + " ← ".join(f"{re.split(r'[\\/]', name)[-1]}:{line} {func}" for name, line, func in places)
+
+
+def _start_error_words(error: BaseException, host: str, port: int) -> str:
+    if not (isinstance(error, OSError) and _is_address_in_use_error(error)):
+        return f"{type(error).__name__}: {error}"
+    pid, name = _port_holder(port)
+    if pid == os.getpid():
+        return f"порт {port} ещё держит прежний запуск прокси. Повторите через несколько секунд"
+    if pid:
+        return f"порт {port} занят программой {name} (PID {pid}). Закройте её или выберите другой порт"
+    if getattr(error, "winerror", None) == 10013:
+        return f"Windows не разрешает открыть {host}:{port} (10013). Выберите другой порт"
+    return f"порт {port} занят другой программой. Выберите другой порт"
+
+
+def _port_holder(port: int) -> tuple[int, str]:
+    """Кто слушает порт: номер процесса и его имя. (0, "") — не узнать."""
+    import psutil
+
+    try:
+        for item in psutil.net_connections(kind="tcp"):
+            if item.status == psutil.CONN_LISTEN and item.laddr and item.laddr.port == port and item.pid:
+                return item.pid, psutil.Process(item.pid).name()
+    except Exception:
+        pass
+    return 0, ""
+
+
 class TelegramProxyRuntime:
     """Thread-safe runtime wrapper for the Telegram WSS proxy.
 
@@ -183,6 +226,7 @@ class TelegramProxyRuntime:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._thread: Optional[threading.Thread] = None
         self._started = threading.Event()
+        self.start_error = ""  # почему прокси не запустился, словами для человека
 
     @property
     def is_running(self) -> bool:
@@ -235,6 +279,7 @@ class TelegramProxyRuntime:
             route_health_path=_route_health_path(),
         )
         self._started.clear()
+        self.start_error = ""
         self._thread = threading.Thread(
             target=self._run_loop,
             name="tg-proxy-loop",
@@ -242,7 +287,9 @@ class TelegramProxyRuntime:
         )
         self._thread.start()
         # Wait for the server to actually start (max 5 seconds)
-        self._started.wait(timeout=5.0)
+        answered = self._started.wait(timeout=5.0)
+        if not self.is_running and not self.start_error:
+            self.start_error = "прокси закрылся сразу после запуска" if answered else f"прокси не ответил за 5 с{_where(self._thread)}"
         return self.is_running
 
     def stop(self) -> None:
@@ -259,6 +306,7 @@ class TelegramProxyRuntime:
         if not loop or not proxy:
             return
 
+        asked_at = time.monotonic()
         try:
             if loop.is_running():
                 future = asyncio.run_coroutine_threadsafe(proxy.stop(), loop)
@@ -273,6 +321,9 @@ class TelegramProxyRuntime:
 
         if thread and thread.is_alive():
             thread.join(timeout=1.0)
+            if thread.is_alive():
+                # пока он жив, порт занят, и следующий запуск не выйдет (отчёты 22.0.1.142-152: «Стоп» 3,0 с, потом отказ)
+                app_log(f"Telegram Proxy: прокси не остановился за {time.monotonic() - asked_at:.1f} с{_where(thread)}", "WARNING")
 
     def update_config(self, port: int = None, mode: str = None, host: str = None,
                       upstream_config: Optional[UpstreamProxyConfig] = None,
@@ -350,6 +401,7 @@ class TelegramProxyRuntime:
             self._started.set()
             loop.run_forever()
         except Exception as e:
+            self.start_error = _start_error_words(e, self._host, self._port)
             # Log bind errors so they aren't silently swallowed
             if self._on_log:
                 try:

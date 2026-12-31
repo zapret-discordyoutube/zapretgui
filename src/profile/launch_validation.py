@@ -9,10 +9,13 @@ NO_ENABLED_PROFILES = (
     "Включите нужный профиль или верните пресет к исходному"
 )
 
+PROGRAM_CLOSES = "Программа закрывается, запуск обхода отменён"
+
 
 def launch_trouble_level(message: object) -> str:
-    """Уровень строки журнала об отказе в запуске: выключенные человеком профили — не поломка программы."""
-    return "INFO" if NO_ENABLED_PROFILES in str(message or "") else "❌ ERROR"
+    """Уровень строки журнала об отказе в запуске: выключенные человеком профили и выход из программы — не поломка."""
+    text = str(message or "")
+    return "INFO" if NO_ENABLED_PROFILES in text or PROGRAM_CLOSES in text else "❌ ERROR"
 
 
 def preset_filter_flags_for_launch_method(launch_method: str) -> tuple[str, ...]:

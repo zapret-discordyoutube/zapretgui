@@ -28,6 +28,7 @@ from typing import Callable, Dict, List, Optional
 from log.log import log
 
 from config.runtime_layout import APPLICATION_PATHS, ApplicationPaths
+from profile.launch_validation import launch_trouble_level
 from settings.mode import ENGINE_WINWS2, EXE_NAME_WINWS2
 from winws_runtime.health.winws_output import relevant_error_line
 
@@ -1233,7 +1234,7 @@ class OrchestraRunner:
 
         except Exception as e:
             self.last_start_error = self._start_exception_text(e)
-            log(self.last_start_error, "ERROR")
+            log(self.last_start_error, "INFO" if launch_trouble_level(self.last_start_error) == "INFO" else "ERROR")
             return False
 
     def _start_exception_text(self, error: Exception) -> str:

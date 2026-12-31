@@ -6,6 +6,7 @@ from time import monotonic as _monotonic
 from typing import Callable
 
 from log.log import log
+from profile.launch_validation import PROGRAM_CLOSES, launch_trouble_level
 from settings.mode import ENGINE_WINWS2, is_orchestra_launch_method, is_preset_launch_method
 from winws_runtime.health.installation_preflight import check_installation_before_launch
 from winws_runtime.health.process_health_check import (
@@ -14,6 +15,7 @@ from winws_runtime.health.process_health_check import (
 )
 from winws_runtime.engine.process_control import LATE_EXIT_WAIT_SECONDS
 from winws_runtime.health.startup_error_diagnosis import refused_by_antivirus
+from winws_runtime.runners.engine_spawn import starts_forbidden
 from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
 from utils.atomic_text import read_preset_file_text
 
@@ -83,14 +85,15 @@ class PresetLaunchService:
         # итог запуска в любом режиме — в автоотчёт (reports.features: пресет, причина, время, смена пресета)
         from reports import features
 
-        features.launch(
-            str(self.launch_method or ""),
-            self.selected_mode,
-            success=bool(success),
-            error=str(error_message or ""),
-            seconds=_monotonic() - self._started_at,
-            autostart=self._startup_autostart,
-        )
+        if success or not starts_forbidden():  # запуск, отменённый выходом из программы, — не неудача
+            features.launch(
+                str(self.launch_method or ""),
+                self.selected_mode,
+                success=bool(success),
+                error=str(error_message or ""),
+                seconds=_monotonic() - self._started_at,
+                autostart=self._startup_autostart,
+            )
         return PresetLaunchResult(
             success=bool(success),
             error_message=str(error_message or "").strip(),
@@ -396,7 +399,7 @@ class PresetLaunchService:
         details = str(getattr(runner, "last_error", "") or "").strip()
         short = (details.splitlines()[0].strip() if details else "")
         if short:
-            log(f"Не удалось запустить пресет: {short}", "❌ ERROR")
+            log(f"Не удалось запустить пресет: {short}", launch_trouble_level(short))
             self.last_error_message = short
             self._progress(f"❌ {short}")
         else:
@@ -469,7 +472,7 @@ class PresetLaunchService:
                     return True
 
                 start_reason = str(getattr(runner, "last_start_error", "") or "").strip()
-                if attempt < attempts and not is_filter_refusal(start_reason):
+                if attempt < attempts and not is_filter_refusal(start_reason) and not starts_forbidden():
                     if "уже работает другой" in start_reason:
                         # прежний движок не остановлен (22.0.1.7 после обновления движка, 2026-12-19): он
                         # останавливается — свой и отодвинутый обновлением, — и запуск повторяется
@@ -502,7 +505,7 @@ class PresetLaunchService:
                     continue
 
                 if start_reason:
-                    log(f"Не удалось запустить оркестратор: {start_reason}", "❌ ERROR")
+                    log(f"Не удалось запустить оркестратор: {start_reason}", launch_trouble_level(start_reason))
                     # причину видит человек, и по её коду (0x8032000A) программа ждёт конца игры с защитой
                     self.last_error_message = f"Не удалось запустить оркестратор: {start_reason}"
                 else:
@@ -629,6 +632,9 @@ class PresetLaunchService:
                 process_running=previous_process_running,
             )
 
+            if starts_forbidden():
+                log(PROGRAM_CLOSES, "INFO")
+                return self._fail(PROGRAM_CLOSES)
             self._close_other_bypasses()
             self._progress("Запуск DPI...")
 

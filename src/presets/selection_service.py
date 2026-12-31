@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from typing import Callable
 
 from settings.mode import DEFAULT_PRESET_FILE_NAME_BY_ENGINE
@@ -12,6 +13,10 @@ from .file_store import PresetFileStore
 SELECTION_REASON_USER = "user"
 SELECTION_REASON_FALLBACK = "fallback"
 SELECTION_REASON_RESTORED = "restored"
+
+# Файл, который прямо сейчас переименовывают или переписывают, на долю секунды пропадает из папки: запасной пресет из-за этого
+# дважды перезапускал обход (отчёт 22.0.1.152, переименование выбранного пресета).
+_MISSING_FILE_PAUSES_S = (0.05, 0.15, 0.3)
 
 # listener(engine, file_name, reason, detail): detail — пропавший файл для
 # SELECTION_REASON_FALLBACK, иначе "".
@@ -143,6 +148,14 @@ class PresetSelectionService:
             # папка пресетов дочиталась между двумя взглядами: это и есть выбранный (отчёты 22.0.1.108–122, «Default v1.txt»)
             self._report_restored_if_needed(engine, fallback)
             return fallback
+        with self._state_lock:
+            already_missing = self._active_fallbacks.get(str(engine or ""), ("", ""))[0] == missing_file_name
+        for pause in () if already_missing else _MISSING_FILE_PAUSES_S:
+            time.sleep(pause)
+            current = self.get_selected_manifest(engine)
+            if current is not None:
+                self._report_restored_if_needed(engine, current)
+                return current
         self._report_selection_fallback(engine, missing_file_name, fallback)
         return fallback
 

@@ -3,10 +3,11 @@
 
 import os
 import re
+import shutil
 from typing import Optional
 
 from log.log import log
-from profile.launch_validation import NO_ENABLED_PROFILES
+from profile.launch_validation import NO_ENABLED_PROFILES, PROGRAM_CLOSES, launch_trouble_level
 from settings.mode import EXE_NAME_WINWS1, EXE_NAME_WINWS2
 
 from winws_runtime.health.antivirus_detection import _detect_active_antivirus
@@ -24,7 +25,7 @@ def publish_startup_diagnosis(diagnosis: str) -> str:
     text = str(diagnosis or "").strip()
     if not text:
         return ""
-    log(text, "INFO" if text == NO_ENABLED_PROFILES else "WARNING")
+    log(text, "INFO" if launch_trouble_level(text) == "INFO" else "WARNING")
     return diagnosis_sentence(text)
 
 
@@ -80,6 +81,16 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
     # ========== Все профили выключил сам человек: права и антивирус ни при чём ==========
     if NO_ENABLED_PROFILES in error_str:
         return NO_ENABLED_PROFILES
+    if PROGRAM_CLOSES in error_str:
+        return PROGRAM_CLOSES
+
+    # ========== Кончилось место на диске: перезагрузка не поможет (отчёт 22.0.1.152) ==========
+    if getattr(error, "errno", None) == 28 or getattr(error, "winerror", None) in (39, 112):
+        diagnostics.append("💾 НА ДИСКЕ КОНЧИЛОСЬ МЕСТО")
+        diagnostics.append(f"Ответ Windows: {error_str}")
+        diagnostics.append(f"❌ Причина: {_free_space_words(getattr(error, 'filename', None) or exe_path)}")
+        diagnostics.append("   Решение: Освободите место на этом диске и запустите обход снова")
+        return "\n".join(diagnostics)
 
     # ========== WinError 5: Отказано в доступе ==========
     if error_code == 5 or "WinError 5" in error_str or "отказано в доступе" in error_str.lower() or "access is denied" in error_str.lower():
@@ -247,6 +258,17 @@ def diagnose_startup_error(error: Exception, exe_path: str = None, *, only_check
     diagnostics.append("   3. Перезагрузить компьютер")
 
     return "\n".join(diagnostics)
+
+
+def _free_space_words(path: object) -> str:
+    """Сколько места осталось на диске программы: по этой строке отчёта видно и полный диск, и отказ по другой причине."""
+    folder = os.path.dirname(os.path.abspath(str(path))) if path else os.getcwd()
+    drive = os.path.splitdrive(folder)[0]
+    try:
+        free = f"свободно {shutil.disk_usage(folder).free / 1024 ** 2:.0f} МБ"
+    except OSError:
+        free = "места нет"
+    return f"На диске {drive + ' ' if drive else ''}{free}, программе некуда записать файлы запуска"
 
 
 def _exe_name(exe_path: str = None) -> str:

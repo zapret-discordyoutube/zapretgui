@@ -9,6 +9,7 @@ from winws_runtime.health.process_health_check import (
     diagnose_startup_error,
     publish_startup_diagnosis,
 )
+from winws_runtime.runners.engine_spawn import starts_forbidden
 from winws_runtime.runtime.preset_launch_service import (
     STARTUP_AUTOSTART_STABLE_WINDOW_SECONDS,
     PresetLaunchService,
@@ -27,6 +28,8 @@ class PreparedDpiStartRequest:
 
 class PresetLaunchStartWorker(QObject):
     """Qt-worker запуска: выполняет PresetLaunchService вне UI-потока."""
+
+    EXIT_MAY_CUT = staticmethod(starts_forbidden)  # после «Выход с остановкой» движок он уже не поднимет
 
     finished = pyqtSignal(bool, str)  # success, error_message
     progress = pyqtSignal(str)        # status_message

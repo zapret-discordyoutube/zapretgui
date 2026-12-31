@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import psutil
 
 from utils.subproc import run_hidden  # Импортируем нашу обертку для subprocess
+from utils.unbroken import ProgramCloses, unbroken
 
 
 def _path_basename(path):
@@ -235,6 +236,15 @@ class DiscordRestartService:
             return False
 
         discord_path = self.find_discord_path(snapshot)
+        try:
+            # выход из программы между «закрыть» и «открыть» оставлял человека без Discord (отчёты 22.0.1.107-115)
+            with unbroken("перезапуск Discord"):
+                return self._close_and_open(discord_processes, discord_path)
+        except ProgramCloses as exc:
+            self._log(f"Discord не перезапускаем: {exc}", level="INFO")
+            return False
+
+    def _close_and_open(self, discord_processes, discord_path):
         self.set_status("Discord запущен. Перезапускаем...")
 
         for proc in discord_processes:

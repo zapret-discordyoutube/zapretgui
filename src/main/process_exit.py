@@ -134,6 +134,12 @@ def describe_thread(thread: QThread) -> str:
     return f"{label} «{name}»" if name else label
 
 
+def _may_cut(thread: QThread) -> bool:
+    """Можно ли оборвать поток: EXIT_MAY_CUT — True или вопрос, который отвечает на это в момент выхода."""
+    allowed = getattr(thread, "EXIT_MAY_CUT", False)
+    return (allowed() if callable(allowed) else allowed) is True
+
+
 def finish_process(exit_code: int, *, timeout_ms: int = THREAD_DRAIN_TIMEOUT_MS) -> NoReturn:
     """Завершает процесс после ``app.exec()`` (см. описание модуля)."""
     cut, waited = unbroken.close()
@@ -146,7 +152,7 @@ def finish_process(exit_code: int, *, timeout_ms: int = THREAD_DRAIN_TIMEOUT_MS)
         left = wait_for_python_threads(timeout_ms)
         names = [describe_thread(thread) for thread in qt_left] + [thread.name for thread in left]
         # поток, который только ждёт ответа сети, можно оборвать: систему он меняет под unbroken, а это уже закончено
-        trouble = bool(left) or any(getattr(type(thread), "EXIT_MAY_CUT", False) is not True for thread in qt_left)
+        trouble = bool(left) or not all(_may_cut(thread) for thread in qt_left)
     except Exception as exc:
         log(f"Не удалось дождаться фоновых потоков при выходе: {exc}", "WARNING")
         names, trouble = [], False

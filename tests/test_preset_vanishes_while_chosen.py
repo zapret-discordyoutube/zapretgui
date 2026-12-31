@@ -66,3 +66,33 @@ def test_a_file_that_never_appears_is_still_an_error(world, monkeypatch) -> None
     with pytest.raises(PresetModeError, match="not found"):
         coordinator.get_startup_snapshot(ZAPRET2_MODE)
     assert len(asked) == len(mode_coordinator._CHOOSE_AGAIN_PAUSES_S) + 1
+
+
+@pytest.mark.parametrize("comes_back", [True, False])
+def test_a_file_that_is_being_renamed_brings_no_spare_preset(tmp_path, monkeypatch, comes_back) -> None:
+    """22.0.1.152: переименование выбранного пресета на миг увело обход на «Default v1» и обратно."""
+    from presets import selection_service
+
+    paths = AppPaths(user_root=tmp_path, local_root=tmp_path)
+    folders = paths.engine_paths(ENGINE_WINWS2).ensure_directories()
+    (folders.builtin_presets_dir / "Default v1.txt").write_text("# Preset: Default v1\n--wf-tcp-out=443\n", encoding="utf-8")
+    mine = folders.user_presets_dir / "Мой пресет.txt"
+    monkeypatch.setattr("settings.store.get_selected_source_preset_file_name", lambda _engine: mine.name)
+    pauses: list[float] = []
+
+    def pause(seconds):
+        pauses.append(seconds)
+        if comes_back:
+            mine.write_text("# Preset: Мой пресет\n--wf-tcp-out=443\n", encoding="utf-8")
+
+    monkeypatch.setattr(selection_service.time, "sleep", pause)
+    selection = PresetSelectionService(PresetFileStore(paths))
+    events: list[str] = []
+    selection.add_listener(lambda _engine, _name, reason, _detail: events.append(reason))
+
+    chosen = selection.ensure_selected_manifest(ENGINE_WINWS2)
+    assert chosen.file_name == (mine.name if comes_back else "Default v1.txt")
+    assert events == ([] if comes_back else ["fallback"])
+    waited = len(pauses)
+    selection.ensure_selected_manifest(ENGINE_WINWS2)
+    assert len(pauses) == waited, "об одном и том же пропавшем файле ждут один раз"

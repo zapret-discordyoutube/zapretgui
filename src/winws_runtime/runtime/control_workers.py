@@ -7,6 +7,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from log.log import log
 from settings.mode import is_orchestra_launch_method, is_preset_launch_method
 from winws_runtime.engine.process_control import LATE_EXIT_WAIT_SECONDS
+from winws_runtime.runners.engine_spawn import forbid_starts, starts_forbidden
 from winws_runtime.runtime.sync_shutdown import shutdown_runtime_sync
 from app.performance_metrics import log_ui_timing_since
 
@@ -112,6 +113,8 @@ class PresetLaunchStopWorker(QObject):
 
 class PresetSwitchWorker(QObject):
     """Worker для быстрого переключения running preset без общего restart pipeline."""
+
+    EXIT_MAY_CUT = staticmethod(starts_forbidden)
 
     finished = pyqtSignal(bool, str, int, str, bool)
     progress = pyqtSignal(str)
@@ -222,6 +225,7 @@ class StopAndExitWorker(QObject):
     def run(self):
         try:
             self.progress.emit("Остановка DPI перед закрытием...")
+            forbid_starts()  # запуск, который ещё готовится, иначе поднял бы движок уже после этой остановки
             shutdown_runtime_sync(
                 runtime_feature=self._runtime_feature,
                 reason=f"stop_and_exit_worker:{self.launch_method}",

@@ -9,6 +9,7 @@ import threading
 from PyQt6.QtCore import QThread, pyqtSignal
 from typing import Optional, Callable
 
+from log.log import log
 from telegram_proxy import TelegramProxyRuntime
 from telegram_proxy.wss_proxy import CloudflareFallbackConfig, ProxyStats, UpstreamProxyConfig
 from telegram_proxy.proxy.upstream_controller import UpstreamRuntimeSnapshot
@@ -43,6 +44,11 @@ class TelegramProxyManager(QThread):
     def is_running(self) -> bool:
         c = self._runtime
         return c is not None and c.is_running
+
+    @property
+    def start_error(self) -> str:
+        """Почему последний запуск не удался."""
+        return str(getattr(self._runtime, "start_error", "") or "")
 
     @property
     def stats(self) -> Optional[ProxyStats]:
@@ -126,7 +132,9 @@ class TelegramProxyManager(QThread):
         if ok:
             self.status_changed.emit(True)
         else:
-            self._on_log("Failed to start proxy")
+            # ERROR — это и уведомление в окне: раньше кнопка молча возвращалась в «выключено», а причина оставалась в файле
+            log(f"Telegram Proxy не запустился: {self.start_error}", "ERROR")
+            self._on_log(f"Failed to start proxy: {self.start_error}")
         return ok
 
     def stop_proxy(self) -> None:

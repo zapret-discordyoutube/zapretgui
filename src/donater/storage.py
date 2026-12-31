@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import sys
@@ -71,6 +72,16 @@ CREATE TABLE IF NOT EXISTS pending_operations(
 """
 
 
+def _sqlite_details(exc: sqlite3.Error, path: Path) -> str:
+    """Что именно не вышло и сколько места на диске: «disk I/O error» одинаков для полного диска, занятого файла и больного диска
+    (21 человек к 22.0.1.152, причина не видна)."""
+    try:
+        free = f"на диске свободно {shutil.disk_usage(path.parent).free / 1024 ** 2:.0f} МБ"
+    except OSError as error:
+        free = f"папка базы не читается: {error}"
+    return f" ({getattr(exc, 'sqlite_errorname', '') or 'код не назван'}, {free})"
+
+
 class _ClosingConnection(sqlite3.Connection):
     def __exit__(self, exc_type, exc_value, traceback):
         try:
@@ -136,7 +147,7 @@ class PremiumStorage:
             except sqlite3.OperationalError as exc:
                 if pause is None or not any(mark in str(exc).lower() for mark in _FILE_HELD_MARKS):
                     raise
-                log(f"База Premium не открылась для записи, попытка {number}: {exc}{cls._read_only_note()}", "INFO")
+                log(f"База Premium не открылась для записи, попытка {number}: {exc}{_sqlite_details(exc, cls._path())}{cls._read_only_note()}", "INFO")
                 time.sleep(pause)
                 continue
             if number > 1:

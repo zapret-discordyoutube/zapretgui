@@ -55,7 +55,8 @@ def start(core, call: CommandCall) -> CommandResult:
     if not call.from_window:
         _wait_for_saves(core)
     if not proxy.start_now():
-        raise CommandFailed("Telegram Proxy не запустился: причина в журнале прокси (tg_proxy.log).", data={"running": False})
+        reason = str(getattr(proxy.get_proxy_manager(), "start_error", "") or "") or "причина в журнале прокси (tg_proxy.log)"
+        raise CommandFailed(f"Telegram Proxy не запустился: {reason}.", data={"running": False, "reason": reason})
     if not call.has("--step"):
         proxy.set_enabled(True)
     return CommandResult("Telegram Proxy запущен.", {"running": True, "port": proxy.get_proxy_manager().port})

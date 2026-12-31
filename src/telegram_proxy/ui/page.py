@@ -1185,8 +1185,6 @@ class TelegramProxyPage(BasePage):
                 enabled=bool(value),
             ),
         )
-        if not getattr(self, "_start_result", False):
-            log("Telegram Proxy: не удалось запустить прокси после рестарта/старта", "WARNING")
         if self.__dict__.pop("_restart_again_pending", False) and getattr(self, "_start_result", False):
             QTimer.singleShot(0, self._restart_if_running)
 
