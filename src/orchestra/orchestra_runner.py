@@ -1672,12 +1672,12 @@ class OrchestraRunner:
             from reports.public import submit_feature
 
             submit_feature("orchestra", kind, "", ms=float(event.get("ms") or 0))
-        if kind in ("tunnel", "tunnel_over"):
+        if kind in ("tunnel", "tunnel_past", "tunnel_over"):
             from reports.public import submit_feature
 
             # имя туннеля человек придумывает сам, в отчёт идёт только драйвер
             submit_feature("orchestra", kind, str(event.get("driver") or ""), ms=float(event.get("sec") or 0) * 1000)
-            self._note_tunnel(event, kind == "tunnel")
+            self._note_tunnel(event, kind != "tunnel_over")
         if event.get("app"):
             self._note_site_app(event)
         self.session_stats().add(event)

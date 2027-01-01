@@ -1053,6 +1053,10 @@ def test_vpn_tunnel_is_named_and_is_no_new_block():
     begin = {"t": 0, "ev": "tunnel", "pool": "", "host": "", "strategy": "", "n": 0, "sec": 0, "name": "xftun283008", "driver": "sing-tun Tunnel"}
     text = format_event(begin)
     assert "🔐 VPN TUNNEL:" in text and "«xftun283008» (sing-tun Tunnel)" in text and "не записываются" in text
+    past = format_event(dict(begin, ev="tunnel_past"))
+    assert "🔐 VPN TUNNEL:" in past and "«xftun283008»" in past and "мимо движка" in past
+    unseen = format_event(dict(begin, ev="tunnel_over", n=0, sec=480))
+    assert "мимо движка" in unseen and "соединений: 0" not in unseen
     over = dict(begin, ev="tunnel_over", n=412, sec=480)
     assert "за 480 с" in format_event(over) and "соединений: 412" in format_event(over)
     assert {"tunnel", "tunnel_over"} <= FEED_KINDS & IMPORTANT_KINDS

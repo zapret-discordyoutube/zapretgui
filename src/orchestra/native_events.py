@@ -369,8 +369,13 @@ def tunnel_text(event: dict) -> str:
     if driver and driver.lower() != name.lower():
         what += f" ({driver})"
     if str(event.get("ev") or "") == "tunnel_over":
-        return (f"через VPN-туннель {what} больше ничего не идёт; за {_count(event.get('sec'))} с через него прошло без обхода "
-                f"соединений: {_count(event.get('n'))}. Соединения идут напрямую, обход для них работает")
+        # n 0: пакеты туннеля шли мимо движка, считать соединения было некому
+        passed = f" через него прошло без обхода соединений: {_count(event.get('n'))}" if event.get("n") else " он шёл мимо движка"
+        return (f"через VPN-туннель {what} больше ничего не идёт; за {_count(event.get('sec'))} с{passed}. "
+                "Соединения идут напрямую, обход для них работает")
+    if str(event.get("ev") or "") == "tunnel_past":
+        return (f"всё, что идёт внутри VPN-туннеля {what}, теперь проходит мимо движка: обход там не нужен, а процессор и "
+                "задержка экономятся. То, что сама программа VPN шлёт в интернет, движок видит как раньше")
     return (f"соединения идут через VPN-туннель {what}. Провайдер их не видит: обход для них не включается, а удачи и "
             "неудачи не записываются, пока туннель работает")
 
@@ -1115,7 +1120,7 @@ def format_event(event: dict) -> str | None:
         return f"[{stamp}] 📳 ANSWERS: {host} [{pool}] — {rest_over_text(event)}" + (f" | {where}" if where else "")
     if kind in ("portal", "portal_over"):
         return f"[{stamp}] 💳 PROVIDER PAGE: {portal_text(event)}"
-    if kind in ("tunnel", "tunnel_over"):
+    if kind in ("tunnel", "tunnel_past", "tunnel_over"):
         return f"[{stamp}] 🔐 VPN TUNNEL: {tunnel_text(event)}"
     if kind == "relock":
         return f"[{stamp}] 🔒 RELOCKED: {host} [{pool}] = strategy {strategy} — {relock_text(event)}"
