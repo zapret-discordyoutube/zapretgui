@@ -392,18 +392,28 @@ def test_service_step_collects_sends_and_fetches_hints(tmp_path, monkeypatch):
     assert json.loads(target.read_text())["schema"] == 1
 
 
+def test_the_journal_says_why_a_silent_connection_was_closed():
+    from orchestra.native_events import hang_text
+
+    text = hang_text({"ev": "hung", "in": 0, "wait": 2100, "whole": 1})
+    assert "2,1 с молчит на первый запрос" in text and "следующую" in text
+    assert "замер на" in hang_text({"ev": "hung", "in": 19000, "wait": 4200, "whole": 0})
+
+
 def test_hints_become_engine_lines(tmp_path):
     from reports.hints import engine_hints_path, engine_lines, write_engine_file
 
     data = {"schema": 1, "targets": {"youtube.com|tls": ["s1", "s2"], "rutracker.org#6|tls": ["s3"], "bad|": ["x"]},
             "subnets": {"142.250.1.0/24|quic": ["q1"], "2a00:1370:8186::/48|unknown": ["u1", "bad,id"]},
+            "nets": {"57.128.0.0/16": 16276, "9.9.0.0/16": 1}, "hosters": {"16276|tls": ["h1", "h2"]},
             "protos": {"tls": ["s1"]}}
     assert sorted(engine_lines(data)) == sorted([
+        "N\ttls\t57.128.0.0/16\th1,h2",
         "T\ttls\tyoutube.com\ts1,s2", "T\ttls\trutracker.org#6\ts3", "S\tquic\t142.250.1.0/24\tq1",
         "S\tunknown\t2a00:1370:8186::/48\tu1", "P\ttls\t-\ts1"])
     path = Path(engine_hints_path(str(tmp_path)))
     write_engine_file(data, path)
-    assert path.name == "hints.tsv" and path.read_text().count("\n") == 5
+    assert path.name == "hints.tsv" and path.read_text().count("\n") == 6
 
 
 def test_public_functions_do_nothing_until_started(monkeypatch):

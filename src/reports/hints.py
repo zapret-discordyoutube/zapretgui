@@ -47,7 +47,7 @@ def refresh(sender, path: Path | None = None) -> str:
 
 
 def engine_lines(data: dict) -> list[str]:
-    """Строки файла для движка (orch_engine.c, load_hints): «T|S|P <таб> пул <таб> ключ <таб> id,id,...», лучшие первыми."""
+    """Строки файла для движка (orch_engine.c, load_hints): «T|S|N|P <таб> пул <таб> ключ <таб> id,id,...», лучшие первыми."""
     lines = []
     for kind, table in (("T", data.get("targets")), ("S", data.get("subnets"))):
         for key, ids in (table or {}).items():
@@ -55,6 +55,16 @@ def engine_lines(data: dict) -> list[str]:
             clean = [str(i) for i in (ids or []) if _plain(str(i))][:5]
             if target and pool and clean and _plain(target) and _plain(pool):
                 lines.append(f"{kind}\t{pool}\t{target}\t{','.join(clean)}")
+    # хостинг сервера: для сайта и подсети, которых ещё никто не знает (сервер пишет сеть -> хостинг -> стратегии)
+    hosters: dict[str, list[tuple[str, str]]] = {}
+    for key, ids in (data.get("hosters") or {}).items():
+        hoster, _, pool = str(key).rpartition("|")
+        clean = [str(i) for i in (ids or []) if _plain(str(i))][:5]
+        if hoster and clean and _plain(pool):
+            hosters.setdefault(hoster, []).append((pool, ",".join(clean)))
+    for net, hoster in (data.get("nets") or {}).items():
+        if _plain(str(net)):
+            lines += [f"N\t{pool}\t{net}\t{ids}" for pool, ids in hosters.get(str(hoster), ())]
     for pool, ids in (data.get("protos") or {}).items():
         clean = [str(i) for i in (ids or []) if _plain(str(i))][:5]
         if clean and _plain(str(pool)):
