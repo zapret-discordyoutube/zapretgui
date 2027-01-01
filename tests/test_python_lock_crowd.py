@@ -141,6 +141,32 @@ def test_places_name_the_program_code_not_the_library(tmp_path):
     assert not crowd._library("dns\\doh_lookup.py")
 
 
+def test_the_guard_lives_when_windows_has_no_timer_to_give(monkeypatch):
+    """Отчёт 1.01.2027: time.sleep ответил WinError 1450, поток сторожа упал и больше никого не сторожил."""
+    def no_resources(_seconds):
+        raise OSError(1450, "Недостаточно системных ресурсов")
+
+    steps = []
+
+    class Guard:
+        def __init__(self, **_kwargs):
+            pass
+
+        def step(self, _late):
+            steps.append(1)
+            if len(steps) == 3:
+                raise SystemExit
+
+    monkeypatch.setattr(crowd.time, "sleep", no_resources)
+    monkeypatch.setattr(crowd, "CrowdGuard", Guard)
+    monkeypatch.setattr(crowd, "TICK_S", 0.01)
+    monkeypatch.setattr(crowd, "window_wants_priority", threading.Event())
+    crowd.window_wants_priority.set()
+    with pytest.raises(SystemExit):
+        crowd._loop()
+    assert len(steps) == 3
+
+
 def test_startup_starts_the_guard():
     import inspect
 

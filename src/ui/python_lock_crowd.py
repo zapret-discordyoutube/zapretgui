@@ -158,6 +158,17 @@ def _write(text: str) -> None:
     log(text, "INFO")
 
 
+_never = threading.Event()
+
+
+def _pause(seconds: float) -> None:
+    """time.sleep заводит в Windows таймер; когда ресурсов на него нет (WinError 1450), ждём на замке: без сторожа нельзя."""
+    try:
+        time.sleep(seconds)
+    except OSError:
+        _never.wait(seconds)
+
+
 def _loop() -> None:
     guard = CrowdGuard(log=_write)
     while True:
@@ -165,12 +176,12 @@ def _loop() -> None:
             guard.rest()
             window_wants_priority.wait()
         due = time.perf_counter() + TICK_S
-        time.sleep(TICK_S)
+        _pause(TICK_S)
         try:
             guard.step(max(0.0, time.perf_counter() - due))
         except Exception as exc:
             _write(f"Сторож толпы потоков пропустил шаг: {exc}")
-            time.sleep(60)
+            _pause(60)
 
 
 def _limit_rushes() -> None:
@@ -178,11 +189,11 @@ def _limit_rushes() -> None:
     while True:
         rush_started.wait()
         number = rush_number()
-        time.sleep(RUSH_LIMIT_S)
+        _pause(RUSH_LIMIT_S)
         if number and rush_number() == number:
             end_long_rush(number)
             while rush_number() == number:
-                time.sleep(0.02)
+                _pause(0.02)
 
 
 _started = False

@@ -147,6 +147,26 @@ class WebSocketTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.stage, ws.STAGE_UPGRADE)
         self.assertTrue(caught.exception.tcp_reached)
 
+    async def test_relay_that_hangs_up_right_after_the_handshake_leaves_no_warning(self) -> None:
+        async def handler(reader, writer):
+            writer.close()
+
+        target, ctx = await self._serve(handler)
+        loop = asyncio.get_running_loop()
+        real = loop.start_tls
+
+        async def late_start_tls(*args, **kwargs):
+            transport = await real(*args, **kwargs)
+            await asyncio.sleep(0.2)  # программа стояла: конец соединения пришёл раньше, чем asyncio отметил TLS
+            return transport
+
+        loop.start_tls = late_start_tls
+        try:
+            with self.assertNoLogs("asyncio", "WARNING"), self.assertRaises(ws.WsConnectError):
+                await ws.connect(target, ssl_context=ctx)
+        finally:
+            del loop.start_tls
+
     async def test_certificate_for_other_name_is_rejected(self) -> None:
         async def handler(reader, writer):
             writer.close()

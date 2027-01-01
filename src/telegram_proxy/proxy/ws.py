@@ -294,6 +294,9 @@ async def connect(
     stage = STAGE_TLS
     try:
         async with asyncio.timeout(upgrade_timeout):
+            # Релей мог закрыть соединение сразу за рукопожатием, раньше, чем asyncio отметит его как TLS:
+            # тогда он пишет ложное предупреждение про eof_received.
+            writer.transport.get_protocol()._over_ssl = True
             await writer.start_tls(
                 ssl_context or default_ssl_context(),
                 server_hostname=target.sni,
